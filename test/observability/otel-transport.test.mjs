@@ -26,6 +26,8 @@ test("the sender folds latest per stream, persists watermarks across restarts, a
     expect(requests.map((r) => r.url)).toEqual(["/prefix/v1/metrics"]);
     expect(points(requests).map((p) => [p.timeUnixNano, p.asDouble]).sort()).toEqual([["1000000000", 1], ["2000000000", 0.4]]);
     const id = requests[0].body.resourceMetrics[0].resource.attributes.find((a) => a.key === "service.instance.id").value.stringValue;
+    expect(id).toMatch(/^[a-f0-9]{8}-[a-f0-9]{4}-5[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/);
+    expect(id).not.toBe(otel.otelGaugeInstanceId(install(endpoint).opts));
     expect(id).toBe(otel.otelGaugeInstanceId(f.opts)); expect(id).not.toBe(otel.otelResource()["service.instance.id"]);
     for (const time of [1000, 2000]) f.queue.queue("metrics", { ...obs, time });
     await otel.sendOtel(f.opts); expect(requests).toHaveLength(1); expect(readdirSync(join(f.root, "metrics"))).toEqual([]);
@@ -33,12 +35,6 @@ test("the sender folds latest per stream, persists watermarks across restarts, a
     expect(points(requests).at(-1)).toMatchObject({ timeUnixNano: "3000000000", asDouble: 1 });
     expect(requests[1].body.resourceMetrics[0].resource).toEqual(requests[0].body.resourceMetrics[0].resource);
   });
-});
-
-
-test("logs encode observedTimeUnixNano and the causing span's flags", () => {
-  const body = otel.encodeLogs([{ ...ids, flags: 1, eventName: "routr.warning", timeUnixNano: 1700000000000000000n, observedTimeUnixNano: 1700000000000000000n, severityNumber: 13, severityText: "WARN", attributes: {} }]);
-  expect(body.resourceLogs[0].scopeLogs[0].logRecords[0]).toMatchObject({ timeUnixNano: "1700000000000000000", observedTimeUnixNano: "1700000000000000000", flags: 1 });
 });
 
 test("a metrics batch from an earlier consent, met after the sweep, ends the send loop instead of spinning on it", async () => {

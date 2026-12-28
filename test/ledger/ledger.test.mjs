@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { appendRow, briefSha, closeEntry, judgeEntry, launchEntry, read, runOfLaunch, toEntry } from "../../src/ledger/ledger.ts";
+import { telemetryRows } from "../../src/observability/telemetry.ts";
 import { cliEnv, row, scratch, SCRIPT } from "../helpers.mjs";
 
 test("record --launch judges and revises the selected run, checking optional inputs against the launch", () => {
@@ -75,104 +76,16 @@ test("assess counts joined judgements, including a no-advice judgement, separate
   const home = scratch("assess-launch"), ledger = join(home, "ledger.jsonl"), at = Date.now() - 20000;
   const start = () => launchEntry({ id: "ab12cd34" }, { launch_id: randomUUID(), subscription: "codex", at });
   const open = start(), closed = start(), done = start();
+  const ready = launchEntry(null, { launch_id: randomUUID(), subscription: "codex", at });
+  const retry = toEntry({ id: "ab123457", level: "basic" }, { subscription: "codex", verdict: "done", check: "pass", attempts: 2, causes: ["none"] });
   const judge = judgeEntry(done, { verdict: "partial", check: "fail", attempts: 2, causes: ["execution"] });
   const legacy = toEntry({ id: "ab123456", level: "standard" }, { subscription: "codex", verdict: "done", check: "pass", attempts: 1, causes: ["none"] });
   const finish = (r) => closeEntry(r, { end: "stopped", ended_at: at + 1000 });
-  for (const r of [open, closed, finish(closed), done, judge, finish(judge), legacy]) expect(appendRow(r, ledger)).toBe(true);
+  for (const r of [open, closed, finish(closed), done, judge, finish(judge), legacy, retry, ready, finish(ready)]) expect(appendRow(r, ledger)).toBe(true);
   const report = Bun.spawnSync([process.execPath, SCRIPT, "assess", "--ledger", ledger], { env: cliEnv(home) }).stdout.toString();
-  expect(report).toContain("2 recorded runs (7 rows) · 1 verified accepted · 1 accepted first pass · 1 execution corrections · 1 not verified accepted");
+  expect(report).toContain("3 recorded runs (10 rows) · 2 verified accepted · 1 accepted first pass · 1 execution corrections · 1 not verified accepted");
   expect(report).toContain("2 runs awaiting judgement.");
-  expect(report).toContain("1 runs with multiple attempts; 0 unknown");
-});
-test("parsing of →, ->, none, and malformed lines for subagents", async () => {
-  const { parseSubagent, parseReportSubagents } = await import("../../src/ledger/subagents.ts");
-
-  // unicode arrow →
-  expect(parseSubagent("Count Python files → basic → haiku")).toEqual({
-    subtask: "Count Python files",
-    advised: "basic",
-    model: "haiku",
-  });
-
-  // ascii arrow ->
-  expect(parseSubagent("Review runtime.py error handling -> standard -> sonnet")).toEqual({
-    subtask: "Review runtime.py error handling",
-    advised: "standard",
-    model: "sonnet",
-  });
-
-  // extra spaces and mixed arrows
-  expect(parseSubagent("   Count Python files   →   basic   ->   haiku   ")).toEqual({
-    subtask: "Count Python files",
-    advised: "basic",
-    model: "haiku",
-  });
-
-  // a fourth part is the effort; the row keeps its model whether or not it is there
-  expect(parseSubagent("Count Python files → basic → haiku → LOW")).toEqual({
-    subtask: "Count Python files",
-    advised: "basic",
-    model: "haiku",
-    effort: "low",
-  });
-  expect(parseSubagent("Review diff -> standard -> sonnet -> default")).toEqual({
-    subtask: "Review diff",
-    advised: "standard",
-    model: "sonnet",
-    effort: "default",
-  });
-  expect(parseSubagent({ subtask: "Count", advised: "basic", model: "haiku", effort: "low" })).toEqual({
-    subtask: "Count",
-    advised: "basic",
-    model: "haiku",
-    effort: "low",
-  });
-
-  // only a known level after the last arrow is an effort: a model's own arrow and any extra part stay in the model
-  expect(parseSubagent("Audit → basic → local->small")).toEqual({ subtask: "Audit", advised: "basic", model: "local->small" });
-  expect(parseSubagent("Audit → basic → local->small → low")).toEqual({ subtask: "Audit", advised: "basic", model: "local->small", effort: "low" });
-  expect(parseSubagent("Audit → basic → haiku → low → high")).toEqual({ subtask: "Audit", advised: "basic", model: "haiku → low", effort: "high" });
-
-  // none and SUBAGENTS: none
-  expect(parseSubagent("none")).toBeNull();
-  expect(parseSubagent("SUBAGENTS: none")).toBeNull();
-  expect(parseSubagent("  none  ")).toBeNull();
-  expect(parseSubagent("SUBAGENTS: none (one line per subagent, or \"none\")")).toBeNull();
-
-  // malformed lines
-  expect(parseSubagent("Count Python files")).toEqual({
-    subtask: "Count Python files",
-    advised: null,
-    model: null,
-  });
-  expect(parseSubagent("Count Python files → medium → haiku")).toEqual({
-    subtask: "Count Python files → medium → haiku",
-    advised: null,
-    model: null,
-  });
-  expect(parseSubagent("Count Python files -> basic")).toEqual({
-    subtask: "Count Python files -> basic",
-    advised: null,
-    model: null,
-  });
-
-  // parsing from report file
-  const reportText = [
-    "VERDICT: done",
-    "SUMMARY: fixed the bugs",
-    "CHECKED: bun test",
-    "FILES: file.ts",
-    "SUBAGENTS: Count Python files → basic → haiku",
-    "SUBAGENTS: none",
-    "SUBAGENTS: Review runtime.py error handling -> standard -> sonnet",
-    "SUBAGENTS: Malformed text without level",
-  ].join("\n");
-
-  expect(parseReportSubagents(reportText)).toEqual([
-    { subtask: "Count Python files", advised: "basic", model: "haiku" },
-    { subtask: "Review runtime.py error handling", advised: "standard", model: "sonnet" },
-    { subtask: "Malformed text without level", advised: null, model: null },
-  ]);
+  expect(report).toContain("2 runs with multiple attempts; 0 unknown");
 });
 
 test("record stores only scalar advice fields from a hostile advice file", async () => {
@@ -207,110 +120,6 @@ test("record stores a long model whole, and a revision with the same choice succ
   const revised = recordCommand({ ...args, verdict: "done", check: "pass", run_id: first.run_id });
   expect(revised.ok).toBe(true);
   expect(read(ledger).map((e) => e.chose.model)).toEqual([model, model]);
-});
-
-test("toEntry stores subagents correctly and never stores brief or report text", async () => {
-  const { toEntry } = await import("../../src/ledger/ledger.ts");
-  const advice = {
-    id: "a1b2c3d4",
-    ts: "2026-09-21T12:00:00.000Z",
-    mode: "dispatch",
-    question_set: "r3",
-    brief_sha: "123456789abc",
-    brief_chars: 42,
-    level: "standard",
-    sure: true,
-    work_type: "feature",
-    high_risk: false,
-    facts: { tiny: { p: 0.1 } },
-    subscriptions: { ranked: [{ subscription: "codex", usable: 0.8, usage: "live" }] },
-  };
-
-  // With subagents
-  const entryWithSubagents = toEntry(advice, {
-    subscription: "codex",
-    model: "gpt-5",
-    effort: "medium",
-    verdict: "done",
-    check: "pass",
-    subagents: [
-      "Count Python files → basic → haiku",
-      "Review runtime.py error handling -> standard -> sonnet",
-      "Count Python files → unknownlevel → haiku",
-    ],
-    report: "/tmp/report.txt",
-    brief: "secret brief text",
-  });
-
-  expect(entryWithSubagents.subagents).toEqual([
-    { subtask: "Count Python files", advised: "basic", model: "haiku" },
-    { subtask: "Review runtime.py error handling", advised: "standard", model: "sonnet" },
-    { subtask: "Count Python files → unknownlevel → haiku", advised: null, model: null },
-  ]);
-  expect(entryWithSubagents.brief).toBeUndefined();
-  expect(entryWithSubagents.report).toBeUndefined();
-  expect(JSON.stringify(entryWithSubagents)).not.toContain("secret brief text");
-  expect(JSON.stringify(entryWithSubagents)).not.toContain("/tmp/report.txt");
-
-  // Without subagents
-  const entryEmpty = toEntry(advice, {
-    subscription: "codex",
-    model: "gpt-5",
-    effort: "medium",
-    verdict: "done",
-    check: "pass",
-  });
-  expect(entryEmpty.subagents).toEqual([]);
-
-  // Subagents with "none"
-  const entryNone = toEntry(advice, {
-    subscription: "codex",
-    model: "gpt-5",
-    effort: "medium",
-    verdict: "done",
-    check: "pass",
-    subagents: ["none"],
-  });
-  expect(entryNone.subagents).toEqual([]);
-});
-
-test("assess includes subagent section with counts and models by advised level", async () => {
-  const { toEntry } = await import("../../src/ledger/ledger.ts"); const { assess } = await import("../../src/ledger/assessment.ts");
-  const advice = {
-    id: "a1",
-    ts: "2026-09-21T12:00:00.000Z",
-    mode: "dispatch",
-    question_set: "r3",
-    brief_sha: "sha1",
-    brief_chars: 20,
-    level: "standard",
-    sure: true,
-    work_type: "refactor",
-    high_risk: false,
-    facts: {},
-    subscriptions: { ranked: [] },
-  };
-
-  const entry = toEntry(advice, {
-    subscription: "codex",
-    model: "m",
-    effort: "low",
-    verdict: "done",
-    check: "pass",
-    subagents: [
-      "Task 1 → basic → haiku",
-      "Task 2 → basic → haiku",
-      "Task 3 → basic → haiku",
-      "Task 4 → basic → sonnet",
-      "Task 5 → standard → sonnet",
-      "Task 6 → standard → sonnet → low",
-    ],
-  });
-
-  const report = assess([entry]);
-  expect(report).toContain("subagents: 6 recorded");
-  expect(report).toContain("basic: haiku 3, sonnet 1");
-  expect(report).toContain("standard: sonnet 1, sonnet low 1");
 });
 
 test("old ledger rows without a subagents field assess without error", async () => {
@@ -369,6 +178,11 @@ test.each(["utf8", "utf16le"])("CLI round trip for record with repeatable --suba
       "FILES: test.js",
       "SUBAGENTS: Count files → basic → haiku",
       "SUBAGENTS: Review diff -> standard -> sonnet",
+      "SUBAGENTS: Read files → basic → haiku",
+      "SUBAGENTS: Verify → basic → sonnet",
+      "SUBAGENTS: none",
+      "SUBAGENTS: Review diff → standard -> sonnet → LOW",
+      "SUBAGENTS: Malformed text without level",
     ].join("\n"),
     encoding
   );
@@ -398,17 +212,23 @@ test.each(["utf8", "utf16le"])("CLI round trip for record with repeatable --suba
   expect(entry.subagents).toEqual([
     { subtask: "Count files", advised: "basic", model: "haiku" },
     { subtask: "Review diff", advised: "standard", model: "sonnet" },
+    { subtask: "Read files", advised: "basic", model: "haiku" },
+    { subtask: "Verify", advised: "basic", model: "sonnet" },
+    { subtask: "Review diff", advised: "standard", model: "sonnet", effort: "low" },
+    { subtask: "Malformed text without level", advised: null, model: null },
     { subtask: "Extra task", advised: "strong", model: "opus" },
     { subtask: "Another extra", advised: "basic", model: "haiku" },
   ]);
 
+  expect(JSON.stringify(entry)).not.toContain("fixed the bug");
+  expect(JSON.stringify(entry)).not.toContain(JSON.stringify(reportFile));
   // Run assess
   const ass = Bun.spawnSync(["bun", SCRIPT, "assess", "--ledger", ledgerFile]);
   expect(ass.exitCode).toBe(0);
   const assOut = ass.stdout.toString();
-  expect(assOut).toContain("subagents: 4 recorded");
-  expect(assOut).toContain("basic: haiku 2");
-  expect(assOut).toContain("standard: sonnet 1");
+  expect(assOut).toContain("subagents: 8 recorded");
+  expect(assOut).toContain("basic: haiku 3, sonnet 1");
+  expect(assOut).toContain("standard: sonnet 1, sonnet low 1");
   expect(assOut).toContain("strong: opus 1");
 
 }, 20000); // several CLI spawns: over 5 s when the machine is busy (seen with four test runs at once)
@@ -429,7 +249,7 @@ test("assess reports outcomes without treating different tasks and attempts as a
 });
 
 test("ledger rows are labelled with their project, a worktree counts as its repository, and the label is never shared", async () => {
-  const { projectName, toEntry, shareRows } = await import("../../src/ledger/ledger.ts"); const { assess } = await import("../../src/ledger/assessment.ts");
+  const { projectName, toEntry } = await import("../../src/ledger/ledger.ts"); const { assess } = await import("../../src/ledger/assessment.ts");
   const root = scratch("proj");
   mkdirSync(join(root, "acme-api", ".git"), { recursive: true }); mkdirSync(join(root, "acme-api", "src", "deep"), { recursive: true });
   expect(projectName(join(root, "acme-api", "src", "deep"))).toBe("acme-api");
@@ -438,7 +258,7 @@ test("ledger rows are labelled with their project, a worktree counts as its repo
   expect(projectName(join(root, "wt", "fix-branch"))).toBe("acme-api");
   const e = toEntry({ id: "x", level: "basic", sure: true, facts: {} }, { project: "acme-api", verdict: "done", check: "pass" });
   expect(e.project).toBe("acme-api");
-  expect(JSON.stringify(shareRows([e]))).not.toContain("acme-api");
+  expect(JSON.stringify(telemetryRows([e], "fixture"))).not.toContain("acme-api");
   const other = toEntry({ id: "x", level: "basic", sure: true, facts: {} }, { project: "site", verdict: "done", check: "pass" });
   expect(assess([e, other])).toContain("by project");
   expect(assess([e])).not.toContain("by project");                        // one project: no breakdown to show
@@ -521,12 +341,11 @@ test("record keeps the effort a run actually had: from the model id on Antigravi
 });
 
 test("a malformed subagent does not prevent assessment or sharing of the other entries", async () => {
-  const { shareRows } = await import("../../src/ledger/ledger.ts");
   const { assess } = await import("../../src/ledger/assessment.ts");
   const file = join(scratch("partial-subagents"), "ledger.jsonl");
   writeFileSync(file, JSON.stringify(row({ subagents: [null, { advised: "basic", model: "m" }] })));
   const entries = read(file);
-  expect(shareRows(entries)[0].subagents).toEqual([{ advised: "basic" }]);
+  expect(telemetryRows(entries, "fixture")[0].subagents).toEqual([{ advised: "basic", model: "m" }]);
   expect(assess(entries)).toContain("subagents: 1 recorded");
 });
 

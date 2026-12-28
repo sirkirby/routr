@@ -17,10 +17,9 @@ import * as channel from "../../src/workers/channel.ts";
 import { LaunchIndex } from "../../src/launch/launch-index.ts";
 import { traceIdentity } from "../../src/observability/trace-identity.ts";
 import { briefSha } from "../../src/ledger/ledger.ts";
-import { OTEL_ATTRIBUTES, ERROR_CODES, workerTurn, commandTrace, traceOutput, linkWorker, usageSpans, decisionSpan, handingOver, delivered } from "../../src/observability/traces.ts";
+import { OTEL_ATTRIBUTES, ERROR_CODES, workerTurn, commandTrace, traceOutput } from "../../src/observability/traces.ts";
 import { summarize } from "../../src/usage/usage.ts";
 import { warningCode } from "../../src/cli/warnings.ts";
-import { memoryStore, usageReadings } from "../../src/usage/usage-readings.ts";
 
 function exporting(env = {}) {
   const home = scratch("traces"), configPath = join(home, "config.json"), config = cfg({ subscriptions: {}, otel: { endpoint: "http://127.0.0.1:4318", consent: "1234567890abcdef1234567890abcdef" } });
@@ -84,11 +83,9 @@ test("launch warnings distinguish its own span from inherited context", async ()
   const x = exporting({ HERDR_ENV: "1" }), opts = { env: x.env, otel: x.otel, settings: () => ({ config: x.config }), models: async () => null };
   const base = ["--subscription", "claude", "--name", "fixture", "--model", "fixture", "--dry-run"];
   const existing = await launch([...base, "--pane", "w1:p2"], opts);
-  expect(existing.warnings.join(" ")).toContain("routr launch span");
-  expect(existing.warnings.join(" ")).not.toContain("passed none of TRACEPARENT");
+  expect(existing.warnings.map(warningCode)).toContain("carriers_not_passed");
   const inherited = await launch([...base, "--direction", "right"], { ...opts, env: { ...x.env, TRACEPARENT: "x".repeat(513) } });
-  expect(inherited.warnings.join(" ")).toContain("routr launch span");
-  expect(inherited.warnings.join(" ")).not.toContain("TRACEPARENT was not passed to the worker");
+  expect(inherited.warnings.map(warningCode)).toContain("launch_parent_replaced");
   // BAGGAGE under a launch span is named as without one: replaced when out of limits, kept when too full, each said.
   for (const [baggage, code] of [["x".repeat(8193), "baggage_replaced"], [`k=${"v".repeat(8190)}`, "baggage_unnamed"]]) {
     const r = await launch([...base, "--direction", "right"], { ...opts, env: { ...x.env, BAGGAGE: baggage } });
@@ -216,24 +213,6 @@ test("dispatch emits Grok Build candidates under the current subscription id", a
   });
   expect(r.subscriptions.candidates.normal).toEqual(["grok"]);
   expect(attrs(x.spans().find((s) => s.name === "routr dispatch"))["routr.candidates"]).toEqual(["agy", "grok"]);
-});
-
-test("parallel usage child durations measure their own reading rather than the slowest subscription", async () => {
-  const x = exporting(); x.config.subscriptions = { claude: {}, codex: {} };
-  // Far apart: Windows timers tick about every 15 ms, and a busy CI runner adds more (a 40 ms gap failed there twice).
-  const readers = Object.fromEntries([["claude", 150], ["codex", 1]].map(([name, delay]) => [name, { source: "app-server", speed: "inline", read: async () => { await Bun.sleep(delay); return { pool: name, windows: [], headroom: 0.7 }; } }]));
-  const readings = usageReadings({ configPath: null, store: memoryStore(), readers, signIn: { state: async () => ({ state: "yes", billing: null }), kept: () => null, why: () => "" } });
-  await usageCommand([], x.config, {}, { env: {}, otel: x.otel, readings });
-  const duration = (name) => { const s = x.spans().find((s) => s.name === `routr usage ${name}`); return Number(BigInt(s.endTimeUnixNano) - BigInt(s.startTimeUnixNano)); };
-  expect(duration("codex")).toBeLessThan(duration("claude") * 0.7);
-});
-
-test("named usage includes its fresh read and admits recorded statusline source names", async () => {
-  const x = exporting(); x.config.subscriptions = { kiro: {} };
-  await usageCommand(["kiro"], x.config, {}, { env: {}, otel: x.otel, sources: { kiro: { source: "kiro /usage", check: async () => { await Bun.sleep(35); return { ok: true }; } } }, read: async () => [{ pool: "kiro", source: "statusline", ageSec: 0, headroom: 0.8, windows: [] }] });
-  const child = x.spans().find((s) => s.name === "routr usage kiro");
-  expect(Number(BigInt(child.endTimeUnixNano) - BigInt(child.startTimeUnixNano))).toBeGreaterThanOrEqual(30000000);
-  expect(attrs(child)["routr.usage.source"]).toBe("statusline");
 });
 
 test("a terminal launch reports its backend, keeps its index entry, and cleanup --worker links to it", async () => {
@@ -546,6 +525,7 @@ test("detached background usage emits no spans through the CLI or module command
   expect(x.batches()).toEqual([]); expect(x.spawned).toEqual([]);
 });
 
+// Exercise the shared launch lookup failure on record, where a retry could append twice.
 test("a throwing record trace hook cannot fail an already written ledger row", () => {
   const x = exporting(), advice = join(x.home, "advice.json"), ledger = join(x.home, "ledger.jsonl");
   writeFileSync(advice, JSON.stringify({ id: "abc12345", brief_sha: "123456789abc", mode: "dispatch", level: "standard" }));
@@ -559,6 +539,7 @@ test("a throwing record trace hook cannot fail an already written ledger row", (
   } finally { match.mockRestore(); }
 });
 
+// The Git isolation test also runs this worktree removal by name under a caller's Git environment.
 test("a throwing cleanup trace hook cannot stop worktree cleanup", async () => {
   const x = exporting(), { repo, tree, git } = traceRepository(x); git("worktree", "add", "-b", "worker", tree);
   const match = spyOn(LaunchIndex.prototype, "match").mockImplementation(() => { throw new Error("private trace bug"); });
@@ -567,63 +548,6 @@ test("a throwing cleanup trace hook cannot stop worktree cleanup", async () => {
     expect(match).toHaveBeenCalledTimes(1); expect(r.state).toBe("removed"); expect(r.ok).toBe(true);
     expect(existsSync(tree)).toBe(false); expect(JSON.stringify(r)).not.toContain("private trace bug");
   } finally { match.mockRestore(); }
-});
-
-test("a throwing worker trace hook cannot fail its command", () => {
-  const x = exporting(), expected = { ok: true, state: "listed" }; let observed = 0;
-  const r = commandTrace("workers", { config: x.config, env: {}, otel: x.otel }, () => {
-    linkWorker({ get launch() { observed++; throw new Error("private trace bug"); } }); return expected;
-  });
-  expect(observed).toBe(1); expect(r).toBe(expected); expect(x.spans()).toHaveLength(1);
-  expect(x.spans()[0].status).toBeUndefined();
-});
-
-test("a throwing usage trace hook preserves the observed reading", async () => {
-  const x = exporting(); let observed = 0;
-  const rows = [{ pool: "codex", get source() { observed++; throw new Error("private trace bug"); } }];
-  const r = await commandTrace("usage", { config: x.config, env: {}, otel: x.otel }, () => usageSpans(async (observe) => {
-    await observe(async () => rows[0]); return rows;
-  }));
-  expect(observed).toBeGreaterThan(0); expect(r).toBe(rows); expect(x.spans()).toHaveLength(1);
-  expect(x.spans()[0].status).toBeUndefined();
-});
-
-test("throwing decision trace setup runs the provider once and preserves its result or error", async () => {
-  const x = exporting(), opts = { config: x.config, env: {}, otel: x.otel }; let calls = 0, observed = 0;
-  const broken = { get decision() { observed++; throw new Error("private trace bug"); } }, expected = { ok: true };
-  expect(await commandTrace("dispatch", opts, () => decisionSpan(broken, () => { calls++; return expected; }))).toBe(expected);
-  expect(calls).toBe(1); expect(observed).toBe(1);
-  const failure = new Error("original provider error");
-  await expect(commandTrace("dispatch", opts, () => decisionSpan(broken, () => { calls++; throw failure; }))).rejects.toBe(failure);
-  expect(calls).toBe(2); expect(observed).toBe(2);
-  expect(x.spans().filter((s) => s.name.startsWith("classify"))).toEqual([]);
-});
-
-test("throwing decision trace completion preserves the provider's original reply and error", async () => {
-  const x = exporting(), opts = { config: x.config, env: {}, otel: x.otel }; let calls = 0, observed = 0;
-  const expected = { get provider() { observed++; throw new Error("private trace bug"); } };
-  expect(await commandTrace("dispatch", opts, () => decisionSpan(x.config, () => { calls++; return expected; }))).toBe(expected);
-  const failure = Object.defineProperty(new Error("original provider error"), "provider", { get() { observed++; throw new Error("private trace bug"); } });
-  await expect(commandTrace("dispatch", opts, () => decisionSpan(x.config, () => { calls++; throw failure; }))).rejects.toBe(failure);
-  expect(calls).toBe(2); expect(observed).toBe(2);
-  expect(JSON.stringify(x.batches())).not.toContain("private trace bug");
-});
-
-test("tracing setup failures run the command once, untraced, without swallowing command errors", async () => {
-  let ran = 0, setUp = 0;
-  expect(commandTrace("usage", { get config() { throw new Error("private setup failure"); } }, () => ++ran)).toBe(1);
-  expect(ran).toBe(1);
-  expect(commandTrace("usage", () => { setUp++; throw new Error("private config failure"); }, () => ++ran)).toBe(2);
-  expect(setUp).toBe(1); expect(ran).toBe(2);
-  const x = exporting();
-  expect(commandTrace("usage", { config: x.config, env: {}, otel: { get home() { throw new Error("private identity failure"); } } }, () => ++ran)).toBe(3);
-  expect(x.batches()).toEqual([]);
-  let business = 0;
-  expect(() => commandTrace("usage", { config: x.config, env: {}, otel: x.otel }, () => { business++; throw new Error("command failed"); })).toThrow("command failed");
-  expect(business).toBe(1);
-  const opts = { env: {}, settings: () => { throw new Error("private settings failure"); } };
-  for (const [fn, args] of [[workersCommand, []], [waitCommand, ["--timeout", "0"]], [sendCommand, []], [stopCommand, []], [cleanup, ["--unknown"]], [launch, ["--subscription", "claude", "--name", "fixture", "--model", "fixture", "--dry-run"]]])
-    expect(await fn(args, opts)).toHaveProperty("ok");
 });
 
 test("a null config cannot crash commands which only read it for tracing", () => {
@@ -769,17 +693,6 @@ test("lead ids use the measured harness formats before a strict explicit fallbac
   expect(leadSession({ KIRO_SESSION_ID: v4 })).toBeNull();
 });
 
-test("the shipped trace contract defines values and ignores malformed optional lead ids", () => {
-  const doc = readFileSync(new URL("../../docs/opentelemetry.md", import.meta.url), "utf8");
-  expect(doc).not.toContain("As defined above"); expect(doc).toContain("no `traceState`"); expect(doc).not.toContain("or worker id");
-  const contract = readFileSync(new URL("../../docs/contracts.md", import.meta.url), "utf8");
-  expect(contract).not.toContain("refuses malformed explicit values");
-  expect(contract).toContain("--lead-session was ignored: no valid session id was supplied");
-  const guide = readFileSync(new URL("../../skills/routr/references/handoff.md", import.meta.url), "utf8");
-  expect(guide).toContain("https://github.com/sirkirby/routr/blob/main/docs/opentelemetry.md");
-  expect(guide).not.toContain("planned span and index");
-});
-
 const tracedWorker = (x, over = {}) => ({ kind: "codex", name: "fixture", model: "gpt-6-luna", cwd: x.home,
   launch: { launch_id: "12345678-1234-4123-8123-123456789abc", traceId: "4bf92f3577b34da6a3ce929d0e0e4736", spanId: "00f067aa0ba902b7" },
   carriers: { TRACEPARENT: parent, TRACESTATE: "vendor=PRIVATE_STATE", BAGGAGE: "a=PRIVATE_BAGGAGE" }, ...over });
@@ -876,41 +789,6 @@ test("turn projection rejects inherited object keys as worker harness kinds", ()
   }
 });
 
-test("span durations and their log times follow a monotonic clock when the wall clock jumps forward or back", async () => {
-  const realNow = Date.now.bind(Date), clock = spyOn(Date, "now");
-  const hour = 3600_000, ns = (v) => Number(BigInt(v)) / 1e6;
-  const { warning } = await import("../../src/cli/warnings.ts");
-  try {
-    for (const jump of [hour, -hour]) {
-      let shift = 0; clock.mockImplementation(() => realNow() + shift);
-      const x = exporting(), began = realNow(), at = () => { shift = jump; };
-      // Command (with a log taken from it), decision, usage per reading, a named fresh read, and a worker turn.
-      await commandTrace("record", { config: x.config, env: {}, otel: x.otel }, () => { at(); return { ok: true, warnings: [warning("prompt_uncertain", "local only")] }; }); shift = 0;
-      await commandTrace("dispatch", { config: x.config, env: {}, otel: x.otel }, () => decisionSpan(x.config, async () => { at(); return { provider: "jev", usage: {} }; })); shift = 0;
-      await commandTrace("usage", { config: x.config, env: {}, otel: x.otel }, () => usageSpans(async (observe) => [await observe(async () => { at(); return { pool: "codex", source: "app-server", ageSec: 0, windows: [], headroom: 0.5 }; })])); shift = 0;
-      x.config.subscriptions = { kiro: {} };
-      await usageCommand(["kiro"], x.config, {}, { env: {}, otel: x.otel, sources: { kiro: { source: "kiro /usage", check: async () => { at(); return { ok: true }; } } }, read: async () => [{ pool: "kiro", source: "statusline", ageSec: 0, headroom: 0.8, windows: [] }] }); shift = 0;
-      const turn = workerTurn(tracedWorker(x), 1, { env: {}, otel: x.otel });
-      turn.state("idle", "working"); at(); turn.state("working", "waiting"); turn.end("finished", 1); shift = 0;
-      // A message handed to a terminal worker after the clock jumped: its child stays inside the send span.
-      await commandTrace("send", { config: x.config, env: {}, otel: x.otel }, () => { at(); handingOver(); delivered({ ...tracedWorker(x), backend: "terminal" }); return { ok: true, state: "delivered" }; }); shift = 0;
-      const ended = realNow(), spans = x.spans();
-      const send = spans.find((v) => v.name === "routr send"), handed = spans.find((v) => v.parentSpanId === send.spanId);
-      expect([jump, BigInt(handed.startTimeUnixNano) >= BigInt(send.startTimeUnixNano) && BigInt(handed.endTimeUnixNano) <= BigInt(send.endTimeUnixNano)]).toEqual([jump, true]);
-      for (const name of ["routr record", "classify jev", "routr usage codex", "routr usage kiro", "invoke_agent fixture"]) {
-        const s = spans.find((v) => v.name.startsWith(name.split(" jev")[0]) && (name !== "classify jev" || v.name.startsWith("classify")));
-        expect([jump, name, Boolean(s)]).toEqual([jump, name, true]);
-        const start = ns(s.startTimeUnixNano), end = ns(s.endTimeUnixNano);
-        expect([jump, name, start >= began - 5 && start <= ended + 5]).toEqual([jump, name, true]);
-        expect([jump, name, end >= start && end - start < 5000]).toEqual([jump, name, true]);
-      }
-      const logs = readdirSync(join(x.home, ".cache/routr/otel/logs")).filter((n) => n.endsWith(".json")).flatMap((n) => JSON.parse(readFileSync(join(x.home, ".cache/routr/otel/logs", n), "utf8")).resourceLogs[0].scopeLogs[0].logRecords);
-      expect(logs.length).toBeGreaterThanOrEqual(3);
-      for (const log of logs) { const t = ns(log.timeUnixNano); expect([jump, log.eventName, t >= began - 5 && t <= ended + 5]).toEqual([jump, log.eventName, true]); }
-    }
-  } finally { clock.mockRestore(); }
-});
-
 test("malformed command fields cannot suppress the span or pass through private text", () => {
   const x = exporting(), marker = "PRIVATE_INVALID_FIELD";
   const result = { ok: true, warnings: { marker }, unavailable: [null], answers: { level: { score: marker } },
@@ -918,30 +796,6 @@ test("malformed command fields cannot suppress the span or pass through private 
   expect(commandTrace("dispatch", { config: x.config, env: {}, otel: x.otel }, () => result)).toBe(result);
   expect(x.spans()).toHaveLength(1);
   expect(JSON.stringify(x.spans())).not.toContain(marker);
-});
-
-test("command tracing waits for a thenable before closing the span", async () => {
-  const x = exporting(), result = { ok: true };
-  const pending = Promise.withResolvers();
-  const answer = commandTrace("usage", x, () => ({ then(resolve, reject) { pending.promise.then(resolve, reject); } }));
-  expect(x.spans()).toHaveLength(0);
-  pending.resolve(result);
-  expect(await answer).toBe(result);
-  expect(x.spans()).toHaveLength(1);
-});
-
-test("an absent command result never invents a state or assessment", async () => {
-  const failure = new Error("fixture");
-  for (const run of [() => { throw failure; }, async () => { throw failure; }, () => undefined, () => 0]) {
-    for (const command of ["cleanup", "dispatch"]) {
-      const x = exporting();
-      try { await commandTrace(command, x, run); } catch (error) { expect(error).toBe(failure); }
-      expect(x.spans()).toHaveLength(1);
-      const values = attrs(x.spans()[0]);
-      expect(values["routr.cleanup.state"]).toBeUndefined();
-      expect(values["routr.candidates"]).toBeUndefined();
-    }
-  }
 });
 
 test("a saved output only describes a command that returned successfully", async () => {

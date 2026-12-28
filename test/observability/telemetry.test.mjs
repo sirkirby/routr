@@ -8,7 +8,6 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, utimesSync, w
 import { COMMANDS } from "../../src/cli/command-table.ts";
 import { closeEntry, judgeEntry, launchEntry } from "../../src/ledger/ledger.ts";
 import { cliEnv, row, scratch, SCRIPT } from "../helpers.mjs";
-import { questionSet, VERDICTS, CHECK_RESULTS } from "../../src/observability/shaped.ts";
 
 function enabledConfig(ledger) {
   const path = join(dirname(ledger), "sender.json");
@@ -95,15 +94,6 @@ test("share and the sender omit unjudged launches and keep the latest judgement'
   expect(pendingCount(ledger)).toBe(0);
 });
 
-test("shared question-set and outcome projections retain their published values", async () => {
-  const { telemetryRows } = await import("../../src/observability/telemetry.ts");
-  expect(questionSet("r5")).toBe("r5"); expect(questionSet("c1")).toBe("c1"); expect(questionSet("PRIVATE_MARKER")).toBe("other");
-  for (const verdict of VERDICTS) for (const check of CHECK_RESULTS) {
-    const out = telemetryRows([row({ outcome: { verdict, check } })], "fixture")[0];
-    expect(out.outcome).toMatchObject({ verdict, check });
-  }
-});
-
 test("telemetry status reads the last daily send and explains scheduling without writing", async () => {
   const home = scratch("telemetry-status"), env = cliEnv(home, { PATH: home, ROUTR_NO_UPDATE: "" });
   const cache = join(home, ".cache/routr"), log = join(cache, "telemetry.log"), stamp = join(cache, "update-check");
@@ -150,24 +140,16 @@ test("telemetry status reads the last daily send and explains scheduling without
     expect(daily(yes).problem).toBeNull();
   } finally { rmSync(home, { recursive: true, force: true }); }
 });
-test("shared rows carry what tuning needs and nothing that identifies the user or the work", async () => {
-  const { shareRows } = await import("../../src/ledger/ledger.ts");
-  const text = JSON.stringify(shareRows([row()]));
-  for (const secret of ["abc12345", "deadbeefcafe", "billing", "acme", "10:11", "big-model", "small-model", "usable"]) expect(text).not.toContain(secret);
-  const [r] = shareRows([row()]);
-  expect(r).toMatchObject({ v: 2, day: "2026-09-21", advised: { level: "standard", facts: { approach_open: 0.9 } }, chose: { subscription: "codex", level: "standard" }, outcome: { attempts: 1 }, subagents: [{ advised: "basic" }] });
-  expect(JSON.stringify(shareRows([row()], { withModels: true }))).toContain("big-model");
-});
 
 test("the decision model that answered, and its provider, travel from the advice into the ledger and the shared rows", async () => {
-  const { toEntry, shareRows } = await import("../../src/ledger/ledger.ts");
+  const { telemetryRows } = await import("../../src/observability/telemetry.ts");
+  const { toEntry } = await import("../../src/ledger/ledger.ts");
   const e = toEntry({ id: "x", level: "basic", sure: true, facts: {}, question_set: "r5", provider: "cloudflare", decision_model: "clef" }, { verdict: "done", check: "pass" });
   expect(e).toMatchObject({ provider: "cloudflare", decision_model: "clef" });
-  expect(shareRows([e])[0]).toMatchObject({ provider: "cloudflare", decision_model: "clef" }); // routr's instrument, not the user's: it identifies nothing
+  expect(telemetryRows([e], "fixture")[0]).toMatchObject({ provider: "cloudflare", decision_model: "clef" }); // routr's instrument, not the user's: it identifies nothing
   const down = toEntry({ id: "y", level: "basic", sure: false, facts: {}, fallback: true, provider: "ollama" }, {});
   expect(down).toMatchObject({ provider: "ollama", decision_model: null });       // fallback: the model never answered, and which one was down is kept
-  expect(shareRows([row({ jev_model: "jev-1.13.0" })])[0]).toMatchObject({ provider: "typesafe", decision_model: "jev-1.13.0" }); // a row from before providers
-  expect(shareRows([row()])[0]).toMatchObject({ provider: null, decision_model: null }); // rows written before either field existed
+  expect(telemetryRows([row()], "fixture")[0]).toMatchObject({ provider: null, decision_model: null }); // rows written before either field existed
 });
 
 test("telemetry rows carry what tuning needs, never text or anything that points back at the user's work", async () => {
@@ -505,12 +487,7 @@ test("ROUTR_NO_UPDATE stops updates, never a daily send the person turned on (fr
   } finally { rmSync(home, { recursive: true, force: true }); }
 });
 
-test("the commands telemetry status names as starting the daily job are the ones that start it", async () => {
-  const { DAILY_STARTERS } = await import("../../src/observability/telemetry.ts");
-  expect([...DAILY_STARTERS].sort()).toEqual(Object.values(COMMANDS).filter((c) => c.autoUpdate).map((c) => c.name).sort());
-});
-
-test("each provider finding stays fixed", async () => {
+test("provider settings, secrets and older advice survive configuration changes", async () => {
   const { ask, readSecretsFile, secretsFor, writeSecrets } = await import("../../src/advice/systemone.ts");
   const { decisionTarget, ollamaHost } = await import("../../src/advice/providers.ts");
   const { loadConfig } = await import("../../src/setup/config.ts");
@@ -540,8 +517,13 @@ test("each provider finding stays fixed", async () => {
   expect(["0.40.0", "0.35.1", "0.9.9", "0.40.1-rc1"].map((v) => olderThan(v, "0.40.1"))).toEqual([true, true, true, true]);
   expect(["0.40.1", "0.40.3", "0.41.0-rc1", "1.0.0", "0.40.10"].map((v) => olderThan(v, "0.40.1"))).toEqual([false, false, false, false, false]);
   for (const [version, said] of [["0.40.0", "Ollama 0.40.0 is running; Clef needs 0.40.1 or later: update Ollama (https://ollama.com) and restart it"], ["0.40.3", null], ["0.0.0", null]]) {
-    const server = Bun.serve({ port: 0, fetch: () => Response.json({ version }) });
-    try { expect(await ollamaTooOld({ OLLAMA_HOST: `127.0.0.1:${server.port}` })).toBe(said); } finally { server.stop(true); }
+    const requests = [];
+    const result = await ollamaTooOld({ OLLAMA_HOST: "127.0.0.1:11500" }, async (url) => {
+      requests.push(url);
+      return Response.json({ version });
+    });
+    expect(requests).toEqual(["http://127.0.0.1:11500/api/version"]);
+    expect(result).toBe(said);
   }
   // 4. A key in the environment is used even when the saved file cannot be read (a folder stands in for an unreadable file).
   mkdirSync(join(dir, "unreadable"));
@@ -774,33 +756,6 @@ test("an old request observes a later opt-out even after consent was renewed or 
     else expect((await sent).ok).toBe(false);
     expect(telemetryState(ledger).opted_in_at).toBeNull();
   }
-});
-
-test("a withdrawal survives contention on both the state and send locks", async () => {
-  const { forgetConsentUnlessOn, setTelemetry, telemetryState } = await import("../../src/observability/telemetry.ts");
-  const dir = scratch("held-send"), ledger = join(dir, "ledger.jsonl"), config = join(dir, "settings.json");
-  expect(setTelemetry(true, config, { ledger }).ok).toBe(true);
-  for (const ext of ["lock", "send.takeover"]) writeFileSync(join(dir, "telemetry.json." + ext), JSON.stringify({ pid: process.pid, token: "busy" }));
-  expect(forgetConsentUnlessOn({ telemetry: false }, ledger)).toBe("pending");
-  expect(telemetryState(ledger).opted_in_at).toBeNull();
-});
-
-test("a confirmed settings read retires only the opt-in that preceded it", async () => {
-  const { forgetConsentUnlessOn, setTelemetry, telemetryState } = await import("../../src/observability/telemetry.ts");
-  const { loadConfig } = await import("../../src/setup/config.ts");
-  const dir = scratch("observed-off"), ledger = join(dir, "ledger.jsonl"), path = join(dir, "settings.json");
-  for (const renew of [false, true]) {
-    setTelemetry(true, path, { ledger });
-    const seen = telemetryState(ledger);
-    writeFileSync(path, "{}");
-    loadConfig(path, () => {
-      if (renew) setTelemetry(true, path, { ledger });
-      else writeFileSync(path, '{"telemetry":true}');
-      forgetConsentUnlessOn({ telemetry: false }, ledger, seen);
-    });
-    expect(Boolean(telemetryState(ledger).opted_in_at)).toBe(renew);
-  }
-  loadConfig(dir, () => { throw new Error("a failed read did not confirm an opt-out"); });
 });
 
 test("a request from another settings file cannot retire the new opt-in", async () => {

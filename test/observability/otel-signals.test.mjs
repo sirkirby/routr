@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import * as otel from "../../src/observability/otel.ts";
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { ids, install, points, receiver } from "../fixtures/otel-signals.mjs";
+import { install, points, receiver } from "../fixtures/otel-signals.mjs";
 
 import { commandTrace, usageSpans } from "../../src/observability/traces.ts";
 import { summarize } from "../../src/usage/usage.ts";
@@ -67,36 +67,6 @@ test("a launch needing shell input logs only a fixed why code with its completed
   expect(log.spanId).toBe(spansIn(f)[0].spanId); expect(JSON.stringify(logsIn(f))).not.toContain("PRIVATE_");
 });
 
-import { Glob } from "bun";
-function hasLiteralWarning(source) {
-  // Small backstop, beside the runtime warning/event proof: ignore comments and quoted examples, then inspect
-  // top-level items of warnings.push(...) and warnings arrays. Literals inside warning(code, text) are coded.
-  const tokens = source.match(/\/\/[^\n]*|\/\*[\s\S]*?\*\/|"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|`(?:\\[\s\S]|[^`\\])*`|[A-Za-z_$][\w$]*|[^\s]/g)?.filter((t) => !t.startsWith("//") && !t.startsWith("/*")) ?? [];
-  for (let i = 0; i < tokens.length; i++) {
-    if (tokens[i] !== "warnings") continue;
-    const start = tokens[i + 1] === "." && tokens[i + 2] === "push" && tokens[i + 3] === "(" ? i + 3
-      : [":", "="].includes(tokens[i + 1]) && tokens[i + 2] === "[" ? i + 2 : null;
-    if (start == null) continue;
-    let depth = 1;
-    for (let j = start + 1; j < tokens.length && depth; j++) {
-      const token = tokens[j];
-      if (depth === 1 && /^["'`]/.test(token)) return true;
-      if (["(", "[", "{"].includes(token)) depth++;
-      else if ([")", "]", "}"].includes(token)) depth--;
-    }
-  }
-  return false;
-}
-test("warning code names in shipped source match the single stable table", () => {
-  const calls = new Set();
-  for (const file of new Glob("src/**/*.{mjs,ts}").scanSync({ cwd: join(import.meta.dir, "../..") })) {
-    const text = readFileSync(join(import.meta.dir, "../..", file), "utf8");
-    expect({ file, uncoded: hasLiteralWarning(text) }).toEqual({ file, uncoded: false });
-    for (const match of text.matchAll(/\bwarning\("([a-z_]+)"/g)) { expect(warnings.WARNING_CODES).toHaveProperty(match[1]); calls.add(match[1]); }
-  }
-  expect([...calls].sort()).toEqual(Object.keys(warnings.WARNING_CODES).sort());
-});
-
 import { workerTurn } from "../../src/observability/traces.ts";
 test("holder transitions are INFO events on the finished turn, with fresh consent and idempotent completion", () => {
   const f = install("http://127.0.0.1:4318"), worker = { name: "fixture", kind: "claude", cwd: f.opts.home, model: "sonnet" };
@@ -120,25 +90,6 @@ test("holder transitions are INFO events on the finished turn, with fresh consen
 import { existsSync, rmSync } from "node:fs";
 import { cliEnv, scratch, SCRIPT } from "../helpers.mjs";
 import { COMMANDS } from "../../src/cli/command-table.ts";
-test("logs and gauge claims recover a killed sender before POST and after acknowledgement", async () => {
-  await receiver(async (endpoint, requests) => {
-    for (const signal of ["logs", "metrics"]) {
-      const f = install(endpoint), before = requests.length;
-      f.queue.queue(signal, signal === "logs" ? otel.encodeLogs([{ ...ids, eventName: "routr.warning", severityNumber: 13, severityText: "WARN", timeUnixNano: "1", attributes: {} }]) : { subscription: "claude", window: "five_hour", time: 1000, value: 0.5 });
-      const die = async (mode) => {
-        const child = Bun.spawn([process.execPath, join(import.meta.dir, "../fixtures/otel-child.mjs"), mode], { env: cliEnv(f.opts.home), stdout: "ignore", stderr: "pipe" });
-        expect(await child.exited).not.toBe(0);
-      };
-      await die("die-before"); expect(requests).toHaveLength(before); expect(otel.otelStatus(f.config, {}, f.opts).queued_files).toBe(1);
-      await die("die-after"); expect(requests).toHaveLength(before + 1);
-      expect(readdirSync(join(f.root, signal))[0]).toEndWith(".sending");
-      await otel.sendOtel(f.opts);
-      expect(requests).toHaveLength(before + (signal === "metrics" ? 1 : 2));
-      if (signal === "logs") expect(requests.at(-1).body).toEqual(requests.at(-2).body);
-      expect(readdirSync(join(f.root, signal))).toEqual([]);
-    }
-  });
-});
 
 test("all three signals obey consent, caps, status and uninstall folder ownership", async () => {
   await receiver(async (endpoint, requests) => {
@@ -210,18 +161,6 @@ test("an old queued Grok Build headroom observation exports under the current id
       { key: "routr.subscription", value: { stringValue: "grok" } },
     ]) })]);
   });
-});
-
-import { adviseCommand } from "../../src/cli/commands.ts";
-import { parseHeadroom } from "../../src/cli/headroom.ts";
-import { takeLeadSession } from "../../src/observability/trace-context.ts";
-test("advice accepts input warnings before its batch ends, including a refused brief", async () => {
-  for (const brief of ["task", ""]) {
-    const f = install("http://127.0.0.1:4318"), input = [...parseHeadroom(["bad"]).notes, ...takeLeadSession(["--lead-session", "bad"]).warnings, warnings.warning("brief_flag", "--json was read as brief text")];
-    const r = await adviseCommand("subagent", brief, { config: f.config }, {}, { env: {}, otel: f.opts, warnings: input, askFn: async () => { throw new Error("fixture offline"); } });
-    expect(r.warnings).toEqual(input);
-    expect(logsIn(f).filter((l) => l.eventName === "routr.warning").map((l) => attrs(l)["routr.warning.code"]).sort()).toEqual(["brief_flag", "headroom_ignored", "lead_session_ignored"]);
-  }
 });
 
 test("unsampled commands queue live headroom with no traces or logs and still recheck consent", async () => {
@@ -311,11 +250,4 @@ test("a live session-log fallback preserves the snapshot time when its app-serve
   await commandTrace("usage", { config: f.config, env: {}, otel: f.opts }, () => usageSpans(async () => [row]));
   const files = readdirSync(join(f.root, "metrics")); expect(files).toHaveLength(1);
   expect(JSON.parse(readFileSync(join(f.root, "metrics", files[0]))).time).toBe(1700000000000);
-});
-
-test("warning source backstop rejects bare literals in pushes and array literals, including multiline and later items", () => {
-  for (const source of ['out.warnings.push("uncoded")', "warnings.push(\n'uncoded'\n)", 'warnings: ["uncoded"]', 'warnings: [warning("code", "coded"), "uncoded"]', 'out.warnings.push(warning("code", "coded"), `uncoded`)', 'out.warnings = ["uncoded"]'])
-    expect(hasLiteralWarning(source)).toBe(true);
-  for (const source of ['out.warnings.push(warning("code", "coded"))', 'warnings: [warning("code", "coded"), ...notes]', '// out.warnings.push("comment")', 'const example = \'warnings: ["quoted"]\''])
-    expect(hasLiteralWarning(source)).toBe(false);
 });

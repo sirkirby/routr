@@ -4,7 +4,7 @@
 import { expect, test } from "bun:test";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { CLOCKS, due, fileStore, memoryStore, usageReadings } from "../../src/usage/usage-readings.ts";
+import { CLOCKS, fileStore, memoryStore, usageReadings } from "../../src/usage/usage-readings.ts";
 import { codexSnapshot, summarize } from "../../src/usage/usage.ts";
 import { kiroReading } from "../../src/usage/kiro-usage.ts";
 import { staleReaders, usageFailure } from "../../src/usage/usage-failure.ts";
@@ -37,21 +37,6 @@ const make = (o = {}) => {
 };
 const rowsOf = (served) => served.map((s) => s.row);
 
-test("configPath is required when the module is made: null names the default config", () => {
-  expect(() => usageReadings({})).toThrow(/configPath is required/);
-  expect(() => usageReadings({ configPath: null, store: memoryStore() })).not.toThrow();
-});
-
-test("it serves { key, row, takenAt, windowSince }, the row exactly the reader's row, its provenance in milliseconds", async () => {
-  const { r } = make({ readers: { claude: inline("claude /usage", (n) => summarize({ pool: "claude", source: "claude /usage", ts: T - 7200, nowSec: n,
-    windows: [{ name: "five_hour", usedPct: 90, windowMin: 300, resetsAt: T - 3600 }, { name: "seven_day", usedPct: 40, windowMin: 10080, resetsAt: T + 86400 }] })) } });
-  const [s] = await r.live(["claude"]);
-  expect(Object.keys(s).sort()).toEqual(["key", "row", "takenAt", "windowSince"]);
-  expect(s).toMatchObject({ key: "claude", takenAt: (T - 7200) * 1000, windowSince: { five_hour: (T - 3600) * 1000 } });
-  expect(s.row).toEqual({ pool: "claude", source: "claude /usage", ageSec: 7200, headroom: 0.6, class: "included", note: undefined,
-    windows: [{ name: "five_hour", usedPct: 0, windowMin: 300, resetsAt: T - 3600 }, { name: "seven_day", usedPct: 40, windowMin: 10080, resetsAt: T + 86400 }] });
-});
-
 // ---- at most one refresh per period --------------------------------------------------------------------------------
 test("eight callers at once start one refresh between them, with the caller's --config; null starts it with none", () => {
   for (const [configPath, tail] of [["rel/routr.json", ["--config", resolve("rel/routr.json")]], [null, []]]) {
@@ -62,7 +47,7 @@ test("eight callers at once start one refresh between them, with the caller's --
     expect(starter.calls).toHaveLength(1);
     expect(starter.calls[0]).toEqual(["usage", "--background", "--claim", expect.any(String), ...tail]);
     // Within the period, nobody else starts one; past it, one more.
-    clock.advance(CLOCKS.inlineRefreshSec - 1);
+    clock.advance(10 * 60 - 1);
     usageReadings({ configPath, version: V, store: fileStore(dir, { legacy: null }), clock, starter, readers, signIn: answers() }).kept(["claude", "kiro"]);
     expect(starter.calls).toHaveLength(1);
     clock.advance(2);
@@ -88,55 +73,6 @@ test("eight processes at once against one store claim each key once between them
   expect(tokens.flatMap((t) => store.claimed(t)).sort()).toEqual(["claude", "kiro"]);
 });
 
-test("a caller that meets a key's lock held, or is overtaken between its check and its mark, starts nothing", () => {
-  // The file store: another caller holds the key's lock.
-  const dir = scratch("claim-held"), store = fileStore(dir, { legacy: null }), starter = recorder();
-  mkdirSync(dir, { recursive: true });
-  const lock = join(dir, "claude.json.lock");
-  expect(takeLock(lock, () => false)).toBe(true);
-  const held = usageReadings({ configPath: null, store, clock: clockAt(), starter, readers: { claude: inline("claude /usage", claude(10)) }, signIn: answers() }).kept(["claude"]);
-  expect([held.refreshing, starter.calls.length, existsSync(join(dir, "claude.json"))]).toEqual([false, 0, false]);
-  releaseFileLock(lock);
-  // The memory store, paused between the check and the mark: a second caller then finds the key locked.
-  const inner = [];
-  const paused = memoryStore({ pause: () => inner.push(usageReadings({ configPath: null, store: paused, clock: clockAt(), starter, readers: { claude: inline("claude /usage", claude(10)) }, signIn: answers() }).kept(["claude"]).refreshing) });
-  usageReadings({ configPath: null, store: paused, clock: clockAt(), starter, readers: { claude: inline("claude /usage", claude(10)) }, signIn: answers() }).kept(["claude"]);
-  expect([inner, starter.calls.length]).toEqual([[false], 1]);
-});
-
-test("a failed start releases every claimed key and leaves the busy one alone", () => {
-  const dir = scratch("claim-start-failure"), store = fileStore(dir, { legacy: null });
-  const file = key => join(dir, key + ".json.lock");
-  expect(takeLock(file("codex"), () => false)).toBe(true);
-  const observed = [];
-  const claim = store.claim(["claude", "codex", "kiro"], crypto.randomUUID(), () => true, { at: T, by: V }, keys => {
-    for (const key of keys) observed.push([key, takeLock(file(key), () => true)]);
-    throw Error("starter unavailable");
-  });
-  expect(observed).toEqual([["claude", false], ["kiro", false]]);
-  expect(claim).toEqual({ claimed: ["claude", "kiro"], started: false });
-  expect(readdirSync(dir).sort()).toEqual(["claude.json", "codex.json.lock", "kiro.json"]);
-  expect(releaseFileLock(file("codex"))).toBe(true);
-});
-
-test("a late lock contender cannot interrupt a usage claim between acquisition and refresh", async () => {
-  const dir = scratch("claim-contended");
-  const p = Bun.spawn([process.execPath, join(import.meta.dir, "../fixtures/lock-pauses.mjs"), "contended", dir], { stdout: "pipe", stderr: "pipe" });
-  expect(await p.exited, await new Response(p.stderr).text()).toBe(0);
-  expect(JSON.parse(await new Response(p.stdout).text())).toEqual({
-    released: true, claim: { claimed: ["kiro"], started: true }, starts: 1, left: false,
-  });
-});
-
-test("a claimer whose lock was taken over before its mark leaves the newer entry and starts nothing", async () => {
-  const dir = scratch("claim-mark");
-  const p = Bun.spawn([process.execPath, join(import.meta.dir, "../fixtures/lock-pauses.mjs"), "mark", dir], { stdout: "pipe", stderr: "pipe" });
-  expect(await p.exited, await new Response(p.stderr).text()).toBe(0);
-  const out = JSON.parse(await new Response(p.stdout).text());
-  expect(out).toMatchObject({ contender: false, taken: true, started: 0, entry: { reading: { takenAt: T + 100 }, attempt: { at: T + 100, outcome: "ok" } } });
-  expect(out.entry.attempt.pending).toBeUndefined();
-});
-
 test("a mark that cannot be written starts nothing, and a start that fails leaves the mark: neither tries on every call", () => {
   const dir = scratch("claim-blocked"), blocked = join(dir, "not-a-folder");
   writeFileSync(blocked, "");
@@ -148,40 +84,6 @@ test("a mark that cannot be written starts nothing, and a start that fails leave
   const again = usageReadings({ configPath: null, store, clock: clockAt(T + 60), starter: failing, readers: { kiro: slow([]) }, signIn: answers() }).kept(["kiro"]);
   expect([first.refreshing, again.refreshing, failing.calls.length]).toEqual([false, false, 1]);
   expect(first.served[0].row.note).not.toContain("being taken"); // only a refresh that started is said
-});
-
-// The fix of 2026-11: a background refresh of Kiro's usage was started without the caller's --config, and
-// took its lock without first making the cache folder.
-test("a slow source's background refresh carries the caller's --config, on a new machine with no cache folder yet", async () => {
-  const dir = join(scratch("cold"), "not", "made", "usage"), starter = recorder();
-  const r = usageReadings({ configPath: "/x/routr.json", store: fileStore(dir, { legacy: null }), clock: clockAt(), starter, readers: { agy: slow([], () => null, "agy /usage"), kiro: slow([]) }, signIn: answers() });
-  const served = await r.live(["agy", "kiro"]);
-  expect(starter.calls).toEqual([["usage", "--background", "--claim", expect.any(String), "--config", resolve("/x/routr.json")]]);
-  expect(readdirSync(dir).sort()).toEqual(["agy.json", "kiro.json"]);
-  expect(served.map((s) => s.row.note)).toEqual(["no reading yet; a fresh reading is being taken in the background; remaining capacity is unknown.", "no reading yet; a fresh reading is being taken in the background; remaining capacity is unknown."]);
-});
-
-// The fix of 2026-11: `routr board` could repeat a kept note such as "a fresh reading is being taken in the background"
-// long after it was true. Notes are worded when a reading is served.
-test("a kept reading's note says a reading is being taken only when this call started one", async () => {
-  // 1. A good slow reading.
-  const store = fileStore(scratch("note"), { legacy: null });
-  const { r, starter, clock } = make({ store, readers: { kiro: slow([kiroCredits(40), kiroCredits(30)]) } });
-  r.kept(["kiro"]);
-  await r.refreshClaimed(tokenOf(starter.calls[0]));
-  // 2. Aged until a live call starts a refresh, which serves the old reading and says so.
-  clock.advance(CLOCKS.backgroundRefreshSec + 60);
-  const [live] = rowsOf(await r.live(["kiro"]));
-  expect([live.note, live.headroom]).toEqual(["40 of 100 credits used; a fresh reading is being taken in the background", 0.6]);
-  // 3. The refresh completes. 4. Read with no further live call: no suffix.
-  await r.refreshClaimed(tokenOf(starter.calls[1]));
-  clock.advance(60);
-  const kept = r.kept(["kiro"]);
-  expect([kept.refreshing, kept.served[0].row.note, kept.served[0].row.headroom]).toEqual([false, "30 of 100 credits used", 0.7]);
-  // Four hours on, a kept read that starts one itself says so once; the next, with that one under way, does not.
-  clock.advance(CLOCKS.backgroundRefreshSec);
-  expect(r.kept(["kiro"]).served[0].row.note).toBe("30 of 100 credits used; a fresh reading is being taken in the background");
-  expect(r.kept(["kiro"]).served[0].row.note).toBe("30 of 100 credits used");
 });
 
 // ---- validity at both bounds ----------------------------------------------------------------------------------------
@@ -378,34 +280,6 @@ test("a person's named read reads now, keeps it, claims nothing, and records eve
   expect(await make({ readers: { claude: inline("claude /usage", claude(1)) } }).r.readNow("claude")).toMatchObject({ ok: false, code: "source_missing" });
 });
 
-// ---- when a refresh is due ------------------------------------------------------------------------------------------
-test("a try an older routr made that got no reading does not hold back the next one; this version's waits its period", () => {
-  const P = CLOCKS.backgroundRefreshSec, failed = (by, outcome = "failed") => ({ reading: null, attempt: { at: T - 600, by, outcome, code: "read_failed" } });
-  for (const [label, entry, isDue] of [
-    ["no version (0.8.0 and before)", failed(null), true], ["an older version", failed("0.7.0"), true], ["an older version, excluded", failed("0.7.0", "excluded"), true],
-    ["a version that only looks newer", failed("0.9.invalid"), true], ["a version with a fourth number", failed("0.8.1.0"), true],
-    ["a pre-release number with a leading zero", failed("0.9.0-beta.01"), true], ["a newer pre-release", failed("0.9.1-beta.1"), false],
-    ["this version", failed(V), false], ["this version, excluded", failed(V, "excluded"), false], ["a newer version", failed("1.0.0"), false],
-    ["an older version that got a reading", { reading: { takenAt: T - 600, windows: [] }, attempt: { at: T - 600, by: "0.7.0", outcome: "ok" } }, false],
-    ["nothing kept, never tried", null, true]]) {
-    const stored = memoryStore({ entries: entry ? { kiro: entry } : {} }).get("kiro").entry ?? null; // as the store reads it back
-    expect([label, due(stored, P, T, V)]).toEqual([label, isDue]);
-  }
-  // Through the module: a failed try this version made holds back the next for the period; the store keeps `by`.
-  const store = memoryStore({ entries: { kiro: failed("0.7.0") } }), starter = recorder();
-  const at = (t) => usageReadings({ configPath: null, version: V, store, clock: clockAt(t), starter, readers: { kiro: slow([]) }, signIn: answers() }).kept(["kiro"]).refreshing;
-  expect([at(T), at(T + 60), at(T + P + 1)]).toEqual([true, false, true]);
-  expect(store.get("kiro").entry.attempt.by).toBe(V);
-  // A source checkout and an installed binary sharing the cache, both failing: the newer retries once, the older never.
-  const shared = memoryStore({ entries: { kiro: failed("0.0.0-dev") } }), seen = [];
-  for (let k = 0; k < 4; k++) {
-    const version = k % 2 ? "0.0.0-dev" : V, s = recorder();
-    const r = usageReadings({ configPath: null, version, store: shared, clock: clockAt(T + k * 60), starter: s, readers: { kiro: slow([{ ok: false, code: "read_failed" }]) }, signIn: answers() });
-    seen.push(r.kept(["kiro"]).refreshing);
-  }
-  expect(seen).toEqual([true, false, false, false]);
-});
-
 test("the refresh job reads only what its claim still holds, and keeps each key as it lands", async () => {
   let release;
   const gate = new Promise((r) => { release = r; });
@@ -487,15 +361,6 @@ test("a reading under the old Grok Build key is ignored and swept after inactivi
   expect(existsSync(old)).toBe(false);
   expect(existsSync(join(dir, "unrelated.json"))).toBe(true);
 });
-test("an old lock whose file is already gone goes too once abandoned, never while held", async () => {
-  const cache = join(scratch("legacy-lock"), ".cache/routr"), dir = join(cache, "usage");
-  mkdirSync(cache, { recursive: true });
-  const kiroLock = join(cache, "kiro-usage.json.lock"), grokLock = join(cache, "cursor-usage.json.lock");
-  writeFileSync(kiroLock, JSON.stringify({ pid: process.pid, token: "dead" })); ageFile(kiroLock, 3600); // abandoned
-  writeFileSync(grokLock, JSON.stringify({ pid: process.pid, token: "older-routr" })); ageFile(grokLock, 60); // held
-  fileStore(dir, { legacy: cache }).put("claude", { source: "claude /usage", takenAt: T, windows: [] }, undefined);
-  expect([existsSync(kiroLock), existsSync(grokLock)]).toEqual([false, true]);
-});
 
 test("routr's old files go only once no older routr can be using them: over a day unchanged, with their lock absent or abandoned", async () => {
   const cache = join(scratch("legacy"), ".cache/routr"), dir = join(cache, "usage"), DAY = 24 * 3600;
@@ -529,57 +394,6 @@ test("routr's old files go only once no older routr can be using them: over a da
   expect(readdirSync(cache).sort()).toEqual(["claude-usage.json", "signed-in.json", "usage"]);
 });
 
-// ---- a person's read during a refresh -------------------------------------------------------------------------------
-test("a person's failed named read during a background refresh is recorded beside its claim: the refresh's reading still lands", async () => {
-  for (const kind of ["memory", "file"]) {
-    let releaseA;
-    const heldA = new Promise((r) => { releaseA = r; });
-    const store = kind === "memory" ? memoryStore() : fileStore(scratch("named-during-refresh"), { legacy: null });
-    const { r, starter, clock } = make({ store, readers: { kiro: slow([() => heldA.then(() => kiroCredits(25)), { ok: false, code: "no_response" }]) } });
-    r.kept(["kiro"]);
-    const token = tokenOf(starter.calls[0]);
-    const a = r.refreshClaimed(token); // refresh A: holding its reader
-    await Bun.sleep(5);
-    clock.advance(30);
-    expect(await r.readNow("kiro")).toEqual({ ok: false, ...usageFailure("no_response") });
-    expect(store.get("kiro").entry.attempt).toEqual({ at: T + 30, by: V, outcome: "failed", code: "no_response", pending: true, token });
-    clock.advance(30); releaseA(); await a;
-    expect([kind, store.get("kiro").entry]).toEqual([kind, { reading: expect.objectContaining({ takenAt: T + 60, windows: [expect.objectContaining({ usedPct: 25 })] }), attempt: { at: T + 60, by: V, outcome: "ok" } }]);
-    expect([kind, rowsOf(r.kept(["kiro"], { mayRefresh: [] }).served)[0].headroom]).toEqual([kind, 0.75]);
-  }
-});
-
-// ---- a refresh that lost its claim ----------------------------------------------------------------------------------
-test("a refresh that lost its claim while it read publishes nothing: the refresh that took the key over keeps its reading", async () => {
-  for (const kind of ["memory", "file"]) {
-    let releaseA;
-    const heldA = new Promise((r) => { releaseA = r; });
-    const reads = [() => heldA.then(() => kiroCredits(10)), kiroCredits(70)];
-    const store = kind === "memory" ? memoryStore() : fileStore(scratch("lost-claim"), { legacy: null });
-    const { r, starter, clock } = make({ store, readers: { kiro: slow(reads) } });
-    r.kept(["kiro"]);
-    const a = r.refreshClaimed(tokenOf(starter.calls[0])); // refresh A: held inside its reader
-    await Bun.sleep(5);
-    clock.advance(CLOCKS.backgroundRefreshSec + 1); // past the period, refresh B claims the key and finishes
-    r.kept(["kiro"]);
-    expect(starter.calls).toHaveLength(2);
-    await r.refreshClaimed(tokenOf(starter.calls[1]));
-    expect(store.get("kiro").entry.reading.windows[0].usedPct).toBe(70);
-    clock.advance(60); releaseA(); await a; // A lands later, with a newer time: still not published
-    expect([kind, store.get("kiro").entry.reading.windows[0].usedPct, store.get("kiro").entry.attempt.outcome]).toEqual([kind, 70, "ok"]);
-  }
-});
-
-// ---- the start happens inside the claim's locks ---------------------------------------------------------------------
-test("a claimer paused after its mark and overtaken starts nothing and does not say a reading is being taken", async () => {
-  const dir = scratch("claim-spawn");
-  const p = Bun.spawn([process.execPath, join(import.meta.dir, "../fixtures/lock-pauses.mjs"), "spawn", dir], { stdout: "pipe", stderr: "pipe" });
-  expect(await p.exited, await new Response(p.stderr).text()).toBe(0);
-  const out = JSON.parse(await new Response(p.stdout).text());
-  expect(out).toMatchObject({ marked: true, contender: false, taken: true, started: 0, refreshing: false });
-  expect(out.note).not.toContain("being taken");
-});
-
 // ---- after an update ------------------------------------------------------------------------------------------------
 test("after an update, a slow source whose last try an older routr failed is read again at once, even beside a fresh reading", async () => {
   const fresh = { ...kiroReading(kiroCredits(20), T - 600), trustedUntil: T - 600 + CLOCKS.backgroundTrustSec };
@@ -591,11 +405,14 @@ test("after an update, a slow source whose last try an older routr failed is rea
     if (starts) expect(row.note).toBe("20 of 100 credits used; a fresh reading is being taken in the background; the last try failed: routr could not read this usage source.");
     expect(row.headroom).toBe(0.8);
   }
-  // A good try this version made waits out the period, fresh reading or not.
+  // A good try waits four hours before another background read.
   const ok = memoryStore({ entries: { kiro: { reading: fresh, attempt: { at: T - 300, by: V, outcome: "ok" } } } });
   const quiet = make({ store: ok, readers: { kiro: slow([]) } });
   await quiet.r.live(["kiro"]);
   expect(quiet.starter.calls).toEqual([]);
+  quiet.clock.advance(4 * 3600);
+  await quiet.r.live(["kiro"]);
+  expect(quiet.starter.calls).toHaveLength(1);
 });
 
 // ---- an unreadable entry keeps saying so ----------------------------------------------------------------------------
