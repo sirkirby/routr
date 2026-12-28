@@ -42,7 +42,9 @@ export async function claudeSession(cwd: string, { env = process.env, clock = Da
   const server = () => !envOn(env, "CLAUDE_CODE_CHILD_SESSION");
   if (!isAbsolute(cwd) || !session || parent <= 1 || !independent()) return;
   const project = projectStore(cwd, clock, "claude"), { path } = project;
-  const generation = await retryBusy(() => project.edit(s => s.participation?.generation), opening ? { until: deadline, signal: opening } : "mail");
+  // A hook's first look shares the three seconds its later steps have, so a busy project ends it there.
+  const generation = await retryBusy(() => project.edit(s => s.participation?.generation), opening ? { until: deadline, signal: opening } : "mail",
+    opening ? undefined : async () => performance.now() < opened + 3000);
   if (!generation) return;
   const origin = { harness: "claude", session };
   const route = createHash("sha256").update(JSON.stringify([project.project, generation, path, session, parent])).digest("hex");
