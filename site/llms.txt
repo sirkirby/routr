@@ -16,6 +16,6 @@ A decision model (TypeSafe's Jev by default) reads the task and later checks the
 
 - [Account ranking](https://raw.githubusercontent.com/sirkirby/routr/main/docs/ranking.md): Eligibility, reserves, resets and fallback rules.
 - [Evidence](https://raw.githubusercontent.com/sirkirby/routr/main/docs/evidence.md): Evaluation methods, results and limitations.
-- [Guarantees](https://raw.githubusercontent.com/sirkirby/routr/main/docs/guarantees.md): What routr reads, writes, sends and removes.
+- [Guarantees](https://raw.githubusercontent.com/sirkirby/routr/main/docs/guarantees.md): What routr reads, writes, sends and removes, including local teams, where lead agents in one Git project exchange mail.
 - [CLI contracts](https://raw.githubusercontent.com/sirkirby/routr/main/docs/contracts.md): Command inputs and outputs.
 - [Source](https://github.com/sirkirby/routr): MIT license and release history.

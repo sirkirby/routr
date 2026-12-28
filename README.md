@@ -153,6 +153,26 @@ for a later reinstall unless you choose `--purge`. Finish each worker with `rout
 Uninstall refuses while a worker's run folder remains under your home folder; it does not look in a folder
 `ROUTR_HOME` named ([guarantees](docs/guarantees.md)).
 
+## Local teams
+
+When more than one lead agent works in the same Git project on your machine, routr lets them see each other
+and exchange mail, so two sessions do not land colliding changes without knowing. It works for Claude Code
+and Codex leads started fresh in any terminal. There is no server: the mail is files under routr's own
+state folder on your machine.
+
+- **A roster.** Each lead sees the other leads in the project, each with a one-line purpose it sets itself.
+- **Mail.** A lead sends another lead a note or a question and reads the answer. A message is correspondence:
+  it authorizes nothing, and each lead still follows its own person.
+- **Told at the next prompt.** Nothing wakes an idle lead. At its next prompt, routr tells it that mail is
+  waiting or that the leads listed changed.
+- **Workers that can ask.** A Claude Code lead can start a worker that asks it a question while it works,
+  and can allow two of its workers to exchange notes.
+
+Setup turns this on for the harnesses you choose; `routr team enable`, `routr team enable codex` and their
+`disable` forms do it later, and `routr team exclude` keeps one project out.
+[Guarantees](docs/guarantees.md) says what is registered and what is stored, and for how long;
+[local team settings](docs/contracts.md#local-team-settings) has the commands.
+
 ## The loop
 
 1. **Plan.** The lead asks `routr dispatch < task.md`, on the exact task it will hand over, and gets a fixed set of narrow facts about it, plus
