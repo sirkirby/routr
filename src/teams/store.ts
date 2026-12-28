@@ -72,7 +72,7 @@ function valid(value: unknown, project: string, loading = false): value is State
     keys.push("permits");
   }
   return exact(s, keys) && s.format === 1 && s.project === project && validMembers(s.members) &&
-    !s.members.some(m => m.route && !(m.announcements ? s.codex || loading && s.participation : s.participation)) &&
+    !s.members.some(m => m.route && !(m.harness ? s.codex || loading && s.participation : s.participation)) &&
     validPairs(s.pairs, s.members) && validMail(s.messages, s.members, s.pairs);
 }
 // The snapshot points at immutable batches of replay digests. Write the

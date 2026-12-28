@@ -26,26 +26,26 @@ export function validParticipation(value: unknown): value is Participation {
 type Choice = { members: Member[]; codex?: string; participation?: Participation; excluded?: true };
 // A fresh session may announce itself without proving ownership of any
 // worker or acquiring an existing participant's address.
-export function joinAnnouncements(s: Choice, who: Caller, route: string, now: number, archived: Archived) {
+export function joinCodex(s: Choice, who: Caller, route: string, now: number, archived: Archived) {
   if (!s.codex || s.excluded || who.role !== "lead" || !digest(route) || retiredSession(who, archived) ||
     s.members.some(m => m.route === route || sameSession(m, who))) return;
   const result = join(s.members, who, now, undefined, archived);
   if (result.state !== "joined") return;
   const me = current(s.members, who, now);
-  me.announcements = true;
+  me.harness = "codex";
   me.route = route;
   return me.id;
 }
 
 export function withdraw(s: Choice, harness?: "claude" | "codex") {
   for (const m of s.members)
-    if (m.route && (!harness || harness === (m.announcements ? "codex" : "claude"))) end(s.members, m);
+    if (m.route && (!harness || harness === (m.harness ? "codex" : "claude"))) end(s.members, m);
   if (harness !== "codex") delete s.participation;
   if (harness !== "claude") delete s.codex;
 }
 export function followInstallation(s: Choice, installation: string | null, codex: string | null) {
   if (s.participation?.installation && s.participation.installation !== installation) withdraw(s, "claude");
-  // Earlier snapshots allowed announcements under the Claude choice alone.
+  // Earlier snapshots allowed Codex leads under the Claude choice alone.
   // Read them to preserve the other addresses and mail, never as Codex opt-in.
   if (!s.codex || s.codex !== codex) withdraw(s, "codex");
   if (installation && !s.excluded && !s.participation)

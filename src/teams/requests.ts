@@ -58,10 +58,10 @@ const subject = (s: State, me: Member, call: Operation) =>
   call.name === "peers" ? pair(s.pairs, call.key, call.to)?.grant ?? pairSubject(call.key, call.to) :
   call.name === "message" || call.name === "launch_worker" ? me.id : call.key ?? me.id;
 const questions = (s: State, me: Member) => inbox(s, me, "open").filter(m => m.request);
-export const announcementNames = ["roster", "describe", "status", "cancel", "inbox", "read", "ack", "message", "requests", "reply"];
+export const codexNames = ["roster", "describe", "status", "cancel", "inbox", "read", "ack", "message", "requests", "reply"];
 function eligible(s: State, me: Member, call: Operation) {
   // A Codex lead has no workers. Mail to its empty team finds no recipient.
-  if (me.announcements && !announcementNames.includes(call.name)) return false;
+  if (me.harness && !codexNames.includes(call.name)) return false;
   if (call.name === "peers" || call.name === "peer_history") return !me.worker;
   if (call.name === "peer_note") return !!me.worker && !!pair(s.pairs, me.id, call.to)?.active &&
     s.members.some(owner => owner.id === me.worker?.owner && owner.status === "open");

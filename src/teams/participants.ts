@@ -10,7 +10,9 @@ export type Caller = Origin & { instance: string } & ({ role: "lead" } | { role:
 export type Reservation = Origin & { run: string; name: string; isolated: boolean };
 type Launch = "reserved" | "blocked" | "uncertain" | "accepted" | "refused";
 type Worker = { run: string; name: string; owner: string; isolated: boolean; launch: Launch; turn: number; stale?: true; drained?: true; notice: string | null };
-export type Member = { id: string; route?: string; hook?: string; pause?: string; announcements?: true; roster?: string; session: string; instance: string | null; retired: string[]; seen: number;
+// harness marks a lead whose calls are proven one by one (Codex). A Claude
+// Code session, bound by its process, has none.
+export type Member = { id: string; route?: string; hook?: string; pause?: string; harness?: "codex"; roster?: string; session: string; instance: string | null; retired: string[]; seen: number;
   description: string; status: "open" | "detached" | "conflict" | "ended"; worker: Worker | null };
 export const identifier = (v: unknown): v is string => typeof v === "string" && /^[a-f0-9]{32}$/.test(v);
 export const newId = () => randomUUID().replaceAll("-", "");
@@ -47,13 +49,13 @@ function validMember(value: unknown): value is Member {
   if (Object.hasOwn(m, "route") && (!digest(m.route) || m.status === "ended" || m.worker !== null && !m.instance)) return false;
   // A Claude lead keeps its server route. After /clear only the current
   // hook route can approve a call. A paused address never accepts calls.
-  const lead = m.worker === null && !m.announcements && digest(m.route) && (m.status === "open" || m.status === "detached");
+  const lead = m.worker === null && !m.harness && digest(m.route) && (m.status === "open" || m.status === "detached");
   if (Object.hasOwn(m, "hook") && (!lead || !digest(m.hook) || m.hook === m.route)) return false;
   if (Object.hasOwn(m, "pause") && (!lead || m.status !== "detached" || m.pause !== "exit" && !digest(m.pause))) return false;
-  if (Object.hasOwn(m, "roster") && (!m.announcements || !digest(m.roster))) return false;
+  if (Object.hasOwn(m, "roster") && (!m.harness || !digest(m.roster))) return false;
   // Keep the restriction after retirement so stored deliveries can still be checked.
-  if (Object.hasOwn(m, "announcements") && (m.announcements !== true || m.worker !== null || !m.route && m.status !== "ended")) return false;
-  return exact(m, ["id", ...(m.hook ? ["hook"] : []), ...(m.pause ? ["pause"] : []), ...(m.route ? ["route"] : []), ...(m.announcements ? ["announcements"] : []), ...(m.roster ? ["roster"] : []), "session", "instance", "retired", "seen", "description", "status", "worker"]) &&
+  if (Object.hasOwn(m, "harness") && (m.harness !== "codex" || m.worker !== null || !m.route && m.status !== "ended")) return false;
+  return exact(m, ["id", ...(m.hook ? ["hook"] : []), ...(m.pause ? ["pause"] : []), ...(m.route ? ["route"] : []), ...(m.harness ? ["harness"] : []), ...(m.roster ? ["roster"] : []), "session", "instance", "retired", "seen", "description", "status", "worker"]) &&
     identifier(m.id) && digest(m.session) && (digest(m.instance) || m.instance === null && m.worker !== null) &&
     Array.isArray(m.retired) && m.retired.every(digest) && unique(m.retired) && (m.instance === null || !m.retired.includes(m.instance)) &&
     timestamp(m.seen) && description(m.description) && (m.status === "open" || m.status === "detached" && digest(m.route) || m.status === "conflict" || m.status === "ended") &&
@@ -65,7 +67,7 @@ function validMember(value: unknown): value is Member {
 }
 export function validMembers(value: unknown): value is Member[] {
   if (!Array.isArray(value) || !value.every(validMember)) return false;
-  const leads = new Set(value.filter((m) => !m.worker && !m.announcements).map((m) => m.id));
+  const leads = new Set(value.filter((m) => !m.worker && !m.harness).map((m) => m.id));
   return unique(value.flatMap(m => m.route ? m.hook ? [m.route, m.hook] : [m.route] : [])) && unique(value.map((m) => m.session)) && unique(value.map((m) => m.id)) &&
     unique(value.flatMap((m) => m.worker ? [m.worker.run] : [])) &&
     unique(value.flatMap((m) => m.worker && m.status !== "ended" ? [m.worker.name] : [])) &&
@@ -85,7 +87,7 @@ export function memberReserve(members: Member[], archive?: string, { clear = tru
   for (const m of members) {
     if (m.status !== "ended") {
       bytes += "conflict".length - m.status.length + digits - String(m.seen).length;
-      if (clear && m.route && !m.worker && !m.announcements) {
+      if (clear && m.route && !m.worker && !m.harness) {
         if (!m.hook) bytes += ',"hook":""'.length + 64;
         bytes += m.pause ? 64 - m.pause.length : ',"pause":""'.length + 64;
       }
@@ -158,7 +160,7 @@ export function endRoute(members: Member[], origin: Origin, route: string, archi
 // Only a verified replacement on the original route may reopen the inbox.
 // Retire the old instance so its in-flight calls and grants cannot follow.
 export function reconnect(m: Member, route: string, who: Caller, now: number, archived: Archived) {
-  if (m.announcements || m.pause || m.status !== "detached" || m.route !== route || !sameSession(m, who) || who.role !== "lead" ||
+  if (m.harness || m.pause || m.status !== "detached" || m.route !== route || !sameSession(m, who) || who.role !== "lead" ||
     !m.instance || now < m.seen) return false;
   const next = instance(who.instance);
   if (m.instance === next || m.retired.includes(next) || archived(retiredInstance(m, next))) return false;
@@ -172,9 +174,9 @@ export function reconnect(m: Member, route: string, who: Caller, now: number, ar
 export function join(members: Member[], who: Caller, now: number, previous: string | undefined, archived: Archived) {
   const next = instance(who.instance);
   let m = find(members, who);
-  // Announcement routes admit fresh sessions only. A generic join has no
+  // A Codex route admits fresh sessions only. A generic join has no
   // proof of succession and must leave the current recipient reachable.
-  if (m?.announcements) throw new Error("announcement session");
+  if (m?.harness) throw new Error("codex session");
   if (!m) {
     if (previous !== undefined || retiredSession(who, archived)) throw new Error("unknown session");
     m = fresh(session(who), null);
@@ -253,7 +255,7 @@ export function end(members: Member[], me: Member) {
   }
 }
 export function reserve(members: Member[], me: Member, spec: Reservation, archived: Archived) {
-  if (me.worker || me.announcements || !identifier(spec.run) || !name(spec.name) || typeof spec.isolated !== "boolean") throw new Error("invalid reservation");
+  if (me.worker || me.harness || !identifier(spec.run) || !name(spec.name) || typeof spec.isolated !== "boolean") throw new Error("invalid reservation");
   const key = session(spec), prior = members.find((m) => m.worker?.run === spec.run);
   if (prior?.worker && prior.worker.owner === me.id && prior.session === key && prior.worker.name === spec.name &&
     prior.worker.isolated === spec.isolated && prior.status === "open" && prior.worker.launch === "reserved") return prior.id;

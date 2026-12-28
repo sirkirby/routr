@@ -4,7 +4,7 @@ import { fields } from "../platform/fields.ts";
 import { ROUTR_VERSION } from "../platform/version.ts";
 import { launchSchema } from "./worker-launch.ts";
 import { identifier } from "./participants.ts";
-import { announcementNames } from "./requests.ts";
+import { codexNames } from "./requests.ts";
 import type { codexSession } from "./codex-session.ts";
 import type { workerEndpoint } from "./claude-worker.ts";
 import type { claudeSession } from "./claude-session.ts";
@@ -63,7 +63,7 @@ const withoutWorkers: Record<string, string> = {
   message: "Send to one lead's address or to other project leads (project). Use a fresh roster key and reuse it only for an exact retry.",
   reply: "Answer another local lead. Read the question first and use its message ID.",
 };
-const announcementTools = tools.filter(t => announcementNames.includes(t.name)).map(t => {
+const codexTools = tools.filter(t => codexNames.includes(t.name)).map(t => {
   const properties: Record<string, unknown> = { ...t.inputSchema.properties };
   delete properties.callId;
   return { name: t.name, description: withoutWorkers[t.name] ?? t.description, inputSchema: { ...t.inputSchema, properties } };
@@ -167,7 +167,7 @@ function protocol(endpoint: Endpoint, codex?: ReturnType<typeof codexSession> | 
       if (phase !== "ready") return error(id, -32600, "Initialization required");
       if (method !== "tools/list" && method !== "tools/call") return error(id, -32601, "Method not found");
       const connection = await pending;
-      const catalog = codex !== undefined ? announcementTools : connection && "role" in connection && connection.role === "worker" ? workerTools : tools;
+      const catalog = codex !== undefined ? codexTools : connection && "role" in connection && connection.role === "worker" ? workerTools : tools;
       if (method === "tools/list") {
         if ("cursor" in args) return invalid();
         return reply({ tools: await (codex ?? connection)?.available() ? catalog : [] });

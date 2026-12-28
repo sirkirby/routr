@@ -2,7 +2,7 @@ import { expect } from "bun:test";
 import { alpha, beta, fixture, lead, spec, test } from "./fixture.mjs";
 import { automatic, excludeProject, projectStore } from "../../src/teams/store.ts";
 import { active, newId, projectLeads, validMembers } from "../../src/teams/participants.ts";
-import { joinAnnouncements } from "../../src/teams/participation.ts";
+import { joinCodex } from "../../src/teams/participation.ts";
 import { messageKey, submit } from "../../src/teams/mail.ts";
 import { approveRequest, invokeRequest } from "../../src/teams/requests.ts";
 
@@ -15,7 +15,7 @@ function setup() {
   automatic(true, "codex");
   const project = projectStore(peer, clock), edit = project.edit;
   const first = api.join(alpha).participant, second = api.join(beta).participant;
-  const enroll = () => edit((s, now, archived) => joinAnnouncements(s, reader, route, now, archived));
+  const enroll = () => edit((s, now, archived) => joinCodex(s, reader, route, now, archived));
   const address = enroll();
   expect(address).toBeString();
   const send = (to, request = false, who = alpha) =>
@@ -55,8 +55,8 @@ test("a Codex lead exchanges notices, questions and answers with other leads, pr
 });
 
 test("a Codex lead cannot run worker operations, and an existing lead cannot become one", async () => {
-  const { api, clock, member, project, permit, edit, reserve } = setup();
-  expect(edit((s, now, archived) => joinAnnouncements(s, alpha, newId() + newId(), now, archived))).toBeUndefined();
+  const { api, member, project, permit, edit, reserve } = setup();
+  expect(edit((s, now, archived) => joinCodex(s, alpha, newId() + newId(), now, archived))).toBeUndefined();
   for (const name of ["peer_history", "progress", "retire_worker", "reply_and_notify", "peers"]) expect(permit(name)).toBeUndefined();
   const launch = launchArgs(project.path);
   expect(permit("launch_worker", launch)).toBeUndefined();
@@ -69,7 +69,7 @@ test("a Codex lead cannot run worker operations, and an existing lead cannot bec
   expect(api.roster(alpha)).toHaveLength(3);
 });
 
-test("exclusion and disable retire announcement recipients even with pending reads", () => {
+test("exclusion and disable retire Codex leads even with pending reads", () => {
   for (const global of [false, true]) {
     const { api, cwd, peer, send, address, enroll, clock } = setup();
     const receipt = send("project");
@@ -89,7 +89,7 @@ test("a stored Codex lead with an unsupported marker or a worker of its own is r
   const restricted = members.find(m => m.id === address);
   const worker = members.find(m => m.worker);
   expect(validMembers(members)).toBe(true);
-  for (const value of [false, "yes", null]) expect(validMembers([{ ...restricted, announcements: value }])).toBe(false);
+  for (const value of [true, "claude", null]) expect(validMembers([{ ...restricted, harness: value }])).toBe(false);
   expect(validMembers([restricted, { ...worker, worker: { ...worker.worker, owner: address } }])).toBe(false);
 });
 
@@ -106,7 +106,7 @@ for (const name of ["progress", "launch_worker"]) {
     });
     expect(callId).toBeString();
     // A malformed snapshot can retain a grant issued before the scope changed.
-    edit((s, now) => { member(s, now).announcements = true; });
+    edit((s, now) => { member(s, now).harness = "codex"; });
     let started = false;
     const use = () => invokeRequest(project, member, async () => true, name, { callId, ...args },
       { start: async () => { started = true; } });
@@ -117,7 +117,7 @@ for (const name of ["progress", "launch_worker"]) {
   });
 }
 
-test("rejected announcement starts never change the project roster", () => {
+test("rejected Codex starts never change the project roster", () => {
   const { edit, clock } = setup();
   const state = edit(s => s);
   const fresh = lead("fresh"), next = newId() + newId();
@@ -131,24 +131,24 @@ test("rejected announcement starts never change the project roster", () => {
     [{}, { ...reader, instance: "replacement" }, next, false],
   ]) {
     const attempt = { ...structuredClone(state), ...change };
-    expect(joinAnnouncements(attempt, who, key, clock(), () => retired)).toBeUndefined();
+    expect(joinCodex(attempt, who, key, clock(), () => retired)).toBeUndefined();
     expect(attempt.members).toEqual(state.members);
   }
 });
 
-test("a generic join or resume cannot displace an announcement session with mail waiting", () => {
+test("a generic join or resume cannot displace a Codex session with mail waiting", () => {
   const { api, send, edit, member, address } = setup();
   const pending = send("project");
   const replacement = { ...reader, instance: "replacement" };
   for (const previous of [undefined, reader.instance]) {
     expect(() => api.join(replacement, previous)).toThrow();
-    expect(edit((s, now) => member(s, now))).toMatchObject({ id: address, route, announcements: true, status: "open" });
+    expect(edit((s, now) => member(s, now))).toMatchObject({ id: address, route, harness: "codex", status: "open" });
     expect(() => api.inbox(replacement)).toThrow();
     expect(api.inbox(reader)).toMatchObject([{ message_id: pending.message_id, read: false }]);
   }
 });
 
-test("a full announcement address cannot block a project notice to other leads", () => {
+test("a full Codex inbox cannot block a project notice to other leads", () => {
   const { edit, address, send, second, api } = setup();
   edit((s, now) => {
     const me = active(s.members, alpha, now);

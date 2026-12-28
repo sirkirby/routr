@@ -288,7 +288,7 @@ test("a damaged Claude setting leaves Codex approvals and exclusion available", 
   expect(await a.start()).toBeUndefined();
 });
 
-test("reading an earlier shared enrollment retires only the legacy announcement address", async () => {
+test("reading an earlier shared enrollment retires only the legacy Codex address", async () => {
   const f = fixture(), a = client(f);
   automatic(true);
   automatic(true, "codex");
@@ -305,7 +305,7 @@ test("reading an earlier shared enrollment retires only the legacy announcement 
   expect(f.api.roster(alpha).map(m => m.participant)).toContain(second);
   const state = JSON.parse(readFileSync(f.file, "utf8"));
   expect(state.participation.generation).toBe(first);
-  expect(state.members.find(m => m.announcements).status).toBe("ended");
+  expect(state.members.find(m => m.harness).status).toBe("ended");
   expect(await a.use("roster")).toBeUndefined();
   expect(excludeProject(f.cwd, true, f.clock)).toBe(true);
 });
