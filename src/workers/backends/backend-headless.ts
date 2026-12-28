@@ -283,6 +283,7 @@ export function stoppedAs(me: Worker, { p, read, pgid, left, reply }: {p: Probe;
   return ({ state: p.state === "unreachable" ? "unreachable" : "lost", ok: false, said, warnings, next });
 }
 export const headless = {
+  start: launchHeadless,
   // A run folder a holder has claimed a generation in: what decides where a worker whose record cannot be read runs.
   owns: (dir: string) => generations(dir).length > 0,
   follows: () => null,

@@ -12,7 +12,7 @@ import { readJsonFile, writeJsonAtomic } from "../../platform/state-files.ts";
 import { unreadableWhy } from "../worker-record.ts";
 import type { Worker, Context, Look, Stop } from "../adapters.ts";
 import { RUN_FILE, SILENT_MS, unreported, silentWhy, addressOf, readStep, followSteps, observeTerminal,
-  sendToTerminal, endTerminal, runRecord, sessionNow } from "./backend-terminal.ts";
+  sendToTerminal, endTerminal, runRecord, sessionNow, launchTerminal } from "./backend-terminal.ts";
 
 const SEND_FILE = "send.json", MESSAGE_FILE = "message";
 type RecordHere = NonNullable<Worker["record"]>;
@@ -39,6 +39,7 @@ const cleanupStep = (w: RecordHere, state: string) => runNext(`${w.name}'s termi
 // `me` and `ctx` as the worker module gives them (backend-headless.ts says what each holds). Only watch stays on the
 // worker's own terminal.
 export const terminal = {
+  start: launchTerminal,
   // The runner's record in the run folder: what decides where a worker whose record cannot be read runs.
   owns: (dir: string) => existsSync(join(dir, RUN_FILE)),
   follows: (me: Worker, op: string) => {

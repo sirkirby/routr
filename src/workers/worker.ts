@@ -1,6 +1,6 @@
 // The worker module: what the worker commands do to one worker, whatever runs it. `workers()` finds workers by name in a
 // record store; each Worker looks, sends, stops and checks it is still itself through the adapter for its backend,
-// chosen from its record in one table (ADAPTERS), and nowhere else after launch. Looking follows the name: the record
+// chosen from its record in one table (ADAPTERS), and nowhere else: launch starts a worker through the same table. Looking follows the name: the record
 // there now. Acting follows the identity: the record an action starts with, its id checked where it acts. What a backend's own files and
 // processes say (a holder's probe states and replies, hc's answers) is classified inside its adapter: a command gets
 // fixed codes, routr's own words, paths and checked numbers, never text from outside. A refusal is a `Refused`, carrying

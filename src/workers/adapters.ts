@@ -5,6 +5,9 @@ import type { executionFor } from "../launch/backends.ts";
 import type { client } from "../platform/hc.ts";
 import type { recordStore, ManagedRecord } from "./worker-record.ts";
 import type { notReady } from "../harnesses/harnesses.ts";
+import type { plan } from "../harnesses/start-plan.ts";
+import type { LaunchArgs, Options } from "../launch/launch.ts";
+import type { LaunchResult, Outcome } from "../launch/launch-answer.ts";
 
 type Backend = ReturnType<typeof executionFor>;
 export type Worker = {
@@ -32,7 +35,15 @@ type Action = { ok: boolean; said: string; next: readonly Step[] };
 export type Stop = Action & { state: "stopped" | "absent" | "lost" | "unknown" | "unreachable" | "still_exiting"; warnings: readonly string[] };
 type Session = { session: string } | { missing: string } | null;
 import type { Step } from "../cli/next.ts";
+// What launch hands the backend it starts a worker in: one set for every backend, and each takes what it needs.
+// `args`: the launch's own arguments, for a command that repeats it. `assigned`: the session id launch gave the harness.
+type Plan = ReturnType<typeof plan>;
+export type Start = Required<Pick<Options, "env" | "ready" | "settings" | "spawn" | "run" | "sleep" | "now" | "self">> & Pick<Options, "enroll" | "stage" | "hc"> &
+  { args: string[]; ledger: string | null; assigned: string | null; prompt: string | null; p: Plan; planFor(cwd: string): Plan; checkListed(): Promise<void> };
 type Adapter<View> = {
+  // Start a worker here. The launch's answer is filled in as it goes; a failure is reported in it, not thrown past
+  // what the start had already done.
+  start(o: LaunchArgs, out: LaunchResult, launch: Start): Promise<Outcome>;
   owns(dir: string): boolean;
   session?(worker: Worker, done: { worktree?: string }): Session | Promise<Session>;
   beforeSend?(worker: Worker): string[];
