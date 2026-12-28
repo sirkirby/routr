@@ -18,6 +18,9 @@ delete process.env.HERDR_ENV;
 for (const k of ["CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID", "CURSOR_CONVERSATION_ID", "ANTIGRAVITY_CONVERSATION_ID"]) delete process.env[k];
 // Run from a terminal of the Herdr app, a launch would otherwise go to its terminal backend, and to the real hc.
 for (const k of ["HC_TERMINAL_ID", "HC_TERMINAL_SOCKET", "HC_SCOPE"]) delete process.env[k];
+// A folder the caller's own harness was pointed at (an extra account, a routr worker's account) is not the fixture's.
+const { HARNESSES } = await import("../src/harnesses/harnesses.ts");
+for (const h of Object.values(HARNESSES)) if (h.folder?.variable) delete process.env[h.folder.variable];
 delete process.env.ROUTR_HOME; // routr's folders are under each test's scratch home, never a folder the maintainer named
 process.env.ROUTR_NO_REFRESH = "1"; // no detached usage refresh, and nothing written to the real cache
 process.env.ROUTR_NO_UPDATE = "1";  // no release lookup, and no detached updater

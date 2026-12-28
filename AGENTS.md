@@ -121,7 +121,7 @@ page and its tests in the same PR.
 
 For release preparation, publication or verification, read [.agents/skills/routr-release/SKILL.md](.agents/skills/routr-release/SKILL.md).
 
-Merging to `main` only runs tests. A release happens when a `vX.Y.Z` tag is pushed (`-alpha.N` / `-beta.N` / `-rc.N`
+Merging to `main` releases nothing. A release happens when a `vX.Y.Z` tag is pushed (`-alpha.N` / `-beta.N` / `-rc.N`
 for a pre-release). The tag is the ONLY place a version is set: the repository's version fields stay `0.0.0-dev` and
 are stamped from the tag at build time (CONTRIBUTING.md lists them). Never commit a real version. Reviewed
 `docs/releases/<tag>.md` supplies upgrade guidance; commit subjects supply the generated change list. Write both for
