@@ -187,13 +187,14 @@ export function windowsCommand(cmd: string, args: string[] = [], { env = process
 // only the child is killed, and not through here. `via` and `after` are test seams.
 const KILL_GRACE_MS = 2000;
 const alive = (child: ChildProcess) => child.exitCode == null && child.signalCode == null;
-// A child that comes back from its start already ended. Node never does this: an exit is told on a later turn,
-// after the caller has put its listeners on. Bun 1.4.3 on macOS can, when this process was held up for the child's
-// whole life: the child holds its exit code, its streams are closed, no event follows and what it printed is gone
-// (2026-12-28, a three-core machine running three test workers: 6 children in about 120 runs of the test suite, each
-// with exit code 0 at the return of the start and no event in the five seconds after; none on an 18-core machine).
+// A child that comes back from its start already ended, its output streams already closed. Node never does this:
+// an exit is told on a later turn, after the caller has put its listeners on. Bun 1.4.3 on macOS can, when this
+// process was held up for the child's whole life: no event follows and what the child printed is gone (2026-12-28,
+// three-core machines running three test workers: 6 children in 176 runs of the test suite, each gone with exit
+// code 0 and no event seconds later; for the 3 looked at as the start returned, the code was there and the output
+// stream ended and destroyed). One whose stream is still open is not this: its output is on its way.
 // `unheard` gives the events one moment to come all the same, then hands the child over as lost.
-const held = (child: ChildProcess) => !alive(child);
+const held = (child: ChildProcess) => !alive(child) && [child.stdout, child.stderr].every((s) => !s || s.destroyed);
 const unheard = (heard: () => boolean, lost: () => void) => { later(100, () => { if (!heard()) lost(); }); };
 const later = (ms: number, fn: () => void) => { const t = setTimeout(fn, ms); t.unref?.(); return t; };
 // Children still owed their last kill, and the taskkills still running for them. The grace timers are unref'd, and

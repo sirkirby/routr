@@ -356,7 +356,10 @@ test("a child the runtime ended inside its start is not waited for: a read is st
   expect(await run(process.execPath, say, { via: never })).toBeNull();
   expect(await run(process.execPath, say, { status: true, via: never })).toBe(0);
   expect(Date.now() - began).toBeLessThan(5000); // each limit is 8 or 15 seconds
-  // One that is told of on the next turn after all is an ordinary answer.
-  const told = () => { const c = ended(); c.stdout = new PassThrough(); queueMicrotask(() => { c.stdout.end("late\n"); c.emit("exit", 0, null); c.emit("close", 0, null); }); return c; };
-  expect(await probe(process.execPath, say, { lost: "again", via: told })).toEqual({ out: "late\n", code: 0 });
+  // One that has ended while its output is still open (something it started holds the pipe) is waited for, and started once.
+  const open = () => { starts++; const c = ended(); c.stdout = new PassThrough(); setTimeout(() => { c.stdout.end("late\n"); c.emit("close", 0, null); }, 300); return c; };
+  starts = 0;
+  expect(await probe(process.execPath, say, { lost: "again", via: open })).toEqual({ out: "late\n", code: 0 });
+  expect(await run(process.execPath, say, { via: open })).toBe("late\n");
+  expect(starts).toBe(2);
 });
