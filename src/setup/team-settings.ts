@@ -8,7 +8,8 @@ import { isDeepStrictEqual } from "node:util";
 const events = ["SessionStart", "UserPromptSubmit", "PreToolUse", "SessionEnd"] as const;
 type Event = typeof events[number];
 type Data = Record<string, unknown>;
-type Receipt = { version: 1; binary: string; root: boolean; events: Event[] };
+// Version 2 names four hook groups. A record of another version claims nothing here: its groups are the person's to check.
+type Receipt = { version: 2; binary: string; root: boolean; events: Event[] };
 type Input = { binary: string; settings: unknown; server?: unknown; receipt?: unknown; enabled: boolean };
 const object = (x: unknown): x is Data => !!x && typeof x === "object" && Object.getPrototypeOf(x) === Object.prototype;
 function refuse(): never { throw new Error("team settings unavailable"); }
@@ -43,7 +44,7 @@ function* teamGroups(hooks: Data) {
 function proof(value: unknown, binary: string): Receipt {
   if (!object(value) || !Array.isArray(value.events) || typeof value.root !== "boolean") refuse();
   const prior = value.events;
-  const receipt: Receipt = { version: 1, binary, root: value.root, events: events.filter(e => prior.includes(e)) };
+  const receipt: Receipt = { version: 2, binary, root: value.root, events: events.filter(e => prior.includes(e)) };
   if (receipt.root && receipt.events.length !== events.length || !isDeepStrictEqual(receipt, value)) refuse();
   return receipt;
 }
@@ -88,7 +89,7 @@ export function teamSettings(input: Input) {
     return { settings };
   }
   if (prior) return { settings, server, receipt: prior };
-  const receipt: Receipt = { version: 1, binary, root, events: events.filter(e => !Object.hasOwn(hooks, e)) };
+  const receipt: Receipt = { version: 2, binary, root, events: events.filter(e => !Object.hasOwn(hooks, e)) };
   for (const event of events) {
     const list = hooks[event] ??= [];
     if (!Array.isArray(list)) refuse();

@@ -67,7 +67,7 @@ export async function claudeSession(cwd: string, { env = process.env, clock = Da
         await retryBusy(() => project.edit((s, now) => {
           const me = chosen(s) && hookOwner(s);
           if (me && me.status === "open") noticed(s, me, now, notice);
-        }), "mail", live);
+        }), "mail", () => ready(opened + 3000));
       } catch { /* the signal stays for the next prompt */ }
     },
     async hook(input: unknown) {
@@ -136,14 +136,15 @@ export async function claudeSession(cwd: string, { env = process.env, clock = Da
           }), "mail", () => ready(until));
         }
         if (event.hook_event_name === "UserPromptSubmit") {
-          // A prompt shows the lead is there, and is the one moment an idle lead can be told of mail.
+          // A prompt shows the lead is there, and is the one moment an idle lead can be told of mail. The notice
+          // and its record share the start's three seconds, so a busy project cannot hold a prompt past the hook's five.
           return shown = await retryBusy(() => project.edit((s, now) => {
             if (!chosen(s)) return;
             const me = hookOwner(s);
             if (!me || me.status !== "open" || me.seen > now) return;
             me.seen = now;
             return promptNotice(s, me, now);
-          }), "mail", live);
+          }), "mail", () => ready(opened + 3000));
         }
         const tool = directTool(path, input, origin, "mcp__routr__");
         if (!tool) return;

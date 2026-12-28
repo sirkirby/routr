@@ -16,7 +16,7 @@ import { codexUninstallBlock } from "./codex-install.ts";
 import { referencesTeam, serverPlan, teamSettings } from "./team-settings.ts";
 
 const receipt = "claude-install.json", changing = "claude-install.lock";
-const stopped = "Check default Claude sign-in, user MCP entry routr (including renamed copies) and the three team hooks. Use regular JSON files owned by you, without world write access on files or the Claude folder.";
+const stopped = "Check default Claude sign-in, user MCP entry routr (including renamed copies) and the four team hooks. Use regular JSON files owned by you, without world write access on files or the Claude folder.";
 const repair = "Restore the original entries or remove just your verified routr team hooks and user server manually. Then retry routr team disable.";
 export function teamUninstallBlock(root: string) {
   try {

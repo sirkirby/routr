@@ -193,7 +193,7 @@ For Claude Code, use `routr team status` to check the global setting. If request
 use the installed `routr team enable` with the default signed-in Claude Code account and no home overrides.
 New registrations need a Claude Code version that supports separate hook arguments. If setup cannot
 confirm that, check `claude --version` and ask the person to update if needed.
-Pause other settings edits. This registers a user MCP server and adds three hook groups. Start a fresh
+Pause other settings edits. This registers a user MCP server and adds four hook groups. Start a fresh
 interactive Claude Code session in any terminal. Sessions opened before the registration, resumed or run with `-p` have no team access, even where
 they list the tools: start fresh and check the roster before relying on one.
 

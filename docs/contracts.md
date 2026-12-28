@@ -2132,8 +2132,9 @@ Bad arguments exit 2 with fixed usage on standard error. A hook event or MCP lin
   project. A busy project is retried for a short while, never past three seconds from the moment the hook
   has read its event. No terminal lookup is made, in herdr, herdr-core or anywhere else. The guidance contains no participant details or message text.
   A direct `UserPromptSubmit` of an open lead marks it as seen and can return `additionalContext` saying that
-  the leads listed changed or that mail is waiting, once for each. It holds no description and no message
-  text, and routr uses none of the prompt the event carries.
+  the leads listed changed or that mail is waiting. Each is said once when routr can record that the harness
+  took the line, within three seconds of reading the event; otherwise it is said again at the next prompt.
+  It holds no description and no message text, and routr uses none of the prompt the event carries.
   A matching
   `PreToolUse` can return `hookSpecificOutput` with `hookEventName` and `updatedInput`. The latter adds a one-use
   `callId` to the exact tool input. Other outcomes have empty stdout. The hook grants no harness permission.
