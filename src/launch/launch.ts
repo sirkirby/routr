@@ -23,11 +23,10 @@ import { projectName, WHY_MAX, whyOf } from "../ledger/ledger.ts";
 import { accountFor, rankSubscriptions } from "../advice/pick.ts";
 import { executionFor, whereOf } from "./backends.ts";
 import { launchFailed } from "./launch-answer.ts";
-import { launchPane, paneDryRunPlan } from "../workers/backends/backend-pane.ts";
+import { paneDryRunPlan } from "../workers/backends/backend-pane.ts";
 import { client } from "../platform/hc.ts";
 import { home } from "../platform/state-files.ts";
 import { NAME_RULE, WORKER_NAME } from "../workers/worker-record.ts";
-import { claimPaneName, paneTerminal, recordPaneWorker, releasePaneName, sharePaneSession } from "../workers/backends/backend-pane-worker.ts";
 import { selfCommand, spawnSelf } from "../platform/processes.ts";
 import { accountShownEnv, envOn } from "../platform/worker-env.ts";
 import { warning } from "../cli/warnings.ts";
@@ -166,7 +165,8 @@ async function launchBody(args: string[], { enroll, stage, run = runHerdr, sleep
     ran: [], next: [], start: { executable: null, argv: [], env: {} }, steps: [], warnings: [], prompt_chars: null, unavailable: [] };
   const step = (step: string, ok: boolean, detail: string) => out.steps.push({ step, ok, detail });
   // Where this launch runs (backends.ts): what the trace says, whatever becomes of the launch, a refusal of its arguments too.
-  let backend = executionFor(env, !!enroll), outcome: Outcome = { attempted: false, submitted: false, adopted: false, cleanup: null }, recordOptions: Parameters<typeof launchNext>[1]["record"] = null, planned = false, advised: Advice | null = null, subscription: string | null = null;
+  const backend = executionFor(env, !!enroll);
+  let outcome: Outcome = { attempted: false, submitted: false, adopted: false, cleanup: null }, recordOptions: Parameters<typeof launchNext>[1]["record"] = null, planned = false, advised: Advice | null = null, subscription: string | null = null;
   // `next` is built once the launch has its identity (launch, below): its record template carries it.
   // `row`: whether the launch's ledger row was written. Without one, record needs the full form (next.ts).
   const finish = (launchId: string | null, row = false) => {
@@ -324,37 +324,10 @@ async function launchBody(args: string[], { enroll, stage, run = runHerdr, sleep
     // before anything is written.
     stage?.("route");
     if (enroll && (envOn(env, "CLAUDE_CONFIG_DIR") !== undefined || backend !== "headless" || o.kind !== "claude" || o.subscription !== "claude")) throw new Error("This launch cannot bind a local worker on that route.");
-    if (backend === "headless") outcome = await (await import("../workers/backends/backend-headless.ts")).launchHeadless(o, out, { enroll, stage, prompt, env, settings, ready, spawn, checkListed });
-    // In a core terminal the harness runs for a person to see, in a tab of its own, and the lead follows it with hc.
-    else if (backend === "terminal") outcome = await (await import("../workers/backends/backend-terminal.ts")).launchTerminal(o, out, { prompt, env, settings, ready, checkListed, hc, self, sleep, now });
-    else {
-      // What launch starts in a pane is a worker by its name, as a headless or terminal one is, so wait, send, workers,
-      // stop and cleanup --worker find it: the name is taken before anything is opened or sent, the terminal in its pane
-      // read before anything is started there, and the record written once the launch left a pane, a harness or a task
-      // behind. With its record, finishing it is the same one command everywhere. A launch that leaves none gives the
-      // name back.
-      let claimed: Awaited<ReturnType<typeof claimPaneName>> | null = null, terminal: string | null = null;
-      try {
-        const retryArgs = ledger ? args.map((arg, i) => (args[i - 1] === "--ledger" ? ledger! : arg)) : args;
-        outcome = await launchPane(retryArgs, o, out, { run, sleep, now, env, ready, settings, prompt, p, planFor, checkListed,
-          claim: async () => { claimed = await claimPaneName(o, { run, env, ran: out.ran, cwd: out.cwd }); },
-          paned: async (pane: string, adoptedTerminal: string | null, adopted: boolean) => {
-            terminal = await paneTerminal(pane, { run, ran: out.ran });
-            // The agent launch judged fit to adopt is the one in that pane now, or nothing is sent.
-            if (adoptedTerminal && terminal && adoptedTerminal !== terminal) throw new Error(`pane ${pane} changed hands while launch was looking at it; nothing was sent`);
-            // Its session is about to hold this run's turns too: no record keeps it as one worker's alone, but for
-            // this worker's own earlier launch that handed over no task. By the terminal herdr named for the agent
-            // when launch judged it, so a `pane get` that does not answer leaves no record its id.
-            if (adopted) await sharePaneSession(adoptedTerminal ?? terminal, { keep: claimed && "unstarted" in claimed && claimed.unstarted ? o.name : null });
-          } });
-        // Written for a pane this launch opened and left, sent a task to, or started a harness in: not for a pane the
-        // lead named where the start failed, which is as the lead had it.
-        if (out.pane && (outcome.created || outcome.submitted || (outcome.attempted && out.state !== "failed"))) {
-          await recordPaneWorker(o, out, outcome, { run, env, claimed, terminal, repo: out.worktree ? resolve(o.cwd ?? ".") : null, session: outcome.started ? assigned : null });
-          if (out.worker) outcome = { ...outcome, cleanup: ["routr", "cleanup", "--worker", o.name] };
-        }
-      } finally { if (!out.worker) releasePaneName(claimed); }
-    }
+    // One start for every backend (adapters.ts): where the worker runs was decided once, above, and nothing here
+    // knows what starting one takes there.
+    outcome = await (await import("../workers/adapters.ts")).ADAPTERS[backend].start(o, out,
+      { args, ledger, assigned, enroll, stage, prompt, env, settings, ready, spawn, checkListed, hc, self, sleep, now, run, p, planFor });
   } catch (e) {
     launchFailed(out, e, false);
   } finally {

@@ -15,10 +15,10 @@
 import { existsSync, rmSync } from "node:fs";
 import { leadPlace } from "../../launch/backends.ts";
 import { realOr } from "../../platform/state-files.ts";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { runHerdr } from "../../platform/herdr.ts";
 import { isDeepStrictEqual } from "node:util";
-import type { Worker, Context, Stop } from "../adapters.ts";
+import type { Worker, Context, Start, Stop } from "../adapters.ts";
 import type { BuiltRecord, Stored } from "../worker-record.ts";
 import type { LaunchArgs } from "../../launch/launch.ts";
 import type { LaunchResult, Outcome } from "../../launch/launch-answer.ts";
@@ -31,7 +31,8 @@ import { displayCommand, doNext, runNext, sendTemplate, templateCommand } from "
 import { folderId, readJsonFile, writeJsonAtomic } from "../../platform/state-files.ts";
 import { amend, newRecord, recordStore, unreadableWhy, usableRecord } from "../worker-record.ts";
 import { ownedBy, reserve } from "../worker-start.ts";
-import { STARTUP_INPUT } from "../../launch/launch-answer.ts";
+import { launchFailed, STARTUP_INPUT } from "../../launch/launch-answer.ts";
+import { launchPane } from "./backend-pane.ts";
 import { removeRunFolder } from "../../ledger/observed.ts";
 import { usedBy } from "../../ledger/used.ts";
 
@@ -169,7 +170,42 @@ async function inWorktreeWorkspace(w: PaneRecord, pane: string, ctx: Options) {
   return Boolean(tree && at?.workspace_id === tree.workspace_id);
 }
 
+// Starting a worker in a pane (the adapter's `start`, below). What launch starts in a pane is a worker by its name,
+// as a headless or terminal one is, so wait, send, workers, stop and cleanup --worker find it: the name is taken before
+// anything is opened or sent, the terminal in its pane read before anything is started there, and the record written
+// once the launch left a pane, a harness or a task behind. With its record, finishing it is the same one command
+// everywhere. A launch that leaves none gives the name back.
+async function startPane(o: LaunchArgs, out: LaunchResult, { args, ledger, assigned, run, sleep, now, env, ready, settings, prompt, p, planFor, checkListed }: Start): Promise<Outcome> {
+  let outcome: Outcome = { attempted: false, submitted: false, adopted: false, cleanup: null };
+  let claimed: Awaited<ReturnType<typeof claimPaneName>> | null = null, terminal: string | null = null;
+  // A failure is reported here, as launch reported it, so what the start had done until then still reaches the answer.
+  try {
+    try {
+      const retryArgs = ledger ? args.map((arg, i) => (args[i - 1] === "--ledger" ? ledger! : arg)) : args;
+      outcome = await launchPane(retryArgs, o, out, { run, sleep, now, env, ready, settings, prompt, p, planFor, checkListed,
+        claim: async () => { claimed = await claimPaneName(o, { run, env, ran: out.ran, cwd: out.cwd }); },
+        paned: async (pane: string, adoptedTerminal: string | null, adopted: boolean) => {
+          terminal = await paneTerminal(pane, { run, ran: out.ran });
+          // The agent launch judged fit to adopt is the one in that pane now, or nothing is sent.
+          if (adoptedTerminal && terminal && adoptedTerminal !== terminal) throw new Error(`pane ${pane} changed hands while launch was looking at it; nothing was sent`);
+          // Its session is about to hold this run's turns too: no record keeps it as one worker's alone, but for
+          // this worker's own earlier launch that handed over no task. By the terminal herdr named for the agent
+          // when launch judged it, so a `pane get` that does not answer leaves no record its id.
+          if (adopted) await sharePaneSession(adoptedTerminal ?? terminal, { keep: claimed && "unstarted" in claimed && claimed.unstarted ? o.name : null });
+        } });
+      // Written for a pane this launch opened and left, sent a task to, or started a harness in: not for a pane the
+      // lead named where the start failed, which is as the lead had it.
+      if (out.pane && (outcome.created || outcome.submitted || (outcome.attempted && out.state !== "failed"))) {
+        await recordPaneWorker(o, out, outcome, { run, env, claimed, terminal, repo: out.worktree ? resolve(o.cwd ?? ".") : null, session: outcome.started ? assigned : null });
+        if (out.worker) outcome = { ...outcome, cleanup: ["routr", "cleanup", "--worker", o.name] };
+      }
+    } finally { if (!out.worker) releasePaneName(claimed); }
+  } catch (e) { launchFailed(out, e, false); }
+  return outcome;
+}
+
 export const pane = {
+  start: startPane,
   // A folder with no record is never a pane worker's: its record is the first thing written there.
   owns: () => false,
   // Watching is looking at the pane itself.
