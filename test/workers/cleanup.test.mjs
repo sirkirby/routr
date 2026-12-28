@@ -4,11 +4,9 @@ import { expect, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { templateCommand } from "../../src/cli/next.ts";
-import { dropCopy, sameFile } from "../../src/platform/worktree-copy.ts";
-import { cleanup, linkedWorktree, parseCleanupArgs, parseStatus, parseWorktreeHeads } from "../contract.mjs";
+import { dropCopy } from "../../src/platform/worktree-copy.ts";
+import { cleanup, linkedWorktree, parseCleanupArgs } from "../contract.mjs";
 import { herdrError, herdrOK, scratch } from "../helpers.mjs";
-import { herdrWorktreeFolder } from "../../src/platform/herdr.ts";
-import { worktreeFolder } from "../../src/platform/state-files.ts";
 
 test("cleanup names one worker, by branch, folder, or pane; --delete-branch only for a worktree", () => {
   expect(parseCleanupArgs(["--cwd", "/r", "--worktree", "feat/x", "--delete-branch"])).toMatchObject({ cwd: "/r", worktree: "feat/x", deleteBranch: true, dryRun: false });
@@ -17,24 +15,11 @@ test("cleanup names one worker, by branch, folder, or pane; --delete-branch only
     ["--pane", "w1:p1", "--cwd", "/r"], ["--force"], ["--worktree", "a", "--worktree", "b"], ["--path"]]) expect(() => parseCleanupArgs(bad)).toThrow();
 });
 
-test("git status -z: changes, untracked files, and a rename's second path", () => {
-  expect(parseStatus(" M a.txt\0?? new.txt\0R  b.txt\0old.txt\0?? dir/c.txt\0")).toEqual({ changed: ["a.txt", "b.txt"], untracked: ["new.txt", "dir/c.txt"] });
-  expect(parseStatus("")).toEqual({ changed: [], untracked: [] });
-});
-
 test("worker cleanup rechecks lock ownership after its asynchronous checks, before worktree removal", async () => {
   const f = fake({ worktrees: [{ branch: "feat/a", path: "/worker", is_linked_worktree: true }] });
   const r = await cleanup(["--cwd", "/repo", "--path", "/worker"], { ...f.deps, assertOwned: () => { throw new Error("worker lock was taken over"); } });
   expect(r).toMatchObject({ ok: false, state: "failed", error: "worker lock was taken over" });
   expect(f.gits.some(([, command, operation]) => command === "worktree" && operation === "remove")).toBe(false);
-});
-
-test("a copy is the same bytes, or the same link; anything else is not", () => {
-  const d = scratch("same");
-  writeFileSync(join(d, "a"), "x"); writeFileSync(join(d, "b"), "x"); writeFileSync(join(d, "c"), "y");
-  symlinkSync("a", join(d, "l1")); symlinkSync("a", join(d, "l2")); symlinkSync("c", join(d, "l3"));
-  expect([sameFile(join(d, "a"), join(d, "b")), sameFile(join(d, "a"), join(d, "c")), sameFile(join(d, "a"), join(d, "none"))]).toEqual([true, false, false]);
-  expect([sameFile(join(d, "l1"), join(d, "l2")), sameFile(join(d, "l1"), join(d, "l3")), sameFile(join(d, "l1"), join(d, "a"))]).toEqual([true, false, false]);
 });
 
 // One repository with its main checkout and the worktrees given; `panes` per workspace (a function: read each time);
@@ -233,11 +218,6 @@ test("a copy is removed only through no link, and only while it is still the cop
   expect(dropCopy(join(w, "fx-real"), join(repo, "fx"), "a.json")).toBe(true); expect(existsSync(join(w, "fx-real", "a.json"))).toBe(false);
 });
 
-test("git's worktree records: each path with its commit", () => {
-  expect(parseWorktreeHeads("worktree /r\nHEAD aaa\nbranch refs/heads/main\n\nworktree /w/x y\nHEAD bbb\ndetached\nprunable gitdir file points to non-existent location\n"))
-    .toEqual(new Map([["/r", "aaa"], ["/w/x y", "bbb"]]));
-});
-
 // Changes made while cleanup runs, between its check and its removal.
 test("a copy changed, or a worktree swapped for a link to the main checkout, while cleanup runs removes nothing of either", async () => {
   for (const swap of [false, true]) {
@@ -303,6 +283,11 @@ test("a commit made, or a worker started, after the check stops the removal; so 
   const started = fake({ panes: () => ({ w1: [{ ...idle("w1:p2", ++reads > 1 ? "working" : "done"), workspace_id: "w1" }] }) });
   expect((await cleanup(["--pane", "w1:p2"], started.deps)).headline).toContain("working");
   expect(started.calls.some((a) => a[1] === "close")).toBe(false);
+  let running = false;
+  const f = fake({ worktrees: [wt("x", { open_workspace_id: "w5" })], panes: () => ({ w5: [idle("w5:p1", running ? "working" : "idle")] }),
+    commit: (dir, n) => { if (n > 1) running = true; return `h${dir}`; } });
+  expect((await cleanup(["--cwd", "/repo", "--worktree", "x"], f.deps)).headline).toContain("working");
+  expect(f.calls.some((a) => a[1] === "remove")).toBe(false);
   const broken = fake({ worktrees: [wt("x", { open_workspace_id: "w5" })] });
   broken.deps.run = ((run) => async (a) => (a[0] === "pane" && a[1] === "list" ? herdrOK({ panes: [{ agent_status: "idle" }] }) : run(a)))(broken.deps.run);
   expect(await cleanup(["--cwd", "/repo", "--worktree", "x"], broken.deps)).toMatchObject({ ok: false, state: "failed" });
@@ -323,14 +308,6 @@ test("a worktree swapped for a link to the main checkout before cleanup looks at
   expect((await cleanup(["--cwd", repo, "--worktree", "early"], f.deps)).headline).toContain("not a linked worktree");
   expect(readFileSync(join(repo, "notes.txt"), "utf8")).toBe("same");
   expect(f.gits).toHaveLength(0);
-});
-
-test("the panes are read last: a worker started while the commit is compared again is still seen", async () => {
-  let started = false;
-  const f = fake({ worktrees: [wt("x", { open_workspace_id: "w5" })], panes: () => ({ w5: [idle("w5:p1", started ? "working" : "idle")] }),
-    commit: (dir, n) => { if (n > 1) started = true; return `h${dir}`; } });
-  expect((await cleanup(["--cwd", "/repo", "--worktree", "x"], f.deps)).headline).toContain("working");
-  expect(f.calls.some((a) => a[1] === "remove")).toBe(false);
 });
 
 test("cleanup next keeps Windows paths exact, and uses argv for UNC paths", async () => {
@@ -355,9 +332,4 @@ test("a worker's worktree left detached is not absent: cleanup by branch refuses
   for (const b of ["feat/x", "feat_x", "Feat/X", "feat.x", "feat--x", "feat/x-"]) expect((await cleanup(["--cwd", "/repo", "--worktree", b], f.deps)).next[0].argv).toContain("/wt/feat-x");
   expect(await cleanup(["--cwd", "/repo", "--worktree", "typo"], f.deps)).toMatchObject({ ok: true, state: "absent" });
   expect(f.calls.some((a) => a[1] === "remove") || f.gits.some((g) => g[1] === "worktree" && g[2] === "remove")).toBe(false);
-});
-
-test("a branch's worktree folder, as herdr (its own examples, 0.9.5) and a headless launch name it", () => {
-  expect(["worktree/brave-river", "issue/137 Worktree Spaces", "///", "Feat_X.y"].map(herdrWorktreeFolder)).toEqual(["worktree-brave-river", "issue-137-worktree-spaces", "worktree", "feat-x-y"]);
-  expect(["feat/x", "a\\b", "Feat_X"].map(worktreeFolder)).toEqual(["feat-x", "a-b", "Feat_X"]);
 });

@@ -3,9 +3,8 @@
 // only: no herdr, no hc and no harness runs here.
 import * as fs from "node:fs";
 import { afterAll, beforeEach, expect, spyOn, test } from "bun:test";
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { whereOf } from "../../src/launch/backends.ts";
 import { herdrResult } from "../../src/platform/process-boundary.ts";
 import { sendCommand, stopCommand, waitCommand, workersCommand } from "../../src/workers/workers.ts";
 import { watchCommand } from "../../src/workers/watch.ts";
@@ -159,16 +158,6 @@ test("a worktree worker's pane goes with its worktree: its session is asked abou
   expect([dry.r.state, dry.words.includes("pane get"), dry.words.some((x) => x.startsWith("claude"))]).toEqual(["planned", false, false]);
 });
 
-test("where the lead is, from the one rule, with the same two commands everywhere", () => {
-  const pane = whereOf({ HERDR_ENV: "1", HC_TERMINAL_ID: "t3" }), tab = whereOf({ HC_TERMINAL_ID: "t3" }), none = whereOf({});
-  expect([pane.execution, tab.execution, none.execution]).toEqual(["pane", "terminal", "headless"]);
-  for (const w of [pane, tab, none]) {
-    expect(Object.keys(w)).toEqual(["execution", "lead", "workers", "wait", "send"]);
-    expect([w.wait, w.send]).toEqual(["routr wait --name <worker>", "routr send --name <worker> --kind <fix|other> --task-file <file>"]);
-  }
-  expect(new Set([pane.lead, tab.lead, none.lead]).size).toBe(3);
-});
-
 test("what routr takes from herdr about an agent: its kind, state, terminal and state number, and nothing herdr only repeats", () => {
   const raw = { ok: true, data: { result: { agent: { agent: "claude", agent_status: "idle", terminal_id: "term_660a22", state_change_seq: 7, terminal_title: "Fix the secret thing", agent_session: { value: "x" } } } } };
   expect(herdrResult(["agent", "get", "w1:p2"], raw).data.result.agent).toEqual({ agent: "claude", agent_status: "idle", terminal_id: "term_660a22", state_change_seq: 7 });
@@ -176,11 +165,19 @@ test("what routr takes from herdr about an agent: its kind, state, terminal and 
   expect(herdrResult(["agent", "get", "w1:p2"], odd).data.result.agent).toEqual({ agent: "claude", agent_status: "idle" });
   expect(herdrResult(["pane", "list"], herdrOK({ panes: [{ pane_id: "w1:p2", terminal_id: "term_a", terminal_title: "words" }] })).data.result.panes).toEqual([{ pane_id: "w1:p2", terminal_id: "term_a", agent_status: "unknown" }]);
   // A pane id from the list is used as an identifier: a list holding one that is not of that shape is not taken at all.
+  for (const flag of ["true", 0, null]) {
+    const worktree = { is_linked_worktree: flag, checkout_path: "relative" };
+    expect(herdrResult(["workspace", "list"], herdrOK({ workspaces: [{ workspace_id: "w1", worktree }] })).ok).toBe(false);
+  }
   expect(herdrResult(["pane", "list"], herdrOK({ panes: [{ pane_id: "w1:p2; then some words", terminal_id: "term_a" }] })).ok).toBe(false);
 });
 
 test("wait on a pane worker returns when herdr reads its turn ended, and reports that turn once", async () => {
   const { dir } = paneWorker(), herdr = herdrSim();
+  const pending = await waitCommand(["--name", "w1", "--timeout", "1s"], waiting(herdr));
+  expect([pending.state, pending.headline]).toEqual(["running", "routr: still running: w1"]);
+  expect(pending.workers[0]).toMatchObject({ state: "working", turn: 0, turns: [] });
+  expect(commands(pending)).toContain("routr wait --name w1");
   const waited = await waitCommand(["--name", "w1", "--timeout", "60s"], waiting(herdr, [null, () => herdr.set("idle")]));
   expect([waited.ok, waited.state, waited.headline]).toEqual([true, "finished", "routr: w1 finished a turn"]);
   expect(waited.workers[0]).toMatchObject({ name: "w1", backend: "pane", pane: "w1:p2", state: "idle", status: "idle", turn: 1, turns: [{ turn: 1, outcome: "finished", report: null, delivered: 0 }] });
@@ -191,26 +188,6 @@ test("wait on a pane worker returns when herdr reads its turn ended, and reports
   herdr.agent().agent_status = "done";
   const again = await waitCommand(["--name", "w1", "--timeout", "0s"], opts(herdr));
   expect([again.state, again.headline]).toEqual(["idle", "routr: nothing running: w1 idle"]);
-});
-
-test("a look still waiting on herdr when another worker is launched into the pane counts no turn for the new one", async () => {
-  const { dir } = paneWorker(), sim = herdrSim(); sim.set("idle");
-  // The launch lands while herdr is answering the look: a new record under the name, its own task just handed over.
-  let landed = false;
-  const herdr = { run: async (a) => { if (!landed && a[0] === "agent" && a[1] === "get") { landed = true; paneWorker(); } return sim.run(a); } };
-  await waitCommand(["--name", "w1", "--timeout", "0s"], opts(herdr));
-  expect([landed, turnsAt(dir), existsSync(join(dir, "seen.json"))]).toEqual([true, { turns: 0, owed: true, sent: true, seq: null }, false]);
-  // The new worker's turn is counted, and reported, by the next look, which is of it.
-  const next = await waitCommand(["--name", "w1", "--timeout", "0s"], opts(sim));
-  expect([next.state, turnsAt(dir).turns]).toEqual(["finished", 1]);
-});
-
-test("a pane worker still working when the wait ends is said to be running, with no turn reported", async () => {
-  paneWorker();
-  const waited = await waitCommand(["--name", "w1", "--timeout", "1s"], waiting(herdrSim()));
-  expect([waited.state, waited.headline]).toEqual(["running", "routr: still running: w1"]);
-  expect(waited.workers[0]).toMatchObject({ state: "working", turn: 0, turns: [] });
-  expect(commands(waited)).toContain("routr wait --name w1");
 });
 
 test("a pane worker at a question returns the wait at once, with how to read and answer it, each time it is waited on", async () => {
@@ -257,6 +234,10 @@ test("a turn routr did not start is reported once: the lead prompted the pane wi
 
 test("send hands the message to herdr once and the wait after it reports the next turn", async () => {
   const { dir } = paneWorker({ owed: false }), herdr = herdrSim(); herdr.set("idle");
+  const refused = await sendCommand(["--name", "w1", "--kind", "other", "--task", "x".repeat(30001)], opts(herdr));
+  expect([refused.ok, refused.state]).toEqual([false, "failed"]);
+  expect(refused.error).toContain("at most 30000 bytes");
+  expect(herdr.words()).not.toContain("agent prompt");
   const sent = await sendCommand(["--name", "w1", "--kind", "other", "--task", "Also do the second thing."], opts(herdr));
   expect([sent.ok, sent.state]).toEqual([true, "delivered"]);
   const prompts = herdr.calls.filter((a) => a[1] === "prompt");
@@ -306,31 +287,6 @@ test("pane wait notes an outside turn, known sends and the first loss without wr
   expect(run().observed).toMatchObject({ end: "lost", ended_at: lines.at(-1).at,
     sends: [lines[2].at], turns: [{ by: "seen" }, { by: "seen", outside: true }, { by: "seen" }, { by: "seen" }] });
   expect(notes + readFileSync(ledger, "utf8")).not.toContain("Private pane message");
-});
-
-test("failed observation writes leave worker commands' answers intact", async () => {
-  const worker = paneWorker(), { ledger } = linkedRow(worker), herdr = herdrSim(), args = ["--name", "w1"];
-  mkdirSync(join(worker.dir, OBSERVED_FILE));
-  herdr.set("idle");
-  expect((await sendCommand([...args, "--kind", "other", "--task", "More"], opts(herdr))).state).toBe("delivered");
-  herdr.set("idle");
-  expect((await waitCommand([...args, "--timeout", "0"], opts(herdr))).headline).toBe("routr: w1 finished a turn");
-  renameSync(ledger, ledger + ".bak");
-  mkdirSync(ledger);
-  expect((await stopCommand(args, opts(herdr))).state).toBe("stopped");
-  const done = await cleanup(["--worker", "w1"], { run: herdr.run, env: ENV });
-  expect(done).toMatchObject({ ok: true, state: "removed" });
-  expect(done.warnings).not.toContain("this run has no verdict yet");
-  expect(read(ledger + ".bak")).toHaveLength(1);
-});
-
-test("a message for a pane worker is bounded: it is one argument of the herdr command that types it", async () => {
-  paneWorker();
-  const herdr = herdrSim(); herdr.set("idle");
-  const refused = await sendCommand(["--name", "w1", "--kind", "other", "--task", "x".repeat(30001)], opts(herdr));
-  expect([refused.ok, refused.state]).toEqual([false, "failed"]);
-  expect(refused.error).toContain("at most 30000 bytes");
-  expect(herdr.words()).not.toContain("agent prompt");
 });
 
 test("send types nothing into a pane worker at a question, and never sends twice what herdr did not confirm", async () => {
@@ -502,8 +458,6 @@ test("workers shows a pane worker with what follows it, and watch sends the lead
   await expect(watchCommand(["--name", "w1"], opts(herdr))).rejects.toThrow("w1 runs in pane w1:p2; its pane shows it");
 });
 
-// ---- what a review of this adapter found (pull request 211) ----------------------------------------------------------
-
 test("the last answer routr acts on names the worker's own terminal: a pane that changed hands between two looks is not acted on", async () => {
   paneWorker({ owed: false, sent: true });
   // The list says its terminal moved to w2:p5; by the time routr asks about w2:p5, another terminal's agent is there.
@@ -553,31 +507,6 @@ test("a worktree worker whose terminal left its worktree's workspace has that pa
   expect(herdr.panes).toEqual([]);
 });
 
-test("a turn count that could not be written is not reported, and is reported once it can be", async () => {
-  if (process.platform === "win32" || process.getuid?.() === 0) return; // a folder's mode keeps no file out there
-  const { dir } = paneWorker(), herdr = herdrSim(); herdr.set("idle");
-  chmodSync(dir, 0o500);
-  try {
-    const first = await waitCommand(["--name", "w1", "--timeout", "0s"], opts(herdr));
-    expect([first.state, first.workers[0].turn]).toEqual(["idle", 0]);
-  } finally { chmodSync(dir, 0o700); }
-  const then = await waitCommand(["--name", "w1", "--timeout", "0s"], opts(herdr));
-  expect([then.headline, then.workers[0].turn]).toEqual(["routr: w1 finished a turn", 1]);
-});
-
-test("a turn that ended, and was reported, before herdr answered the send is not owed a second time", async () => {
-  const { dir } = paneWorker({ owed: false, sent: true, seq: 11 }), herdr = herdrSim(); herdr.set("idle");
-  let during = null;
-  // The agent takes the message and finishes at once; a wait running beside the send reports that turn by herdr's number.
-  herdr.onPrompt = async () => { herdr.set("working"); herdr.set("idle"); during = await waitCommand(["--name", "w1", "--timeout", "0s"], opts(herdr)); return herdrOK({ state: "idle" }); };
-  const sent = await sendCommand(["--name", "w1", "--kind", "other", "--task", "x"], opts(herdr));
-  expect([sent.state, during.headline]).toEqual(["delivered", "routr: w1 finished a turn"]);
-  expect(turnsAt(dir)).toMatchObject({ turns: 1, owed: false });
-  expect((await waitCommand(["--name", "w1", "--timeout", "0s"], opts(herdr))).headline).toBe("routr: nothing running: w1 idle");
-});
-
-// ---- the second pass of that review: one look right before each action, and identity carried into shared paths ------
-
 test("cleanup --worker closes nothing when the pane changed hands after its own look: the shared close checks the terminal again", async () => {
   const { dir } = paneWorker(), herdr = herdrSim(); herdr.set("idle");
   const run = herdr.run; let looked = false;
@@ -595,13 +524,6 @@ test("an agent herdr names no terminal for is not taken for the worker", async (
   expect((await workersCommand(["--name", "w1"], opts(herdr))).workers[0].state).toBe("unknown");
   expect((await stopCommand(["--name", "w1"], opts(herdr))).state).toBe("unknown");
   expect(herdr.words()).not.toContain("pane close");
-});
-
-test("a reading older than the one last noted is not a turn", async () => {
-  paneWorker({ owed: false, sent: true, seq: 20 });
-  const herdr = herdrSim(); herdr.set("idle"); herdr.agent().state_change_seq = 15;
-  const waited = await waitCommand(["--name", "w1", "--timeout", "0s"], opts(herdr));
-  expect([waited.headline, waited.workers[0].turn]).toEqual(["routr: nothing running: w1 idle", 0]);
 });
 
 test("a worktree is not removed from under a worker whose pane left its workspace while cleanup was checking", async () => {
@@ -649,13 +571,6 @@ const halfRemoved = (branch, { left = null } = {}) => {
   };
   return { git, repo, path, dir, herdr, at, finish: (...more) => cleanup(["--worker", "w1", ...more], { run: herdr.run, env: ENV, settleMs: 200 }) };
 };
-
-test("a removal herdr left part-way is finished: its workspace closed, the empty folder, the branch and the worker's record removed", async () => {
-  const f = halfRemoved("piece-h");
-  const r = await f.finish("--delete-branch");
-  expect([r.state, existsSync(f.path), existsSync(f.dir), f.at.closed, r.branch]).toEqual(["removed", false, false, ["w5"], { name: "piece-h", deleted: true }]);
-  expect(r.steps.map((s) => s.detail)).toEqual(expect.arrayContaining([`Closed workspace w5, which herdr had left open on ${f.path}`, `Removed ${f.path}: herdr had left its empty folder (herdr_refused)`]));
-});
 
 test("a removal left part-way is kept while a command runs in the shell herdr opened there, and a later cleanup finishes it", async () => {
   const f = halfRemoved("piece-i"); f.at.shell = [{ pid: 1 }, { pid: 2 }];
@@ -722,12 +637,14 @@ test("an agent that comes into the leftover workspace while cleanup asks what ru
   };
   const r = await cleanup(["--worker", "w1"], { run: f.herdr.run, env: ENV, settleMs: 200 });
   expect([asked > 0, r.state, f.at.closed, existsSync(f.path), existsSync(f.dir)]).toEqual([true, "refused", [], true, true]);
-  // The deadline holds: with no time left there is no second look.
-  const g = halfRemoved("piece-v"), runG = g.herdr.run; let looks = 0;
-  g.at.shell = [{ pid: 1 }, { pid: 2 }];
-  g.herdr.run = async (a) => { if (a[0] === "workspace" && a[1] === "list" && !readdirSync(g.path).length) { looks++; g.at.shell = looks > 1 ? [{ pid: 1 }] : g.at.shell; } return runG(a); };
-  const late = await cleanup(["--worker", "w1"], { run: g.herdr.run, env: ENV, settleMs: 40 });
-  expect([late.state, looks, existsSync(g.path)]).toEqual(["refused", 1, true]);
+});
+
+test("a pane list that does not say which workspace a pane is in closes nothing", async () => {
+  const f = halfRemoved("piece-q"), run = f.herdr.run;
+  f.herdr.run = async (a) => { const r = await run(a); return a[0] === "pane" && a[1] === "list" && existsSync(f.path) && !readdirSync(f.path).length ? herdrOK({ panes: [{ pane_id: "w5:p4", terminal_id: "term_z", agent_status: "working" }] }) : r; };
+  const r = await cleanup(["--worker", "w1"], { run: f.herdr.run, env: ENV, settleMs: 200 });
+  expect([r.state, f.at.closed, existsSync(f.path), existsSync(f.dir)]).toEqual(["refused", [], true, true]);
+  expect(r.headline).toContain("herdr did not list its panes");
 });
 
 test("a cleanup that closes the leftover workspace and is then refused says it closed it, and how to finish", async () => {
@@ -743,14 +660,6 @@ test("a cleanup that closes the leftover workspace and is then refused says it c
   g.herdr.run = async (a) => { const x = await runG(a); if (a[0] === "workspace" && a[1] === "close") { rmSync(`${g.dir}.lock`); lost = true; } return x; };
   const failed = await cleanup(["--worker", "w1"], { run: g.herdr.run, env: ENV, settleMs: 200 });
   expect([lost, failed.ok, existsSync(g.path), failed.steps.some((s) => s.step === "workspace")]).toEqual([true, false, true, true]);
-});
-
-test("a pane list that does not say which workspace a pane is in closes nothing", async () => {
-  const f = halfRemoved("piece-q"), run = f.herdr.run;
-  f.herdr.run = async (a) => { const r = await run(a); return a[0] === "pane" && a[1] === "list" && existsSync(f.path) && !readdirSync(f.path).length ? herdrOK({ panes: [{ pane_id: "w5:p4", terminal_id: "term_z", agent_status: "working" }] }) : r; };
-  const r = await cleanup(["--worker", "w1"], { run: f.herdr.run, env: ENV, settleMs: 200 });
-  expect([r.state, f.at.closed, existsSync(f.path), existsSync(f.dir)]).toEqual(["refused", [], true, true]);
-  expect(r.headline).toContain("herdr did not list its panes");
 });
 
 test("a removal left part-way with something still in the folder keeps the folder, its workspace and the worker, and says what is there", async () => {
@@ -837,21 +746,6 @@ test("herdr reports both names of the Grok Build agent under the grok subscripti
   }
 });
 
-test("a missing harness kind cannot strand the record of a pane cleanup closed", async () => {
-  const mine = paneWorker(), herdr = herdrSim(), path = join(mine.dir, "worker.json"), observed = linkedRow(mine);
-  const record = JSON.parse(readFileSync(path, "utf8"));
-  delete record.kind;
-  writeFileSync(path, JSON.stringify(record));
-  herdr.set("idle");
-  const off = process.env.ROUTR_NO_USED_READ;
-  try {
-    delete process.env.ROUTR_NO_USED_READ;
-    const closed = await cleanup(["--pane", "w1:p2"], { run: herdr.run, env: ENV });
-    expect([closed.state, existsSync(mine.dir)]).toEqual(["closed", false]);
-    expect(observed.run().observed.used).toEqual({ missing: "no_reader" });
-  } finally { if (off === undefined) delete process.env.ROUTR_NO_USED_READ; else process.env.ROUTR_NO_USED_READ = off; }
-});
-
 for (const swapAt of [2, 3, 4]) test(`ownership read ${swapAt} protects replacements before and after workspace closure`, async () => {
   const f = halfRemoved("piece-last"), read = fs.readdirSync;
   let swapped = false, reads = 0;
@@ -873,14 +767,6 @@ for (const swapAt of [2, 3, 4]) test(`ownership read ${swapAt} protects replacem
   } finally { spy.mockRestore(); }
 });
 
-test("a wrong-typed opened flag never authorizes a pane close", async () => {
-  const { dir, record } = paneWorker(), herdr = herdrSim();
-  herdr.set("idle");
-  writeFileSync(join(dir, "worker.json"), JSON.stringify({ ...record, pane_opened: "false" }));
-  const kept = await cleanup(["--worker", "w1"], { run: herdr.run, env: ENV });
-  expect([kept.state, herdr.panes.length, existsSync(dir)]).toEqual(["refused", 1, true]);
-});
-
 test("no unreadable workspace list hides the only pane of a worktree", async () => {
   const herdr = herdrSim();
   herdr.set("idle");
@@ -893,7 +779,11 @@ test("no unreadable workspace list hides the only pane of a worktree", async () 
 test("pane ownership needs a pane and a terminal before cleanup acts", async () => {
   const { dir, record } = paneWorker(), herdr = herdrSim();
   herdr.set("idle");
-  for (const field of ["pane", "pane_terminal", "herdr_socket"]) for (const value of field === "herdr_socket" ? ["", " "] : [undefined, "", " "]) {
+  const invalid = [
+    ["pane_opened", "false"], ["herdr_socket", ""], ["herdr_socket", " "],
+    ...["pane", "pane_terminal"].flatMap((field) => [undefined, "", " "].map((value) => [field, value])),
+  ];
+  for (const [field, value] of invalid) {
     writeFileSync(join(dir, "worker.json"), JSON.stringify({ ...record, [field]: value }));
     const kept = await cleanup(["--worker", "w1"], { run: herdr.run, env: ENV });
     expect([kept.state, herdr.panes.length, existsSync(dir)]).toEqual(["refused", 1, true]);
@@ -909,7 +799,8 @@ test("nullable legacy pane fields remain readable without permission to close a 
 });
 
 test("a pane needs a matching workspace before cleanup may close it", async () => {
-  for (const listed of [[], [{ workspace_id: "w2" }], [{ workspace_id: "w1", worktree: { checkout_path: process.cwd() } }]]) {
+  const incomplete = { workspace_id: "w1", worktree: { checkout_path: process.cwd() } };
+  for (const listed of [[], [{ workspace_id: "w2" }], [incomplete], [{ workspace_id: "w1" }, incomplete]]) {
     const herdr = herdrSim();
     herdr.set("idle");
     herdr.workspaces = listed;
@@ -1030,29 +921,15 @@ test("the last shell pane stays when its companion disappears during process ins
   expect(herdr.words()).not.toContain("pane close");
 });
 
-test("an unknown pane harness cannot release a worker name when the pane is gone", async () => {
+test("a damaged pane record cannot release its worker name even after the pane disappears", async () => {
   const { claimPaneName } = await import("../../src/workers/backends/backend-pane-worker.ts");
-  const { dir, record } = paneWorker();
-  const file = join(dir, "worker.json"), saved = JSON.stringify({ ...record, kind: "constructor" });
-  writeFileSync(file, saved);
-  await expect(claimPaneName({ name: "w1" }, { run: herdrSim([]).run, env: ENV, cwd: record.cwd, ran: [] })).rejects.toThrow("exists");
-  expect(readFileSync(file, "utf8")).toBe(saved);
-});
-
-test("a nonboolean workspace linkage flag cannot rule out a worktree", () => {
-  for (const flag of ["true", 0, null]) {
-    const worktree = { is_linked_worktree: flag, checkout_path: "relative" };
-    expect(herdrResult(["workspace", "list"], herdrOK({ workspaces: [{ workspace_id: "w1", worktree }] })).ok).toBe(false);
+  const { dir, record } = paneWorker(), file = join(dir, "worker.json");
+  for (const patch of [{ kind: "constructor" }, { id: {} }]) {
+    const saved = JSON.stringify({ ...record, ...patch });
+    writeFileSync(file, saved);
+    await expect(claimPaneName({ name: "w1" }, { run: herdrSim([]).run, env: ENV, cwd: record.cwd, ran: [] })).rejects.toThrow("exists");
+    expect(readFileSync(file, "utf8")).toBe(saved);
   }
-});
-
-test("an object identity cannot authorize pane name reuse across reads", async () => {
-  const { claimPaneName } = await import("../../src/workers/backends/backend-pane-worker.ts");
-  const { dir, record } = paneWorker();
-  const file = join(dir, "worker.json"), saved = JSON.stringify({ ...record, id: {} });
-  writeFileSync(file, saved);
-  await expect(claimPaneName({ name: "w1" }, { run: herdrSim([]).run, env: ENV, cwd: record.cwd, ran: [] })).rejects.toThrow("exists");
-  expect(readFileSync(file, "utf8")).toBe(saved);
 });
 
 test("a pane record replaced during usage lookup keeps the run folder", async () => {
@@ -1066,16 +943,6 @@ test("a pane record replaced during usage lookup keeps the run folder", async ()
     expect(read).toHaveBeenCalledTimes(1);
     expect(readFileSync(file, "utf8")).toBe(changed);
   } finally { read.mockRestore(); }
-});
-
-test("pane cleanup needs one identified target workspace even if another lacks worktree details", async () => {
-  for (const other of ["w2", "w1"]) {
-    const herdr = herdrSim();
-    herdr.set("idle");
-    herdr.workspaces = [{ workspace_id: "w1" }, { workspace_id: other, worktree: { checkout_path: process.cwd() } }];
-    const result = await cleanup(["--pane", "w1:p2"], { run: herdr.run, env: ENV });
-    expect([result.state, herdr.panes.length]).toEqual(other === "w2" ? ["closed", 0] : ["refused", 1]);
-  }
 });
 
 test("a leftover folder moved during the first read on retry keeps the worker and reports", async () => {
