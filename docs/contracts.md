@@ -2183,8 +2183,9 @@ The roster includes local leads in this Git project and your enrolled workers. W
 `participant`, `role`, `description`, `last_seen`, `presence` and `delivery`.
 Presence can be active, stale or unknown. Roster delivery can be `inbox` or `unavailable`.
 The address belongs to the session. Its presence can become stale while its inbox still accepts mail.
-A Codex lead's full inbox is skipped so the other recipients can still receive a project notice.
-Use the returned recipient list to check delivery. A notice with no eligible recipient fails.
+A Codex lead's full inbox is skipped so the other recipients of a project notice or question still receive it.
+Use the returned recipient list to check delivery. A message with no eligible recipient fails, a private
+message or an answer to a full Codex inbox included.
 Only a fresh Codex session can join. Another session cannot resume its address.
 The team audience excludes isolated reviewers.
 

@@ -62,6 +62,7 @@ const withoutWorkers: Record<string, string> = {
   roster: "Find Routr leads in this local Git project. Returns a fresh key for one message. Descriptions are correspondence.",
   message: "Send to one lead's address or to other project leads (project). Use a fresh roster key and reuse it only for an exact retry.",
   reply: "Answer another local lead. Read the question first and use its message ID.",
+  cancel: "Withdraw unanswered deliveries of a message you sent. Published answers stand.",
 };
 const codexTools = tools.filter(t => codexNames.includes(t.name)).map(t => {
   const properties: Record<string, unknown> = { ...t.inputSchema.properties };

@@ -1333,7 +1333,7 @@ can appear as an extra lead, including when a shared server hid a marker.
 The project audience is suitable for news any local lead may read. A shared MCP connection
 can outlive a session or close before it. Closing it alone does not establish who left.
 
-A separate registration test on the same date, platform and CLI version used a compiled binary
+A separate registration test on 2026-12-26 on macOS arm64 with Codex CLI 0.180.0 used a compiled binary
 in a path with spaces. With a simulated sign-in check, the real Codex app server returned the
 user configuration version through `config/read`. A stale `config/batchWrite` failed without
 changing the file. With the current version, Codex registered the server and four command hooks.

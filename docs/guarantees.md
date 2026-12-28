@@ -1048,7 +1048,7 @@ Missing evidence never authorizes a tool call. Linked worktrees share a project.
 Exclude it again before starting sessions there. Uninstall also clears exclusions, even without `--purge`. A worker marker or a child marker on the server rules out lead
 access. A hook must separately match a direct event. An independent launch needs no special launcher. Each tool call also needs its own direct hook approval.
 
-A Codex lead exchanges notices, questions and answers with other leads, privately or with the project.
+A Codex lead sends notices and questions to one lead or to the project, and answers a question to its asker alone.
 It cannot own workers. Its mail is read only by a call that the hook event of its own session and turn
 approved, also where several Codex sessions share one server. A read and an acknowledgement are separate actions.
 

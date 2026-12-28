@@ -55,9 +55,11 @@ test("a Codex lead exchanges notices, questions and answers with other leads, pr
 });
 
 test("a Codex lead cannot run worker operations, and an existing lead cannot become one", async () => {
-  const { api, member, project, permit, edit, reserve } = setup();
+  const { api, clock, member, project, permit, edit, reserve } = setup();
   expect(edit((s, now, archived) => joinCodex(s, alpha, newId() + newId(), now, archived))).toBeUndefined();
-  for (const name of ["peer_history", "progress", "retire_worker", "reply_and_notify", "peers"]) expect(permit(name)).toBeUndefined();
+  const id = newId(), key = messageKey(clock());
+  for (const [name, input] of [["peer_history", {}], ["progress", {}], ["retire_worker", { run: id }], ["peers", { left: id, right: newId(), allow: true }],
+    ["reply_and_notify", { key, run: id, reply_to: newId(), text: "answer" }]]) expect(permit(name, input)).toBeUndefined();
   const launch = launchArgs(project.path);
   expect(permit("launch_worker", launch)).toBeUndefined();
   expect(() => reserve(reader, spec("mistake", "1"))).toThrow();

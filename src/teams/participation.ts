@@ -45,8 +45,6 @@ export function withdraw(s: Choice, harness?: "claude" | "codex") {
 }
 export function followInstallation(s: Choice, installation: string | null, codex: string | null) {
   if (s.participation?.installation && s.participation.installation !== installation) withdraw(s, "claude");
-  // Earlier snapshots allowed Codex leads under the Claude choice alone.
-  // Read them to preserve the other addresses and mail, never as Codex opt-in.
   if (!s.codex || s.codex !== codex) withdraw(s, "codex");
   if (installation && !s.excluded && !s.participation)
     s.participation = { generation: newId(), installation, starts: [] };
