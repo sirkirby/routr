@@ -2126,18 +2126,20 @@ Bad arguments exit 2 with fixed usage on standard error. A hook event or MCP lin
 
 - `routr team claude-hook` reads one JSON document. A direct `SessionStart` with source `startup` offers a
   short-lived startup record and returns fixed startup guidance in `hookSpecificOutput.additionalContext`.
-  During startup only, the hook can recheck a missing Core response, status or foreground within a
-  three-second budget from entry. A conflicting identity or a blocked terminal ends the check immediately.
-  Only a verified foreground can register. The guidance contains no participant details or message text.
+  A session whose environment names no herdr-core terminal needs what every lead needs: a direct event of
+  an interactive session with no worker marker, in a participating project. No terminal lookup is made. In a herdr-core terminal, during startup only, the hook can recheck
+  a missing Core response, status or foreground within a three-second budget from entry. A conflicting
+  identity or a blocked terminal ends the check immediately. Only a verified foreground can register
+  there. The guidance contains no participant details or message text.
   A matching
   `PreToolUse` can return `hookSpecificOutput` with `hookEventName` and `updatedInput`. The latter adds a one-use
   `callId` to the exact tool input. Other outcomes have empty stdout. The hook grants no harness permission.
 - A matching Claude `SessionEnd` revokes access even before the server joins. For reason `clear`, the
   surviving connection can continue when a direct `SessionStart` with source `clear` and a new session ID
-  arrives within ten seconds in the same verified process, terminal and checkout. A tool listing can
+  arrives within ten seconds in the same process and checkout, and the same herdr-core terminal where there is one. A tool listing can
   wait briefly for that start. The address and worker ownership stay the same. Old approvals expire
   immediately. A pending worker reminder cannot be claimed after the clear. An already claimed reminder
-  may still arrive. A direct `resume` in a verified terminal or an unmatched clear returns guidance in
+  may still arrive. A direct `resume` that herdr-core does not contradict, or an unmatched clear, returns guidance in
   `hookSpecificOutput.additionalContext` and grants no access to the previous address.
   While waiting for a clear, or after exit with workers, delivery is `unavailable` and presence is
   `unknown`. The original connected workers can read delivered mail for up to ten minutes. The next
@@ -2145,8 +2147,8 @@ Bad arguments exit 2 with fixed usage on standard error. A hook event or MCP lin
   An older development snapshot without space to record the pause retires those addresses immediately too.
 - `routr team claude-mcp` negotiates MCP `2025-11-25` over newline-delimited JSON-RPC.
   Routr defines the tool names and who may use them. After initialization, `tools/list` advertises tools
-  only to a verified session. The lead server allows up to seven seconds for startup, including its own
-  check of the foreground. An empty list is normal elsewhere. A call uses the hook's approval for at most
+  only to a verified session. The lead server allows up to seven seconds for startup, including, in a
+  herdr-core terminal, its own check of the foreground. An empty list is normal elsewhere. A call uses the hook's approval for at most
   ten seconds, including time spent confirming a permission prompt. If saving the spent approval fails,
   Routr can wait for the rest of its lifetime to discard it. This also applies to Codex approvals.
   Recovery never performs the requested action. If the approval expires, repeat the call with
@@ -2239,7 +2241,7 @@ Use `roster_key: null` to see the other local leads. Pass the returned key on la
 `leads` only when that view changes. Each entry has `participant`, `description`, `presence` and `delivery`.
 Descriptions are correspondence. Only `progress` returns `roster_key`. Use the separate `key` from `roster`
 to send a message.
-Set `timeout_ms` to a whole number from 0 to 5000 for a short wait. Each poll rechecks the foreground.
+Set `timeout_ms` to a whole number from 0 to 5000 for a short wait. In a herdr-core terminal each poll rechecks the foreground.
 Those checks and brief lock retries can take additional time. Each poll must finish within the original
 ten-second approval lifetime. If a permission prompt used most of it, a wait can expire without a result.
 Use fresh approval and the same selection to check again. The call returns early on new mail, a turn outcome, a worker

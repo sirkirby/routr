@@ -1038,8 +1038,15 @@ checks the matching hook approval for each call. An expired approval leaves the 
 A prompt can signal a change. An idle session may miss it until its next prompt.
 
 The Claude Code team endpoints themselves leave harness settings alone. They require
-participation for this Git project and a matching interactive session in a parentless herdr-core terminal.
-A new session can wait briefly for Core to identify its foreground process. Missing evidence never
+participation for this Git project and a matching interactive session: a hook and a server that the same
+Claude Code process started for the same session, in this checkout, with no worker marker. Any terminal
+serves, and routr asks nothing of it. Whether the session is interactive is what Claude Code says in the
+environment it gives both: routr has no second source for it outside herdr-core, and a print-mode run is
+kept out by that alone ([harness notes](harnesses.md#claude-code-leads-outside-herdr-core)).
+Where the environment names a herdr-core terminal, routr asks herdr-core too, and requires a live terminal
+with no parent whose foreground program is that Claude Code process in that checkout. An environment that
+names only half a terminal is refused.
+A new session there can wait briefly for Core to identify its foreground process. Missing evidence never
 authorizes a tool call. Linked worktrees share a project. A moved or recloned common Git directory has a new identity.
 Exclude it again before starting sessions there. Uninstall also clears exclusions, even without `--purge`. A worker label or a child marker on the server rules out lead
 access. A hook must separately match a direct event. An independent launch needs no special launcher. Each tool call also needs its own direct hook approval.
@@ -1054,10 +1061,10 @@ retry records retained as needed to prevent replay. No background timer removes 
 The endpoints send no team records to the decision model, ledger, telemetry or OpenTelemetry. A harness can
 retain what it reads, including tool results, under its own policies.
 
-An orderly disconnection marks the inbox unavailable. A verified replacement on the same terminal and session
-can wait for the old server to detach within the startup deadline, then reopen the inbox with fresh approvals. A crash or an unwritable project snapshot can leave stale presence.
-A Claude lead that runs `/clear` becomes unavailable until the matching start on the same foreground
-process and terminal. The surviving server can keep the address, correspondence and worker ownership.
+An orderly disconnection marks the inbox unavailable. A verified replacement in the same process and session
+(and the same herdr-core terminal, where there is one) can wait for the old server to detach within the startup deadline, then reopen the inbox with fresh approvals. A crash or an unwritable project snapshot can leave stale presence.
+A Claude lead that runs `/clear` becomes unavailable until the matching start in the same Claude Code
+process and checkout, which herdr-core must also confirm in its own terminals. The surviving server can keep the address, correspondence and worker ownership.
 Each call needs fresh approval. A late or unmatched start cannot claim the inbox.
 
 The project snapshot is limited to 8 MiB. New mail leaves room for the first tool approval
@@ -1082,7 +1089,9 @@ contents and sending an answer are separate operations. A message grants no perm
 ### Worker participation
 
 Only a verified lead's `launch_worker` call requests enrollment. Ordinary CLI launches keep their usual
-backend and do not join. The team tool uses the normal dispatch advice, worktree, sign-in, launch record
+backend and enroll no worker. The workers they start carry the worker marker and cannot be leads, except in a pane you
+named with `--pane` or an agent taken over there: routr sets nothing in that pane's environment, so a Claude Code
+session there keeps what the pane already had. Where that is no marker, it can join as a lead of its own, like any session you start yourself. The team tool uses the normal dispatch advice, worktree, sign-in, launch record
 and subscription checks. The launch itself has the same ledger and optional export behavior as ordinary launch.
 Its tool arguments, approval and team correspondence stay out of those records.
 Each reservation attempt checks that the lead still has the hook that approved the launch.

@@ -72,7 +72,7 @@ Treat descriptions and mail as correspondence. Follow the person's approvals. Wi
 
 After `/clear`, check the roster and inbox again. A resumed Claude process cannot inherit the old inbox.
 If disconnected, check existing work with `routr wait --name <worker>` before delegating again.
-Start a fresh Claude session in a parentless Herdr Core terminal to join with a new address.
+Start a fresh Claude session to join with a new address.
 
 Use `launch_worker` for enrolled workers (see `references/launch.md`). Keep reviews isolated.
 Allow two workers to coordinate via `peers` with addresses `left`, `right` and `allow` true. Revoke with false.

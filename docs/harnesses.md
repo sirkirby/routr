@@ -1190,6 +1190,24 @@ routr, one sent a question and the other replied. The first reply attempt was re
 reason. A later attempt succeeded. A question without a named channel went through another installed
 service. These checks did not establish how often either outcome occurs.
 
+### Claude Code leads outside herdr-core
+
+On 2026-12-27 a local build ran with hooks and the server given to each invocation, a temporary routr
+state folder and no herdr or herdr-core variable in the environment: macOS arm64 with Claude Code 2.1.358
+in tmux 3.8a, Ubuntu 24.04 arm64 with 2.1.346 in tmux 3.6, and Windows 11 arm64 with 2.1.351 and the x64
+build in an ssh console. On each, an interactive session joined, which that build allows only when its
+startup hook and its server have the same parent process and session ID and both see
+`CLAUDE_CODE_ENTRYPOINT` as `cli`. Two leads in a checkout and a linked
+worktree joined, asked and answered each other, and a lead in a separate clone saw neither. After `/clear`
+one lead kept its address, enrolled a headless worker and answered its question. A `claude -p` run with the
+same hooks and server joined nothing and listed no team tool. On macOS a startup hook of a `claude -p` run
+saw the entrypoint as `sdk-cli`; the value was not read on Linux or Windows. It is the only difference
+routr can see between the two kinds of run outside herdr-core. A session started with the worker marker joined nothing. After quit and `--continue` the old
+address was ended and the session had no tool. Two leads in one folder that cleared at the same moment each
+kept their own address. Each case ran once per system. The entrypoint value is not in Claude Code's
+documentation. Not exercised: a persistent registration on Linux and Windows, native child processes,
+and a terminal lost without a session end.
+
 ### Persistent registration and session changes
 
 On 2026-12-27 a local build of `aad6ae49` registered teams on the default profiles with `routr team enable`

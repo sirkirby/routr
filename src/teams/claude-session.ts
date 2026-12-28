@@ -1,5 +1,7 @@
 // The hook and stdio server are independent children of the same Claude
-// process. Core must corroborate both. Only the server holds the live instance.
+// process. That parent and its session identify a lead in any terminal. In a
+// Herdr Core terminal, Core must corroborate both too. Only the server holds
+// the live instance.
 import { createHash } from "node:crypto";
 import { isAbsolute } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -47,27 +49,35 @@ async function foreground(address: string, cwd: string, parent: number, run: typ
 
 export async function claudeSession(cwd: string, { env = process.env, run = client, clock = Date.now } = {}, opening?: AbortSignal) {
   const opened = performance.now(), deadline = opened + serverBudget;
-  const parent = process.ppid, session = env.CLAUDE_CODE_SESSION_ID, address = env.HC_TERMINAL_ID;
-  const socket = env.HC_TERMINAL_SOCKET;
+  const parent = process.ppid, session = env.CLAUDE_CODE_SESSION_ID;
+  // A Herdr Core terminal names itself in the environment, so Core can be
+  // asked what runs in it. Any other terminal has no one to ask: the harness's
+  // own evidence and the process tree decide, as they already must in Core.
+  // Leads joined, corresponded, cleared and enrolled a worker that way with no
+  // Core on macOS, Linux and Windows (routr-lab outside-core, 2026-12-27).
+  const address = env.HC_TERMINAL_ID || undefined, socket = env.HC_TERMINAL_SOCKET || undefined;
+  const core = address !== undefined || socket !== undefined;
   const independent = () => env.CLAUDE_CODE_ENTRYPOINT === "cli" && envOn(env, "ROUTR_WORKER") !== "1";
   // Claude marks direct hooks as children too. Check that marker on the
   // server only. The hook must instead pass the direct event checks.
   const server = () => !envOn(env, "CLAUDE_CODE_CHILD_SESSION");
-  if (!isAbsolute(cwd) || !session || !address || !/^t[a-z0-9]{1,127}$/.test(address) || !socket ||
-    parent <= 1 || !independent()) return;
+  if (!isAbsolute(cwd) || !session || parent <= 1 || !independent() ||
+    core && (!address || !/^t[a-z0-9]{1,127}$/.test(address) || !socket)) return;
   const project = projectStore(cwd, clock, "claude"), { path } = project;
+  // A named terminal is never taken on trust: half a name was refused above.
+  const witness = async (timeout?: number) => address ? foreground(address, path, parent, run, timeout) : true;
   const generation = await retryBusy(() => project.edit(s => s.participation?.generation), opening ? { until: deadline, signal: opening } : "mail");
   if (!generation) return;
   const origin = { harness: "claude", session };
   const route = createHash("sha256").update(JSON.stringify([project.project, generation, path, session, socket, address, parent])).digest("hex");
-  // Both hook and server must be children of this exact foreground process.
+  // Both hook and server must be children of this exact Claude process.
   // Only a matched clear may change the hook session while the server lives.
   const terminal = createHash("sha256").update(JSON.stringify([project.project, generation, path, socket, address, parent])).digest("hex");
   const hookOwner = (s: State) => s.members.find(m => !m.worker && !m.announcements && approvalRoute(m) === route);
-  const bound = () => process.ppid === parent && env.CLAUDE_CODE_SESSION_ID === session && env.HC_TERMINAL_ID === address &&
-    env.HC_TERMINAL_SOCKET === socket && independent();
+  const bound = () => process.ppid === parent && env.CLAUDE_CODE_SESSION_ID === session && (env.HC_TERMINAL_ID || undefined) === address &&
+    (env.HC_TERMINAL_SOCKET || undefined) === socket && independent();
   const chosen = (s: State) => bound() && s.participation?.generation === generation ? s.participation : undefined;
-  const live = async () => bound() && await foreground(address, path, parent, run) === true && bound();
+  const live = async () => bound() && await witness() === true && bound();
 
   // Core may need time to sample a foreground process at a session boundary.
   // Conflicting evidence is final. An incomplete sample can be retried only
@@ -76,7 +86,7 @@ export async function claudeSession(cwd: string, { env = process.env, run = clie
     while (bound()) {
       const left = Math.floor(until - performance.now());
       if (left <= 0) return;
-      const match = await foreground(address, path, parent, run, Math.min(left, 1500));
+      const match = await witness(Math.min(left, 1500));
       if (match !== undefined) return match && bound() && performance.now() < until;
       if (performance.now() + 100 >= until) return;
       await sleep(100);
@@ -139,7 +149,7 @@ export async function claudeSession(cwd: string, { env = process.env, run = clie
           return result ?? "outside" as const;
         }
         if (event.hook_event_name === "SessionStart" && event.source === "startup") {
-          // Share one budget across Core reads and mailbox retries.
+          // Share one budget across any Core reads and mailbox retries.
           const start = { route, issued: clock() }, until = opened + 3000;
           return await retryBusy(() => project.edit((s, now, archived) => {
             const choice = chosen(s);
@@ -201,7 +211,7 @@ export async function claudeSession(cwd: string, { env = process.env, run = clie
         const verifyJoin = async () => {
           const remaining = Math.floor(until - performance.now());
           return !signal?.aborted && remaining > 0 && bound() &&
-            await foreground(address, path, parent, run, Math.min(remaining, 1500)) === true && performance.now() < until;
+            await witness(Math.min(remaining, 1500)) === true && performance.now() < until;
         };
         const joined = await retryBusy(() => project.edit((s, now, archived) => {
           const choice = chosen(s);
