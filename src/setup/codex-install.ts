@@ -13,7 +13,7 @@ import { codexCall, codexEvents, codexPlan, hasCodexHook } from "./codex-setting
 import { requireSafe, snapshot, stat } from "./team-files.ts";
 
 const receipt = "codex-install.json", changing = "codex-install.lock";
-const enabled = "Codex project announcements enabled. Review the four routr hooks in Codex with /hooks and start a fresh session. Routr does not check or grant trust.";
+const enabled = "Codex local teams enabled. Review the four routr hooks in Codex with /hooks and start a fresh session. Routr does not check or grant trust.";
 const repair = "Verify the default Codex sign-in, user MCP server routr (including renamed copies) and four team hooks. Keep unrelated entries. Restore changed entries or remove only your verified routr entries, then retry routr team disable codex.";
 const codexInstalled = async () => Boolean((await import("./doctor.ts")).which(HARNESSES.codex.executable));
 const authenticated = () => signedIn("codex", HARNESSES.codex, { fresh: true });
@@ -54,7 +54,7 @@ export async function configureCodex(action: string, { fromSetup = false, binary
       return { ok: false, text: "Codex was not found on PATH. Install Codex or add its folder to PATH, then retry routr team enable codex." };
     const control = installationStatus(root, "codex");
     if (action === "status" && !control.enabled && !stat(join(control.dir, receipt)) && !codexUninstallBlock(root))
-      return { ok: true, text: "Codex project announcements are off." };
+      return { ok: true, text: "Codex local teams are off." };
     requireSafe(binary && ["enable", "disable", "status"].includes(action));
     const dir = teamDirectory(), lock = join(dir, changing), proof = join(dir, receipt);
     requireSafe(takeLock(lock, lockIsStale));

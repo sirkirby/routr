@@ -43,7 +43,7 @@
     "test/observability/otel-signals.test.mjs": 1553,
     "test/setup/team-install.test.mjs": 1418,
     "test/platform/git-checkout.test.mjs": 1368,
-    "test/teams/announcements.test.mjs": 1368,
+    "test/teams/codex-lead.test.mjs": 1368,
     "test/teams/peers.test.mjs": 1273,
     "test/advice/routing-quality.test.mjs": 1190,
     "test/teams/automatic.test.mjs": 1168,

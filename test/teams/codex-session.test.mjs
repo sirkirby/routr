@@ -9,9 +9,8 @@ import { codexSession } from "../../src/teams/codex-session.ts";
 import { messageKey } from "../../src/teams/mail.ts";
 import { alpha, beta, fixture, test } from "./fixture.mjs";
 
-function client(f, session = crypto.randomUUID(), env = {}) {
-  const { peer: cwd, clock } = f;
-  const server = codexSession(cwd, { env, clock });
+function client(f, session = crypto.randomUUID(), env = {}, server = codexSession(f.peer, { env, clock: f.clock })) {
+  const { peer: cwd } = f;
   const hook = (hook_event_name, extra = {}) => server?.hook({ hook_event_name, cwd, session_id: session, ...extra });
   const start = extra => hook("SessionStart", { source: "startup", ...extra });
   const prompt = () => hook("UserPromptSubmit");
@@ -112,6 +111,40 @@ test("an excluded project, changed installation or ended session drops pending a
   }
 });
 
+test("sessions on one server exchange a private question and answer that a third session cannot read or answer", async () => {
+  // One server object answers all three, as one shared Codex process does.
+  const f = fixture(), shared = codexSession(f.peer, { env: {}, clock: f.clock });
+  const [a, b, c] = [1, 2, 3].map(() => client(f, undefined, {}, shared));
+  automatic(true, "codex");
+  for (const each of [a, b, c]) expect(await each.start()).toBeDefined();
+  const roster = await a.use("roster"), mine = roster.participant;
+  const to = (await b.use("roster")).participant;
+  expect(new Set([mine, to, (await c.use("roster")).participant]).size).toBe(3);
+  const asked = await a.use("message", { key: roster.key, to, request: true, text: "private fixture question" });
+  expect(asked.recipients.map(r => r.participant)).toEqual([to]);
+  // The addressed session hears of it at its next prompt. The other hears nothing.
+  expect((await b.prompt()).hookSpecificOutput.additionalContext).toContain("inbox");
+  expect(await c.prompt()).toBeUndefined();
+  for (const [name, input] of [["read", { message_id: asked.message_id }], ["ack", { message_id: asked.message_id }],
+    ["status", { message_id: asked.message_id }], ["reply", { reply_to: asked.message_id, text: "not mine" }]])
+    expect(await c.use(name, input)).toBeUndefined();
+  expect(await c.use("inbox")).toEqual([]);
+  expect(await c.use("requests")).toEqual([]);
+  // An approval the third session holds for a call of its own opens nothing under the addressed session's name.
+  const own = c.prepare("inbox");
+  await own.approve();
+  expect(await own.invoke(undefined, { ...own.metadata, "x-codex-turn-metadata": { ...own.turn, session_id: b.session, thread_id: b.session } })).toBeUndefined();
+  expect(await b.use("requests")).toMatchObject([{ message_id: asked.message_id, read: false }]);
+  expect(await b.use("read", { message_id: asked.message_id })).toMatchObject({ correspondence: "private fixture question" });
+  const answer = await b.use("reply", { reply_to: asked.message_id, text: "private fixture answer" });
+  expect(answer).toMatchObject({ reply_to: asked.message_id });
+  expect(await a.use("status", { message_id: asked.message_id })).toMatchObject({ recipients: [{ participant: to, answer: answer.message_id }] });
+  for (const name of ["read", "ack", "status"]) expect(await c.use(name, { message_id: answer.message_id })).toBeUndefined();
+  expect((await a.prompt()).hookSpecificOutput.additionalContext).toContain("inbox");
+  expect(await a.use("read", { message_id: answer.message_id })).toMatchObject({ correspondence: "private fixture answer" });
+  expect(await c.use("inbox")).toEqual([]);
+});
+
 test("unmarked fresh starts join automatically, explicit children, workers and unfamiliar resumes stay out", async () => {
   const f = fixture(), a = client(f);
   expect(await a.start()).toBeUndefined();
@@ -145,9 +178,9 @@ test("one MCP stream discovers project tools before startup and serves separate 
     expect((await rpc("tools/list")).result.tools).toEqual([]);
     automatic(true, "codex");
     const { tools } = (await rpc("tools/list")).result;
-    expect(tools.map(t => t.name).sort()).toEqual(["ack", "cancel", "describe", "inbox", "message", "read", "roster", "status"]);
+    expect(tools.map(t => t.name).sort()).toEqual(["ack", "cancel", "describe", "inbox", "message", "read", "reply", "requests", "roster", "status"]);
     expect(JSON.stringify(tools)).not.toContain("callId");
-    expect(tools.find(t => t.name === "message").inputSchema.properties).toMatchObject({ to: { const: "project" }, request: { const: false } });
+    expect(JSON.stringify(tools)).not.toContain("worker");
     f.api.join(alpha);
     expect(f.api.roster(alpha)).toHaveLength(1);
     const context = [];
@@ -255,28 +288,6 @@ test("a damaged Claude setting leaves Codex approvals and exclusion available", 
   expect(await a.start()).toBeUndefined();
 });
 
-test("reading an earlier shared enrollment retires only the legacy announcement address", async () => {
-  const f = fixture(), a = client(f);
-  automatic(true);
-  automatic(true, "codex");
-  f.api.join(alpha);
-  const second = f.api.join(beta).participant;
-  await a.start();
-  const sent = f.api.message(alpha, { to: "project", request: false, text: "pending", key: messageKey(f.clock()) });
-  const old = JSON.parse(readFileSync(f.file, "utf8"));
-  delete old.codex;
-  const first = old.participation.generation;
-  writeFileSync(f.file, JSON.stringify(old));
-  automatic(false, "codex");
-  expect(f.api.inbox(beta)).toMatchObject([{ message_id: sent.message_id }]);
-  expect(f.api.roster(alpha).map(m => m.participant)).toContain(second);
-  const state = JSON.parse(readFileSync(f.file, "utf8"));
-  expect(state.participation.generation).toBe(first);
-  expect(state.members.find(m => m.announcements).status).toBe("ended");
-  expect(await a.use("roster")).toBeUndefined();
-  expect(excludeProject(f.cwd, true, f.clock)).toBe(true);
-});
-
 test("a broken hook output leaves the roster and message signal for the next prompt", async () => {
   const f = fixture(), a = client(f);
   automatic(true, "codex");
@@ -312,14 +323,14 @@ test("closing a busy stream discards its pending approval before another connect
   expect(readFileSync(f.file, "utf8")).not.toContain("cancelled");
 });
 
-test("an unavailable Codex endpoint never interprets a Claude reply", async () => {
+test("a Codex endpoint never interprets a worker operation", async () => {
   const { codexProtocol } = await import("../../src/teams/protocol.ts");
   const server = codexProtocol(undefined);
   await server.respond({ jsonrpc: "2.0", id: 1, method: "initialize", params: {
     clientInfo: { name: "fixture", version: "1" }, capabilities: {}, protocolVersion: "2025-11-25",
   } });
   await server.respond({ jsonrpc: "2.0", method: "notifications/initialized" });
-  const result = await server.respond({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "reply", arguments: {} } });
+  const result = await server.respond({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "reply_and_notify", arguments: {} } });
   expect(result.error?.code).toBe(-32602);
   await server.close();
 });

@@ -1301,13 +1301,40 @@ about this Codex client. MCP does not establish the identity of a Codex thread. 
 the interactive tool permission prompt. Waiting eleven seconds before approving a read left the
 message unread. Excluding the project after the hook also prevented delivery.
 
+### Codex leads in lead dialogue
+
+On 2026-12-28 on Ubuntu 24.04 arm64, Codex CLI 0.177.4 ran signed in with its ordinary interactive
+startup, each lead in its own tmux session, with a scratch state folder, hooks and the server given
+for each invocation and hook trust supplied by flag. One run per case. Two Codex leads in a checkout
+and a linked worktree asked and answered each other privately. The asked lead's next prompt carried
+the fixed signal that mail was waiting. A third Codex lead saw neither message in `inbox` or
+`requests`, and its `read` with the question's ID was refused. All three ended on `/quit`.
+A Codex lead and a Claude Code 2.1.346 lead, in its default permission mode with the team tools
+allowed, asked and answered each other privately in both directions, and a second Codex lead's `read`
+of the Claude lead's question was refused.
+
+Each Codex session there started its own server process. Several sessions behind one shared Codex
+server were not run live with private mail: a test drives three sessions through one server. Resume
+and fork of a session holding private mail, Codex on macOS and Windows, hooks trusted by the person
+after `routr team enable codex`, and waking an idle session were not tested.
+
+### Claude Code auto mode and the approval a hook adds
+
+On 2026-12-28, Claude Code 2.1.346 on Ubuntu in auto mode refused each team tool call once: routr's
+hook adds its approval to the call's input, and auto mode had reviewed the call before that. Claude
+Code told the model to issue the call again with the input it quoted. Repeated at once the call ran,
+in four of four calls with one model. Repeated after the approval's ten seconds it failed.
+Claude Code 2.1.358 on macOS in auto mode ran a call whose input a hook had changed the same way on
+the first attempt, in one run. Which version changed this was not measured. Other permission
+modes were not affected in any run.
+
 Routr's own interactive Codex workers already use the isolated launch described under
 Interactive worker isolation. A plain session with no observed worker marker or child identity
-can appear as an extra announcement recipient, including when a shared server hid a marker.
+can appear as an extra lead, including when a shared server hid a marker.
 The project audience is suitable for news any local lead may read. A shared MCP connection
 can outlive a session or close before it. Closing it alone does not establish who left.
 
-A separate registration test on the same date, platform and CLI version used a compiled binary
+A separate registration test on 2026-12-26 on macOS arm64 with Codex CLI 0.180.0 used a compiled binary
 in a path with spaces. With a simulated sign-in check, the real Codex app server returned the
 user configuration version through `config/read`. A stale `config/batchWrite` failed without
 changing the file. With the current version, Codex registered the server and four command hooks.

@@ -178,7 +178,7 @@ A disable persists across setup runs. Use the commands below for checks, individ
 On Unix, the person must own the harness folders, settings files and parents of the team store.
 Routr accepts group-writable paths and refuses world-writable ones. Keep the team store private.
 
-For Codex announcements, check `routr team status codex`. If requested, run `routr team enable codex` with the
+For Codex leads, check `routr team status codex`. If requested, run `routr team enable codex` with the
 installed binary and default signed-in Codex account. Leave trust to the person. Ask them to review the four
 commands in Codex with `/hooks` and start a new session. Codex may repeat the prompt on every start until
 trusted. It can warn that hooks load from both `hooks.json` and `config.toml`. Routr uses `config.toml`.

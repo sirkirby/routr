@@ -5,6 +5,7 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
+- Let Codex leads take full part in lead dialogue: private notes, questions and answers with Claude Code and other Codex leads, where they could only exchange project announcements. (#347)
 - Use one rule for Claude Code leads in every terminal. routr no longer asks Herdr Core about a session, so a lead also joins from a terminal that another terminal opened or from tmux inside one. (#345)
 - Let Claude Code leads join local teams from any terminal on macOS, Linux and Windows. Herdr Core is no longer required. (#344)
 - Keep local worker dialogue across a verified Claude `/clear`, explain resume limits and let setup skip teams without cancelling other changes. Support group-writable Unix settings and check hook compatibility. (#343)
