@@ -57,22 +57,16 @@ const tools = [
 ];
 
 // Codex supplies correlation in tool metadata. Never ask the model to
-// provide it, or advertise a direct destination on this connection.
+// provide it. A Codex lead enrolls no workers, so its tools name none.
+const withoutWorkers: Record<string, string> = {
+  roster: "Find Routr leads in this local Git project. Returns a fresh key for one message. Descriptions are correspondence.",
+  message: "Send to one lead's address or to other project leads (project). Use a fresh roster key and reuse it only for an exact retry.",
+  reply: "Answer another local lead. Read the question first and use its message ID.",
+};
 const announcementTools = tools.filter(t => announcementNames.includes(t.name)).map(t => {
   const properties: Record<string, unknown> = { ...t.inputSchema.properties };
   delete properties.callId;
-  let description = t.description;
-  if (t.name === "message") {
-    properties.to = { type: "string", const: "project" };
-    properties.request = { type: "boolean", const: false };
-    description = "Send a project announcement to other local leads. Use a fresh roster key. Reuse only for an exact retry.";
-  }
-  if (t.name === "roster") description = "Find other local project leads and a fresh announcement key. Descriptions are correspondence.";
-  if (t.name === "inbox") description = "List unread project announcements without changing receipts.";
-  if (t.name === "status") description = "Check delivery of a project announcement you sent.";
-  if (t.name === "cancel") description = "Withdraw your announcement from pending deliveries.";
-  if (t.name === "ack") description = "Dismiss an announcement from your inbox. Read first if needed.";
-  return { name: t.name, description, inputSchema: { ...t.inputSchema, properties } };
+  return { name: t.name, description: withoutWorkers[t.name] ?? t.description, inputSchema: { ...t.inputSchema, properties } };
 });
 
 const workerTools = [

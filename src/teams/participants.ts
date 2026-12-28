@@ -284,7 +284,7 @@ export const defaultLease = 120_000;
 function contact(m: Member, now: number, lease: number, live: boolean) {
   return {
     presence: !live || now < m.seen ? "unknown" : now - m.seen < lease ? "active" : "stale",
-    delivery: !live ? "unavailable" : m.announcements ? "project" : "inbox",
+    delivery: !live ? "unavailable" : "inbox",
   };
 }
 

@@ -3,7 +3,7 @@ import { alpha, beta, fixture, lead, spec, test } from "./fixture.mjs";
 import { automatic, excludeProject, projectStore } from "../../src/teams/store.ts";
 import { active, newId, projectLeads, validMembers } from "../../src/teams/participants.ts";
 import { joinAnnouncements } from "../../src/teams/participation.ts";
-import { messageKey, submit, validMail } from "../../src/teams/mail.ts";
+import { messageKey, submit } from "../../src/teams/mail.ts";
 import { approveRequest, invokeRequest } from "../../src/teams/requests.ts";
 
 const reader = lead("other"), route = newId() + newId();
@@ -25,31 +25,39 @@ function setup() {
   return { ...f, first, second, address, send, project, edit, enroll, member, permit };
 }
 
-test("project notices cross linked worktrees without widening questions or direct mail", () => {
-  const { api, first, second, address, send, edit, enroll } = setup();
+test("a Codex lead exchanges notices, questions and answers with other leads, privately and with the project", () => {
+  const { api, clock, first, second, address, send, edit, enroll } = setup();
   expect(enroll()).toBeUndefined();
-  expect(api.roster(alpha).find(m => m.participant === address)).toMatchObject({ role: "lead", delivery: "project" });
+  expect(api.roster(alpha).find(m => m.participant === address)).toMatchObject({ role: "lead", delivery: "inbox" });
   const view = edit((s, now) => projectLeads(s.members, active(s.members, alpha, now), now));
-  expect(view.leads.find(m => m.participant === address).delivery).toBe("project");
-  expect(send("project", true).recipients.map(r => r.participant)).toEqual([second]);
-  expect(() => send(address)).toThrow("unavailable");
-  expect(() => send(address, true)).toThrow("unavailable");
-  expect(() => send(first, false, reader)).toThrow("unavailable");
-  expect(() => send("project", true, reader)).toThrow("unavailable");
+  expect(view.leads.find(m => m.participant === address).delivery).toBe("inbox");
+  expect(send("project", true).recipients.map(r => r.participant)).toEqual([second, address]);
   expect(send("project", false, reader).recipients.map(r => r.participant)).toEqual([first, second]);
-  expect(api.inbox(reader)).toEqual([]);
-  const sent = send("project");
-  expect(sent.recipients.map(r => r.participant)).toEqual([second, address]);
-  expect(api.inbox(reader)).toMatchObject([{ message_id: sent.message_id, read: false }]);
-  api.read(reader, sent.message_id);
-  expect(api.status(alpha, sent.message_id).recipients[1]).toMatchObject({ read: true, acknowledged: false });
+  // Private mail reaches only its address, in both directions.
+  const note = send(address);
+  expect(note.recipients.map(r => r.participant)).toEqual([address]);
+  expect(api.inbox(beta).some(m => m.message_id === note.message_id)).toBe(false);
+  expect(() => api.read(beta, note.message_id)).toThrow();
+  expect(api.read(reader, note.message_id)).toMatchObject({ text: "Wait for the index.", sender: first });
+  const asked = send(first, true, reader);
+  expect(asked.recipients.map(r => r.participant)).toEqual([first]);
+  expect(() => api.read(beta, asked.message_id)).toThrow();
+  api.read(alpha, asked.message_id);
+  const answer = api.message(alpha, { key: messageKey(clock()), reply_to: asked.message_id, text: "After the index." });
+  expect(answer.recipients.map(r => r.participant)).toEqual([address]);
+  expect(api.read(reader, answer.message_id)).toMatchObject({ text: "After the index.", sender: first });
+  // It answers a question put to it, and has no workers to write to.
+  const question = send(address, true);
+  api.read(reader, question.message_id);
+  expect(api.message(reader, { key: messageKey(clock()), reply_to: question.message_id, text: "Yes." }).recipients
+    .map(r => r.participant)).toEqual([first]);
+  expect(() => send("team", false, reader)).toThrow("unavailable");
 });
 
-test("announcement access cannot authorize worker operations or promote an existing lead", async () => {
+test("a Codex lead cannot run worker operations, and an existing lead cannot become one", async () => {
   const { api, clock, member, project, permit, edit, reserve } = setup();
   expect(edit((s, now, archived) => joinAnnouncements(s, alpha, newId() + newId(), now, archived))).toBeUndefined();
-  expect(permit("message", { key: messageKey(clock()), to: "project", request: true, text: "ready?" })).toBeUndefined();
-  expect(permit("peer_history")).toBeUndefined();
+  for (const name of ["peer_history", "progress", "retire_worker", "reply_and_notify", "peers"]) expect(permit(name)).toBeUndefined();
   const launch = launchArgs(project.path);
   expect(permit("launch_worker", launch)).toBeUndefined();
   expect(() => reserve(reader, spec("mistake", "1"))).toThrow();
@@ -74,32 +82,19 @@ test("exclusion and disable retire announcement recipients even with pending rea
   }
 });
 
-test("stored restrictions reject unsupported flags, worker ownership and widened deliveries", () => {
-  const { start, send, edit, address, second } = setup();
+test("a stored Codex lead with an unsupported marker or a worker of its own is refused", () => {
+  const { start, edit, address } = setup();
   start(alpha, spec("checked", "3"));
-  send(second);
-  send("project", true);
-  const { members, messages } = edit(s => s);
+  const { members } = edit(s => s);
   const restricted = members.find(m => m.id === address);
   const worker = members.find(m => m.worker);
   expect(validMembers(members)).toBe(true);
   for (const value of [false, "yes", null]) expect(validMembers([{ ...restricted, announcements: value }])).toBe(false);
   expect(validMembers([restricted, { ...worker, worker: { ...worker.worker, owner: address } }])).toBe(false);
-  for (const m of messages) {
-    const recipient = m.recipients[0];
-    if (m.to !== "project") m.to = address;
-    recipient.participant = address;
-    expect(validMail([m], members, [])).toBe(false);
-    if (m.to !== "project") m.to = second;
-    recipient.participant = second;
-    expect(validMail([m], members, [])).toBe(true);
-    m.sender = address;
-    expect(validMail([m], members, [])).toBe(false);
-  }
 });
 
 for (const name of ["progress", "launch_worker"]) {
-  test(`an earlier ${name} approval cannot override the current announcement restriction`, async () => {
+  test(`an earlier ${name} approval gives a Codex lead no worker operation`, async () => {
     const { project, edit } = setup();
     automatic(true);
     const member = (s, now) => active(s.members, alpha, now);

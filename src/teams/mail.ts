@@ -51,9 +51,8 @@ function validMessage(value: unknown): value is Message {
     timestamp(m.created) && timestamp(m.expires) && m.expires > m.created && m.expires - m.created <= (m.request ? 30 : 7) * day &&
     (m.text === null || validBody(m.text)) && Array.isArray(m.recipients) && m.recipients.length > 0 && m.recipients.every(validReceipt);
 }
-function permitted(me: Member, other: Member, to: string, request: boolean) {
+function permitted(me: Member, other: Member, to: string) {
   if (me.id === other.id) return false;
-  if ((me.announcements || other.announcements) && (to !== "project" || request)) return false;
   if (to === "project") return !me.worker && !other.worker;
   if (to === "team") return !me.worker && other.worker?.owner === me.id && !other.worker.isolated;
   return to === other.id && (me.worker ? me.worker.owner === other.id : !other.worker || other.worker.owner === me.id);
@@ -81,7 +80,7 @@ export function validMail(value: unknown, members: Member[], pairs: Pair[]): val
     }
     return m.recipients.every((r) => {
       const to = people.get(r.participant), answer = r.answer && byId.get(r.answer);
-      return !!to && (typeof r.presented === "boolean" || m.request && !to.worker) && (permitted(from, to, m.to, m.request) || !m.request && !m.reply_to && m.to === to.id && !!pair(pairs, from.id, to.id)) && (r.answer === null ||
+      return !!to && (typeof r.presented === "boolean" || m.request && !to.worker) && (permitted(from, to, m.to) || !m.request && !m.reply_to && m.to === to.id && !!pair(pairs, from.id, to.id)) && (r.answer === null ||
         m.request && !!answer && answer.reply_to === m.id && answer.sender === r.participant);
     });
   });
@@ -220,13 +219,13 @@ export function submit(s: State, me: Member, now: number, action: Outgoing, elig
   if (!target) throw new Error("unknown recipient");
   const peer = !request && !reply && pair(s.pairs, me.id, target)?.active;
   const recipients = s.members.filter((p) => {
-    if (!(permitted(me, p, target, request) || peer && p.id === target) || !reachable(p) || !eligible(p)) return false;
+    if (!(permitted(me, p, target) || peer && p.id === target) || !reachable(p) || !eligible(p)) return false;
     const outstanding = s.messages.filter((m) => {
       const prior = receipt(m, p.id);
       return m.text && prior && open(s, m, prior);
     });
-    // A shared client can go away before a session ends. A full announcement
-    // address must not prevent delivery to every other project lead.
+    // A shared client can go away before a session ends. Its full inbox
+    // must not prevent delivery to every other project lead.
     if (p.announcements && outstanding.length >= 256) return false;
     if (peer && outstanding.filter(m => m.sender !== me.worker?.owner).length >= 32) throw new Error("peer inbox full");
     if (outstanding.length >= 256) throw new Error("inbox full");

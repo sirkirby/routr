@@ -1023,7 +1023,7 @@ If the receipt goes missing, Routr still withdraws participation. When a recorde
 unverified team references, disablement and uninstall report the problem and leave those entries intact.
 A successful withdrawal invalidates old session access at the next operation, even after re-enabling.
 
-Setup or `routr team enable codex` registers Codex announcements. The app server writes the named server
+Setup or `routr team enable codex` registers Codex leads. The app server writes the named server
 and four hook groups in the default user's `config.toml` with a version check. It can reformat the
 edited tables. An occupied server name, a conflicting hook or an unexpected registration stops setup.
 Routr never grants hook trust or changes tool permissions. Disable Codex participation before moving
@@ -1032,8 +1032,8 @@ until it can confirm the entries are gone. It never retries an uncertain deletio
 Codex can retain trust records and empty tables after removal.
 
 Turning on Claude Code leaves the Codex setting unchanged. Project exclusions cover both harnesses.
-Codex project discovery skips marked workers and sessions with an explicit child identity. An unmarked session can appear as an extra lead. Its address accepts only
-project announcements. No terminal lookup or special Codex launch flag is needed. A shared server
+Codex project discovery skips marked workers and sessions with an explicit child identity. An unmarked session can appear as an extra lead.
+No terminal lookup or special Codex launch flag is needed. A shared server
 checks the matching hook approval for each call. An expired approval leaves the message unread.
 A prompt can signal a change. An idle session may miss it until its next prompt.
 
@@ -1048,9 +1048,9 @@ Missing evidence never authorizes a tool call. Linked worktrees share a project.
 Exclude it again before starting sessions there. Uninstall also clears exclusions, even without `--purge`. A worker marker or a child marker on the server rules out lead
 access. A hook must separately match a direct event. An independent launch needs no special launcher. Each tool call also needs its own direct hook approval.
 
-An announcement-only address can exchange notices with the project. It cannot receive private messages,
-send or receive questions, or own workers. A read and an acknowledgement are separate actions.
-The installed Claude Code lead connection still uses a full inbox.
+A Codex lead exchanges notices, questions and answers with other leads, privately or with the project.
+It cannot own workers. Its mail is read only by a call that the hook event of its own session and turn
+approved, also where several Codex sessions share one server. A read and an acknowledgement are separate actions.
 
 Local team records live under `~/.local/state/routr/teams`. They include the text participants deliberately
 exchange. A notice or answer expires after seven days. A question expires after 30 days, shortened to at most seven more days on resolution. Expired text is cleared on the next successful transaction, with identifiers and

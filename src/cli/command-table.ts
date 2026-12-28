@@ -271,7 +271,7 @@ export const COMMANDS = {
   },
   team: {
     name: "team",
-    description: "control local teams. Use status, enable or disable for Claude Code, or add codex for Codex announcements. Disable removes checked entries. Exclude and include apply to one Git project and its worktrees",
+    description: "control local teams. Use status, enable or disable for Claude Code, or add codex for Codex. Disable removes checked entries. Exclude and include apply to one Git project and its worktrees",
     args: [{ name: teamUsage, description: "a participation setting or a harness endpoint on standard input", required: true }],
     flags: [],
     reach: "first", exit: "own", trace: NOT_TRACED, autoUpdate: false, decisionModel: null, advice: false,
