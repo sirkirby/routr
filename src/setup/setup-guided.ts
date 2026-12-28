@@ -491,7 +491,7 @@ export async function guided({ ui, r, config, teams = [], efforts, telemetry = f
       for (const [level, a, b] of levelChanges(n)) out.push(`${label(n)}: ${level} model ${levelModelLabel(a)} ${ui.glyphs.arrow} ${levelModelLabel(b)}`);
     }
     for (const n of registrations())
-      out.push(`${label(n)} · register user hooks and MCP server for local ${n === "codex" ? "project announcements (review with /hooks)" : "teams"}`);
+      out.push(`${label(n)} · register user hooks and MCP server for local teams${n === "codex" ? " (review with /hooks)" : ""}`);
     for (const n of removed) out.push(`${H(n).label} · ${accountName(n)!.short}: removed from routr (its folder ${removedFolder[n]} is left as it is)`);
     if (answers.telemetry !== undefined) out.push(`telemetry: ${answers.telemetry ? "on" : "off"}`);
     if (answers.otel?.on) out.push("OpenTelemetry export: on");

@@ -48,7 +48,7 @@ export async function claudeSession(cwd: string, { env = process.env, clock = Da
   // Both hook and server must be children of this exact Claude process.
   // Only a matched clear may change the hook session while the server lives.
   const terminal = createHash("sha256").update(JSON.stringify([project.project, generation, path, parent])).digest("hex");
-  const hookOwner = (s: State) => s.members.find(m => !m.worker && !m.announcements && approvalRoute(m) === route);
+  const hookOwner = (s: State) => s.members.find(m => !m.worker && !m.harness && approvalRoute(m) === route);
   const bound = () => process.ppid === parent && env.CLAUDE_CODE_SESSION_ID === session && independent();
   const chosen = (s: State) => bound() && s.participation?.generation === generation ? s.participation : undefined;
   const live = async () => bound();

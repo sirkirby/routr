@@ -2099,7 +2099,7 @@ Successful cleanup clears the pending removal and preserves your choice to keep 
 
 Use the default home without `ROUTR_HOME`. Claude registration needs `CLAUDE_CONFIG_DIR` unset. Project exclusion and inclusion work with alternate Claude accounts. Codex needs its default `CODEX_HOME`. None of these actions starts an idle session.
 
-## Codex project announcements
+## Codex team endpoints
 
 The two Codex commands are harness endpoints. Claude Code enablement gives Codex no access. Neither registers a hook, trusts a command, starts
 a session or turns on participation. They share the Claude Code endpoints' standard streams,
@@ -2109,14 +2109,16 @@ size and queue limits, argument errors, MCP protocol version and ten-second appr
   source `startup` can register a lead. The session must have a UUID and the event directory must
   match the current checkout. A known worker, explicit child, fork or resume cannot join this way.
   The startup response reports a count of other leads. A `UserPromptSubmit` can signal changes to
-  the roster or waiting announcements. Neither hook includes descriptions or message text.
+  the roster or waiting mail. Neither hook includes descriptions or message text.
   `PreToolUse` records one approval without changing the input. `SessionEnd` retires the session.
-- `routr team codex-mcp` offers `roster`, `describe`, `message`, `inbox`, `read`, `ack`, `status` and
-  `cancel` as described below. A project can list these tools before startup. Listing grants no
-  access. Calls require a matching hook event for the same session, thread, turn, tool, arguments
-  and call. Codex supplies metadata. The arguments must omit `callId`. An expired permission
-  prompt requires a fresh call. Use `to: "project"` and `request: false` for every announcement.
-  A call cannot open another session's inbox, send a question or control a worker.
+- `routr team codex-mcp` offers `roster`, `describe`, `message`, `inbox`, `read`, `ack`, `requests`,
+  `reply`, `status` and `cancel` as described below. A project can list these tools before startup.
+  Listing grants no access. Calls require a matching hook event for the same session, thread, turn,
+  tool, arguments and call. Codex supplies metadata. The arguments must omit `callId`. An expired
+  permission prompt requires a fresh call. A Codex lead sends notices and questions to one lead's
+  address or to `project`, and answers questions put to it. A call cannot open another session's
+  inbox or control a worker, and a Codex lead enrolls none. Nothing wakes an idle Codex session:
+  it hears of mail at its next prompt.
 
 ## Claude Code team endpoints
 
@@ -2179,14 +2181,13 @@ the same reply with a new approval to recover its receipt while the record is av
 
 The roster includes local leads in this Git project and your enrolled workers. Worker entries add `name` and `run`. Each entry has
 `participant`, `role`, `description`, `last_seen`, `presence` and `delivery`.
-Presence can be active, stale or unknown. Roster delivery can be `inbox`, `project` or `unavailable`.
-A participant with `project` delivery exchanges only project announcements (`to: "project"`, `request: false`).
+Presence can be active, stale or unknown. Roster delivery can be `inbox` or `unavailable`.
 The address belongs to the session. Its presence can become stale while its inbox still accepts mail.
-A full announcement-only inbox is skipped so the other recipients can still receive the notice.
-Use the returned recipient list to check delivery. A notice with no eligible recipient fails.
-Only a fresh session can join with this restriction. Another session cannot resume its address.
-Questions to the project skip those participants. A direct send to one fails. A receipt for an announcement
-still reports `inbox` while that inbox is available. The team audience excludes isolated reviewers.
+A Codex lead's full inbox is skipped so the other recipients of a project notice or question still receive it.
+Use the returned recipient list to check delivery. A message with no eligible recipient fails, a private
+message or an answer to a full Codex inbox included.
+Only a fresh Codex session can join. Another session cannot resume its address.
+The team audience excludes isolated reviewers.
 
 Use a fresh key from `roster` for each new message. For an uncertain result retry with exactly the same key,
 audience, request flag and text. The first publication fixes the recipients. Later arrivals never receive

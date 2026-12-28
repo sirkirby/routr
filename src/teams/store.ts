@@ -44,7 +44,7 @@ function directory(home: string, root: string) {
   if (realPath(root) !== dirname(dir)) throw new Error("state moved");
   return dir;
 }
-function valid(value: unknown, project: string, loading = false): value is State {
+function valid(value: unknown, project: string): value is State {
   const s = fields(value);
   const keys = ["format", "project", "members", "messages", "pairs"];
   if (Object.hasOwn(s, "archive")) {
@@ -72,7 +72,7 @@ function valid(value: unknown, project: string, loading = false): value is State
     keys.push("permits");
   }
   return exact(s, keys) && s.format === 1 && s.project === project && validMembers(s.members) &&
-    !s.members.some(m => m.route && !(m.announcements ? s.codex || loading && s.participation : s.participation)) &&
+    !s.members.some(m => m.route && !(m.harness ? s.codex : s.participation)) &&
     validPairs(s.pairs, s.members) && validMail(s.messages, s.members, s.pairs);
 }
 // The snapshot points at immutable batches of replay digests. Write the
@@ -215,7 +215,7 @@ function openProject(cwd: string, clock: () => number, harness: Harness | "proje
         if (present) check(file, false);
         const state: unknown = present ? JSON.parse(readFileSync(file, "utf8")) : { format: 1, project, members: [], messages: [], pairs: [] };
         const now = clock();
-        if (!valid(state, project, true) || !timestamp(now)) throw new Error("invalid team state");
+        if (!valid(state, project) || !timestamp(now)) throw new Error("invalid team state");
         const before = JSON.stringify(state), generation = permission("claude"), codex = permission("codex");
         // The first approval and /clear added reservations at different
         // times. An older full mailbox can use the slots it already had.
