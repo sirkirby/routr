@@ -15,7 +15,9 @@ Give the tool the same `name`, `worktree` branch, `base`, `model` and `effort` y
 Use the verified session's current checkout. Do not pass a lead ID.
 
 Keep the `launch_id` for recording. After `prompted`, check `roster` for delivery and use `progress`
-for new mail and completed turns. Use named wait for reports. If the tool failed, returned `inspect`
+for new mail and completed turns. Use named wait for reports. A named wait does not return for a
+worker's question, and a worker left without an answer finishes without it. While an enrolled worker
+runs, keep each wait short and check `requests` between waits. If the tool failed, returned `inspect`
 or lost its response, inspect `routr workers --name <name>` before retrying. Check `stage` for where
 launch stopped. Check `warnings` for a leftover worktree or branch and uncertain prompt delivery.
 If enrollment is unconfirmed, inspect the original worker and finish normal cleanup first. Use
@@ -30,6 +32,7 @@ Use plain `reply` for a quiet answer. To alert a running worker, read the questi
 If the response is lost, repeat exactly with the same key. Check `status` on the answer. If the reminder is `refused` or still
 `pending` after interruption and the answer is still in the inbox, retry with `retry` true, a new key and
 identical content. Never retry an uncertain handoff. Keep corrections on `routr send --kind fix`.
+Once the worker's turn has ended, `reply_and_notify` is refused: send the answer with `routr send --kind other`.
 
 **Every worker in a git repository gets its own worktree.** Pass `--worktree <branch>` to `routr launch`, even
 for read-only work. In herdr, the worktree opens as a workspace under the repository. For terminal and headless
