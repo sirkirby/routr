@@ -7,26 +7,32 @@ import { folderId, realPath } from "./state-files.ts";
 import { startSync } from "./processes.ts";
 import { harnessEnv } from "./worker-env.ts";
 
-function read(cwd: string, args: string[], env = process.env) {
+function read(cwd: string, args: string[], env = process.env, timeout = 1000) {
   try {
-    const r = startSync("git", ["-C", cwd, ...args], { env: harnessEnv(env), encoding: "utf8", timeout: 1000, maxBuffer: 16384, stdio: ["ignore", "pipe", "ignore"] });
+    const r = startSync("git", ["-C", cwd, ...args], { env: harnessEnv(env), encoding: "utf8", timeout, maxBuffer: 16384, stdio: ["ignore", "pipe", "ignore"] });
     return r.status === 0 ? String(r.stdout).replace(/\r?\n$/, "") : null;
   } catch { return null; }
 }
 
-export function gitDirectories(cwd: string, env = process.env) {
-  const dirs = read(cwd, ["rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir"], env)?.split(/\r?\n/);
+export function gitDirectories(cwd: string, env = process.env, timeout?: number) {
+  const dirs = read(cwd, ["rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir"], env, timeout)?.split(/\r?\n/);
   return dirs?.length === 2 ? { root: dirs[0], common: dirs[1] } : null;
 }
 export const gitOrigin = (cwd: string) => read(cwd, ["config", "--get", "remote.origin.url"]);
 export const gitBranch = (cwd: string) => read(cwd, ["symbolic-ref", "--quiet", "--short", "HEAD"]);
+
+// A trace label may go missing, so its reads stop at one second. A local address may not: the team server opens
+// the project once, and a read stopped then leaves that session without team tools. With the one-second limit,
+// two of these reads were stopped on a 4-core Windows 11 VM running two test suites side by side, where they took
+// up to 1.1 s (2026-12-28). Three seconds is the shortest time a harness gives one of routr's hooks.
+const PROJECT_READ_MS = 3000;
 
 // A local address must follow the checkout on disk even inside a Git hook. Trace metadata still
 // describes Git as invoked by the user. Neither the remote nor the path alone identifies a local project.
 export function localProject(cwd: string): string | null {
   try {
     const here = realPath(cwd), env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^GIT_/i.test(k)));
-    const dirs = gitDirectories(here, env);
+    const dirs = gitDirectories(here, env, PROJECT_READ_MS);
     if (!dirs || ![dirs.root, dirs.common].every((s) => isAbsolute(s) && !/[\x00-\x1f\x7f\ufffd]/.test(s))) return null;
     const root = realPath(dirs.root), common = realPath(dirs.common), rel = relative(root, here);
     if (isAbsolute(rel) || rel === ".." || rel.startsWith(`..${sep}`) || lstatSync(join(root, ".git")).isSymbolicLink()) return null;
