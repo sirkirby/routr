@@ -5,18 +5,20 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
+- Use one rule for Claude Code leads in every terminal. routr no longer asks Herdr Core about a session, so a lead also joins from a terminal that another terminal opened or from tmux inside one. (#345)
+- Let Claude Code leads join local teams from any terminal on macOS, Linux and Windows. Herdr Core is no longer required. (#344)
+- Keep local worker dialogue across a verified Claude `/clear`, explain resume limits and let setup skip teams without cancelling other changes. Support group-writable Unix settings and check hook compatibility. (#343)
+
 ## v1.0.0 — 2026-12-27
 
 [Full notes](docs/releases/v1.0.0.md)
 
-- Let Claude Code leads join local teams from any terminal on macOS, Linux and Windows. Herdr Core is no longer required, and still confirms sessions in its own terminals. (#344)
-- Keep local worker dialogue across a verified Claude `/clear`, explain resume limits and let setup skip teams without cancelling other changes. Support group-writable Unix settings and check hook compatibility. (#343)
 - Keep full team inboxes readable, retire replaced workers and protect renamed servers during removal. (#340)
 - Register teams during full setup for enabled, signed-in default Claude Code and Codex accounts. Remember team opt-outs. (#339)
 - Let Codex leads share local project announcements with `routr team enable codex`, separately from Claude Code. (#337)
 - Match each Codex announcement operation to its requesting session and turn, even on a shared server. (#336)
 - Keep announcement-only leads out of private mail, project questions and worker management. (#335)
-- Let local Claude Code leads join when Herdr Core needs a moment to identify the session. Clarify which team tool answers a lead. (#334)
+- Clarify which team tool answers a lead. (#334)
 - Keep mail and reminders with the original worker process and let it retrieve answers while its lead reconnects. (#338)
 - Optionally alert a running worker to check its inbox when you answer its question. (#333)
 - Check specific worker runs and wait briefly for local leads or new mail with the progress tool. (#332)

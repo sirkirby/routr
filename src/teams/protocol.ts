@@ -126,7 +126,7 @@ function refused(leadReply: boolean, input: unknown) {
   return { isError: true, content: [{ type: "text", text }] };
 }
 
-// One instance per input stream. Closing it while the foreground or mailbox
+// One instance per input stream. Closing it while the session or mailbox
 // check is pending withdraws permission before any subsequent transaction.
 export function claudeProtocol(endpoint: Endpoint) {
   return protocol(endpoint);

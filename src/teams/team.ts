@@ -22,8 +22,8 @@ export function team(cwd: string, { clock = Date.now, lease = defaultLease } = {
     return reserve(s.members, owner, worker, archived);
   });
   const enrollment = (who: Caller, isolated: boolean, approval?: { current?: () => Promise<boolean>; hook: string }): Enrollment => async (worker) => {
-    // Check the foreground before every attempt and the approving hook
-    // inside the guard. A clear can leave both session and server intact.
+    // Check that the session still qualifies before every attempt and the
+    // approving hook inside the guard. A clear can leave both session and server intact.
     const participant = await retryBusy(() => bind(who, { ...worker, isolated }, approval?.hook), 4, approval?.current);
     // Once reserved, record the outcome even if the lead has since cleared.
     return (result) => retryBusy(() => project.edit((s, now) => {

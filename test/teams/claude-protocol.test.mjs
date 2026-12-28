@@ -1,4 +1,4 @@
-import { unlinkSync, writeFileSync } from "node:fs";
+import { readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { PassThrough, Readable } from "node:stream";
 import { claudeHook, claudeStdio } from "../../src/teams/stdio.ts";
 import { expect } from "bun:test";
@@ -6,7 +6,7 @@ import { hookResponse, claudeProtocol } from "../../src/teams/protocol.ts";
 import { claudeSession, participate } from "../../src/teams/claude-session.ts";
 import { messageKey } from "../../src/teams/mail.ts";
 import { ROUTR_VERSION } from "../../src/platform/version.ts";
-import { alpha, fixture, test } from "./fixture.mjs";
+import { alpha, atNextCheck, fixture, test } from "./fixture.mjs";
 
 const list = { jsonrpc: "2.0", id: 0, method: "tools/list" };
 const start = { ...list, id: "hello", method: "initialize", params: {
@@ -44,19 +44,17 @@ test("MCP negotiates once, ignores notifications and refuses unavailable calls w
 async function setup(initialize = true) {
   const { api, cwd, clock, file } = fixture();
   const session = crypto.randomUUID();
-  const env = { CLAUDE_CODE_SESSION_ID: session, CLAUDE_CODE_ENTRYPOINT: "cli", HC_TERMINAL_ID: "ta", HC_TERMINAL_SOCKET: "local" };
-  const run = async () => ({ code: 0, out: JSON.stringify({ address: "ta", state: "live", status: "idle",
-    parent: null, foreground: { pid: process.ppid, name: "claude", cwd, argv: ["claude"] } }) });
+  const env = { CLAUDE_CODE_SESSION_ID: session, CLAUDE_CODE_ENTRYPOINT: "cli" };
   api.join(alpha);
   participate(cwd, true, clock);
-  const open = () => claudeSession(cwd, { env, run, clock });
+  const open = () => claudeSession(cwd, { env, clock });
   const hook = async data => hookResponse(await open(), { session_id: session, cwd, ...data });
   const server = claudeProtocol(await open());
   if (initialize) {
     await server.respond(start);
     await server.respond(ready);
   }
-  return { cwd, clock, hook, server, api, open, run, env, file };
+  return { cwd, clock, hook, server, api, open, env, file };
 }
 
 test("resume guidance also applies to a session that never joined", async () => {
@@ -198,31 +196,33 @@ test("actual stream EOF cancels a pending startup even with an unanswered list",
   expect(rows).toHaveLength(1);
 });
 
-test("EOF with a foreground check in flight cancels the read and all queued responses", async () => {
-  const { cwd, env, clock, run, hook, api } = await setup(false);
+test("EOF with a call in flight cancels the read and all queued responses", async () => {
+  const { cwd, env, clock, hook, api, file } = await setup(false);
   const pipe = new PassThrough(), listed = Promise.withResolvers(), rows = [];
-  const pause = Promise.withResolvers(), checking = Promise.withResolvers();
-  let block = false;
   await hook({ hook_event_name: "SessionStart", source: "startup" });
   const done = claudeStdio(cwd, pipe, async line => {
     rows.push(line);
     if (rows.length === 2) listed.resolve();
-  }, { env, clock, run: async () => {
-    if (block) { checking.resolve(); await pause.promise; }
-    return run();
-  } });
+  }, { env, clock });
   pipe.write(frame(start) + frame(ready) + frame(list));
   await listed.promise;
   const to = api.roster(alpha)[1].participant;
   const { message_id } = api.message(alpha, { to, key: messageKey(clock()), request: true, text: "private" });
   const grant = await hook({ hook_event_name: "PreToolUse", tool_name: "mcp__routr__read", tool_input: { message_id } });
-  block = true;
+  // The project turns busy at the check after the approval is spent, so the
+  // call is held between spending and reading while its input closes.
+  const guard = file + ".takeover", held = Promise.withResolvers();
+  atNextCheck(env, file, () => {
+    writeFileSync(guard, JSON.stringify({ pid: process.pid, token: "busy" }), { flag: "wx" });
+    held.resolve();
+  });
   pipe.write(frame(request("read", grant.hookSpecificOutput.updatedInput)) + "malformed\n");
-  await checking.promise;
+  await held.promise;
   pipe.end();
   await Bun.sleep(30);
-  pause.resolve();
+  unlinkSync(guard);
   await done;
+  expect(JSON.parse(readFileSync(file, "utf8")).permits ?? []).toHaveLength(0);
   expect(api.status(alpha, message_id).recipients[0].read).toBe(false);
   expect(rows).toHaveLength(2);
 });
@@ -257,31 +257,34 @@ test("closing input releases an unanswered write even if the client no longer re
   expect(signal.aborted).toBe(true);
 });
 
-test("a busy join after readiness retries the foreground check within the startup deadline", async () => {
-  const { hook, cwd, env, run, clock, file } = await setup(false);
+test("a busy join after readiness retries within the startup deadline", async () => {
+  const { hook, cwd, env, clock, file } = await setup(false);
   await hook({ hook_event_name: "SessionStart", source: "startup" });
   const guard = file + ".takeover";
-  let checks = 0, released;
-  const endpoint = await claudeSession(cwd, { env, clock, run: async () => {
-    if (++checks === 1) {
-      writeFileSync(guard, JSON.stringify({ pid: process.pid, token: "busy" }), { flag: "wx" });
-      released = new Promise(resolve => setTimeout(() => { unlinkSync(guard); resolve(); }, 170));
-    }
-    return run();
-  } });
+  const endpoint = await claudeSession(cwd, { env, clock });
+  // The session reads its evidence once more, outside the project guard, between
+  // seeing the startup and joining. Making the project busy at that read puts
+  // the contention on the join and not on the readiness check before it.
+  let released;
+  atNextCheck(env, file, () => {
+    writeFileSync(guard, JSON.stringify({ pid: process.pid, token: "busy" }), { flag: "wx" });
+    released = new Promise(resolve => setTimeout(() => { unlinkSync(guard); resolve(); }, 170));
+  });
+  const began = performance.now();
   const server = await endpoint.connect(new AbortController().signal);
+  expect(released).toBeDefined();
+  expect(performance.now() - began).toBeGreaterThanOrEqual(150);
   await released;
   expect(server).toBeDefined();
-  expect(checks).toBeGreaterThan(1);
   await server.disconnect();
 });
 
 test("closing a stream cancels initial project lookup without exhausting the guard budget", async () => {
-  const { file, cwd, env, clock, run } = await setup(false);
+  const { file, cwd, env, clock } = await setup(false);
   const guard = file + ".takeover";
   writeFileSync(guard, JSON.stringify({ pid: process.pid, token: "busy" }), { flag: "wx" });
   const input = new PassThrough(), rows = [];
-  const done = claudeStdio(cwd, input, async line => { rows.push(line); }, { env, clock, run });
+  const done = claudeStdio(cwd, input, async line => { rows.push(line); }, { env, clock });
   input.end(frame(start));
   const outcome = await Promise.race([done.then(() => "closed"), Bun.sleep(400).then(() => "timeout")]);
   unlinkSync(guard);

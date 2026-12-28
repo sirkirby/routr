@@ -50,7 +50,7 @@ export async function codexStdio(cwd: string, input: Readable, write: Write, opt
   });
 }
 async function stdio(input: Readable, write: Write, open: (signal: AbortSignal) => Promise<ReturnType<typeof claudeProtocol>>) {
-  // Keep reading while a request waits for startup or foreground evidence.
+  // Keep reading while a request waits for startup or the mailbox.
   // Pausing reads inside a request also delays EOF, which revokes authority.
   const controller = new AbortController(), { signal } = controller;
   const opening = open(signal);

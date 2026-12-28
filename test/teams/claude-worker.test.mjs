@@ -200,7 +200,7 @@ test("direct workers can share a notice only while their lead grants that exact 
   await use("peers", grant);
   expect(await channel.invoke("peer_note", pending)).toBeUndefined();
   expect(await use("peer_history")).toEqual(listing);
-  // The foreground check happens between consumption and publication.
+  // The live check happens between consumption and publication.
   const delayed = await a.grant("peer_note", { ...note, key: messageKey(a.clock()) });
   const reset = async () => {
     await use("peers", { ...grant, allow: false });
@@ -392,7 +392,7 @@ test("a reminder never publishes to an idle, resumed or disconnected worker", as
   }
 });
 
-test("foreground loss spends approval and fences handoff on both sides of publication", async () => {
+test("a session lost at use spends approval and fences handoff on both sides of publication", async () => {
   const f = setup(), use = leadCalls(f), project = projectStore(f.cwd, f.clock);
   await f.start();
   f.api.launch(alpha, f.worker.run, "accepted");
@@ -462,11 +462,8 @@ test("an enrolled worker can read a reply after clear and during a bounded exit 
   await start();
   api.launch(alpha, worker.run, "accepted");
   const channel = await (await open()).connect();
-  const terminal = { address: "t7", state: "live", status: "idle", parent: null,
-    foreground: { pid: process.ppid, name: "claude", cwd, argv: ["claude"] } };
   const session = crypto.randomUUID(), next = crypto.randomUUID();
-  const endpoint = id => claudeSession(cwd, { clock, env: { HC_TERMINAL_ID: "t7", HC_TERMINAL_SOCKET: "local",
-    CLAUDE_CODE_SESSION_ID: id, CLAUDE_CODE_ENTRYPOINT: "cli" }, run: async () => ({ code: 0, out: JSON.stringify(terminal), err: "" }) });
+  const endpoint = id => claudeSession(cwd, { clock, env: { CLAUDE_CODE_SESSION_ID: id, CLAUDE_CODE_ENTRYPOINT: "cli" } });
   const lead = await endpoint(session);
   await lead.hook({ cwd, hook_event_name: "SessionStart", source: "startup", session_id: session });
   const server = await lead.connect();

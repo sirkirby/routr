@@ -1040,15 +1040,12 @@ A prompt can signal a change. An idle session may miss it until its next prompt.
 The Claude Code team endpoints themselves leave harness settings alone. They require
 participation for this Git project and a matching interactive session: a hook and a server that the same
 Claude Code process started for the same session, in this checkout, with no worker marker. Any terminal
-serves, and routr asks nothing of it. Whether the session is interactive is what Claude Code says in the
-environment it gives both: routr has no second source for it outside herdr-core, and a print-mode run is
-kept out by that alone ([harness notes](harnesses.md#claude-code-leads-outside-herdr-core)).
-Where the environment names a herdr-core terminal, routr asks herdr-core too, and requires a live terminal
-with no parent whose foreground program is that Claude Code process in that checkout. An environment that
-names only half a terminal is refused.
-A new session there can wait briefly for Core to identify its foreground process. Missing evidence never
-authorizes a tool call. Linked worktrees share a project. A moved or recloned common Git directory has a new identity.
-Exclude it again before starting sessions there. Uninstall also clears exclusions, even without `--purge`. A worker label or a child marker on the server rules out lead
+serves, and routr asks nothing of it, a herdr pane and a herdr-core terminal included: the rule is the
+same everywhere. Whether the session is interactive is what Claude Code says in the
+environment it gives both: routr has no second source for it, and a print-mode run is
+kept out by that alone ([harness notes](harnesses.md#claude-code-leads-in-any-terminal)).
+Missing evidence never authorizes a tool call. Linked worktrees share a project. A moved or recloned common Git directory has a new identity.
+Exclude it again before starting sessions there. Uninstall also clears exclusions, even without `--purge`. A worker marker or a child marker on the server rules out lead
 access. A hook must separately match a direct event. An independent launch needs no special launcher. Each tool call also needs its own direct hook approval.
 
 An announcement-only address can exchange notices with the project. It cannot receive private messages,
@@ -1062,9 +1059,9 @@ The endpoints send no team records to the decision model, ledger, telemetry or O
 retain what it reads, including tool results, under its own policies.
 
 An orderly disconnection marks the inbox unavailable. A verified replacement in the same process and session
-(and the same herdr-core terminal, where there is one) can wait for the old server to detach within the startup deadline, then reopen the inbox with fresh approvals. A crash or an unwritable project snapshot can leave stale presence.
+can wait for the old server to detach within the startup deadline, then reopen the inbox with fresh approvals. A crash or an unwritable project snapshot can leave stale presence.
 A Claude lead that runs `/clear` becomes unavailable until the matching start in the same Claude Code
-process and checkout, which herdr-core must also confirm in its own terminals. The surviving server can keep the address, correspondence and worker ownership.
+process and checkout. The surviving server can keep the address, correspondence and worker ownership.
 Each call needs fresh approval. A late or unmatched start cannot claim the inbox.
 
 The project snapshot is limited to 8 MiB. New mail leaves room for the first tool approval
@@ -1075,8 +1072,8 @@ pause a lead on clear or exit, Routr retires that address and its worker address
 Quitting ends lead access. An address with workers, or one waiting for a clear to complete, can remain
 visible with unavailable delivery for up to ten minutes. Existing worker connections can still read
 delivered mail during this period. The next project operation after expiry retires those addresses.
-A new Claude process cannot inherit the inbox by resuming the conversation. If the direct resume hook
-runs in an eligible terminal, it tells the lead how to check existing work and join afresh.
+A new Claude process cannot inherit the inbox by resuming the conversation. A direct resume event in a
+participating project tells the lead how to check existing work and join afresh.
 Disabling participation or excluding the project still revokes access without waiting for expiry.
 Reading a question or using plain `reply` never starts another turn.
 

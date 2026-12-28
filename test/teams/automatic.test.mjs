@@ -6,10 +6,8 @@ import { automatic, excludeProject, projectStore } from "../../src/teams/store.t
 import { alpha, fixture, test } from "./fixture.mjs";
 
 function direct({ cwd, clock }, session = crypto.randomUUID()) {
-  const env = { CLAUDE_CODE_SESSION_ID: session, CLAUDE_CODE_ENTRYPOINT: "cli", HC_TERMINAL_ID: "tx", HC_TERMINAL_SOCKET: "fixture" };
-  const run = async () => ({ code: 0, out: JSON.stringify({ address: "tx", state: "live", status: "idle", parent: null,
-    foreground: { name: "claude", pid: process.ppid, cwd, argv: ["claude"] } }) });
-  const open = () => claudeSession(cwd, { env, clock, run });
+  const env = { CLAUDE_CODE_SESSION_ID: session, CLAUDE_CODE_ENTRYPOINT: "cli" };
+  const open = () => claudeSession(cwd, { env, clock });
   const hook = async data => (await open())?.hook({ cwd, session_id: session, ...data });
   return {
     open, hook,

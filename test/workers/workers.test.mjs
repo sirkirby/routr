@@ -2443,12 +2443,10 @@ test("a lead's launch_worker call binds one headless worker through normal advic
   writeFileSync(script, `
     import { claudeSession, participate } from ${JSON.stringify(new URL("../../src/teams/claude-session.ts", import.meta.url).href)};
     import { claudeProtocol, hookResponse } from ${JSON.stringify(new URL("../../src/teams/protocol.ts", import.meta.url).href)};
-    const cwd = process.cwd(), session = crypto.randomUUID(), address = "t01";
-    const env = { ...process.env, CLAUDE_CODE_SESSION_ID: session, CLAUDE_CODE_ENTRYPOINT: "cli", HC_TERMINAL_ID: address, HC_TERMINAL_SOCKET: "fixture" };
-    const run = async () => ({ code: 0, out: JSON.stringify({ address, state: "live", status: "idle", parent: null,
-      foreground: { name: "claude", pid: process.ppid, cwd, argv: ["claude"] } }) });
+    const cwd = process.cwd(), session = crypto.randomUUID();
+    const env = { ...process.env, CLAUDE_CODE_SESSION_ID: session, CLAUDE_CODE_ENTRYPOINT: "cli" };
     participate(cwd, true);
-    const open = () => claudeSession(cwd, { env, run });
+    const open = () => claudeSession(cwd, { env });
     const hook = async data => (await hookResponse(await open(), { session_id: session, cwd, ...data }))?.hookSpecificOutput;
     await hook({ hook_event_name: "SessionStart", source: "startup" });
     const server = claudeProtocol(await open());
