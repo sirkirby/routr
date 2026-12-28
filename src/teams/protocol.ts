@@ -76,7 +76,7 @@ const workerTools = [
   tool("peer_note", "Share a short notice with one permitted worker. Your lead can read it. Use a fresh roster key. For an uncertain result retry the identical note with the same key.", {
     key: { type: "string" }, to: message, text: body,
   }),
-  tool("inbox", "Unread mail for this worker and a fresh key to ask your lead a question.", {}),
+  tool("inbox", "Unread mail for this worker, without its text, and a fresh key to ask your lead a question. Use read for each message.", {}),
   tool("question", "Ask your lead. Use a fresh inbox key, reusing it only to retry the same question.", { key: { type: "string" }, text: body }),
   tool("reply", "Read your lead's reply to your own question.", { question: message }),
   ...tools.filter(t => ["requests", "read", "ack"].includes(t.name)),

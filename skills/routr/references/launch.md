@@ -32,7 +32,8 @@ Use plain `reply` for a quiet answer. To alert a running worker, read the questi
 If the response is lost, repeat exactly with the same key. Check `status` on the answer. If the reminder is `refused` or still
 `pending` after interruption and the answer is still in the inbox, retry with `retry` true, a new key and
 identical content. Never retry an uncertain handoff. Keep corrections on `routr send --kind fix`.
-Once the worker's turn has ended, `reply_and_notify` is refused: send the answer with `routr send --kind other`.
+When a new `reply_and_notify` is refused and `routr workers --name <name>` shows the worker's turn has ended,
+the worker still needs the answer: send it with `routr send --kind other`.
 
 **Every worker in a git repository gets its own worktree.** Pass `--worktree <branch>` to `routr launch`, even
 for read-only work. In herdr, the worktree opens as a workspace under the repository. For terminal and headless
