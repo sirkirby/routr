@@ -6,7 +6,7 @@ import { isAbsolute } from "node:path";
 import { fields } from "../platform/fields.ts";
 import { childSession, directSession, readMail, sessionId } from "./session-event.ts";
 import { envOn } from "../platform/worker-env.ts";
-import { inbox } from "./mail.ts";
+import { noticed, promptNotice } from "./mail.ts";
 import { active, current, endRoute, projectLeads, sameSession, type Caller } from "./participants.ts";
 import { joinCodex } from "./participation.ts";
 import { approveRequest, invokeRequest } from "./requests.ts";
@@ -66,12 +66,8 @@ export function codexSession(cwd: string, { env = process.env, clock = Date.now 
           if (!me || me.status !== "open" || me.seen > now) return;
           if (name === "UserPromptSubmit") {
             current(s.members, who, now);
-            const { roster_key } = projectLeads(s.members, me, now);
-            const changed = me.roster !== roster_key, mail = inbox(s, me, "pending").map(item => item.message_id);
-            if (changed || mail.length) return { who, roster_key, mail, output: context(name, [
-              ...(changed ? ["Local leads changed. Check mcp__routr__roster."] : []),
-              ...(mail.length ? ["Team mail is waiting. Check mcp__routr__inbox. " + readMail] : []),
-            ].join(" ")) };
+            const notice = promptNotice(s, me, now);
+            if (notice) return { who, ...notice, output: context(name, notice.text) };
           }
           if (name === "PreToolUse" && typeof event.tool_name === "string") {
             const key = correlation(session, event.turn_id, event.tool_use_id);
@@ -85,8 +81,7 @@ export function codexSession(cwd: string, { env = process.env, clock = Date.now 
         await retryBusy(() => project.edit((s, now) => {
           const me = active(s.members, result.who, now);
           if (!me.harness || me.route !== result.who.instance) return;
-          if (projectLeads(s.members, me, now).roster_key === result.roster_key) me.roster = result.roster_key;
-          if (result.mail.length) inbox(s, me, "present", new Set(result.mail));
+          noticed(s, me, now, result);
         }), "mail");
         return result.output;
       } catch { return; }

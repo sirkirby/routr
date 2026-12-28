@@ -67,8 +67,8 @@ Use `message` with a fresh `roster` key, an address and `request: true` for ques
 Reserve `team` for workers and `project` for shared news. Retry expired calls with identical inputs.
 Check `requests` for open questions, even read ones. Use `read`, then answer a lead with `reply` and the question ID.
 Dismiss notices or answers with `ack`. Use `read` before `ack`.
-A lead sees mail when it next looks. A Codex lead is also told of it at its next prompt. A finished lead
-looks only when its person prompts it.
+A lead sees mail when it next looks and is told of it at its next prompt. Nothing reaches a finished lead
+until its person prompts it.
 After you ask, check `status` once and carry on with what does not depend on the answer. Look again before landing.
 If you can go no further without the answer, tell your person whom you asked and what, and end your turn.
 Repeated checks spend your turn and reach no one.

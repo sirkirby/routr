@@ -1080,7 +1080,9 @@ Reading a question or using plain `reply` never starts another turn.
 
 
 A lead chooses the description that other local leads and its own workers can see. The startup reminder
-contains no roster or mail. A message addresses a participant or an explicit group. The first successful
+contains no roster or mail. Nothing wakes an idle lead. At its next prompt, in Claude Code and in Codex, a hook
+tells it that mail is waiting or that the leads listed changed, without a description or a message's text.
+The hook is given the prompt by the harness and uses none of it. A message addresses a participant or an explicit group. The first successful
 submission freezes its audience. A retry cannot reach later arrivals. Acknowledging a notice, reading its
 contents and sending an answer are separate operations. A message grants no permission to merge or release.
 

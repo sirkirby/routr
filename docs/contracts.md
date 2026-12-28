@@ -2068,7 +2068,7 @@ eligible. Resolve the problem and run setup again or use the individual commands
 - `routr team status` checks global participation and the recorded Claude Code registrations. It never starts
   a harness and makes no claim about the current project, session or reachability.
 - `routr team enable` uses the installed executable and the default signed-in Claude Code account. It registers
-  one user MCP server named `routr` and appends separate SessionStart, PreToolUse and SessionEnd command groups.
+  one user MCP server named `routr` and appends separate SessionStart, UserPromptSubmit, PreToolUse and SessionEnd command groups.
   Before adding these it requires `claude --version` to report at least 2.1.139. An older or unknown
   version skips registration during setup and fails direct enable. Removal has no version minimum.
   New eligible sessions in Git projects join automatically unless excluded. Repeat enablement checks the entries.
@@ -2131,6 +2131,9 @@ Bad arguments exit 2 with fixed usage on standard error. A hook event or MCP lin
   A session needs a direct event of an interactive session with no worker marker, in a participating
   project. A busy project is retried for a short while, never past three seconds from the moment the hook
   has read its event. No terminal lookup is made, in herdr, herdr-core or anywhere else. The guidance contains no participant details or message text.
+  A direct `UserPromptSubmit` of an open lead marks it as seen and can return `additionalContext` saying that
+  the leads listed changed or that mail is waiting, once for each. It holds no description and no message
+  text, and routr uses none of the prompt the event carries.
   A matching
   `PreToolUse` can return `hookSpecificOutput` with `hookEventName` and `updatedInput`. The latter adds a one-use
   `callId` to the exact tool input. Other outcomes have empty stdout. The hook grants no harness permission.

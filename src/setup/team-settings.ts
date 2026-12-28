@@ -5,7 +5,7 @@ import { basename, isAbsolute, normalize } from "node:path";
 import { referencesCommand } from "./team-files.ts";
 import { isDeepStrictEqual } from "node:util";
 
-const events = ["SessionStart", "PreToolUse", "SessionEnd"] as const;
+const events = ["SessionStart", "UserPromptSubmit", "PreToolUse", "SessionEnd"] as const;
 type Event = typeof events[number];
 type Data = Record<string, unknown>;
 type Receipt = { version: 1; binary: string; root: boolean; events: Event[] };

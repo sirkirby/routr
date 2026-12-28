@@ -207,7 +207,7 @@ registered name or remove only the verified entry, then retry disablement. Setup
 
 If Claude Code disablement fails, check whether withdrawal succeeded. Retry after other settings changes finish.
 Check that the default Claude account is signed in. The user MCP entry named `routr` runs the installed binary
-with arguments `team claude-mcp`. The separate SessionStart, PreToolUse and SessionEnd command groups
+with arguments `team claude-mcp`. The separate SessionStart, UserPromptSubmit, PreToolUse and SessionEnd command groups
 run it with `team claude-hook`. Only PreToolUse has the matcher `^mcp__routr__`.
 Restore modified entries or have the person remove only the registrations they recognize as Routr's.
 After an uncertain removal, have the person verify any remaining entries before manually removing them.
