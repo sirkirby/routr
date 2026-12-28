@@ -10,9 +10,8 @@ const keyDay = (key: string) => Date.parse(key.slice(0, 10) + "T00:00:00Z");
 export const validKey = (key: unknown): key is string => typeof key === "string" && /^\d{4}-\d\d-\d\d\.[0-9a-f]{32}$/.test(key) &&
   Number.isFinite(keyDay(key)) && new Date(keyDay(key)).toISOString().slice(0, 10) === key.slice(0, 10);
 export const messageKey = (now = Date.now()) => new Date(now).toISOString().slice(0, 10) + "." + newId();
-// False is available, true is a wait or a legacy presentation. A wake
-// attempt has a private id and may already have reached the listener.
-type Receipt = { participant: string; presented: boolean | string; read: boolean; acknowledged: boolean; withdrawn: boolean; answer: string | null };
+// False is available. True means a wait or a prompt has already shown it.
+type Receipt = { participant: string; presented: boolean; read: boolean; acknowledged: boolean; withdrawn: boolean; answer: string | null };
 const phases = ["pending", "cancelled", "refused", "uncertain", "orphaned", "written"] as const;
 type Continuation = { send_recorded?: false; attempt: string; owner: string; worker: string; gen: number; phase: typeof phases[number] };
 function validContinuation(v: unknown) {
@@ -34,7 +33,7 @@ export const audience = (v: unknown): v is string => identifier(v) || v === "pro
 const validReceipt = (value: unknown): value is Receipt => {
   const r = fields(value);
   return exact(r, ["participant", "presented", "read", "acknowledged", "withdrawn", "answer"]) && identifier(r.participant) &&
-    (typeof r.presented === "boolean" || identifier(r.presented)) && typeof r.read === "boolean" && typeof r.acknowledged === "boolean" &&
+    typeof r.presented === "boolean" && typeof r.read === "boolean" && typeof r.acknowledged === "boolean" &&
     typeof r.withdrawn === "boolean" && (r.answer === null || identifier(r.answer) && r.read && !r.withdrawn);
 };
 function validMessage(value: unknown): value is Message {
@@ -80,7 +79,7 @@ export function validMail(value: unknown, members: Member[], pairs: Pair[]): val
     }
     return m.recipients.every((r) => {
       const to = people.get(r.participant), answer = r.answer && byId.get(r.answer);
-      return !!to && (typeof r.presented === "boolean" || m.request && !to.worker) && (permitted(from, to, m.to) || !m.request && !m.reply_to && m.to === to.id && !!pair(pairs, from.id, to.id)) && (r.answer === null ||
+      return !!to && (permitted(from, to, m.to) || !m.request && !m.reply_to && m.to === to.id && !!pair(pairs, from.id, to.id)) && (r.answer === null ||
         m.request && !!answer && answer.reply_to === m.id && answer.sender === r.participant);
     });
   });
@@ -92,18 +91,14 @@ const retryDigest = (id: string, text: string) => createHash("sha256").update(JS
 
 // Expiration must be publishable even when the inbox is full. For a short
 // body the retained retry proof can be larger than the original JSON. Also
-// reserve each possible wake claim and the largest remaining notice outcome.
+// reserve the largest remaining notice outcome.
 const proofSize = Buffer.byteLength(JSON.stringify({ text: null, retryDigest: "0".repeat(64) }));
-const unpresented = (r: Receipt) => !r.presented && !r.read && !r.acknowledged && !r.withdrawn;
-const wakeGrowth = JSON.stringify("0".repeat(32)).length - "false".length;
 export function mailReserve(messages: Message[]) {
   let bytes = 0;
   for (const m of messages) {
     // Resolving a request can shorten its lifetime from thirty days to seven.
     if (m.text !== null && m.text.length < proofSize && (m.request || m.keys.some((k) => keyDay(k) + 8 * day > m.expires)))
       bytes += Math.max(0, proofSize - Buffer.byteLength(JSON.stringify({ text: m.text })));
-    if (m.request && m.text) for (const r of m.recipients)
-      if (unpresented(r)) bytes += wakeGrowth;
     const phase = m.continuation?.phase;
     if (phase === "refused") bytes += "cancelled".length - phase.length;
     if (phase === "pending" || phase === "uncertain") bytes += Buffer.byteLength(',"send_recorded":false') + "uncertain".length - phase.length;
@@ -154,11 +149,7 @@ export function awaitingReminder(answer: Message) {
 const open = (s: State, m: Message, r: Receipt) => !r.withdrawn && (m.request
   ? !r.answer && !s.members.some((p) => p.id === m.sender && p.status === "ended")
   : !r.read && !r.acknowledged);
-// A claim can survive a crash on either side of the external notification.
-// Neither the claim nor a subsequent read establishes that a turn started.
-const wake = (r: Receipt) => typeof r.presented === "string" ? { wake: "uncertain" as const } : {};
 const summary = (m: Message, r: Receipt) => ({
-  ...wake(r),
   message_id: m.id, sender: m.sender, request: m.request, reply_to: m.reply_to, created: m.created, expires: m.expires,
   read: r.read, acknowledged: r.acknowledged, answered: !!r.answer, withdrawn: r.withdrawn, expired: m.text === null,
 });
@@ -173,7 +164,7 @@ export function status(s: State, m: Message, available: Available = () => true) 
   };
   return { message_id: m.id, ...(m.continuation && { continuation: visiblePhase(m.continuation) }),
     ...(m.continuation?.send_recorded === false && { send_recorded: false }), recipients: m.recipients.map((r) => ({
-    ...wake(r), participant: r.participant, read: r.read, acknowledged: r.acknowledged, answer: r.answer, withdrawn: r.withdrawn,
+    participant: r.participant, read: r.read, acknowledged: r.acknowledged, answer: r.answer, withdrawn: r.withdrawn,
     expired: m.text === null, delivery: delivers(r.participant) ? "inbox" as const : "unavailable" as const,
   })) };
 }
@@ -260,25 +251,6 @@ export function sent(s: State, me: Member, now: number, id: string, cancel: bool
     resolved(m, now);
   }
   return status(s, m, available);
-}
-// A hook and a wait share the presentation mark. A signal never reads mail
-// and another question stays available for its own notification.
-type WakeClaim = { id: string; attempt: string };
-export function wakeRequest(s: State, me: Member, claim?: WakeClaim) {
-  for (const m of s.messages) {
-    if (!m.request || !m.text || claim !== undefined && claim.id !== m.id) continue;
-    const r = receipt(m, me.id);
-    if (r && unpresented(r) && open(s, m, r)) {
-      if (claim) r.presented = claim.attempt;
-      return m.id;
-    }
-  }
-}
-// Only the adapter that definitely withheld this attempt may undo it.
-export function releaseWake(s: State, me: Member, claim: WakeClaim) {
-  const message = s.messages.find(m => m.id === claim.id);
-  const r = message && receipt(message, me.id);
-  if (r?.presented === claim.attempt) r.presented = false;
 }
 export function inbox(s: State, me: Member, mode: "unread" | "open" | "present" | "pending", selected?: Set<string>) {
   return s.messages.flatMap((m) => {
