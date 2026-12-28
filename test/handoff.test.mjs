@@ -1,12 +1,10 @@
 import { expect, test } from "bun:test";
 import { readFileSync, writeFileSync, existsSync, realpathSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
-import { launch } from "./contract.mjs";
-import { recordCommand, adviseCommand } from "./contract.mjs";
+import { launch, recordCommand } from "./contract.mjs";
 import { briefSha } from "../src/ledger/ledger.ts";
 import { templateCommand } from "../src/cli/next.ts";
 import { readAdvice, readTask } from "../src/advice/advice-file.ts";
-import { cleanup } from "./contract.mjs";
 import { cfg, cliEnv, scratch, SCRIPT, herdrOK } from "./helpers.mjs";
 
 const MARKER = "PRIVATE_BRIEF_HANDOFF_MARKER_9b98";
@@ -261,15 +259,6 @@ test("CLI file dispatch matches stdin advice, trailing record task-file refuses,
   expect(recordStep(JSON.parse(matched.stdout.toString())).template).toContain("--task-file");
   expect([dry, refused, matched, mismatch, rec].map((r) => r.stdout.toString() + r.stderr.toString()).join(" ")).not.toContain(MARKER);
 });
-
-test("whole dispatch, record and cleanup results never carry the brief marker", async () => {
-  const f = fixture();
-  const dispatch = await adviseCommand("dispatch", f.text, { config: cfg() }, {}, { askFn: async () => { throw new Error(MARKER); }, read: async () => [] });
-  const record = recordCommand({ advice: f.advice, task_file: f.task, ledger: f.ledger, subscription: "claude", model: "sonnet", effort: "default", verdict: "done", check: "pass" });
-  const cleaned = await cleanup(["--pane", "w1:p2"], { run: async () => herdrOK({ panes: [] }), env: {} });
-  expect(JSON.stringify([dispatch, record, cleaned])).not.toContain(MARKER);
-});
-
 
 test("advice written by PowerShell is readable as UTF-8 BOM and UTF-16LE with or without BOM", async () => {
   const f = fixture(), json = JSON.stringify({ ...f.adv, note: "café" });

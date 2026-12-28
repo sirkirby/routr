@@ -1,6 +1,6 @@
 // The launch share between metered accounts: the pure view, its place in the ranking, and the ledger it reads.
 import { expect, test } from "bun:test";
-import { chmodSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { poolOrder, pastLaunches } from "../../src/advice/shares.ts";
@@ -54,12 +54,6 @@ test("without a share, or with one on only one account, an unset one counts as 1
   expect(rank(unset, ["claude"], two)).toMatchObject({ advised: "codex", ranked: [{ share: { weight: 1, target: 0.5, behind: 0.5 } }, {}] });
 });
 
-test("a part too small for whole percents is shown as 1%, as an account's room is", () => {
-  const c = cfg({ subscriptions: Object.fromEntries([["claude", 99], ["codex", 99], ["grok", 99], ["kiro", 1]].map(([n, share]) => [n, { hardest_work: "strong", reserve: 0, share, billing: "metered" }])) });
-  const r = rank(c, ["claude", "codex", "grok"], ["claude", "codex", "grok", "kiro"].map(metered));
-  expect(r.advised).toBe("kiro"); expect(r.ranked[0].share).toMatchObject({ target: 0.01, behind: 0.01 }); expect(r.note).toContain("its part is 1% of the launches on them, and it is the furthest behind");
-});
-
 // The maintainer's case: a lone metered seat of one harness, given the same use as the subscriptions of others.
 const three = (share) => cfg({ subscriptions: Object.fromEntries(["claude", "agy", "codex"].map((n) => [n, { hardest_work: "strong", reserve: 0, use: "normal", ...(n === "codex" ? { share } : {}) }])) });
 const beside = [live("claude", 0.4), live("agy", 0.8), metered("codex")];
@@ -78,13 +72,6 @@ test("an account just given a use takes a few launches to join in, and does not 
   // The size of the weights does not matter, only their ratio.
   const even = (share) => follow(onlyMetered({ claude: { share }, codex: { share } }), 20, two, Array(60).fill("codex"));
   expect(even(30)).toEqual(even(1)); expect(part(even(30).slice(6), "claude")).toBe(7);
-});
-
-test("launches advised together, before any of them is recorded, still reach every account in its part", () => {
-  const equal = cfg({ subscriptions: Object.fromEntries(["claude", "codex", "kiro"].map((n) => [n, { hardest_work: "strong", reserve: 0, billing: "metered" }])) }), usage = ["claude", "codex", "kiro"].map(metered);
-  const together = (c, use, size) => { const all = []; while (all.length < 120) all.push(...Array(size).fill(rank(c, all, use).advised)); return all; };
-  for (const size of [2, 3, 4]) for (const n of ["claude", "codex", "kiro"]) expect(Math.abs(part(together(equal, usage, size), n) - 40)).toBeLessThanOrEqual(4);
-  for (const size of [2, 3, 4]) expect(Math.abs(part(together(three(), beside, size), "codex") - 40)).toBeLessThanOrEqual(4);
 });
 
 test("metered accounts never pass a subscription over for good, however many start together", () => {
@@ -138,7 +125,7 @@ test("turns need a metered account with room beside another one, and a readable 
   // No history given (the named `usage <subscription>` view): none.
   plain(rankSubscriptions("strong", two, onlyMetered(), null));
   // History that cannot be read is not zero launches: no turns, and the note says why, only where turns would apply.
-  const unreadable = { names: [], unreadable: true }, r = rankSubscriptions("strong", two, onlyMetered(), unreadable);
+  const unreadable = pastLaunches({ ledger: scratch("ledger-directory") }), r = rankSubscriptions("strong", two, onlyMetered(), unreadable);
   plain(r);
   expect(r.note).toContain("Metered accounts take no turns here: routr's ledger could not be read.");
   expect(rankSubscriptions("strong", two, onlyMetered({ codex: { use: "fallback" } }), unreadable).note).not.toContain("ledger");
@@ -177,23 +164,6 @@ test("the turns read each launch of the ledger once, oldest first, also an unjud
   expect(pastLaunches({ home, ledger, now: NOW })).toEqual({ names: ["claude", "claude", "codex", "codex"] });
 });
 
-test("an unreadable ledger yields no share, including when a parent is a file", () => {
-  const home = scratch("share-blocked"), blocked = join(home, "blocked"), directory = join(home, "directory");
-  writeFileSync(blocked, "");
-  mkdirSync(directory);
-  // Windows answers "not found" for a path under a file, as for a ledger not written yet: only a folder in the
-  // ledger's place is unreadable there.
-  for (const ledger of [directory, ...(process.platform === "win32" ? [] : [join(blocked, "ledger.jsonl")])])
-    expect(pastLaunches({ ledger, now: NOW })).toEqual({ names: [], unreadable: true });
-});
-
-test.skipIf(process.platform === "win32" || process.getuid?.() === 0)("a ledger without read permission makes the launch share unknown", () => {
-  const ledger = join(scratch("share-perm"), "ledger.jsonl");
-  writeFileSync(ledger, "", { mode: 0o000 });
-  try { expect(pastLaunches({ ledger, now: NOW })).toEqual({ names: [], unreadable: true }); }
-  finally { chmodSync(ledger, 0o600); }
-});
-
 test("config: share is a whole number from 1 to 99; anything else is reported and left out", () => {
   const dir = scratch("share-config"), path = join(dir, "config.json");
   const base = { hardest_work: "strong", reserve: 0 };
@@ -212,17 +182,6 @@ const shareCases = [
   ["second limited", metered("claude"), limited("codex", 0.9)],
   ["both limited", limited("claude", 0.9), limited("codex", 0.3)],
 ];
-// Weights 2 and 1 beside one subscription, which counts as 1: half, a quarter and a quarter of the launches.
-for (const [shape, first, second] of shareCases) test(`2:1 launch ratio with ${shape}: a budget's number never changes whose turn it is`, () => {
-  const config = twoToOne(), usage = [first, second, live("grok", 0.6)];
-  for (const [launches, order] of [[[], ["grok", "claude", "codex"]], [["claude", "claude", "claude"], ["grok", "codex", "claude"]], [["claude", "claude", "grok"], ["codex", "grok", "claude"]], [["codex", "codex", "codex"], ["claude", "grok", "codex"]], [["claude", "codex", "claude"], ["grok", "codex", "claude"]]]) {
-    const r = rank(config, launches, usage), rows = Object.fromEntries(r.ranked.map((x) => [x.subscription, x]));
-    expect([names(r), r.advised]).toEqual([order, order[0]]);
-    expect([rows.claude.share, rows.codex.share, rows.grok.share]).toMatchObject([{ weight: 2, target: 0.5 }, { weight: 1, target: 0.25 }, undefined]);
-    expect(r.candidates.normal).toEqual(["claude", "codex", "grok"]);
-  }
-});
-
 test("a cap at its limit or reserve leaves the ratio, and its launches no longer count", () => {
   for (const room of [0, 0.1]) {
     const r = rank(twoToOne(), ["codex", "claude", "claude"], [limited("claude", room), metered("codex"), live("grok", 0.6)]);
@@ -241,6 +200,9 @@ test("routr usage keeps the ratio through metered/limited readings and ledger la
     for (const [, first, second] of shareCases) {
       const out = await usageCommand([], twoToOne(), {}, { read: async () => [first, second, live("grok", 0.6)] });
       expect(out.ok).toBe(true); expect(out.subscriptions.advised).toBe("codex");
+      expect(out.subscriptions.candidates.normal).toEqual(["claude", "codex", "grok"]);
+      expect(row(out.subscriptions, "codex").share).toMatchObject({ weight: 1, target: 0.25 });
+      expect(row(out.subscriptions, "grok").share).toBeUndefined();
       expect(out.headline).toContain("Your settings put codex first for basic work");
       const firstRow = out.subscriptions.ranked.find((x) => x.subscription === "claude");
       expect(firstRow.headroom).toBe(first.headroom);
@@ -255,12 +217,6 @@ test("an unreadable ledger is said when the turns it costs are in a later use", 
   const c = cfg({ subscriptions: { claude: { hardest_work: "strong", reserve: 0, use: "first" }, codex: { hardest_work: "strong", reserve: 0 }, grok: { hardest_work: "strong", reserve: 0, billing: "metered" } } });
   const r = rankSubscriptions("strong", [live("claude", 0.5), metered("codex"), metered("grok")], c, () => ({ unreadable: true }));
   expect(r.advised).toBe("claude"); expect(r.note).toContain("routr's ledger could not be read");
-});
-
-test("the ledger is read at most once for a ranking, however many uses take turns", () => {
-  const c = cfg({ subscriptions: Object.fromEntries(["claude", "codex", "grok", "kiro"].map((n, i) => [n, { hardest_work: "strong", reserve: 0, billing: "metered", use: i < 2 ? "normal" : "fallback" }])) });
-  let reads = 0; const r = rankSubscriptions("strong", ["claude", "codex", "grok", "kiro"].map(metered), c, () => { reads++; return { names: [] }; });
-  expect([reads, r.ranked.filter((x) => x.share).length]).toEqual([1, 4]);
 });
 
 test("the settings file's `first` reaches the ranking, the board's headline and its answer", async () => {

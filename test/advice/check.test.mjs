@@ -7,6 +7,7 @@ const rep = (over = {}, kind = "debug", verdict = "done") => ({ work_type: { cho
 
 test("a clean report gives no reason to send it back, and says the orchestrator's own check decides", () => {
   const r = readReport(rep()); expect(r.flags).toEqual([]); expect(r.next[0]).toMatchObject({ kind: "do", why: expect.stringContaining("your own check") });
+  const review = readReport(rep({ symptom_patch: 0.95 }, "review")); expect(review.flags).toEqual([]); expect(review.checks.symptom_patch).toBeUndefined();
 });
 
 test("a symptom patch, an admitted gap, and a non-done verdict are each flagged", () => {
@@ -15,8 +16,4 @@ test("a symptom patch, an admitted gap, and a non-done verdict are each flagged"
   const r = readReport(rep({ states_verification: 0.05 }));
   expect(r.headline).toContain("1 reason");
   expect(r.next).toEqual([{ kind: "do", why: "Run your own check of the flagged points before sending anything back or changing the assignment." }]);
-});
-
-test("the symptom-patch answer is ignored on work that is not a fix", () => {
-  const r = readReport(rep({ symptom_patch: 0.95 }, "review")); expect(r.flags).toEqual([]); expect(r.checks.symptom_patch).toBeUndefined();
 });

@@ -349,7 +349,8 @@ if (mode === 'failed' || a[0] === 'session') { console.error(JSON.stringify({ er
 if (a[0] === 'agent' && a[1] === 'get') yes({ agent: { agent: 'claude', agent_status: mode === 'needs_input' ? 'blocked' : existsSync(process.env.FAKE_SENT) ? 'working' : 'idle', cwd: process.env.FAKE_CWD, interactive_ready: true } });
 else if (a[1] === 'explain') yes({ state: 'blocked', matched_rule: { id: 'trust_directory' }, manifest_version: '2026.10.01.1' });
 else if (a[1] === 'prompt') { writeFileSync(process.env.FAKE_SENT, 'sent'); yes({ state: 'working' }); }
-else if (a[0] === 'pane' && a[1] === 'read') yes({ text: mark });
+else if (mode === 'split' && a[1] === 'process-info') yes({ process_info: { shell_pid: 1, foreground_processes: [{ pid: 1, name: 'zsh', cwd: process.env.FAKE_CWD }] } });
+else if (a[0] === 'pane' && a[1] === 'read') yes({ text: mode === 'split' ? mark + ' [y/N]' : mark });
 else if (a[0] === 'pane' && a[1] === 'list') yes({ panes: mode === 'absent' ? [] : [{ pane_id: 'w2:p1', workspace_id: 'w2', agent_status: mode === 'refused' ? 'working' : 'done' }] });
 else if (a[0] === 'workspace') yes({ workspaces: [{ workspace_id: "w2" }] });
 else if (a[0] === 'pane' && a[1] === 'current') yes({ pane: { pane_id: 'w1:p1' } });
@@ -381,6 +382,7 @@ else if (a.join(' ') === 'usage --json') {
   const invoke = (command, args = [], mode = "ordinary", input) => {
     const result = Bun.spawnSync([process.execPath, SCRIPT, command, ...args], { env: { ...env, FAKE_MODE: mode }, stdin: input == null ? "ignore" : Buffer.from(input) });
     expect(result.stderr.toString()).toBe("");
+    if (COMMANDS[command].advice) expect(result.exitCode).toBe(0);
     const r = contract(JSON.parse(result.stdout.toString()), command);
     invoked.add(command);
     const allowed = new Set(['ok', 'headline', 'unavailable', 'warnings', 'next', 'error', ...fields[command]]);
@@ -436,21 +438,17 @@ else if (a.join(' ') === 'usage --json') {
   const recordArgs = ["--advice", f.advice, "--ledger", f.ledger, "--subscription", "claude", "--model", "model", "--effort", "default", "--task-file", f.task];
   const recorded = invoke("record", [...recordArgs, "--verdict", "done", "--check", "pass"]).r;
   expect(recorded.id).toBe(f.body.id);
-  for (const verdict of ["done", "partial", "blocked"]) for (const check of ["pass", "fail", "none"]) {
-    for (const revision of [[], ["--run-id", recorded.run_id]]) {
-      const r = invoke("record", [...recordArgs, "--verdict", verdict, "--check", check, ...revision]).r;
-      const why = r.next.map((n) => n.why).join(" ");
-      if (verdict === "done" && check === "pass") expect(why).toContain("Integrate the verified result");
-      else { expect(why).toContain("Send the work back or escalate"); expect(why).toContain("no cleanup yet"); expect(why).not.toContain("Integrate"); }
-      expect(r.next.find((n) => n.template?.startsWith("routr record ")).template).toContain(`--run-id ${r.run_id}`);
-    }
-  }
-  for (const run_id of [f.body.id, "12345678-1234-4234-8234-123456789abc"]) {
-    const r = invoke("record", [...recordArgs, "--verdict", "blocked", "--check", "none", "--run-id", run_id]).r;
-    expect(r.error).toContain("run_id field from record's earlier output, not id"); expect(r.next[0].why).toContain(f.ledger);
-  }
+  // Handoff exercises every verdict/check on both new rows and revisions. Follow one
+  // revision here through argument parsing, printing and the whole-output privacy checks.
+  const revision = invoke("record", [...recordArgs, "--verdict", "partial", "--check", "fail", "--run-id", recorded.run_id]).r;
+  expect(revision).toMatchObject({ ok: true, run_id: recorded.run_id });
+  expect(doText(revision)).toContain("no cleanup yet");
+  expect(revision.next.find((n) => n.template?.startsWith("routr record ")).template).toContain(`--run-id ${recorded.run_id}`);
   expect(invoke("record").r.error).toContain("--subscription");
   const launchArgs = [...base, "--cwd", f.dir, "--pane", "w1:p9"];
+  const missingModel = invoke("launch", ["--subscription", "claude", "--name", "worker", "--dry-run"]);
+  expect(missingModel.code).toBe(1); expect(missingModel.r.error).toContain("--model is required");
+  expect(missingModel.r.would_run.length).toBeGreaterThan(0);
   expect(invoke("launch", [...launchArgs, "--dry-run"]).r.state).toBe("planned");
   expect(invoke("launch", [...launchArgs, "--task-file", f.task, "--dry-run"]).code).toBe(1);
   expect(invoke("launch", launchArgs).r.state).toBe("ready");
@@ -462,13 +460,19 @@ else if (a.join(' ') === 'usage --json') {
   expect(invoke("launch", launchArgs, "failed").r.state).toBe("failed");
   const prompted = invoke("launch", [...launchArgs, "--task-file", f.task, "--advice", f.advice]).r;
   expect(prompted.error).toBeUndefined(); expect(prompted.state).toBe("prompted");
-  for (const args of [["--pane", "w2:p1"], ["--cwd", repo], ["--cwd", repo, "--worktree", "worker"]]) {
-    for (const mode of ["ordinary", "absent", "refused", "failed", "git-failed", "branch-kept"]) invoke("cleanup", [...args, ...(mode === "branch-kept" && args.includes("--worktree") ? ["--delete-branch"] : [])], mode);
+  // The cleanup table above drives each failing operation. Here exercise each form of
+  // the command and each kind of result through the printer, including a kept branch.
+  for (const [args, modes] of [
+    [["--pane", "w2:p1"], ["ordinary", "refused", "failed"]],
+    [["--cwd", repo], ["ordinary", "absent"]],
+    [["--cwd", repo, "--worktree", "worker"], ["ordinary", "absent", "git-failed", "branch-kept"]],
+  ]) {
+    for (const mode of modes) invoke("cleanup", mode === "branch-kept" ? [...args, "--delete-branch"] : args, mode);
     invoke("cleanup", [...args, "--dry-run"]);
   }
   // A pane launch splits: the real split argv carries the carriers, exactly; the output shows only their names.
-  // (The fake pane never shows a shell, so the launch then stops at its timeout: the split is what is checked.)
-  const splitLaunch = invoke("launch", [...base, "--cwd", f.dir, "--direction", "right", "--timeout", "1500ms"]).r;
+  // Stop at a shell question immediately after the split.
+  const splitLaunch = invoke("launch", [...base, "--cwd", f.dir, "--direction", "right"], "split").r;
   expect(splitLaunch.start.env).toEqual({ TRACEPARENT: "<forwarded>", TRACESTATE: "<forwarded>", BAGGAGE: "<forwarded>", ROUTR_WORKER: "1" });
   const named = { ...CARRIED, BAGGAGE: `gen_ai.conversation.id=${LEAD},gen_ai.agent.name=worker,${CARRIED.BAGGAGE}` };
   expect(JSON.parse(readFileSync(split, "utf8")).slice(-8)).toEqual(Object.entries({ ...named, ROUTR_WORKER: "1" }).flatMap(([k, v]) => ["--env", `${k}=${v}`]));
@@ -487,6 +491,7 @@ test("classification preserves plain pane reads and discards successful action p
     expect(JSON.stringify(r)).not.toContain(MARK);
   }
   const d = await adviseCommand("dispatch", MARK, { config: cfg() }, {}, { askFn: async () => { throw new Error(MARK); }, read: async () => [live("claude", 0.9)] });
+  expect(JSON.stringify(d)).not.toContain(MARK);
   expect(doText(d)).not.toContain("Read capacity yourself");
 });
 

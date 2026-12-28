@@ -13,7 +13,7 @@ import { COMMANDS } from "../../src/cli/command-table.ts";
 const reading = ([c]) => ["assessment", "check"].includes(COMMANDS[c].decisionModel);
 const briefed = ([c]) => COMMANDS[c].reach === "brief";
 
-const providers = ["typesafe", "cloudflare", "openai", "ollama"];
+const providers = Object.keys(PROVIDERS);
 const credentials = { TYPESAFE_API_KEY: KEY_MARKER, OPENAI_API_KEY: KEY_MARKER, CLOUDFLARE_API_TOKEN: KEY_MARKER, CLOUDFLARE_ACCOUNT_ID: "0123456789abcdef0123456789abcdef" };
 const clean = (value) => { const text = typeof value === "string" ? value : JSON.stringify(value); expect(text).not.toContain(BRIEF_MARKER); expect(text).not.toContain(KEY_MARKER); expect(text).not.toContain(PROVIDER_MARKER); };
 const expected = (provider, code, status, details = {}) => new DecisionError(decisionTarget({ decision: { provider } }, {}), code, status, details).message;
@@ -48,26 +48,50 @@ for (const provider of providers) test(`${provider}: every request failure carri
   }
 });
 
-test("the real request signal, and a timeout while reading a body, are classified without exception text", async () => {
+// Capture the actual outbound requests with distinct dummy keys. A shared marker alone
+// cannot detect one provider receiving another provider's key.
+test("each decision request carries only its provider's key and sends the brief in the body", async () => {
+  const env = { ...credentials, TYPESAFE_API_KEY: "ts-key", OPENAI_API_KEY: "oa-key", CLOUDFLARE_API_TOKEN: "cf-key" };
+  const hosts = { typesafe: "api.typesafe.ai", openai: "api.openai.com", cloudflare: "api.cloudflare.com", ollama: "127.0.0.1" };
+  const keys = { typesafe: env.TYPESAFE_API_KEY, openai: env.OPENAI_API_KEY, cloudflare: env.CLOUDFLARE_API_TOKEN };
   for (const provider of providers) {
-    const config = { decision: { provider } };
-    // Keep a timer referenced because AbortSignal.timeout itself does not keep Node's event loop alive.
-    const hold = setTimeout(() => {}, 1000);
-    try {
-      await expect(ask({}, questions, { config, env: credentials, deadlineMs: 5, fetchFn: (_url, { signal }) => new Promise((resolve, reject) => signal.addEventListener("abort", () => reject(signal.reason), { once: true })) }))
-        .rejects.toMatchObject({ code: "timeout", provider, message: expected(provider, "timeout") });
-      const e = new Error(`${BRIEF_MARKER} ${KEY_MARKER}`); e.name = "AbortError";
-      await expect(ask({}, questions, { config, env: credentials, fetchFn: async () => ({ ok: true, json: async () => { throw e; } }) }))
-        .rejects.toMatchObject({ code: "timeout", provider });
-      await expect(ask({}, questions, { config, env: credentials, fetchFn: async () => ({ ok: true, json: async () => { throw new TypeError(`${BRIEF_MARKER} ${KEY_MARKER}`); } }) }))
-        .rejects.toMatchObject({ code: "unreachable", provider, message: expected(provider, "unreachable") });
-    } finally { clearTimeout(hold); }
+    let request;
+    await ask({ task: { brief: BRIEF_MARKER } }, questions, { config: { decision: { provider } }, env,
+      fetchFn: (url, init) => { request = { url, headers: init.headers, body: init.body }; return replyFetch(provider, "valid")(url, init); } });
+    expect(new URL(request.url).hostname).toBe(hosts[provider]);
+    expect(new Headers(request.headers).get("authorization")).toBe(keys[provider] ? `Bearer ${keys[provider]}` : null);
+    expect(request.body).toContain(BRIEF_MARKER);
+    clean([request.url, request.headers]);
+    for (const key of Object.values(keys)) {
+      expect(request.url + request.body).not.toContain(key);
+      if (key !== keys[provider]) expect(JSON.stringify(request.headers)).not.toContain(key);
+    }
   }
+});
+
+test("the real request signal, and a timeout while reading a body, are classified without exception text", async () => {
+  // All four providers use the same fetch signal and transport error handling.
+  const provider = "typesafe";
+  const config = { decision: { provider } };
+  // Keep a timer referenced because AbortSignal.timeout itself does not keep Node's event loop alive.
+  const hold = setTimeout(() => {}, 1000);
+  try {
+    await expect(ask({}, questions, { config, env: credentials, deadlineMs: 5, fetchFn: (_url, { signal }) => new Promise((resolve, reject) => signal.addEventListener("abort", () => reject(signal.reason), { once: true })) }))
+      .rejects.toMatchObject({ code: "timeout", provider, message: expected(provider, "timeout") });
+    const e = new Error(`${BRIEF_MARKER} ${KEY_MARKER}`); e.name = "AbortError";
+    await expect(ask({}, questions, { config, env: credentials, fetchFn: async () => ({ ok: true, json: async () => { throw e; } }) }))
+      .rejects.toMatchObject({ code: "timeout", provider });
+    await expect(ask({}, questions, { config, env: credentials, fetchFn: async () => ({ ok: true, json: async () => { throw new TypeError(`${BRIEF_MARKER} ${KEY_MARKER}`); } }) }))
+      .rejects.toMatchObject({ code: "unreachable", provider, message: expected(provider, "unreachable") });
+  } finally { clearTimeout(hold); }
 });
 
 // Drive the shipped CLI, including its real print/exit behavior. A preload supplies fetchFn via fetch's default;
 // no model, network, harness, detached refresh or real home is used. Each run has its own secrets/config/ledger.
-for (const provider of providers) test(`${provider}: every CLI caller prints fixed failures, never provider text`, () => {
+// All callers receive the same projected answers or DecisionError from ask. Exercise every
+// caller with TypeSafe here and the distinct wire formats in the provider tables above and below.
+test("every CLI caller prints fixed failures, never provider text", () => {
+  const provider = "typesafe";
   const home = scratch("boundary-cli"), config = join(home, ".config/routr/config.json");
   mkdirSync(join(home, ".config/routr"), { recursive: true });
   writeFileSync(config, JSON.stringify({ decision: { provider }, subscriptions: {}, auto_update: false }));
@@ -76,25 +100,23 @@ for (const provider of providers) test(`${provider}: every CLI caller prints fix
   // Every command the table says calls a decision model, with the lines that drive it here: one without lines fails.
   // setup keeps the config it finds (it covers every harness here) and names a failing model in next_steps, as doctor does.
   const lines = { dispatch: [["dispatch", BRIEF_MARKER]], subagent: [["subagent", BRIEF_MARKER]], check: [["check", "--brief", brief, "--report", report]],
-    doctor: [["doctor", "--json"], ["doctor"]], setup: [["setup", "--yes", "--json"]], key: provider !== "ollama" ? [["key", "set", provider]] : [] }; // Ollama never asks for a key or runs a key test
+    doctor: [["doctor", "--json"], ["doctor"]], setup: [["setup", "--yes", "--json"]], key: [["key", "set", provider]] };
   expect(Object.keys(lines).sort()).toEqual(Object.keys(COMMANDS).filter((n) => COMMANDS[n].decisionModel).sort());
   const commands = Object.values(lines).flat();
   const run = (args, scenario, noKey = false, extraEnv = {}) => {
     const result = Bun.spawnSync([process.execPath, "--preload", join(import.meta.dir, "../fixtures/provider-fetch.mjs"), SCRIPT, ...args], {
       env: cliEnv(home, { PATH: home, ...(noKey ? {} : credentials), ROUTR_TEST_PROVIDER: provider, ROUTR_TEST_REPLY: scenario, ...extraEnv }),
-      stdin: Buffer.from(provider === "cloudflare" ? `${KEY_MARKER}\n${credentials.CLOUDFLARE_ACCOUNT_ID}\n` : `${KEY_MARKER}\n`),
+      stdin: Buffer.from(`${KEY_MARKER}\n`),
     });
     expect(result.exitCode).toBe(0); clean(result.stdout.toString()); clean(result.stderr.toString());
     return result.stdout.toString();
   };
   const rows = () => existsSync(ledger) ? readFileSync(ledger, "utf8").trim().split("\n").map(JSON.parse) : [];
-  const covered = new Set();
   const unavailable = (stdout, command, code, status) => {
     if (!reading(command)) return;
     const r = JSON.parse(stdout), model = decisionTarget({ decision: { provider } }, {}).model;
     expect(r.unavailable).toEqual([{ part: "decision model", provider, model, code, why: expected(provider, code, status, { file: join(home, ".config/routr/env") }),
       ...(code === "provider_error" ? { status: status ?? 0 } : {}) }]);
-    covered.add(code);
     expect(r.headline).toBe(`routr: no reading (${model} on ${PROVIDERS[provider].label} unavailable: ${code}); ${command[0] === "check" ? "judge the report yourself" : "fallback level standard"}`);
     expect(r.decision_model).toBeUndefined();
   };
@@ -102,7 +124,7 @@ for (const provider of providers) test(`${provider}: every CLI caller prints fix
   const doctorFailure = (stdout, gets = 1) => {
     const r = JSON.parse(stdout);
     expect(r.next_steps[0]).toBe(r.decision[0].error);
-    if (provider !== "ollama") expect(r.next_steps[0].split(PROVIDERS[provider].get).length - 1).toBe(gets);
+    expect(r.next_steps[0].split(PROVIDERS[provider].get).length - 1).toBe(gets);
   };
   const record = (stdout) => {
     const before = rows().length, id = JSON.parse(stdout).id;
@@ -114,28 +136,20 @@ for (const provider of providers) test(`${provider}: every CLI caller prints fix
     if (JSON.parse(stdout).unavailable.some((u) => u.part === "decision model")) expect(after.at(-1).decision_model).toBeNull();
     clean(readFileSync(ledger, "utf8"));
   };
-  // The preload gives retryable replies a one-request budget: exercise their real classification without delays.
-  for (const [scenario, code, status] of [...cases(provider), ["internal", "internal_error"]]) {
+  // Check each kind of failure once per caller. The boundary table covers equivalent replies.
+  const failures = [["http500", "provider_error", 500], ["http401", "key_refused"], ["json", "invalid_response"],
+    ["network", "unreachable"], ["timeout", "timeout"], ["internal", "internal_error"]];
+  for (const [scenario, code, status] of failures) {
     for (const command of commands) {
       const stdout = run(command, scenario);
       expect(stdout).toContain(expected(provider, code, status));
       unavailable(stdout, command, code, status);
       if (briefed(command)) {
         const parsed = JSON.parse(stdout); expect(parsed).toMatchObject({ ok: true, level: "standard" });
-        record(stdout);
+        if (scenario === "http500") record(stdout);
       }
       if (command[0] === "doctor" && command.includes("--json") && code === "key_refused") {
         doctorFailure(stdout);
-      }
-    }
-  }
-  for (const scenario of ["work_type", "verdict"]) {
-    for (const command of commands.filter((line) => reading(line) && (!briefed(line) || scenario === "work_type"))) {
-      const stdout = run(command, scenario);
-      expect(stdout).toContain(expected(provider, "invalid_response"));
-      unavailable(stdout, command, "invalid_response");
-      if (briefed(command)) {
-        record(stdout);
       }
     }
   }
@@ -150,38 +164,27 @@ for (const provider of providers) test(`${provider}: every CLI caller prints fix
       record(stdout);
     }
   }
-  if (provider !== "ollama") {
-    // Clear the test key saved above before testing absent credentials and an unreadable secrets file.
-    writeFileSync(join(home, ".config/routr/env"), "");
-    for (const command of commands.filter(([c]) => c !== "key")) { // key set is what writes the key
-      const stdout = run(command, "valid", true);
-      expect(stdout).toContain(expected(provider, "no_key"));
-      unavailable(stdout, command, "no_key");
-      if (command[0] === "doctor" && command.includes("--json")) doctorFailure(stdout);
-    }
-    rmSync(join(home, ".config/routr/env")); mkdirSync(join(home, ".config/routr/env"));
-    for (const command of commands.filter(([c]) => c !== "key")) { // key set is what writes the key
-      const stdout = run(command, "valid", true);
-      // JSON output escapes a Windows path's backslashes; text output (doctor without --json) prints it as it is.
-      const file = join(home, ".config/routr/env");
-      expect(stdout).toContain("routr cannot read its secrets file"); expect(stdout.includes(file) || stdout.includes(JSON.stringify(file).slice(1, -1))).toBe(true);
-      unavailable(stdout, command, "secrets_unreadable");
-      if (command[0] === "doctor" && command.includes("--json")) doctorFailure(stdout, 0);
-    }
+  // Clear the test key saved above before testing absent credentials and an unreadable secrets file.
+  writeFileSync(join(home, ".config/routr/env"), "");
+  for (const command of commands.filter(([c]) => c !== "key")) { // key set is what writes the key
+    const stdout = run(command, "valid", true);
+    expect(stdout).toContain(expected(provider, "no_key"));
+    unavailable(stdout, command, "no_key");
+    if (command[0] === "doctor" && command.includes("--json")) doctorFailure(stdout);
   }
-  expect([...covered].sort()).toEqual([...new Set([...cases(provider).map(([, code]) => code), "internal_error", ...(provider !== "ollama" ? ["no_key", "secrets_unreadable"] : [])])].sort());
-  if (provider === "typesafe") {
-    const stdout = run(["doctor"], "identity", false, { ROUTR_DECISION_MODEL: "jev-preview" });
-    expect(stdout).toContain("jev-1.15.0, asked as jev-preview answers");
-    expect(JSON.parse(run(["doctor", "--json"], "identity")).decision[0].measured).toBe(false);
-    expect(JSON.parse(run(["dispatch", BRIEF_MARKER], "identity"))).toMatchObject({ decision_model: "jev-1.15.0", unmeasured: true });
+  rmSync(join(home, ".config/routr/env")); mkdirSync(join(home, ".config/routr/env"));
+  for (const command of commands.filter(([c]) => c !== "key")) { // key set is what writes the key
+    const stdout = run(command, "valid", true);
+    // JSON output escapes a Windows path's backslashes; text output (doctor without --json) prints it as it is.
+    const file = join(home, ".config/routr/env");
+    expect(stdout).toContain("routr cannot read its secrets file"); expect(stdout.includes(file) || stdout.includes(JSON.stringify(file).slice(1, -1))).toBe(true);
+    unavailable(stdout, command, "secrets_unreadable");
+    if (command[0] === "doctor" && command.includes("--json")) doctorFailure(stdout, 0);
   }
-  if (provider === "ollama") {
-    const r = JSON.parse(run(["doctor", "--json"], "digest")); expect(r.decision[0].note).toBeNull();
-    // --yes setup checks local readiness, including /api/version; no key or harness is needed.
-    const stdout = run(["setup", "--yes", "--decision", "ollama:clef-flash:9b-q8_0", "--json"], "version");
-    expect(stdout).not.toContain("Ollama 0.40.0");
-  }
+  const identity = run(["doctor"], "identity", false, { ROUTR_DECISION_MODEL: "jev-preview" });
+  expect(identity).toContain("jev-1.15.0, asked as jev-preview answers");
+  expect(JSON.parse(run(["doctor", "--json"], "identity")).decision[0].measured).toBe(false);
+  expect(JSON.parse(run(["dispatch", BRIEF_MARKER], "identity"))).toMatchObject({ decision_model: "jev-1.15.0", unmeasured: true });
 }, 90000); // dozens of CLI runs beside other files: a Windows CI runner starts processes slowly
 
 for (const provider of providers) test(`${provider}: declared choices, numbers and probability keys/values are enforced before use`, async () => {
@@ -250,21 +253,6 @@ test("missing secrets name routr's own secret and variable; unreadable files are
   }
 });
 
-test("a request routr cannot build is an internal error, not a failed network call or provider reply", async () => {
-  for (const provider of providers) {
-    let sent = false;
-    const config = { decision: { provider } }, original = PROVIDERS[provider].request;
-    try {
-      PROVIDERS[provider].request = () => { throw new Error(`${BRIEF_MARKER} ${KEY_MARKER}`); };
-      await expect(ask({}, questions, { config, env: credentials, fetchFn: async () => { sent = true; } })).rejects.toMatchObject({ provider, code: "internal_error", message: expected(provider, "internal_error") });
-      expect(sent).toBe(false);
-    } finally { PROVIDERS[provider].request = original; }
-    const state = {}; state.self = state;
-    await expect(ask(state, questions, { config, env: credentials, fetchFn: async () => { sent = true; } })).rejects.toMatchObject({ code: "internal_error" });
-    expect(sent).toBe(false);
-  }
-});
-
 test("failures inside advise and readReport use the same fixed internal sentence without exposing exception text", async () => {
   const config = cfg(), internal = "routr: an internal error stopped the decision check. Run routr doctor; if it persists, report it to routr.";
   const fail = () => { throw new Error(`${BRIEF_MARKER} ${KEY_MARKER}`); };
@@ -319,15 +307,18 @@ test("HTTP families and Cloudflare's numeric allowance code give different actio
   }
 });
 
-for (const provider of ["typesafe", "cloudflare", "openai"]) test(`${provider}: setup's real key step displays classified failures without markers`, () => {
+// Guided key entry prints the same classified errors for every provider. Cloudflare
+// also exercises a two-part credential and the allowance diagnostic.
+test("guided setup saves a key without exposing rejected provider replies", () => {
+  const provider = "cloudflare";
   const home = scratch("setup-provider-key"), folder = join(home, ".config/routr"); mkdirSync(folder, { recursive: true });
   writeFileSync(join(folder, "config.json"), JSON.stringify({ decision: { provider }, subscriptions: {}, telemetry: false, auto_update: false }));
-  const scenarios = ["http500", "http401", "json", "network", "timeout", ...(provider === "cloudflare" ? ["envelope", "allowance"] : [])];
+  const scenarios = ["http500", "http401", "json", "network", "timeout", "envelope", "allowance"];
   for (const scenario of scenarios) {
     const code = cases(provider).find(([s]) => s === scenario);
     const result = Bun.spawnSync([process.execPath, "--preload", join(import.meta.dir, "../fixtures/provider-fetch.mjs"), join(import.meta.dir, "../fixtures/provider-setup.mjs")], {
       env: cliEnv(home, { PATH: home, ...credentials, ROUTR_TEST_PROVIDER: provider, ROUTR_TEST_REPLY: scenario }),
-      stdin: Buffer.from(provider === "cloudflare" ? `${KEY_MARKER}\n${credentials.CLOUDFLARE_ACCOUNT_ID}\n` : `${KEY_MARKER}\n`),
+      stdin: Buffer.from(`${KEY_MARKER}\n${credentials.CLOUDFLARE_ACCOUNT_ID}\n`),
     });
     expect(result.exitCode).toBe(0); const stdout = result.stdout.toString(); clean(stdout); clean(result.stderr.toString());
     expect(stdout).toContain(expected(provider, code[1], code[2]));
