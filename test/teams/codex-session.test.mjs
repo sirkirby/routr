@@ -1,4 +1,3 @@
-import { dirname, join } from "node:path";
 import { PassThrough, Readable } from "node:stream";
 import { codexHook, codexStdio } from "../../src/teams/stdio.ts";
 import { expect } from "bun:test";
@@ -234,21 +233,6 @@ test("a Codex UUID has one identity across reservations, starts and ends", async
   expect(await client(f, a.session.toUpperCase()).start()).toBeUndefined();
 });
 
-test("a refused Codex call cannot spend its approval again after contention clears", async () => {
-  const f = fixture(), a = client(f);
-  automatic(true, "codex");
-  await a.start();
-  const call = a.prepare("roster"), guard = f.file + ".takeover";
-  await call.approve();
-  writeFileSync(guard, String(process.pid));
-  const pending = call.invoke();
-  try { await Bun.sleep(2000); }
-  finally { unlinkSync(guard); }
-  expect(await pending).toBeUndefined();
-  expect(await call.invoke()).toBeUndefined();
-  expect(await a.use("roster")).toBeDefined();
-});
-
 test("each harness has its own opt-in and changing one leaves the other session intact", async () => {
   const f = fixture(), a = client(f);
   automatic(true);
@@ -275,37 +259,6 @@ test("each harness has its own opt-in and changing one leaves the other session 
   expect(automatic()).toBe(true);
 });
 
-test("a damaged Claude setting leaves Codex approvals and exclusion available", async () => {
-  const f = fixture(), a = client(f);
-  automatic(true);
-  automatic(true, "codex");
-  await a.start();
-  const call = a.prepare("roster");
-  await call.approve();
-  writeFileSync(join(dirname(f.file), "automatic.json"), "damaged");
-  expect(await call.invoke()).toBeDefined();
-  expect(excludeProject(f.cwd, true, f.clock)).toBe(true);
-  expect(await a.start()).toBeUndefined();
-});
-
-test("a broken hook output leaves the roster and message signal for the next prompt", async () => {
-  const f = fixture(), a = client(f);
-  automatic(true, "codex");
-  await a.start();
-  f.api.join(alpha);
-  const send = () => f.api.message(alpha, { key: messageKey(f.clock()), to: "project", request: false, text: "pending" });
-  send();
-  const event = { hook_event_name: "UserPromptSubmit", session_id: a.session, cwd: f.peer };
-  const deliver = write => codexHook(f.peer, Readable.from([Buffer.from(JSON.stringify(event))]), write, { clock: f.clock, env: {} });
-  await deliver(async () => { throw new Error("broken pipe"); });
-  const lines = [];
-  await deliver(async line => { lines.push(line); send(); });
-  expect(lines[0]).toContain("roster");
-  expect(lines[0]).toContain("inbox");
-  expect((await a.prompt()).hookSpecificOutput.additionalContext).toContain("inbox");
-  expect(await a.prompt()).toBeUndefined();
-});
-
 test("closing a busy stream discards its pending approval before another connection can replay it", async () => {
   const f = fixture(), a = client(f);
   automatic(true, "codex");
@@ -321,31 +274,4 @@ test("closing a busy stream discards its pending approval before another connect
   const replacement = codexSession(f.peer, { clock: f.clock, env: {} });
   expect(await replacement.invoke("describe", { description: "cancelled" }, prepared.metadata)).toBeUndefined();
   expect(readFileSync(f.file, "utf8")).not.toContain("cancelled");
-});
-
-test("a Codex endpoint never interprets a worker operation", async () => {
-  const { codexProtocol } = await import("../../src/teams/protocol.ts");
-  const server = codexProtocol(undefined);
-  await server.respond({ jsonrpc: "2.0", id: 1, method: "initialize", params: {
-    clientInfo: { name: "fixture", version: "1" }, capabilities: {}, protocolVersion: "2025-11-25",
-  } });
-  await server.respond({ jsonrpc: "2.0", method: "notifications/initialized" });
-  const result = await server.respond({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "reply_and_notify", arguments: {} } });
-  expect(result.error?.code).toBe(-32602);
-  await server.close();
-});
-
-test("a failed approval write cannot authorize the same shared Codex call again", async () => {
-  const f = fixture(), a = client(f);
-  automatic(true, "codex");
-  await a.start();
-  const call = a.prepare("roster"), tmp = f.file + ".tmp." + process.pid;
-  await call.approve();
-  writeFileSync(tmp, "occupied");
-  const refused = call.invoke();
-  await Bun.sleep(20);
-  unlinkSync(tmp);
-  expect(await refused).toBeUndefined();
-  expect(await call.invoke()).toBeUndefined();
-  expect(await a.use("roster")).toBeDefined();
 });

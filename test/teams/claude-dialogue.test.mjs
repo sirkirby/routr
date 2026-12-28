@@ -50,11 +50,14 @@ test("independent leads can find each other, coordinate a change and privately r
   expect(await c.use("progress")).toEqual({ workers: [], messages: [] });
   expect(await a.use("read", id)).toBeUndefined();
   expect(await c.use("read", id)).toBeUndefined();
+  expect(await c.use("ack", id)).toBeUndefined();
+  expect(await c.use("requests")).toEqual([]);
   expect(await c.use("status", id)).toBeUndefined();
   expect(await c.use("cancel", id)).toBeUndefined();
   expect(await c.use("inbox")).toEqual([]);
   expect(JSON.stringify(await b.use("inbox"))).not.toContain(args.text);
   expect((await b.use("read", id)).correspondence).toBe(args.text);
+  expect(await c.use("reply", { reply_to: id.message_id, text: "Not mine" })).toBeUndefined();
   const answer = await b.use("reply", { reply_to: id.message_id, text: "Ready now" });
   expect((await a.use("status", id)).recipients[0].answer).toBe(answer.message_id);
   const [letter] = await a.use("inbox");
@@ -82,6 +85,7 @@ test("a hook binds the exact audience, body, request and retry key, and retries 
   const c = await lead();
   expect(await a.use("message", args)).toEqual(saved);
   expect(await c.use("inbox")).toEqual([]);
+  expect(await a.use("message", { ...args, request: true })).toBeUndefined();
   expect(await a.use("message", { ...args, to: participant })).toBeUndefined();
   const id = { message_id: saved.message_id };
   expect((await b.use("ack", id)).acknowledged).toBe(true);

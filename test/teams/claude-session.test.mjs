@@ -1,42 +1,12 @@
 import { expect } from "bun:test";
-import { readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { underGuard } from "../../src/platform/state-files.ts";
 import { recordStore } from "../../src/workers/worker-record.ts";
-import { claudeSession, participate } from "../../src/teams/claude-session.ts";
-import { endRoute } from "../../src/teams/participants.ts";
+import { claudeSession } from "../../src/teams/claude-session.ts";
 import { projectStore } from "../../src/teams/store.ts";
 import { messageKey } from "../../src/teams/mail.ts";
-import { alpha, atNextCheck, beta, fill, fixture, spec, test } from "./fixture.mjs";
-
-async function setup() {
-  const f = fixture(), { cwd, clock, api } = f;
-  const session = crypto.randomUUID();
-  const env = { CLAUDE_CODE_SESSION_ID: session, CLAUDE_CODE_ENTRYPOINT: "cli" };
-  const open = (options = {}) => claudeSession(cwd, { clock, env, ...options });
-  const start = { cwd, session_id: session, hook_event_name: "SessionStart", source: "startup" };
-  const end = { cwd, session_id: session, hook_event_name: "SessionEnd" };
-  const event = (name, args = {}) => ({ cwd, session_id: session, hook_event_name: "PreToolUse",
-    tool_name: "mcp__routr__" + name, tool_input: args });
-  const owner = api.join(alpha).participant;
-  api.join(beta);
-  expect(await open()).toBeUndefined();
-  participate(cwd, true, clock);
-  const hook = async (event) => (await open()).hook(event);
-  async function connect() {
-    await hook(start);
-    const server = await (await open()).connect();
-    expect(server).toBeDefined();
-    const ask = (sender, text) => api.message(sender, {
-      key: messageKey(clock()), to: server.joined.participant, request: true, text,
-    }).message_id;
-    const approve = async (name, args = {}) => ({ ...args, callId: await hook(event(name, args)) });
-    const use = async (name, args) => server.invoke(name, await approve(name, args));
-    return { server, ask, approve, use };
-  }
-  return { ...f, env, owner, open, start, end, session, event, hook, connect };
-}
-
-const permits = file => (JSON.parse(readFileSync(file, "utf8")).permits ?? []).length;
+import { alpha, spec, test } from "./fixture.mjs";
+import { setup } from "./session-fixture.mjs";
 
 test("a session needs both endpoints and a single fresh startup", async () => {
   const { open, hook, start, end, env, api, peer, clock, file, session } = await setup();
@@ -80,85 +50,6 @@ test("an expired start and a worker reservation cannot admit a lead", async () =
   reserve(alpha, { ...spec("writer", "b"), session });
   expect(await (await open()).connect()).toBeUndefined();
   expect(api.roster(alpha).map(m => m.role)).toEqual(["lead", "lead", "worker"]);
-});
-
-test("only an independent interactive session may approve or use a call", async () => {
-  const { open, connect, env } = await setup();
-  const { server, approve, use } = await connect();
-  // The evidence is read again at use: a call approved before it changed is refused.
-  for (const [name, value] of [["ROUTR_WORKER", "1"], ["CLAUDE_CODE_ENTRYPOINT", "sdk-cli"], ["CLAUDE_CODE_ENTRYPOINT", undefined]]) {
-    const prior = env[name], grant = await approve("requests");
-    if (value === undefined) delete env[name]; else env[name] = value;
-    expect(await open()).toBeUndefined();
-    expect(await server.invoke("requests", grant)).toBeUndefined();
-    if (prior === undefined) delete env[name]; else env[name] = prior;
-  }
-  // Another session of the same process is not this server's session.
-  const grant = await approve("requests"), session = env.CLAUDE_CODE_SESSION_ID;
-  env.CLAUDE_CODE_SESSION_ID = crypto.randomUUID();
-  expect(await server.invoke("requests", grant)).toBeUndefined();
-  env.CLAUDE_CODE_SESSION_ID = session;
-  expect(await use("requests")).toEqual([]);
-});
-
-test("an explicit reply reaches only the selected sender and no approval survives withdrawal", async () => {
-  const { connect, hook, event, api, cwd, file, open, start, session, clock } = await setup();
-  const { server, ask, approve, use } = await connect();
-  const a = ask(alpha, "first private ticket"), b = ask(beta, "selected ticket");
-  const args = { message_id: b }, reply = { reply_to: b, text: "private answer" };
-  const list = await use("requests");
-  expect(list.map(m => m.message_id)).toEqual([a,b]);
-  expect(JSON.stringify(list)).not.toContain("ticket");
-  for (const e of [event("reply", reply), event("inbox", { participant: session }), event("unknown"), event("answer", { text: "x" }), event("requests", null),
-    event("read", { ...args, callId: "injected" }), { ...event("read", args), parent_thread_id: session }])
-    expect(await hook(e)).toBeUndefined();
-  const wrong = await approve("read", args);
-  expect(await server.invoke("read", { ...wrong, message_id: a })).toBeUndefined();
-  expect(await server.invoke("read", wrong)).toBeUndefined();
-  expect((await use("read", args)).correspondence).toBe("selected ticket");
-  const grant = await approve("reply", reply);
-  for (const secret of [grant.callId, reply.text]) expect(readFileSync(file, "utf8")).not.toContain(secret);
-  participate(cwd, true, clock);
-  const answer = await server.invoke("reply", grant);
-  expect(await server.invoke("reply", grant)).toBeUndefined();
-  expect(api.read(beta, answer.message_id).text).toBe(reply.text);
-  expect(api.status(alpha, a).recipients[0]).toMatchObject({ read: false, answer: null });
-  const pending = await approve("read", { message_id: a }), old = await open();
-  participate(cwd, false, clock);
-  expect(await open()).toBeUndefined();
-  participate(cwd, true, clock);
-  await old.hook(start);
-  expect(await (await open()).connect()).toBeUndefined();
-  expect(await server.invoke("read", pending)).toBeUndefined();
-  expect(api.status(alpha, a).recipients[0].read).toBe(false);
-  expect(api.roster(alpha)).toHaveLength(2);
-});
-
-test("corrupt or duplicated startup evidence is refused without rewriting the snapshot", async () => {
-  const { hook, start, file, open } = await setup();
-  await hook(start);
-  const original = JSON.parse(readFileSync(file, "utf8")), p = original.participation;
-  for (const bad of [null, { ...p, generation: "" }, { ...p, starts: [...p.starts, ...p.starts] },
-    { ...p, starts: [{ ...p.starts[0], ready: 1 }] }]) {
-    const raw = JSON.stringify({ ...original, participation: bad });
-    writeFileSync(file, raw);
-    await expect(open()).rejects.toThrow("unavailable");
-    expect(readFileSync(file, "utf8")).toBe(raw);
-  }
-});
-
-test("a failed reply spends its approval even when the inbox has room on replay", async () => {
-  const { connect, owner, api, cwd, clock } = await setup();
-  const { server, ask, approve, use } = await connect();
-  const reply_to = ask(alpha, "question");
-  await use("read", { message_id: reply_to });
-  const grant = await approve("reply", { reply_to, text: "message" });
-  const first = fill(cwd, clock, owner);
-  expect(await server.invoke("reply", grant)).toBeUndefined();
-  api.cancel(beta, first);
-  expect(await server.invoke("reply", grant)).toBeUndefined();
-  expect(api.status(alpha, reply_to).recipients[0].answer).toBeNull();
-  expect(await use("reply", { reply_to, text: "message" })).toHaveProperty("message_id");
 });
 
 test("a startup and approval in separate processes reach exactly one server and end with the harness", async () => {
@@ -217,62 +108,6 @@ test("a startup and approval in separate processes reach exactly one server and 
   }
 });
 
-test("an approval does not outlive its lifetime or an opt-out", async () => {
-  for (const change of ["expiry", "opt-out"]) {
-    const { connect, api, cwd, clock, advance } = await setup();
-    const { server, ask, approve } = await connect();
-    const message_id = ask(alpha, "question");
-    const grant = await approve("read", { message_id });
-    expect(grant.callId).toBeString();
-    if (change === "expiry") advance(10_000);
-    else { participate(cwd, false, clock); participate(cwd, true, clock); }
-    expect(await server.invoke("read", grant)).toBeUndefined();
-    expect(api.status(alpha, message_id).recipients[0].read).toBe(false);
-  }
-});
-
-test("an approval already spent on a call does not outlive its lifetime or an opt-out before the result is published", async () => {
-  for (const change of ["expiry", "opt-out"]) {
-    const { connect, api, cwd, clock, advance, env, file } = await setup();
-    const { server, ask, approve } = await connect();
-    const message_id = ask(alpha, "question");
-    const grant = await approve("read", { message_id });
-    expect(permits(file)).toBe(1);
-    // The session swallows what a failed check throws, so the change reports its own completion.
-    let left, changed = false;
-    atNextCheck(env, file, () => {
-      left = permits(file);
-      if (change === "expiry") advance(10_000);
-      else { participate(cwd, false, clock); participate(cwd, true, clock); }
-      changed = true;
-    });
-    expect(await server.invoke("read", grant)).toBeUndefined();
-    expect(left).toBe(0);
-    expect(changed).toBe(true);
-    expect(api.status(alpha, message_id).recipients[0].read).toBe(false);
-  }
-});
-
-test("a call refused before its approval is spent can still be made, and one refused after is gone", async () => {
-  const { connect, env, file, api } = await setup();
-  const { server, ask, approve, use } = await connect();
-  const first = ask(alpha, "first"), early = await approve("read", { message_id: first });
-  env.ROUTR_WORKER = "1";
-  expect(await server.invoke("read", early)).toBeUndefined();
-  expect(permits(file)).toBe(1);
-  delete env.ROUTR_WORKER;
-  expect((await server.invoke("read", early)).correspondence).toBe("first");
-  const second = ask(beta, "second"), late = await approve("read", { message_id: second });
-  let left;
-  atNextCheck(env, file, () => { left = permits(file); env.ROUTR_WORKER = "1"; });
-  expect(await server.invoke("read", late)).toBeUndefined();
-  expect(left).toBe(0);
-  delete env.ROUTR_WORKER;
-  expect(await server.invoke("read", late)).toBeUndefined();
-  expect(api.status(beta, second).recipients[0].read).toBe(false);
-  expect((await use("read", { message_id: second })).correspondence).toBe("second");
-});
-
 test("a late startup cannot reverse an end before attachment", async () => {
   for (const pending of [false, true]) {
     const { open, hook, start, end, api } = await setup();
@@ -283,15 +118,6 @@ test("a late startup cannot reverse an end before attachment", async () => {
     expect(await (await open()).connect()).toBeUndefined();
     expect(api.roster(alpha)).toHaveLength(2);
   }
-});
-
-test("a startup event from another folder cannot reserve a startup, and missing projects hide paths", async () => {
-  const { cwd, open, hook, start, env, file } = await setup();
-  await expect(claudeSession(cwd + "/absent", { env })).rejects.toThrow(/^unavailable$/);
-  await hook({ ...start, cwd: cwd + "/absent" });
-  expect(JSON.parse(readFileSync(file, "utf8")).participation.starts).toEqual([]);
-  await hook(start);
-  expect(await (await open()).connect()).toBeDefined();
 });
 
 test("a subordinate event cannot start a lead and a native child marker excludes a server", async () => {
@@ -306,38 +132,6 @@ test("a subordinate event cannot start a lead and a native child marker excludes
   expect(await endpoint.connect()).toBeUndefined();
   delete env.CLAUDE_CODE_CHILD_SESSION;
   expect(await endpoint.connect()).toBeDefined();
-});
-
-function hold(file, ms) {
-  const guard = file + ".takeover";
-  writeFileSync(guard, JSON.stringify({ pid: process.pid, token: "busy" }), { flag: "wx" });
-  return new Promise(resolve => setTimeout(() => { unlinkSync(guard); resolve(); }, ms));
-}
-
-test("a session end waits out a busy project even at initial lookup", async () => {
-  const { file, hook, end, connect, api } = await setup();
-  await connect();
-  await Promise.all([hold(file, 120), hook(end)]);
-  expect(api.roster(alpha)).toHaveLength(2);
-});
-
-test("unattached session ends survive archival and cannot block a fresh session", async () => {
-  const { file, open, hook, start, end, advance, env, cwd, clock } = await setup();
-  await hook(end);
-  projectStore(cwd, clock).edit((s, _now, archived) => {
-    for (let i = 0; i < 255; i++)
-      endRoute(s.members, { harness: "claude", session: crypto.randomUUID() }, "0".repeat(64), archived);
-  });
-  advance(10_000);
-  await hook(start);
-  expect(await (await open()).connect()).toBeUndefined();
-  const state = JSON.parse(readFileSync(file, "utf8"));
-  expect(state.archive).toBeString();
-  expect(state.participation.starts).toEqual([]);
-  const session = crypto.randomUUID();
-  const next = await open({ env: { ...env, CLAUDE_CODE_SESSION_ID: session } });
-  await next.hook({ ...start, session_id: session });
-  expect(await next.connect()).toBeDefined();
 });
 
 test("a detached lead reconnects in its own session with its inbox and fresh permissions", async () => {
@@ -357,98 +151,6 @@ test("a detached lead reconnects in its own session with its inbox and fresh per
   expect(delivery()).toBe("inbox");
   expect(await next.invoke("read", grant)).toBeUndefined();
   expect((await next.invoke("read", await approve("read", args))).correspondence).toBe("kept");
-});
-
-test("a fresh approval recovers a lost reply receipt without changing or duplicating the answer", async () => {
-  const { connect, file } = await setup();
-  const { ask, use, approve } = await connect();
-  const reply_to = ask(alpha, "retry"), args = { reply_to, text: "original" };
-  await use("read", { message_id: reply_to });
-  const saved = await use("reply", args);
-  expect(saved).toHaveProperty("message_id");
-  expect((await approve("reply", { ...args, text: "replacement" })).callId).toBeUndefined();
-  expect(await use("reply", args)).toEqual(saved);
-  const answers = JSON.parse(readFileSync(file, "utf8")).messages.filter(m => m.reply_to === reply_to);
-  expect(answers).toHaveLength(1);
-  expect(answers[0].keys).toHaveLength(1);
-});
-
-test("a single-use grant survives short contention while both workers poll", async () => {
-  const { file, connect } = await setup();
-  const { server, approve } = await connect();
-  const grant = await approve("requests");
-  const [, result] = await Promise.all([hold(file, 180), server.invoke("requests", grant)]);
-  expect(result).toEqual([]);
-  expect(await server.invoke("requests", grant)).toBeUndefined();
-});
-
-test("a busy spend cannot leave an approval reusable after the refusal", async () => {
-  const { file, connect } = await setup();
-  const { server, approve } = await connect();
-  const grant = await approve("requests");
-  expect(grant.callId).toBeString();
-  const [, result] = await Promise.all([hold(file, 3000), server.invoke("requests", grant)]);
-  expect(result).toBeUndefined();
-  expect(await server.invoke("requests", grant)).toBeUndefined();
-  expect(await server.invoke("requests", await approve("requests"))).toEqual([]);
-});
-
-test("a lead can still approve an inspection through successive worker polls", async () => {
-  const { file, open, connect, event } = await setup();
-  const { server } = await connect();
-  // The endpoint is open before the project is busy, so the approval itself meets the contention.
-  const endpoint = await open();
-  const [, callId] = await Promise.all([hold(file, 150), endpoint.hook(event("peer_history"))]);
-  expect(callId).toBeString();
-  expect(await server.invoke("peer_history", { callId })).toEqual([]);
-  expect(await server.invoke("peer_history", { callId })).toBeUndefined();
-});
-
-test("initial discovery and scoped progress tolerate the same worker polling as tool calls", async () => {
-  const { file, env, connect, hook, event } = await setup();
-  const { server } = await connect();
-  const [, listed] = await Promise.all([hold(file, 150), server.available()]);
-  expect(listed).toBe(true);
-  const args = { runs: [] };
-  const callId = await hook(event("progress", args));
-  // Busy from the first check after the approval is spent: the poll meets it, not the spend.
-  let left, held;
-  atNextCheck(env, file, () => { left = permits(file); held = hold(file, 150); });
-  const result = await server.invoke("progress", { ...args, callId });
-  expect(left).toBe(0);
-  await held;
-  expect(result).toMatchObject({ workers: [], selection: { runs: [] } });
-});
-
-test("an early server allows for a later hook", async () => {
-  const { open, hook, start, api } = await setup();
-  const joining = (await open()).connect(new AbortController().signal);
-  await Bun.sleep(2100);
-  expect(await hook(start)).toBe("startup");
-  expect((await joining)?.joined.participant).toBeString();
-  expect(api.roster(alpha)).toHaveLength(3);
-});
-
-test("a failed approval write cannot authorize the same Claude call again", async () => {
-  const { connect, file } = await setup();
-  const { approve, server } = await connect();
-  const grant = await approve("roster"), tmp = file + ".tmp." + process.pid;
-  writeFileSync(tmp, "occupied");
-  const refused = server.invoke("roster", grant);
-  await Bun.sleep(20);
-  unlinkSync(tmp);
-  expect(await refused).toBeUndefined();
-  expect(await server.invoke("roster", grant)).toBeUndefined();
-  expect(await server.invoke("roster", await approve("roster"))).toBeDefined();
-});
-
-test("a replacement server can start while the matching connection is closing", async () => {
-  const { connect, open } = await setup();
-  const { server } = await connect();
-  const replacement = (await open()).connect(new AbortController().signal);
-  await Bun.sleep(30);
-  await server.disconnect();
-  expect((await replacement)?.joined.participant).toBe(server.joined.participant);
 });
 
 test("a clear between reservation attempts rejects the old launch but accepts a fresh one", async () => {

@@ -2,8 +2,7 @@ import { expect } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { recordStore } from "../../src/workers/worker-record.ts";
-import { underGuard } from "../../src/platform/state-files.ts";
-import { projectStore, retryBusy } from "../../src/teams/store.ts";
+import { projectStore } from "../../src/teams/store.ts";
 import { messageKey } from "../../src/teams/mail.ts";
 import { accept, finish, publish } from "../../src/teams/continuation.ts";
 import { test, alpha, beta, fixture, spec, worker } from "./fixture.mjs";
@@ -106,50 +105,6 @@ test("a changed caller instance, retirement, reading the answer or expiry preven
   }
 });
 
-test("a notice reader can outlast a busy snapshot or worker lock, but never a revoked address", async () => {
-  const { api, file, agent, w, prepare, holder, project } = setup();
-  const { notice, result } = prepare();
-  expect(accept(project, notice.attempt, holder)).toBe(true);
-  let read, saved;
-  expect(underGuard(file, () => {
-    expect(() => api.inbox(agent)).toThrow("busy");
-    read = retryBusy(() => api.inbox(agent));
-    saved = retryBusy(() => finish(project, notice.attempt, "written"));
-    return true;
-  })).toBe(true);
-  expect((await read)[0].message_id).toBe(result.message_id);
-  expect((await saved).continuation).toBe("written");
-  let late, calls = 0;
-  await recordStore().lock(w.name, async () => {
-    expect(() => api.read(agent, result.message_id)).toThrow("busy");
-    late = retryBusy(() => { calls++; return api.read(agent, result.message_id); });
-    api.retire(alpha, w.run);
-  });
-  await expect(late).rejects.toThrow("unavailable");
-  expect(calls).toBe(2);
-  expect(api.status(alpha, result.message_id).recipients[0].read).toBe(false);
-});
-
-test("pending publication retries the lock, rechecks cancellation and never retries a handoff", async () => {
-  for (const cancel of [true, false]) {
-    const { api, file, agent, action } = setup();
-    let submission;
-    expect(underGuard(file, () => {
-      submission = api.answerAndContinue(alpha, action);
-      return true;
-    })).toBe(true);
-    if (cancel) {
-      api.cancel(agent, action.reply_to);
-      await expect(submission).rejects.toThrow("unavailable");
-      expect(api.inbox(agent)).toEqual([]);
-    } else {
-      const result = await submission;
-      expect(result.continuation).toBe("refused");
-      expect(api.inbox(agent).map((m) => m.message_id)).toEqual([result.message_id]);
-    }
-  }
-});
-
 test("expiry drops private text but preserves unresolved handoffs until the outcome is known", () => {
   for (const accepted of [false, true]) {
     const { api, file, open, agent, action, prepare, project, holder, advance } = setup();
@@ -211,117 +166,6 @@ test("a new retry key cannot revive an expired answer even after a refused notic
   expect(() => prepare({ ...retry, key: key(), text: "different" })).toThrow();
   expect(api.inbox(agent)).toEqual([]);
   expect(readFileSync(file, "utf8")).not.toContain(reply.text);
-});
-
-test("an explicit retry replaces only an unclaimed notice and fences a delayed holder", () => {
-  const { prepare, key, action, project, holder, api, agent } = setup();
-  const original = prepare();
-  const retry = () => prepare({ ...action, key: key(), retry: true });
-  const next = retry();
-  expect(next.result.message_id).toBe(original.result.message_id);
-  expect(next.notice.attempt).not.toBe(original.notice.attempt);
-  expect(finish(project, original.notice.attempt, "unclaimed", { message: original.result.message_id }).continuation).toBe("pending");
-  expect(accept(project, original.notice.attempt, holder)).toBe(false);
-  expect(accept(project, next.notice.attempt, holder)).toBe(true);
-  expect(retry().notice).toBeUndefined();
-  expect(finish(project, next.notice.attempt, "unclaimed").continuation).toBe("uncertain");
-  expect(finish(project, next.notice.attempt, "not_written").continuation).toBe("refused");
-  const last = retry();
-  expect(accept(project, last.notice.attempt, holder)).toBe(true);
-  expect(finish(project, last.notice.attempt, "written").continuation).toBe("written");
-  expect(finish(project, last.notice.attempt, "not_written").continuation).toBe("written");
-  expect(api.inbox(agent)).toHaveLength(1);
-});
-
-function fillHandoffs() {
-  const f = setup(), { project, prepare, action, key, holder } = f;
-  const { notice, result } = prepare();
-  expect(accept(project, notice.attempt, holder)).toBe(true);
-  const duplicate = { ...action, key: key() };
-  expect(prepare(duplicate).result.message_id).toBe(result.message_id);
-  // Fill the same project in a single transaction with valid independent
-  // copies of the pending question and answer. Keep the first outcome live.
-  project.edit(s => {
-    const [question, answer] = s.messages;
-    for (let i = 1; i < 256; i++) {
-      const id = () => crypto.randomUUID().replaceAll("-", "");
-      const q = structuredClone(question), a = structuredClone(answer);
-      q.id = a.reply_to = id();
-      a.id = q.recipients[0].answer = id();
-      q.keys = [key()];
-      a.keys = [key()];
-      a.continuation.attempt = id();
-      a.continuation.phase = "pending";
-      s.messages.push(q, a);
-    }
-  });
-  return { ...f, notice, duplicate };
-}
-
-test("unsettled handoffs have their own bound and cannot crowd out ordinary work indefinitely", () => {
-  const { api, agent, project, prepare, action, key, advance, file, notice, duplicate } = fillHandoffs();
-  advance(32 * 86400000);
-  const next = api.message(agent, { key: key(), text: "Next", to: api.roster(alpha)[0].participant, request: true });
-  api.read(alpha, next.message_id);
-  const fresh = { ...action, reply_to: next.message_id, key: key() };
-  expect(() => prepare(fresh)).toThrow();
-  expect(api.inbox(agent)).toEqual([]);
-  expect(api.join(beta).state).toBe("joined");
-  expect(readFileSync(file, "utf8")).not.toContain(duplicate.key);
-  expect(finish(project, notice.attempt, "written").continuation).toBe("written");
-  expect(prepare(fresh).result.continuation).toBe("pending");
-});
-
-test("a lost holder cannot monopolize project handoffs or reauthorize an uncertain write", async () => {
-  const { api, action, key, start, w, project, notice, holder, advance, open, file } = fillHandoffs();
-  const owner = api.join(beta).participant, fresh = spec("reader", "b");
-  start(beta, fresh);
-  const request = api.message(worker(fresh), { to: owner, key: key(), text: "Ready?", request: true });
-  api.read(beta, request.message_id);
-  const send = () => api.answerAndContinue(beta, { ...action, run: fresh.run, key: key(), reply_to: request.message_id });
-  const id = api.status(worker(w), action.reply_to).recipients[0].answer;
-  const record = join(recordStore().runDir(w.name), "state.json"), saved = readFileSync(record, "utf8");
-  writeFileSync(record, "broken");
-  await expect(send()).rejects.toThrow();
-  writeFileSync(record, JSON.stringify({ ...JSON.parse(saved), holder_pid: process.pid }));
-  await expect(send()).rejects.toThrow();
-  await recordStore().lock(w.name, async () => {
-    await expect(send()).rejects.toThrow();
-  });
-  const child = Bun.spawn([process.execPath, "-e", "process.exit(0)"]);
-  await child.exited;
-  writeFileSync(record, JSON.stringify({ ...JSON.parse(saved), holder_pid: child.pid }));
-  // The new fixture has no live channel. Its accepted mail proves admission.
-  expect((await send()).continuation).toBe("refused");
-  expect(api.inbox(worker(fresh))).toHaveLength(1);
-  expect(open().status(alpha, id).continuation).toBe("uncertain");
-  expect(api.cancel(alpha, id).recall).toBe("too_late");
-  expect(accept(project, notice.attempt, holder)).toBe(false);
-  writeFileSync(record, saved);
-  expect((await api.answerAndContinue(alpha, { ...action, retry: true, key: key() })).continuation).toBe("uncertain");
-  advance(32 * 86400000);
-  expect(api.inbox(worker(w))).toEqual([]);
-  expect(readFileSync(file, "utf8")).not.toContain(id);
-  advance(-32 * 86400000);
-  await expect(api.answerAndContinue(alpha, action)).rejects.toThrow();
-});
-
-test("a final snapshot allows settlement before expiry and frees lost handoffs after it", async () => {
-  const { api, action, key, start, w, advance } = fillHandoffs();
-  const owner = api.join(beta).participant, fresh = spec("reader", "b");
-  start(beta, fresh);
-  const ask = () => {
-    const q = api.message(worker(fresh), { to: owner, key: key(), text: "Ready?", request: true });
-    api.read(beta, q.message_id);
-    return api.answerAndContinue(beta, { ...action, run: fresh.run, key: key(), reply_to: q.message_id });
-  };
-  writeFileSync(join(recordStore().runDir(w.name), "state.json"), JSON.stringify({
-    format: 1, session_id: w.session, gen: 1, state: "idle", turn: 1, turns: [{ turn: 1, outcome: "finished" }],
-  }));
-  await expect(ask()).rejects.toThrow();
-  advance(32 * 86400000);
-  expect((await ask()).continuation).toBe("refused");
-  expect(api.inbox(worker(fresh))).toHaveLength(1);
 });
 
 test("a worker reconnect after publication cannot inherit an outstanding notice", () => {

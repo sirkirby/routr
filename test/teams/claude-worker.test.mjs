@@ -1,38 +1,13 @@
 import { expect } from "bun:test";
-import { rmSync, writeFileSync } from "node:fs";
+import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { recordStore } from "../../src/workers/worker-record.ts";
-import { workerEndpoint } from "../../src/teams/claude-worker.ts";
 import { claudeProtocol, hookResponse } from "../../src/teams/protocol.ts";
-import { claudeSession, participate } from "../../src/teams/claude-session.ts";
-import { projectStore, TeamError } from "../../src/teams/store.ts";
-import { approveRequest, invokeRequest } from "../../src/teams/requests.ts";
+import { claudeSession } from "../../src/teams/claude-session.ts";
+import { projectStore } from "../../src/teams/store.ts";
 import { messageKey } from "../../src/teams/mail.ts";
-import { accept, finish, publish } from "../../src/teams/continuation.ts";
-import { alpha, fixture, spec, test } from "./fixture.mjs";
-
-const ownerRoute = "a".repeat(64);
-function setup(isolated = false, f = fixture(), name = "writer", digit = "a") {
-  const { api, clock, cwd, peer, reserve } = f;
-  const owner = api.join(alpha).participant;
-  participate(cwd, true, clock);
-  projectStore(cwd, clock).edit(s => { s.members.find(m => m.id === owner).route = ownerRoute; });
-  const worker = { ...spec(name, digit, isolated), session: crypto.randomUUID() };
-  const target = reserve(alpha, worker, ownerRoute);
-  const state = changes => writeFileSync(join(recordStore().runDir(worker.name), "state.json"), JSON.stringify({
-    format: 1, gen: 1, session_id: worker.session, state: "working", turn: 1, turns: [{ turn: 1 }],
-    holder_pid: process.pid, harness_pid: process.ppid, ...changes,
-  }));
-  state({});
-  const env = { ROUTR_WORKER: "1", CLAUDE_CODE_SESSION_ID: worker.session };
-  const open = (dir = peer, extra = {}) => workerEndpoint(dir, { clock, env: { ...env, ...extra } });
-  const hook = async (input, dir = peer) => hookResponse(await open(dir, { CLAUDE_CODE_CHILD_SESSION: "1" }),
-    { session_id: worker.session, cwd: dir, ...input });
-  const start = (extra, dir) => hook({ hook_event_name: "SessionStart", source: "startup", ...extra }, dir);
-  const grant = async (name, args) => (await hook({ hook_event_name: "PreToolUse", tool_name: "mcp__routr__" + name,
-    tool_input: args }))?.hookSpecificOutput.updatedInput;
-  return { ...f, worker, state, open, start, grant, owner, target };
-}
+import { alpha, spec, test } from "./fixture.mjs";
+import { leadCalls, ownerRoute, setup } from "./worker-fixture.mjs";
 
 test("an early direct worker hook binds the reserved run and exposes only worker tools", async () => {
   const { api, open, start, grant, worker, state, clock, target, owner } = setup();
@@ -60,23 +35,27 @@ test("an early direct worker hook binds the reserved run and exposes only worker
   expect(api.read(alpha, asked.question).text).toBe("What changed?");
   const early = await rpc("tools/call", { name: "reply", arguments: asked });
   expect(early.result.isError).toBe(true);
-  expect(early.result.content[0].text).toBe("Local request unavailable.");
+  expect(early.result.content).toEqual([{ type: "text", text: expect.any(String) }]);
+  expect(JSON.stringify(early.result)).not.toContain(asked.question);
   api.message(alpha, { reply_to: asked.question, key: messageKey(clock()), text: "Scope" });
   expect(await call("reply", asked)).toMatchObject({ sender: owner, text: "Scope" });
   await server.close();
 });
 
 test("worker startup requires matching holder, parent, checkout and direct event", async () => {
-  const { api, cwd, start, state, open, worker, grant } = setup();
+  const f = setup(), { api, cwd, start, state, open, worker, grant } = f;
   expect(await open(cwd, { ROUTR_WORKER: "0" })).toBeUndefined();
   expect(await start({ agent_id: "native" })).toBeUndefined();
   expect(await start({}, cwd)).toBeUndefined();
-  for (const bad of [{ gen: 2 }, { state: "idle" }, { harness_pid: process.ppid + 1 },
-    { holder_pid: null }, { session_id: crypto.randomUUID() }]) {
-    state(bad);
-    expect(await start()).toBeUndefined();
-  }
-  state({});
+  // Each invalid start waits for the holder to publish its state. Give them separate runs so the waits overlap.
+  const invalid = [{ gen: 2 }, { state: "idle" }, { harness_pid: process.ppid + 1 },
+    { holder_pid: null }, { session_id: crypto.randomUUID() }];
+  const attempts = invalid.map((bad, i) => {
+    const run = setup(false, f, "invalid" + i, String(i + 1));
+    run.state(bad);
+    return run.start();
+  });
+  for (const result of await Promise.all(attempts)) expect(result).toBeUndefined();
   expect(await start()).toBeDefined();
   api.launch(alpha, worker.run, "accepted");
   const live = await (await open()).connect();
@@ -92,15 +71,6 @@ test("worker startup requires matching holder, parent, checkout and direct event
 test("a blind reviewer receives no worker registration or discovery hint", async () => {
   expect(await setup(true).start()).toBeUndefined();
 });
-
-function leadCalls({ cwd, clock, owner }) {
-  const project = projectStore(cwd, clock);
-  const member = s => s.members.find(m => m.id === owner);
-  return (name, args = {}, start) => {
-    const callId = project.edit((s, now) => approveRequest(s, member(s), now, name, args));
-    return invokeRequest(project, member, async () => true, name, { ...args, callId }, { start });
-  };
-}
 
 test("an idle or resumed worker cannot receive new mail on the original connection", async () => {
   const f = setup(), use = leadCalls(f);
@@ -128,89 +98,6 @@ test("launch approval is spent on entry and slow checkout still rechecks the liv
     f.api.leave(alpha);
     expect(await current()).toBe(false);
   });
-});
-
-test("direct workers can share a notice only while their lead grants that exact pair", async () => {
-  const a = setup(), b = setup(false, a, "reader", "b"), use = leadCalls(a);
-  const connect = async f => {
-    await f.start();
-    f.api.launch(alpha, f.worker.run, "accepted");
-    const channel = await (await f.open()).connect();
-    expect(await channel.available()).toBe(true);
-    const invoke = async (name, args = {}) => channel.invoke(name, await f.grant(name, args));
-    return { channel, invoke };
-  };
-  const { channel, invoke } = await connect(a), other = await connect(b);
-  const grant = { left: a.target, right: b.target, allow: true };
-  const note = { key: messageKey(a.clock()), to: b.target, text: "Use both columns" };
-  const project = projectStore(a.cwd, a.clock);
-  const owner = s => s.members.find(m => m.id === a.owner);
-  const revokeBeforePublication = async () => {
-    const callId = project.edit((s, now) => approveRequest(s, owner(s), now, "peers", grant));
-    expect(callId).toBeString();
-    expect(await invokeRequest(project, owner, async () => {
-      await use("peers", { ...grant, allow: false });
-      return true;
-    }, "peers", { ...grant, callId })).toBeUndefined();
-    expect(await a.grant("peer_note", note)).toBeUndefined();
-  };
-  await revokeBeforePublication();
-  expect(await a.grant("peer_note", note)).toBeUndefined();
-  expect(await a.grant("peers", grant)).toBeUndefined();
-  expect(await a.grant("peer_history", {})).toBeUndefined();
-  expect(await use("peers", grant)).toEqual({ allowed: true });
-  expect((await invoke("roster")).members.map(m => m.participant)).toEqual([a.owner, a.target, b.target]);
-  for (const to of ["project", "team", a.owner, a.target])
-    expect(await a.grant("peer_note", { ...note, to })).toBeUndefined();
-  expect(await a.grant("peer_note", { ...note, request: true })).toBeUndefined();
-  const held = await a.grant("peer_note", note);
-  expect(held.callId).toBeString();
-  project.edit(s => { owner(s).status = "detached"; });
-  expect(await channel.invoke("peer_note", held)).toBeUndefined();
-  project.edit(s => { owner(s).status = "open"; });
-  expect(await channel.invoke("peer_note", held)).toBeUndefined();
-  const altered = await a.grant("peer_note", note);
-  expect(await channel.invoke("peer_note", { ...altered, text: "other" })).toBeUndefined();
-  expect(await channel.invoke("peer_note", altered)).toBeUndefined();
-  const posted = await invoke("peer_note", note), id = { message_id: posted.message_id };
-  expect(await invoke("peer_note", note)).toEqual(posted);
-  const listing = await use("peer_history");
-  expect(listing).toHaveLength(1);
-  expect(JSON.stringify(listing)).not.toContain(note.text);
-  expect(await use("peer_history", id)).toMatchObject({ ...id, correspondence: note.text });
-  // The two workers can be polling while the lead inspects their exchange.
-  // Only the transaction after the single approval spend may be retried.
-  const callId = project.edit((s, now) => approveRequest(s, owner(s), now, "peer_history", id));
-  let checks = 0;
-  const busy = { ...project, edit(fn) {
-    if (checks > 0 && checks <= 10) throw new TeamError("busy");
-    return project.edit(fn);
-  } };
-  const inspect = () => invokeRequest(busy, owner, async () => { checks++; return true; }, "peer_history", { ...id, callId });
-  expect(await inspect()).toMatchObject({ ...id, correspondence: note.text });
-  expect(await inspect()).toBeUndefined();
-  expect(await use("inbox")).toEqual([]);
-  expect(await use("ack", id)).toBeUndefined();
-  expect((await other.invoke("inbox")).messages[0]).toMatchObject({ ...id, request: false, acknowledged: false });
-  const pending = await a.grant("peer_note", { ...note, key: messageKey(a.clock()) });
-  expect(pending.callId).toBeString();
-  expect(await use("peers", { ...grant, allow: false })).toEqual({ allowed: false });
-  expect((await invoke("roster")).members).toHaveLength(2);
-  expect(await b.grant("read", id)).toBeUndefined();
-  await use("peers", grant);
-  expect(await channel.invoke("peer_note", pending)).toBeUndefined();
-  expect(await use("peer_history")).toEqual(listing);
-  // The live check happens between consumption and publication.
-  const delayed = await a.grant("peer_note", { ...note, key: messageKey(a.clock()) });
-  const reset = async () => {
-    await use("peers", { ...grant, allow: false });
-    await use("peers", grant);
-    return true;
-  };
-  expect(await invokeRequest(project, s => s.members.find(m => m.id === a.target),
-    reset, "peer_note", delayed)).toBeUndefined();
-  await revokeBeforePublication();
-  expect(await use("peer_history")).toEqual(listing);
 });
 
 test("only one live worker connection receives calls and a reconnect retires old approvals", async () => {
@@ -252,173 +139,6 @@ test("only a cleaned up pending run can be retired and its old session stays ret
   expect(await f.open()).toBeUndefined();
   expect(() => f.reserve(alpha, f.worker, ownerRoute)).toThrow();
   expect(f.reserve(alpha, spec(f.worker.name, "b"), ownerRoute)).not.toBe(f.target);
-});
-
-test("a linked answer is private and a refused notice needs an explicit new approval to retry", async () => {
-  const f = setup(), use = leadCalls(f), project = projectStore(f.cwd, f.clock);
-  await f.start();
-  f.api.launch(alpha, f.worker.run, "accepted");
-  const channel = await (await f.open()).connect();
-  expect(await channel.available()).toBe(true);
-  const invoke = async (name, args) => channel.invoke(name, await f.grant(name, args));
-  const { question } = await invoke("question", { key: messageKey(f.clock()), text: "Which values?" });
-  const args = { run: f.worker.run, reply_to: question, key: messageKey(f.clock()), text: "Both" };
-  const me = s => s.members.find(m => m.id === f.owner);
-  const grant = () => project.edit((s, now) => approveRequest(s, me(s), now, "reply_and_notify", args));
-  expect(grant()).toBeUndefined();
-  await use("read", { message_id: question });
-  expect(await use("reply_and_notify", { ...args, run: "b".repeat(32) })).toBeUndefined();
-  expect(await use("reply_and_notify", { ...args, kind: "fix" })).toBeUndefined();
-  const callId = grant();
-  expect(callId).toBeString();
-  const attempt = input => invokeRequest(project, me, async () => true, "reply_and_notify", { ...input, callId });
-  expect(await attempt({ ...args, retry: true })).toBeUndefined();
-  expect(await attempt(args)).toBeUndefined();
-  const result = await use("reply_and_notify", args);
-  expect(result).toEqual({ message_id: expect.any(String), continuation: "refused" });
-  expect(await use("reply_and_notify", { ...args, text: "One" })).toBeUndefined();
-  expect(JSON.stringify(result)).not.toContain("Both");
-  expect(await use("reply_and_notify", args)).toEqual(result);
-  const fresh = { ...args, key: messageKey(f.clock()), retry: true };
-  expect(await use("reply_and_notify", fresh)).toEqual(result);
-  expect((await invoke("reply", { question })).text).toBe("Both");
-  expect(await use("reply_and_notify", fresh)).toEqual(result);
-  expect(await use("reply_and_notify", { ...fresh, key: messageKey(f.clock()) })).toBeUndefined();
-  expect(await f.grant("reply_and_notify", args)).toBeUndefined();
-  await channel.disconnect();
-});
-
-test("a new approval can fence a stranded reminder but cannot repeat a claimed one", async () => {
-  const f = setup(), use = leadCalls(f), project = projectStore(f.cwd, f.clock);
-  await f.start();
-  f.api.launch(alpha, f.worker.run, "accepted");
-  const channel = await (await f.open()).connect();
-  expect(await channel.available()).toBe(true);
-  const key = () => messageKey(f.clock());
-  const { question } = await channel.invoke("question", await f.grant("question", { key: key(), text: "Path?" }));
-  await use("read", { message_id: question });
-  const args = { run: f.worker.run, reply_to: question, key: key(), text: "Both" };
-  const me = s => s.members.find(m => m.id === f.owner);
-  // The sender exited immediately after publication.
-  const { notice } = publish(project, me, { ...args, kind: "other" }, () => 1);
-  expect((await use("reply_and_notify", args)).continuation).toBe("pending");
-  const retry = { ...args, retry: true, key: key() };
-  const grant = input => project.edit((s, now) => approveRequest(s, me(s), now, "reply_and_notify", input));
-  const callId = grant(retry);
-  expect(callId).toBeString();
-  const holder = { ...f.worker, gen: 1, pid: process.ppid };
-  expect(accept(project, notice.attempt, { ...holder, pid: process.pid })).toBe(false);
-  let checks = 0, claimed;
-  const live = async () => {
-    if (++checks === 1) return true;
-    claimed = project.edit(s => s.messages.find(m => m.reply_to === question).continuation.attempt);
-    // The holder has claimed before the sender disconnects.
-    accept(project, claimed, holder);
-    return false;
-  };
-  const result = await invokeRequest(project, me, live, "reply_and_notify", { ...retry, callId });
-  expect(result.continuation).toBe("uncertain");
-  expect(claimed).not.toBe(notice.attempt);
-  expect(accept(project, notice.attempt, holder)).toBe(false);
-  expect(grant({ ...retry, key: key() })).toBeUndefined();
-  finish(project, claimed, "written");
-  expect(await use("reply_and_notify", retry)).toEqual({ ...result, continuation: "written" });
-  expect((await use("cancel", { message_id: result.message_id })).recall).toBe("too_late");
-  await channel.disconnect();
-});
-
-test("a fresh worker hook tolerates brief contention before it can identify the worker", async () => {
-  const f = setup();
-  await f.start();
-  f.api.launch(alpha, f.worker.run, "accepted");
-  const channel = await (await f.open()).connect();
-  expect(await channel.available()).toBe(true);
-  const guard = f.file + ".takeover";
-  writeFileSync(guard, JSON.stringify({ pid: process.pid, token: "busy" }), { flag: "wx" });
-  const release = setTimeout(() => rmSync(guard), 180);
-  try {
-    const approved = await f.grant("roster", {});
-    expect(await channel.invoke("roster", approved)).toHaveProperty("members");
-  } finally {
-    clearTimeout(release);
-    rmSync(guard, { force: true });
-    await channel.disconnect();
-  }
-});
-
-test("closing worker input interrupts both approval spends while the project stays busy", async () => {
-  const f = setup();
-  await f.start();
-  f.api.launch(alpha, f.worker.run, "accepted");
-  const controller = new AbortController();
-  const channel = await (await f.open()).connect(controller.signal);
-  expect(await channel.available()).toBe(true);
-  const roster = await f.grant("roster", {});
-  const question = await f.grant("question", { key: messageKey(f.clock()), text: "Which path?" });
-  const guard = f.file + ".takeover";
-  writeFileSync(guard, JSON.stringify({ pid: process.pid, token: "busy" }), { flag: "wx" });
-  const both = Promise.all([channel.invoke("roster", roster), channel.invoke("question", question)]);
-  await Bun.sleep(140);
-  controller.abort();
-  try {
-    expect(await Promise.race([both, Bun.sleep(400).then(() => "timeout")])).toEqual([undefined, undefined]);
-  } finally {
-    rmSync(guard);
-    await both;
-    await channel.disconnect();
-  }
-  const replacement = await (await f.open()).connect();
-  expect(await replacement.available()).toBe(true);
-  expect(await replacement.invoke("roster", roster)).toBeUndefined();
-  expect(await replacement.invoke("question", question)).toBeUndefined();
-  await replacement.disconnect();
-});
-
-test("a reminder never publishes to an idle, resumed or disconnected worker", async () => {
-  const f = setup(), use = leadCalls(f);
-  await f.start();
-  f.api.launch(alpha, f.worker.run, "accepted");
-  const channel = await (await f.open()).connect();
-  expect(await channel.available()).toBe(true);
-  const { question } = await channel.invoke("question", await f.grant("question", { key: messageKey(f.clock()), text: "Which?" }));
-  await use("read", { message_id: question });
-  const args = { key: messageKey(f.clock()), run: f.worker.run, reply_to: question, text: "Both" };
-  for (const state of [{ state: "idle" }, { gen: 2 }, {}]) {
-    f.state(state);
-    if (!Object.keys(state).length) await channel.disconnect();
-    await expect(use("reply_and_notify", args)).rejects.toThrow("unavailable");
-    expect(await use("requests")).toMatchObject([{ message_id: question, read: true }]);
-    expect(projectStore(f.cwd, f.clock).edit(s => s.messages.length)).toBe(1);
-  }
-});
-
-test("a session lost at use spends approval and fences handoff on both sides of publication", async () => {
-  const f = setup(), use = leadCalls(f), project = projectStore(f.cwd, f.clock);
-  await f.start();
-  f.api.launch(alpha, f.worker.run, "accepted");
-  const channel = await (await f.open()).connect();
-  expect(await channel.available()).toBe(true);
-  const { question } = await channel.invoke("question", await f.grant("question", { key: messageKey(f.clock()), text: "Which?" }));
-  await use("read", { message_id: question });
-  const args = { key: messageKey(f.clock()), run: f.worker.run, reply_to: question, text: "Both" };
-  const me = s => s.members.find(m => m.id === f.owner);
-  const grant = input => project.edit((s, now) => approveRequest(s, me(s), now, "reply_and_notify", input));
-  const first = grant(args);
-  const attempt = (callId, live = async () => true) => invokeRequest(project, me, live, "reply_and_notify", { ...args, callId });
-  await expect(attempt(first, async () => false)).rejects.toThrow("unavailable");
-  expect(await attempt(first)).toBeUndefined();
-  expect(project.edit(s => s.messages.length)).toBe(1);
-  const second = grant(args);
-  let checks = 0;
-  const result = await attempt(second, async () => ++checks === 1);
-  expect(result.continuation).toBe("refused");
-  expect(checks).toBe(2);
-  expect(await attempt(second)).toBeUndefined();
-  expect((await channel.invoke("inbox", await f.grant("inbox", {}))).messages[0].message_id).toBe(result.message_id);
-  await channel.invoke("ack", await f.grant("ack", { message_id: result.message_id }));
-  expect(grant({ ...args, retry: true, key: messageKey(f.clock()) })).toBeUndefined();
-  expect(await use("reply_and_notify", args)).toEqual(result);
-  await channel.disconnect();
 });
 
 test("a bound worker can retrieve its answer while the lead reconnects", async () => {

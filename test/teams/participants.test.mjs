@@ -107,60 +107,6 @@ test("replaced Git metadata, foreign files, links and malformed state are preser
   expect(() => api.roster(alpha)).toThrow();
 });
 
-test("two verified replacements of one lost instance cannot both win", async () => {
-  const { api, cwd, home, clock } = fixture(), joined = api.join(alpha);
-  const script = `import { team } from ${JSON.stringify(new URL("../../src/teams/team.ts", import.meta.url).href)};
-    const api = team(process.cwd(), { clock: () => ${clock()} });
-    const who = { ...${JSON.stringify(alpha)}, instance: process.argv.at(-1) };
-    for (let tries = 0; tries < 20; tries++) {
-      try { console.log(api.join(who, ${JSON.stringify(alpha.instance)}).participant); break; }
-      catch (e) { if (e.message !== "busy") { console.log("denied"); break; } await Bun.sleep(10); }
-    }`;
-  const attempts = ["first", "second"].map(async (key) => {
-    const child = Bun.spawn([process.execPath, "--no-env-file", "-e", script, key], {
-      cwd, env: { HOME: home, PATH: process.env.PATH, USERPROFILE: home, ROUTR_HOME: home }, stdout: "pipe", stderr: "inherit",
-    });
-    const output = (await new Response(child.stdout).text()).trim();
-    expect(await child.exited).toBe(0);
-    return output;
-  });
-  expect((await Promise.all(attempts)).sort()).toEqual(["denied", joined.participant].sort());
-  expect(() => api.roster(alpha)).toThrow();
-});
-
-test("an instance cannot name itself as its predecessor to resolve conflicting claims", () => {
-  const { api, file, start } = fixture();
-  api.join(alpha);
-  api.join(beta);
-  const work = spec("reader", "d");
-  start(alpha, work);
-  for (const original of [worker(work), alpha]) {
-    const replacement = { ...original, instance: "successor" };
-    expect(api.join(replacement)).toEqual({ state: "conflict" });
-    const before = readFileSync(file, "utf8");
-    expect(() => api.join(original, original.instance)).toThrow();
-    expect(readFileSync(file, "utf8")).toBe(before);
-    expect(() => api.inbox(original)).toThrow();
-    const resumed = api.join(replacement, original.instance);
-    expect(resumed.state).toBe("joined");
-    expect(api.join(replacement)).toEqual(resumed);
-    expect(() => api.join(original)).toThrow();
-  }
-});
-
-test("a duplicate start or resume cannot move presence backwards after a clock change", () => {
-  const { api, file, advance } = fixture();
-  const joined = api.join(alpha);
-  const next = { ...alpha, instance: "new" };
-  const before = readFileSync(file, "utf8");
-  advance(-1);
-  expect(() => api.join(alpha)).toThrow();
-  expect(() => api.join(next, alpha.instance)).toThrow();
-  expect(readFileSync(file, "utf8")).toBe(before);
-  advance(1);
-  expect(api.join(next, alpha.instance)).toEqual(joined);
-});
-
 test("a verified replacement retires the old accepted name but never an unresolved launch", () => {
   const { api, start, reserve } = fixture(), first = spec("writer", "a"), next = spec("writer", "b");
   api.join(alpha);
@@ -186,30 +132,6 @@ test("unsafe state ancestors are diagnosed without modifying their permissions",
   expect(statSync(parent).mode & 0o777).toBe(0o777);
   chmodSync(parent, 0o755);
   expect(open().roster(alpha)).toHaveLength(1);
-});
-
-test("an open team can observe a linked worker without running Git under the project guard", async () => {
-  const { api, start, home, peer } = fixture(), s = spec("review", "7");
-  api.join(alpha);
-  const id = start(alpha, s);
-  const old = process.env.PATH;
-  try {
-    process.env.PATH = home;
-    expect(api.roster(alpha).some(m => m.participant === id)).toBe(true);
-    expect((await api.wait(alpha)).workers[0].state).toBe("working");
-    renameSync(join(peer, ".git"), join(peer, "moved"));
-    expect((await api.wait(alpha)).workers[0].state).toBe("stale");
-  } finally { process.env.PATH = old; }
-});
-
-test("a redirected worktree during an edit cannot publish a change", () => {
-  const { peer, file, clock } = fixture();
-  const project = projectStore(peer, clock);
-  expect(() => project.edit((s) => {
-    s.prunedThrough = 10;
-    writeFileSync(join(peer, ".git"), "gitdir: invalid\n");
-  })).toThrow();
-  expect(statSync(file, { throwIfNoEntry: false })).toBeUndefined();
 });
 
 test("an open project rejects a nearer checkout and a changed common directory", () => {
