@@ -148,7 +148,7 @@ export async function configureTeam(action: string, { fromSetup = false, binary 
         teamSettings({ binary, ...read(), receipt: next.receipt, enabled: true });
         save("ready", next.receipt);
         await retryBusy(() => { owned(); automatic(true); });
-        return { ok: true, text: "Registered team hooks and the user MCP server. Start a new Claude Code session in herdr-core." };
+        return { ok: true, text: "Registered team hooks and the user MCP server. Start a new Claude Code session to join." };
       }
       const before = files(root, true, binary, original);
       if (before.server === undefined) {

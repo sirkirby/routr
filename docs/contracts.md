@@ -2126,18 +2126,20 @@ Bad arguments exit 2 with fixed usage on standard error. A hook event or MCP lin
 
 - `routr team claude-hook` reads one JSON document. A direct `SessionStart` with source `startup` offers a
   short-lived startup record and returns fixed startup guidance in `hookSpecificOutput.additionalContext`.
-  During startup only, the hook can recheck a missing Core response, status or foreground within a
-  three-second budget from entry. A conflicting identity or a blocked terminal ends the check immediately.
-  Only a verified foreground can register. The guidance contains no participant details or message text.
+  A session whose environment names no herdr-core terminal registers on its own process, session ID and
+  checkout, and nothing else is asked. In a herdr-core terminal, during startup only, the hook can recheck
+  a missing Core response, status or foreground within a three-second budget from entry. A conflicting
+  identity or a blocked terminal ends the check immediately. Only a verified foreground can register
+  there. The guidance contains no participant details or message text.
   A matching
   `PreToolUse` can return `hookSpecificOutput` with `hookEventName` and `updatedInput`. The latter adds a one-use
   `callId` to the exact tool input. Other outcomes have empty stdout. The hook grants no harness permission.
 - A matching Claude `SessionEnd` revokes access even before the server joins. For reason `clear`, the
   surviving connection can continue when a direct `SessionStart` with source `clear` and a new session ID
-  arrives within ten seconds in the same verified process, terminal and checkout. A tool listing can
+  arrives within ten seconds in the same process and checkout, and the same herdr-core terminal where there is one. A tool listing can
   wait briefly for that start. The address and worker ownership stay the same. Old approvals expire
   immediately. A pending worker reminder cannot be claimed after the clear. An already claimed reminder
-  may still arrive. A direct `resume` in a verified terminal or an unmatched clear returns guidance in
+  may still arrive. A direct `resume` or an unmatched clear returns guidance in
   `hookSpecificOutput.additionalContext` and grants no access to the previous address.
   While waiting for a clear, or after exit with workers, delivery is `unavailable` and presence is
   `unknown`. The original connected workers can read delivered mail for up to ten minutes. The next

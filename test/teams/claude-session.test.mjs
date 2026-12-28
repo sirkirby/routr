@@ -709,3 +709,37 @@ test("a delayed Core sample cannot silence resume guidance or break a clear", as
   late = true;
   expect(await next.hook({ ...start, session_id: session, source: "resume" })).toBe("outside");
 });
+
+test("a session in a terminal Core does not manage joins on the harness's evidence and never asks Core", async () => {
+  const { open, env, start, end, event, api, clock } = await setup();
+  let asked = 0;
+  const run = async () => { asked++; return { code: 1, out: "", err: "" }; };
+  const { HC_TERMINAL_ID, HC_TERMINAL_SOCKET, ...plain } = env;
+  const at = (session = plain.CLAUDE_CODE_SESSION_ID, extra = {}) => open({ env: { ...plain, CLAUDE_CODE_SESSION_ID: session, ...extra }, run });
+  // Half a terminal name is a broken Core terminal, never an ordinary one.
+  for (const extra of [{ HC_TERMINAL_ID }, { HC_TERMINAL_SOCKET }, { ROUTR_WORKER: "1" }, { CLAUDE_CODE_ENTRYPOINT: "sdk-cli" }])
+    expect(await at(undefined, extra)).toBeUndefined();
+  expect(await (await at()).connect()).toBeUndefined();
+  expect(await (await at()).hook(start)).toBe("startup");
+  expect(await (await at(undefined, { CLAUDE_CODE_CHILD_SESSION: "1" })).connect()).toBeUndefined();
+  const server = await (await at()).connect(), id = server.joined.participant;
+  expect(server.joined.leads).toHaveLength(2);
+  const mail = () => api.roster(alpha).find(m => m.participant === id)?.delivery;
+  const message_id = api.message(alpha, { key: messageKey(clock()), to: id, request: true, text: "plain" }).message_id;
+  const read = async (session) => server.invoke("read", { message_id,
+    callId: await (await at(session)).hook({ ...event("read", { message_id }), ...(session ? { session_id: session } : {}) }) });
+  expect((await read()).correspondence).toBe("plain");
+  const next = crypto.randomUUID(), clear = { ...start, source: "clear", session_id: next };
+  await (await at()).hook({ ...end, reason: "clear" });
+  expect(mail()).toBe("unavailable");
+  // The Core half of the identity is part of the address: a terminal name appearing mid-clear is another place.
+  expect(await (await open({ env: { ...env, CLAUDE_CODE_SESSION_ID: next } })).hook(clear)).toBe("outside");
+  expect(await (await at(next)).hook(clear)).toBe("startup");
+  expect(await server.available()).toBe(true);
+  expect(mail()).toBe("inbox");
+  expect((await read(next)).correspondence).toBe("plain");
+  expect(await (await at(next)).hook({ ...start, source: "resume", session_id: next })).toBe("outside");
+  await (await at(next)).hook({ ...end, session_id: next });
+  expect(mail()).toBeUndefined();
+  expect(asked).toBe(0);
+});

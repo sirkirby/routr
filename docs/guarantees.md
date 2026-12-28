@@ -1038,8 +1038,15 @@ checks the matching hook approval for each call. An expired approval leaves the 
 A prompt can signal a change. An idle session may miss it until its next prompt.
 
 The Claude Code team endpoints themselves leave harness settings alone. They require
-participation for this Git project and a matching interactive session in a parentless herdr-core terminal.
-A new session can wait briefly for Core to identify its foreground process. Missing evidence never
+participation for this Git project and a matching interactive session: a hook and a server that the same
+Claude Code process started for the same session, in this checkout, with no worker marker. Any terminal
+serves, and routr asks nothing of it. Whether the session is interactive is what Claude Code says in the
+environment it gives both: routr has no second source for it outside herdr-core, and a print-mode run is
+kept out by that alone ([harness notes](harnesses.md#claude-code-leads-outside-herdr-core)).
+Where the environment names a herdr-core terminal, routr asks herdr-core too, and requires a live terminal
+with no parent whose foreground program is that Claude Code process in that checkout. An environment that
+names only half a terminal is refused.
+A new session there can wait briefly for Core to identify its foreground process. Missing evidence never
 authorizes a tool call. Linked worktrees share a project. A moved or recloned common Git directory has a new identity.
 Exclude it again before starting sessions there. Uninstall also clears exclusions, even without `--purge`. A worker label or a child marker on the server rules out lead
 access. A hook must separately match a direct event. An independent launch needs no special launcher. Each tool call also needs its own direct hook approval.
