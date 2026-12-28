@@ -2193,8 +2193,7 @@ Use a fresh key from `roster` for each new message. For an uncertain result retr
 audience, request flag and text. The first publication fixes the recipients. Later arrivals never receive
 the retry. A stored question can recover its receipt after the key is too old for new mail. Each recipient record gives its participant, delivery, read, acknowledged, withdrawn and expired
 state and the answer ID or null. Delivery changes to `unavailable` when a participant disconnects or retires.
-An uncertain wake attempt is reported separately. A delivery record
-establishes storage only. Inbox metadata adds `request`, `reply_to`, `acknowledged`, `answered`, `withdrawn`
+A delivery record establishes storage only. Inbox metadata adds `request`, `reply_to`, `acknowledged`, `answered`, `withdrawn`
 and `expired` to the fields of a listed question.
 
 ### Enrolled workers
