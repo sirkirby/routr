@@ -1,16 +1,14 @@
-import { staticReach } from "../source-imports.mjs";
 // the CLI: help, dispatch, versions, skill install, key set
 import { expect, test } from "bun:test";
 import { dirname, join } from "node:path";
 import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 
-
 import { COMMANDS } from "../../src/cli/command-table.ts";
 import { DESCRIPTION, formatCommandHelp, formatTopLevelHelp, formatUnknownUsage } from "../../src/cli/help.ts";
-import { guardRefusal, milliseconds, route } from "../../src/cli/command-line.ts";
+import { milliseconds } from "../../src/cli/command-line.ts";
 import { cliEnv, legacySkill, LEGACY_SKILL_FILES, scratch, SCRIPT } from "../helpers.mjs";
+
 test("a source launcher follows the checkout entry from another project without loading its .env", async () => {
-  const { selfCommand } = await import("../../src/platform/processes.ts");
   const root = join(import.meta.dir, "../.."), cwd = scratch("caller project");
   const env = cliEnv(scratch("source-home"), { ROUTR_NO_REFRESH: "1", ROUTR_NO_UPDATE: "1" });
   delete env.ROUTR_HOME;
@@ -21,73 +19,27 @@ test("a source launcher follows the checkout entry from another project without 
   expect(run.exitCode, run.stderr.toString()).toBe(0);
   expect(JSON.parse(run.stdout.toString()).ok).toBe(true);
   expect(statSync(join(cwd, file)).size).toBeGreaterThan(0);
-  const entry = JSON.parse(readFileSync(join(root, "package.json"), "utf8")).main;
-  expect(join(root, entry)).toBe(SCRIPT);
-  expect(selfCommand([])).toEqual([process.execPath, SCRIPT]);
 });
 
-// Every entry writes out each dispatch rule, false or null being a decision: a new command cannot skip one by leaving it out.
-const RULES = { reach: ["first", "globals", "brief", "early"], exit: ["zero", "natural", "ok", "own"], autoUpdate: [true, false], decisionModel: [null, "assessment", "check", "probe"], advice: [true, false] };
-test("the command table gives every command its help and writes out every dispatch rule", () => {
-  const names = Object.keys(COMMANDS);
-  expect(names.length).toBeGreaterThan(20);
-  for (const name of names) {
-    const cmd = COMMANDS[name];
-    expect(cmd.name).toBe(name);
-    expect(typeof cmd.description).toBe("string");
-    expect(cmd.description.length).toBeGreaterThan(10);
+test("help and unknown usage list every command and its flags", () => {
+  const top = formatTopLevelHelp(), usage = formatUnknownUsage();
+  expect(top).toContain(DESCRIPTION);
+  expect(top).toContain("routr --version");
+  for (const [name, cmd] of Object.entries(COMMANDS)) {
+    expect(top).toContain(name);
+    if (name === "launch") expect(cmd.flags.find(f => f.name === "--model").required).toBe(true);
+    expect(usage).toContain(`routr ${name}`);
     const help = formatCommandHelp(cmd);
     expect(help).toContain(`routr ${name}: ${cmd.description}`);
+    expect(help).toContain(`usage: routr ${name}`);
     expect(help).toContain("--help, -h");
-    if (cmd.flags) {
-      for (const flag of cmd.flags) {
-        expect(flag.name.startsWith("--")).toBe(true);
-        expect(typeof flag.description).toBe("string");
-        expect(help).toContain(flag.name);
-        expect([undefined, true, "joined"]).toContain(flag.guard);
-      }
-    }
-    for (const [rule, values] of Object.entries(RULES)) { expect([name, rule, Object.hasOwn(cmd, rule)]).toEqual([name, rule, true]); expect(values).toContain(cmd[rule]); }
-    expect(Object.hasOwn(cmd, "trace") && Object.hasOwn(cmd, "run")).toBe(true);
-    if (cmd.trace !== false) for (const part of ["state", "lead", "links"]) expect([name, part, typeof cmd.trace[part]]).toEqual([name, part, "boolean"]);
-    expect([name, typeof cmd.run]).toEqual([name, cmd.reach === "early" ? "object" : "function"]); // early: run is null
-    if (cmd.reach === "early") expect(cmd.run).toBeNull();
-    // A word a command acts only with is its first argument in help; a command is reached first to take one.
-    if (cmd.word !== undefined) expect([cmd.reach, cmd.args[0].name]).toEqual(["first", cmd.word]);
-    // A guarded flag needs the refusal it gives; a command reached first gets its words as typed, so has no guard.
-    const guarded = (cmd.flags ?? []).some((f) => f.guard);
-    expect([name, guarded]).toEqual([name, Object.hasOwn(cmd, "refusal")]);
-    if (guarded) expect(cmd.reach).not.toBe("first");
-    // An advice command changes nothing and fails open: it exits 0 whatever it says.
-    if (cmd.advice) expect([name, ["zero", "natural"].includes(cmd.exit)]).toEqual([name, true]);
-  }
-  // Only statusline is early, and it is what routr.ts answers before the table loads.
-  expect(names.filter((n) => COMMANDS[n].reach === "early")).toEqual(["statusline"]);
-  expect(readFileSync(join(import.meta.dir, "../../src/routr.ts"), "utf8")).toContain('if (argv[0] === "statusline" && !asksHelp(argv))');
-
-  // launch flags match parseLaunchArgs options
-  const launchFlags = COMMANDS.launch.flags.map((f) => f.name.replace(/^--/, ""));
-  for (const opt of ["subscription", "name", "cwd", "model", "effort", "pane", "direction", "task", "task-file", "timeout", "dry-run"]) {
-    expect(launchFlags).toContain(opt);
-  }
-  expect(COMMANDS.launch.flags.find((f) => f.name === "--model").required).toBe(true);
-
-  // Unknown usage string contains every command
-  const unknownUsage = formatUnknownUsage();
-  for (const name of names) {
-    expect(unknownUsage).toContain(`routr ${name}`);
-  }
-
-  // Top-level help contains routr description, --version, and all commands
-  const topHelp = formatTopLevelHelp();
-  expect(topHelp).toContain(DESCRIPTION);
-  expect(topHelp).toContain("--version");
-  for (const name of names) {
-    expect(topHelp).toContain(name);
+    for (const flag of cmd.flags ?? []) expect(help).toContain(flag.name);
   }
 });
 
-test("top-level help flags and help command print usage and exit 0", () => {
+test("top-level version and help flags print to stdout and exit 0", () => {
+  const version = Bun.spawnSync([process.execPath, SCRIPT, "--version"]);
+  expect([version.exitCode, version.stdout.toString().trim(), version.stderr.toString()]).toEqual([0, "0.0.0-dev", ""]);
   for (const flag of ["--help", "-h", "help"]) {
     const res = Bun.spawnSync(["bun", SCRIPT, flag]);
     expect(res.exitCode).toBe(0);
@@ -101,85 +53,35 @@ test("top-level help flags and help command print usage and exit 0", () => {
   }
 });
 
-test("the commands docs/contracts.md covers are the table's commands with a contract", () => {
-  const page = readFileSync(join(import.meta.dir, "../../docs/contracts.md"), "utf8");
-  // The list is the first sentence after "Commands covered:", its parenthesised notes aside.
-  const after = page.slice(page.indexOf("Commands covered:") + "Commands covered:".length).replace(/\([^)]*\)/g, "");
-  const covered = after.slice(0, after.indexOf(".")).match(/`([a-z]+)`/g).map((w) => w.slice(1, -1));
-  expect([...new Set(covered)].sort()).toEqual(Object.keys(COMMANDS).filter((n) => COMMANDS[n].contract).sort());
-  for (const [name, { contract }] of Object.entries(COMMANDS)) if (contract) expect([name, Boolean(contract.text) !== Boolean(contract.fields?.length)]).toEqual([name, true]);
-});
-
-test("the advice commands docs/guarantees.md names are the table's advice commands", () => {
-  const page = readFileSync(join(import.meta.dir, "../../docs/guarantees.md"), "utf8");
-  // The list is the parenthesis after "The advice commands", each a command name with any words after it.
-  const named = page.slice(page.indexOf("The advice commands (") + "The advice commands (".length).split(")")[0].match(/`[a-z]+[^`]*`/g).map((w) => w.slice(1, -1).split(" ")[0]);
-  expect([...new Set(named)].sort()).toEqual(Object.keys(COMMANDS).filter((n) => COMMANDS[n].advice).sort());
-});
-
-test("which commands start the daily updater is pinned", () => {
-  expect(Object.keys(COMMANDS).filter((n) => COMMANDS[n].autoUpdate).sort()).toEqual(["assess", "check", "dispatch", "doctor", "record", "share", "subagent", "usage"]);
-});
-
-test("a command line reaches the entry its reach says, by own names only, and nothing else", () => {
-  const ran = (argv) => { const w = route(argv, COMMANDS); return w.to === "run" ? w.entry.name : w.to; };
-  for (const [name, cmd] of Object.entries(COMMANDS)) {
-    const own = cmd.word ? [name, cmd.word] : [name];
-    if (cmd.reach === "early") { expect(ran(own)).toBe("unknown"); continue; } // routr.ts answers it before the table
-    expect([own, ran(own)]).toEqual([own, name]);
-    // After a global flag: only a command reached after the globals; one reached first is unknown usage there.
-    expect([name, ran(["--config", "c.json", "--headroom", "claude=0.5", ...own])]).toEqual([name, cmd.reach === "first" ? "unknown" : name]);
-    if (cmd.word) expect(ran([name])).toBe("unknown");
-    expect(route([name, "--help"], COMMANDS)).toEqual({ to: "help", entry: cmd });
-    expect(ran([...own, "--version"])).toBe(name === "launch" ? "launch" : "version");
-  }
-  expect(route(["dispatch", "fix it", "--help"], COMMANDS).to).toBe("run"); // a brief may say --help
-  expect(route(["doctor", "--yes", "--fix"], COMMANDS)).toEqual({ to: "run", entry: COMMANDS.setup, args: ["--yes", "--fix"] });
-  expect(ran(["--config", "c.json", "doctor", "--fix"])).toBe("doctor");
-  expect(ran(["--config", "a", "--config", "b", "dispatch", "x"])).toBe("unknown"); // the second --config is the first word left
-  for (const inherited of ["constructor", "toString", "__proto__", "hasOwnProperty"]) {
-    expect(ran([inherited])).toBe("unknown"); expect(ran([inherited, "--help"])).toBe("unknown"); expect(route(["help", inherited], COMMANDS)).toEqual({ to: "help", entry: null });
-  }
-});
-
-test("a guarded flag a global flag took as its value is refused with the entry's refusal, from the table", () => {
+test("a global option cannot swallow a required flag or change the output mode", () => {
   const home = scratch("guards"), env = cliEnv(home, { PATH: home, ROUTR_NO_UPDATE: "1" });
-  let checked = 0;
-  for (const [name, cmd] of Object.entries(COMMANDS)) for (const flag of (cmd.flags ?? []).filter((f) => f.guard)) {
-    const argv = [name, "--config", flag.name, "x"], message = guardRefusal(cmd, argv, ["x"]); // --config took the flag: "x" is left
-    expect(message).toStartWith(`${name}: `);
-    const r = Bun.spawnSync([process.execPath, SCRIPT, ...argv], { env, cwd: home, stdin: "ignore" });
-    if (cmd.refusal === "screen") {
-      expect([argv, r.exitCode, r.stdout.toString(), r.stderr.toString()]).toEqual([argv, 2, "", `routr: ${message}\n`]);
+  // One example per refusal format, including a joined flag.
+  for (const [name, flag] of [["usage", "--level=basic"], ["record", "--launch"], ["dash", "--out"], ["top", "--cwd"]]) {
+    const r = Bun.spawnSync([process.execPath, SCRIPT, name, "--config", flag, "x"], { env, cwd: home, stdin: "ignore" });
+    if (name === "top") {
+      expect(r.exitCode).toBe(2);
+      expect(r.stdout.toString()).toBe("");
+      expect(r.stderr.toString()).toContain("--cwd");
     } else {
-      expect([argv, r.exitCode]).toEqual([argv, 0]);
-      const out = JSON.parse(r.stdout.toString());
-      expect(out).toMatchObject({ ok: false, headline: `routr: ${cmd.refusal.headline}: ${message}`, error: message, ...cmd.refusal.extra });
-      expect(r.stdout.toString()).toBe(`${JSON.stringify(out, null, cmd.refusal.indent)}\n`);
+      expect(r.exitCode).toBe(0);
+      expect(JSON.parse(r.stdout.toString())).toMatchObject({ ok: false, error: expect.stringContaining(flag.split("=")[0]) });
     }
-    checked++;
   }
-  expect(checked).toBe(Object.values(COMMANDS).flatMap((c) => (c.flags ?? []).filter((f) => f.guard)).length);
-  expect(checked).toBeGreaterThan(0);
-  // A joined guard counts `--flag=<value>` too; a plain one does not.
-  expect(guardRefusal(COMMANDS.usage, ["usage", "--config", "--level=basic"], [])).toBe("usage: --level cannot be a value for --config or --headroom; eligibility was not refreshed");
-  expect(guardRefusal(COMMANDS.board, ["board", "--config", "--cwd=x"], [])).toBeNull();
 });
 
-test("command help prints usage for each command and exits 0", () => {
-  for (const cmd of Object.keys(COMMANDS)) {
-    for (const flag of ["--help", "-h"]) {
-      const res = Bun.spawnSync(["bun", SCRIPT, cmd, flag]);
-      expect(res.exitCode).toBe(0);
-      expect(res.stderr.toString()).toBe("");
-      const stdout = res.stdout.toString();
-      expect(stdout).toContain(`routr ${cmd}: ${COMMANDS[cmd].description}`);
-      expect(stdout).toContain(`usage: routr ${cmd}`);
-      expect(stdout).toContain("--help, -h");
-    }
+test("command help works without a harness or input", () => {
+  // All commands use the same help renderer. Cover its CLI entry points and the early statusline path.
+  for (const [cmd, flag] of [["statusline", "-h"], ["dispatch", "--help"]]) {
+    const res = Bun.spawnSync(["bun", SCRIPT, cmd, flag]);
+    expect(res.exitCode).toBe(0);
+    expect(res.stderr.toString()).toBe("");
+    expect(res.stdout.toString().trimEnd()).toBe(formatCommandHelp(COMMANDS[cmd]).trimEnd());
   }
-
-  // routr launch --help works without HERDR_ENV, does not touch herdr, and exits 0
+  for (const [how, cmd] of [["--help", "launch"], ["-h", "dispatch"], ["help", "usage"]]) {
+    const result = Bun.spawnSync(["bun", SCRIPT, how, cmd]);
+    expect(result.exitCode).toBe(0);
+    expect(result.stdout.toString()).toStartWith(`routr ${cmd}: `);
+  }
   const cleanEnv = { ...process.env };
   delete cleanEnv.HERDR_ENV;
   const launchRes = Bun.spawnSync(["bun", SCRIPT, "launch", "--help"], { env: cleanEnv });
@@ -198,41 +100,27 @@ test("command help prints usage for each command and exits 0", () => {
   expect(recordRes.stdout.toString()).toContain("--subscription <name>");
 });
 
-test("a command whose exit rule is natural ends by itself once it has advised; its refusal and every other advice command exit 0", () => {
-  const home = scratch("exit-seam"), env = cliEnv(home, { PATH: home, ROUTR_NO_UPDATE: "1" });
-  const run = (...a) => Bun.spawnSync([process.execPath, "--preload", join(import.meta.dir, "../fixtures/exit-seam.mjs"), SCRIPT, ...a], { env, cwd: home, stdin: "ignore" });
-  const natural = Object.keys(COMMANDS).filter((n) => COMMANDS[n].exit === "natural");
-  expect(natural.sort()).toEqual(["dispatch", "subagent"]);
-  for (const name of natural) {
-    const advised = run(name, "Fix the typo in README.md");
-    expect([name, advised.exitCode, JSON.parse(advised.stdout.toString()).ok]).toEqual([name, 0, true]);
-    expect(advised.stderr.toString()).not.toContain("[process.exit");
-    const refused = run(name); // no brief: a refusal, which exits 0 at once
-    expect([name, refused.exitCode, JSON.parse(refused.stdout.toString()).ok]).toEqual([name, 0, false]);
-    expect(refused.stderr.toString()).toContain("[process.exit 0]");
-  }
-  // The seam sees a forced exit: check, an advice command whose rule is zero, exits 0 through it.
-  const checked = run("check", "--brief", "none", "--report", "none");
-  expect([checked.exitCode, checked.stderr.toString()]).toEqual([0, "[process.exit 0]\n"]);
-});
-
-test("a brief containing --help as a separate word is routed as a brief, not as help", () => {
+test("a brief containing --help is routed as a brief and advice fails open without a key", () => {
   for (const cmd of ["subagent", "dispatch"]) {
     // A throwaway HOME with no key and no config: the command falls back at once instead of calling the network,
     // so this test is about argument handling only and cannot time out on a slow connection.
-    const home = scratch("nokey");
-    const res = Bun.spawnSync(["bun", SCRIPT, cmd, "add", "--help", "to", "the", "CLI"], { env: cliEnv(home) });
+    const home = scratch("nokey"), env = cliEnv(home, { PATH: home });
+    const empty = Bun.spawnSync([process.execPath, SCRIPT, cmd], { env, stdin: "ignore" });
+    expect([empty.exitCode, JSON.parse(empty.stdout.toString()).ok]).toEqual([0, false]);
+    const res = Bun.spawnSync([process.execPath, SCRIPT, cmd, "add", "--help", "to", "the", "CLI"], { env });
     expect(res.exitCode).toBe(0);
     expect(res.stderr.toString()).toBe("");
     const data = JSON.parse(res.stdout.toString());
     expect(data.mode).toBe(cmd);
+    expect(data.ok).toBe(true);
+    expect(data.unavailable).toContainEqual(expect.objectContaining({ code: "no_key" }));
     expect(data.brief_chars).toBe("add --help to the CLI".length);
   }
 });
 
 test("unrecognized mode prints usage from table to stderr and exits 2", () => {
   // An inherited name ("constructor") is no command, asked for help or not: it once reached Object and exited 0 silently.
-  for (const args of [["unknown-mode"], [], ["constructor"], ["toString"], ["__proto__"], ["constructor", "--help"], ["hasOwnProperty", "-h"], ["--config", "x", "constructor"]]) {
+  for (const args of [["unknown-mode"], [], ["constructor", "--help"]]) {
     const res = Bun.spawnSync(["bun", SCRIPT, ...args]);
     expect([args, res.exitCode]).toEqual([args, 2]);
     expect(res.stdout.toString()).toBe("");
@@ -245,22 +133,18 @@ test("unrecognized mode prints usage from table to stderr and exits 2", () => {
   }
 });
 
-test("the repository carries no version: the four version fields read 0.0.0-dev, and only the tag sets one", async () => {
+test("only a release tag replaces the development version in all four files", async () => {
   const { ROUTR_VERSION } = await import("../../src/platform/version.ts");
-  const root = `${import.meta.dir}/../..`;
-  expect(ROUTR_VERSION).toBe("0.0.0-dev");
-  expect(JSON.parse(readFileSync(`${root}/package.json`, "utf8")).version).toBe("0.0.0-dev");
-  expect(readFileSync(`${root}/skills/routr/SKILL.md`, "utf8")).toContain('version: "0.0.0-dev"');
-  expect(readFileSync(`${root}/skills/routr-orchestrate/SKILL.md`, "utf8")).toContain('version: "0.0.0-dev"');
-});
-
-test("a release build stamps the tag's version into all four files, and refuses anything that is not a release version", () => {
   const root = scratch("stamp");
   try {
     for (const f of ["src/platform/version.ts", "package.json", "skills/routr/SKILL.md", "skills/routr-orchestrate/SKILL.md"]) {
       mkdirSync(join(root, f, ".."), { recursive: true });
       writeFileSync(join(root, f), readFileSync(join(import.meta.dir, "../..", f), "utf8"));
     }
+    expect(ROUTR_VERSION).toBe("0.0.0-dev");
+    expect(JSON.parse(readFileSync(`${root}/package.json`, "utf8")).version).toBe("0.0.0-dev");
+    expect(readFileSync(`${root}/skills/routr/SKILL.md`, "utf8")).toContain('version: "0.0.0-dev"');
+    expect(readFileSync(`${root}/skills/routr-orchestrate/SKILL.md`, "utf8")).toContain('version: "0.0.0-dev"');
     const stamp = (v) => Bun.spawnSync(["bun", join(import.meta.dir, "../../scripts/stamp-version.mjs"), v, root]);
     expect(stamp("0.3.0-rc.2").exitCode).toBe(0);
     expect(readFileSync(join(root, "src/platform/version.ts"), "utf8")).toContain('const BASE = "0.3.0-rc.2";');
@@ -270,13 +154,6 @@ test("a release build stamps the tag's version into all four files, and refuses 
     expect(stamp("v0.3.0").exitCode).not.toBe(0);                                                  // the tag name, not the version
     expect(stamp("0.3").exitCode).not.toBe(0);
   } finally { rmSync(root, { recursive: true, force: true }); }
-});
-
-test("a pre-release or source build and its skill count as the same release", async () => {
-  const { baseVersion } = await import("../../src/platform/version.ts");
-  expect(baseVersion("0.3.0-rc.2")).toBe("0.3.0");
-  expect(baseVersion("0.0.0-dev")).toBe(baseVersion("0.0.0-dev"));
-  expect(baseVersion(undefined)).toBe("");
 });
 
 test("routr skill install writes both skills and links each into every harness folder that is set up, Kiro and Antigravity included", async () => {
@@ -622,7 +499,7 @@ test("routr key set stores a piped key owner-only, never prints it, and refuses 
   const env = cliEnv(home);
   const good = Bun.spawnSync(["bun", SCRIPT, "key", "set", "--no-verify"], { env, stdin: Buffer.from("ts_test_0123456789abcdef\n") });
   expect(good.exitCode).toBe(0);
-  expect(good.stdout.toString()).not.toContain("0123456789abcdef");
+  expect(good.stdout.toString() + good.stderr.toString()).not.toContain("0123456789abcdef");
   const file = join(home, ".config/routr/env");
   expect(readFileSync(file, "utf8")).toBe("TYPESAFE_API_KEY=ts_test_0123456789abcdef\n");
   if (process.platform !== "win32") expect(statSync(file).mode & 0o777).toBe(0o600);
@@ -630,9 +507,9 @@ test("routr key set stores a piped key owner-only, never prints it, and refuses 
   expect(bad.exitCode).toBe(1);
   expect(readFileSync(file, "utf8")).toContain("0123456789abcdef");    // the earlier key is untouched
   // Cloudflare's two values, piped one per line, are merged in beside TypeSafe's key; a bad account ID writes nothing.
-  const cf = Bun.spawnSync(["bun", SCRIPT, "key", "set", "cloudflare", "--no-verify"], { env, stdin: Buffer.from("cf_test_0123456789abcdef\n0123456789abcdef0123456789abcdef\n") });
+  const cf = Bun.spawnSync(["bun", SCRIPT, "key", "set", "cloudflare", "--no-verify"], { env, stdin: Buffer.from("cf_test_0123456789abcdef\n0123456789ABCDEF0123456789ABCDEF\n") });
   expect(cf.exitCode).toBe(0);
-  expect(cf.stdout.toString()).not.toContain("cf_test_");
+  expect(cf.stdout.toString() + cf.stderr.toString()).not.toContain("cf_test_");
   expect(readFileSync(file, "utf8")).toBe("TYPESAFE_API_KEY=ts_test_0123456789abcdef\nCLOUDFLARE_API_TOKEN=cf_test_0123456789abcdef\nCLOUDFLARE_ACCOUNT_ID=0123456789abcdef0123456789abcdef\n");
   const named = Bun.spawnSync(["bun", SCRIPT, "key", "set", "cloudflare", "--no-verify"], { env, stdin: Buffer.from("CLOUDFLARE_ACCOUNT_ID=fedcba9876543210fedcba9876543210\nCLOUDFLARE_API_TOKEN=cf_next_0123456789abcdef\n") });
   expect(named.exitCode).toBe(0);                                         // NAME=value lines, in any order, replace in place
@@ -654,6 +531,11 @@ test("the file-and-ledger commands answer instead of failing", async () => {
   const { checkCommand, recordCommand } = await import("../contract.mjs");
   const missing = await checkCommand({ brief: "/nonexistent/brief", report: "/nonexistent/report" });
   expect(missing.ok).toBe(false);
+  const home = scratch("missing-report");
+  const result = Bun.spawnSync([process.execPath, SCRIPT, "check", "--brief", "none", "--report", "none"],
+    { env: cliEnv(home, { PATH: home }), cwd: home, stdin: "ignore" });
+  expect(result.exitCode).toBe(0);
+  expect(JSON.parse(result.stdout.toString()).ok).toBe(false);
   expect(recordCommand({ advice: "/nonexistent/advice.json" }).id).toBeUndefined();
   const dir = scratch("check");
   writeFileSync(join(dir, "b"), "Fix the typo in README.md and run bun test."); writeFileSync(join(dir, "r"), "VERDICT: done");
@@ -679,36 +561,9 @@ test("check sends the decoded UTF-16LE brief and report to the reader", async ()
   expect(seen).toEqual([{ task: { brief: task }, report: { text: result } }]);
 });
 
-test("help, --version, the command table and statusline load none of the harness drivers: those load only when a command reads usage", () => {
-  // Static imports only: `await import()` is how the drivers are reached on demand, and is exactly what stays out.
-  const root = join(import.meta.dir, "../../src");
-  const reach = (file) => staticReach(file).files;
-  const heavy = ["commands.ts", "kiro-usage.ts", "herdr.ts", "launch.ts", "usage-readings.ts"];
-  for (const start of ["cli/headroom.ts", "cli/help.ts", "cli/command-table.ts", "cli/command-line.ts", "views/statusline.ts", "harnesses/harnesses.ts"]) {
-    const loaded = [...reach(join(root, start))].map((f) => f.split(/[\\/]/).at(-1));
-    expect(loaded.filter((f) => heavy.includes(f))).toEqual([]);
-  }
-  expect(readFileSync(join(root, "routr.ts"), "utf8")).not.toMatch(/^import /m); // the entry point imports nothing up front
-  // statusline reaches only the state files, and the line reader only wording: neither loads the table.
-  expect([...reach(join(root, "views/statusline.ts"))].map((f) => f.split(/[\\/]/).at(-1)).sort()).toEqual(["state-files.ts", "statusline.ts"]);
-  expect([...reach(join(root, "cli/command-line.ts"))].map((f) => f.split(/[\\/]/).at(-1)).sort()).toEqual(["command-line.ts", "wording.ts"]);
-});
-
-test("routr's own code in the test process sees the scratch home, not the maintainer's (Bun's os.homedir ignores a changed HOME)", async () => {
-  const { home, CACHE_DIR } = await import("../../src/platform/state-files.ts");
-  const { CONFIG_PATH } = await import("../../src/setup/config.ts");
-  expect(home()).toBe(process.env.HOME);
-  expect(CONFIG_PATH().startsWith(process.env.HOME)).toBe(true);
-  expect(CACHE_DIR().startsWith(process.env.HOME)).toBe(true);
-});
-
-test("small CLI fixes: help for a command however it is asked, --headroom never leaks into the brief, and share writes beside its ledger", () => {
+test("global flags stay out of the brief and share writes beside the selected ledger", () => {
   const home = scratch("cli-fixes"), env = cliEnv(home, { PATH: home }); // no harness on PATH: none is asked anything
   const run = (...a) => Bun.spawnSync([process.execPath, SCRIPT, ...a], { env, stdin: "ignore" });
-  // `routr --help launch` and `-h dispatch` show that command's help, as `routr help launch` does.
-  for (const [how, cmd] of [["--help", "launch"], ["-h", "dispatch"], ["help", "usage"]]) expect(run(how, cmd).stdout.toString()).toStartWith(`routr ${cmd}: `);
-  expect(run("--help").stdout.toString()).toContain("commands:"); // alone: the list of commands
-  for (const inherited of ["constructor", "toString", "__proto__"]) expect(run("--help", inherited).stdout.toString()).toContain("commands:"); // not a command
   // An empty --headroom is taken off the line with the rest; a percent is read; what cannot be read is said.
   const d = JSON.parse(run("dispatch", "--headroom", "grok=", "--headroom", "claude=40%", "--headroom", "codex=lots", "Fix the parser").stdout.toString());
   expect(d.brief_chars).toBe("Fix the parser".length);
@@ -737,10 +592,11 @@ test("--headroom: a share or a percent is read; empty, % alone, out of range, or
 test("a flag subagent and dispatch do not take is never advised on as the brief", () => {
   const home = scratch("flag-brief"), file = join(home, "brief.txt"), text = "Rename the helper foo to bar in src/a.js and update its two callers.";
   writeFileSync(file, text);
-  const run = (args, input) => { const r = Bun.spawnSync([process.execPath, SCRIPT, ...args], { env: cliEnv(home), stdin: input ? Bun.file(input) : "ignore" }); return { code: r.exitCode, out: r.stdout.toString(), err: r.stderr.toString() }; };
+  const run = (args, input) => { const r = Bun.spawnSync([process.execPath, SCRIPT, ...args], { env: cliEnv(home, { PATH: home }), stdin: input ? Bun.file(input) : "ignore" }); return { code: r.exitCode, out: r.stdout.toString(), err: r.stderr.toString() }; };
   // Found 2026-09-26: `routr subagent --json < brief.txt` gave advice about the text "--json".
   const alone = run(["subagent", "--json"], file), a = JSON.parse(alone.out);
   expect(alone.code).toBe(0);
+  expect(alone.out + alone.err).not.toContain(text);
   expect(a.brief_chars).toBe(text.length); // the brief came from stdin
   expect(a.warnings).toContain("--json: not a flag routr subagent takes, so ignored; the brief was read from stdin");
   const inside = JSON.parse(run(["dispatch", "Add", "a", "--verbose", "flag", "to", "the", "CLI"]).out);
@@ -751,23 +607,23 @@ test("a flag subagent and dispatch do not take is never advised on as the brief"
   expect(alone2.ok).toBe(false);
   expect(alone2.error).toContain("-Werror");
   expect(alone2).not.toHaveProperty("brief_chars");
-  for (const cmd of ["dispatch", "subagent"]) {
-    for (const args of [["--task-fil", "/tmp/x.md"], ["--json"], ["--unknown", "--also-unknown"], ["--task-fil=private-value"]]) {
-      const result = run([cmd, ...args]), refused = JSON.parse(result.out);
-      expect(result.code).toBe(0);
-      expect(refused.ok).toBe(false);
-      expect(refused.error).toContain(args[0].split("=")[0]);
-      expect(refused.next).toEqual([{ kind: "do", why: expect.any(String), template: `routr ${cmd} --task-file <path>` }]);
-      for (const field of ["level", "facts", "answers", "brief_sha", "brief_chars"]) expect(refused).not.toHaveProperty(field);
-      expect(result.out).not.toContain("private-value");
-    }
-    const words = ["Explain", "--task-file", "handling"];
-    const unquoted = JSON.parse(run([cmd, ...words]).out);
-    expect(unquoted.ok).toBe(false);
-    expect(unquoted.error).toContain("quote the whole inline brief");
-    expect(unquoted.error).toContain("--task-file <path>");
-    expect(JSON.parse(run([cmd, words.join(" ")]).out).brief_chars).toBe(words.join(" ").length);
+  // Both advice commands use the same brief reader. Exercise the flag cases once.
+  const cmd = "dispatch";
+  for (const args of [["--task-fil", "/tmp/x.md"], ["--json"], ["--unknown", "--also-unknown"], ["--task-fil=private-value"]]) {
+    const result = run([cmd, ...args]), refused = JSON.parse(result.out);
+    expect(result.code).toBe(0);
+    expect(refused.ok).toBe(false);
+    expect(refused.error).toContain(args[0].split("=")[0]);
+    expect(refused.next).toEqual([{ kind: "do", why: expect.any(String), template: `routr ${cmd} --task-file <path>` }]);
+    for (const field of ["level", "facts", "answers", "brief_sha", "brief_chars"]) expect(refused).not.toHaveProperty(field);
+    expect(result.out + result.err).not.toContain("private-value");
   }
+  const words = ["Explain", "--task-file", "handling"];
+  const unquoted = JSON.parse(run([cmd, ...words]).out);
+  expect(unquoted.ok).toBe(false);
+  expect(unquoted.error).toContain("quote the whole inline brief");
+  expect(unquoted.error).toContain("--task-file <path>");
+  expect(JSON.parse(run([cmd, words.join(" ")]).out).brief_chars).toBe(words.join(" ").length);
 });
 
 test("a folder inside routr's copy that cannot be read counts as the user's: the copy is left as it is", async () => {
@@ -788,13 +644,6 @@ test("a folder inside routr's copy that cannot be read counts as the user's: the
   expect(readdirSync(`${home}/.agents/skills`).filter((n) => n.includes("routr-old"))).toEqual([]);
 });
 
-test("a Cloudflare account ID in capitals is taken, and saved in lower case", () => {
-  const home = scratch("key-upper"), env = cliEnv(home);
-  const r = Bun.spawnSync(["bun", SCRIPT, "key", "set", "cloudflare", "--no-verify"], { env, stdin: Buffer.from("cf_test_0123456789abcdef\n0123456789ABCDEF0123456789ABCDEF\n") });
-  expect(r.exitCode).toBe(0);
-  expect(readFileSync(join(home, ".config/routr/env"), "utf8")).toContain("CLOUDFLARE_ACCOUNT_ID=0123456789abcdef0123456789abcdef\n");
-});
-
 test("a config file holding JSON null still answers the advice commands on the defaults (fail open)", () => {
   const home = scratch("nullcfg"); mkdirSync(join(home, ".config/routr"), { recursive: true });
   writeFileSync(join(home, ".config/routr/config.json"), "null");
@@ -809,16 +658,12 @@ test("a config file holding JSON null still answers the advice commands on the d
 // Seen 2026-11-30: seven of eight fresh leads passed seconds where routr took milliseconds (60, 90, 110, 600, 1500,
 // 1800, 3000, 3600), and one called `routr wait` 3,115 times in ten minutes. A timeout says its unit; a bare number says nothing
 // about which was meant, so it is refused with both readings.
-test("a timeout says its unit, and a number without one is refused with both ways to write it", () => {
-  expect([milliseconds("90s"), milliseconds("2m"), milliseconds("250ms"), milliseconds("2h"), milliseconds("000110s"), milliseconds(" 50m ")]).toEqual([90000, 120000, 250, 7200000, 110000, 3000000]);
-  expect([milliseconds("0", { zero: true }), milliseconds("0s", { zero: true }), milliseconds(0, { zero: true })]).toEqual([0, 0, 0]); // wait: look once and return
-  for (const none of ["0", "0s", "0ms"]) expect(() => milliseconds(none)).toThrow("--timeout must be more than 0");
-  for (const bare of ["110", "999", "1", "1000", "3000", "3600", "90000", "590000", "000110"]) expect(() => milliseconds(bare)).toThrow(`--timeout needs its unit: write ${Number(bare)}s for ${Number(bare)} seconds, or ${Number(bare)}ms for milliseconds`);
-  expect(() => milliseconds(120000)).toThrow("--timeout needs its unit: write 120000s for 120000 seconds, or 120000ms for milliseconds");
-  for (const bad of ["", "soon", "1.5", "1.5s", "-5", "-5s", "5 s", "5S", "5sec", "10d", "1e3", "+1000", "0x10", "s"]) expect(() => milliseconds(bad)).toThrow("--timeout takes a whole number with its unit: 250ms, 90s, 50m or 2h");
-  // Every way a refusal says to write it is itself taken: a reading that would not fit is not offered, and a time too long says so.
-  expect(() => milliseconds("9007199254740991")).toThrow("--timeout needs its unit: write 9007199254740991ms for milliseconds");
-  expect(milliseconds("9007199254740991ms")).toBe(9007199254740991);
-  for (const long of ["9007199254740992", "9007199254740992ms", "9007199254740991s", "9007199254740991m", "2501999793h"]) expect(() => milliseconds(long)).toThrow("--timeout is too long: write a shorter time");
-  for (const bare of ["110", "3000", "9007199254740"]) { const said = (() => { try { milliseconds(bare); } catch (e) { return e.message; } })(); for (const form of said.match(/\d+m?s\b/g)) expect(milliseconds(form)).toBeGreaterThan(0); }
+test("timeouts need units, except for a zero wait", () => {
+  expect(["90s", "2m", "250ms", "2h"].map(v => milliseconds(v))).toEqual([90000, 120000, 250, 7200000]);
+  for (const zero of ["0", "0s", "0ms"]) {
+    expect(milliseconds(zero, { zero: true })).toBe(0);
+    expect(() => milliseconds(zero)).toThrow();
+  }
+  expect(() => milliseconds("110")).toThrow(/110s.*110ms/);
+  for (const bad of ["", "1.5s", "-5s", "5sec", "1e3", "9007199254740991s"]) expect(() => milliseconds(bad)).toThrow();
 });

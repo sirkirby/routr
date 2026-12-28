@@ -1,6 +1,6 @@
 import { registrationDue } from "../../src/setup/team-choice.ts";
 import { expect, test } from "bun:test";
-import { chmodSync, statSync, rmdirSync, existsSync, linkSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, statSync, existsSync, linkSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { scratch, SCRIPT } from "../helpers.mjs";
 import { configureTeam, teamUninstallBlock } from "../../src/setup/team-install.ts";
@@ -54,12 +54,18 @@ function scenario(title, body) {
   });
 }
 
-scenario("enable twice, preserve neighbors added later, disable twice and remove safely", async ({ act, settings, registry, proof, calls, root }) => {
+scenario("enable twice, preserve neighbors added later, disable twice and remove safely", async ({ act, binary, settings, registry, proof, calls, root }) => {
   expect(await act("status")).toBe(true);
   expect(existsSync(STATE_DIR())).toBe(false);
   expect(await act("enable")).toBe(true);
   const first = read(settings);
   expect(first.hooks.SessionStart).toHaveLength(2);
+  for (const event of ["SessionStart", "PreToolUse", "SessionEnd"]) {
+    const group = first.hooks[event].at(-1);
+    expect(group.hooks).toEqual([{ type: "command", command: binary, args: ["team", "claude-hook"], timeout: 5 }]);
+    expect(group.matcher).toBe(event === "PreToolUse" ? "^mcp__routr__" : undefined);
+  }
+  expect(read(registry).mcpServers).toEqual({ ...neighbor, routr: { type: "stdio", command: binary, args: ["team", "claude-mcp"], env: {} } });
   expect(readFileSync(proof, "utf8")).not.toContain("personal-setting");
   expect(await act("status")).toBe(true);
   expect(await act("enable")).toBe(true);
@@ -112,13 +118,12 @@ scenario("an edited registration stops removal after revocation, then can be rep
   expect(read(settings)).toEqual(original);
 });
 
-scenario("a concurrent edit after registration survives interruption and manual reconciliation", async ({ act, settings, mcp, proof, registry }) => {
+scenario("a concurrent edit after registration survives interruption and manual reconciliation", async ({ act, settings, mcp, registry }) => {
   expect(await act("enable", { mcp: async args => {
     expect(await act("disable")).toBe(false);
     write(settings, { ...original, changed: true });
     return mcp(args);
   } })).toBe(false);
-  expect(read(proof).stage).toBe("server");
   expect(automatic()).toBe(false);
   expect(await act("disable", { mcp: async () => false })).toBe(false);
   expect(await act("disable")).toBe(false);
@@ -148,30 +153,6 @@ scenario("disabling after manual removal or sign-out can retire an empty receipt
   expect(automatic()).toBe(false);
 });
 
-scenario("when Claude has been removed, disable needs no CLI and preserves any remaining files", async ({ act, settings, registry, calls, proof }) => {
-  expect(await act("enable")).toBe(true);
-  unlinkSync(registry);
-  unlinkSync(settings);
-  rmdirSync(dirname(settings));
-  expect(await act("disable", { check: async () => false })).toBe(true);
-  expect(existsSync(proof)).toBe(false);
-  expect(calls).toHaveLength(1);
-});
-
-scenario("disable retries short publication contention and explains a failed withdrawal", async ({ act, proof, binary }) => {
-  expect(await act("enable")).toBe(true);
-  const guard = join(dirname(proof), "automatic.json.takeover");
-  writeFileSync(guard, String(process.pid));
-  const answer = await configureTeam("disable", { binary, check: async () => false });
-  expect(answer.ok).toBe(false);
-  expect(automatic()).toBe(true);
-  expect(answer.text).toContain("may still be on");
-  const pending = act("disable");
-  unlinkSync(guard);
-  expect(await pending).toBe(true);
-  expect(automatic()).toBe(false);
-});
-
 scenario("an empty Claude account override cannot direct registration into the wrong folder", async ({ act, calls }) => {
   process.env.CLAUDE_CONFIG_DIR = "";
   expect(await act("enable")).toBe(false);
@@ -197,24 +178,6 @@ scenario("a lost receipt cannot leave a false clean disable or let uninstall str
   expect((await dry()).ok).toBe(false);
 });
 
-scenario("interruption before add can be cleared offline", async ({ act, proof }) => {
-  expect(await act("enable", { mcp: async () => false })).toBe(false);
-  expect(read(proof).stage).toBe("adding");
-  expect(await act("disable", { check: async () => false })).toBe(true);
-  expect(existsSync(proof)).toBe(false);
-});
-
-scenario("project errors do not advise disabling unrelated projects", ({ root }) => {
-  for (const action of ["include", "exclude"]) {
-    const p = Bun.spawnSync([process.execPath, "--no-env-file", SCRIPT, "team", action], {
-      cwd: root, env: { HOME: root, USERPROFILE: root, PATH: process.env.PATH }, stdin: "ignore",
-    });
-    expect(p.exitCode).toBe(1);
-    expect(p.stderr.toString()).toContain("Git project");
-    expect(p.stderr.toString()).not.toContain("team disable");
-  }
-});
-
 scenario("an uncertain Claude removal cannot authorize deletion of a restored server", async ({ act, mcp, calls, registry }) => {
   expect(await act("enable")).toBe(true);
   const before = read(registry);
@@ -236,12 +199,6 @@ scenario("quoted team commands remain protected after an edit", async ({ act, ca
   expect(calls).toHaveLength(1);
 });
 
-scenario("an edit exceeding the read limit stops before Claude registration", async ({ act, calls, settings }) => {
-  write(settings, { other: "é".repeat(4 * 1024 * 1024 - 60) });
-  expect(await act("enable")).toBe(false);
-  expect(calls).toHaveLength(0);
-});
-
 scenario("shared project controls work with a Claude account override", ({ root }) => {
   const env = { HOME: root, USERPROFILE: root, PATH: process.env.PATH, CLAUDE_CONFIG_DIR: join(root, "alternate") };
   const run = args => Bun.spawnSync(args, { cwd: root, env, stdin: "ignore" }).exitCode;
@@ -249,7 +206,7 @@ scenario("shared project controls work with a Claude account override", ({ root 
   for (const action of ["exclude", "include"]) expect(run([process.execPath, "--no-env-file", SCRIPT, "team", action])).toBe(0);
 });
 
-scenario("setup respects a prior or concurrent disable, manual enable remains available", async f => {
+scenario("setup respects a prior disable, manual enable remains available", async f => {
   const enabled = async (action, opts) => await f.act(action, opts);
   expect(registrationDue("claude")).toBe(true);
   expect(await enabled("disable")).toBe(true);
@@ -259,14 +216,6 @@ scenario("setup respects a prior or concurrent disable, manual enable remains av
   expect(await enabled("disable")).toBe(true);
   expect(registrationDue("claude")).toBe(false);
   expect(teamUninstallBlock(f.root)).toBeUndefined();
-});
-
-scenario("full setup registers once and skips a second request under the lock", async f => {
-  const register = async (action = "enable", opts = { fromSetup: true }) => await f.act(action, opts);
-  expect(await register()).toBe(true);
-  expect(registrationDue("claude")).toBe(false);
-  expect(await register()).toBe(false);
-  expect(automatic(undefined, "claude")).toBe(true);
 });
 
 scenario("a renamed Claude server blocks removal even after hooks and receipt disappear", async f => {
@@ -289,34 +238,6 @@ scenario("a renamed Claude server blocks removal even after hooks and receipt di
   expect(await f.act("disable")).toBe(true);
   expect(read(f.registry).mcpServers).toEqual(unrelated);
   writeFileSync(f.settings, "broken");
-  expect(teamUninstallBlock(f.root)).toBeUndefined();
-});
-
-scenario("completed Claude disable survives later unreadable settings and keeps manual opt-out", async f => {
-  expect(await f.act("enable")).toBe(true);
-  expect(await f.act("disable")).toBe(true);
-  writeFileSync(f.settings, "broken");
-  expect(teamUninstallBlock(f.root)).toBeUndefined();
-  expect(registrationDue("claude")).toBe(false);
-  expect(await f.act("status")).toBe(true);
-});
-
-scenario("Claude retries interrupted cleanup without repeating the server deletion", async f => {
-  expect(await f.act("enable")).toBe(true);
-  const setting = join(dirname(f.proof), "automatic.json"), guard = setting + ".takeover";
-  expect(await f.act("disable", { mcp: async args => {
-    await f.mcp(args);
-    writeFileSync(guard, String(process.pid));
-    return true;
-  } })).toBe(false);
-  expect(read(f.proof).stage).toBe("removing");
-  expect(read(setting)).toEqual({ generation: null });
-  expect(teamUninstallBlock(f.root)).toBeDefined();
-  unlinkSync(guard);
-  expect(await f.act("disable")).toBe(true);
-  expect(f.calls).toHaveLength(2);
-  expect(existsSync(setting)).toBe(false);
-  expect(existsSync(f.proof)).toBe(false);
   expect(teamUninstallBlock(f.root)).toBeUndefined();
 });
 

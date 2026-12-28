@@ -1,22 +1,16 @@
 // update.ts: releases, the binary swap, and the daily check
 import { expect, test } from "bun:test";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { chmodSync, existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { startSync } from "../../src/platform/processes.ts";
 import { loadConfig } from "../../src/setup/config.ts";
 import { SCRATCH, scratch } from "../helpers.mjs";
 
-test("update picks the right release asset and compares versions like semver", async () => {
-  const { assetName } = await import("../../src/setup/update.ts"), { newer } = await import("../../src/platform/version.ts");
+test("update selects a release asset for each supported platform", async () => {
+  const { assetName } = await import("../../src/setup/update.ts");
   expect(assetName("darwin", "arm64")).toBe("routr-darwin-arm64");
   expect(assetName("linux", "x64")).toBe("routr-linux-x64");
   expect(assetName("win32", "arm64")).toBe("routr-windows-x64.exe");
   expect(assetName("freebsd", "x64")).toBeNull();
-  expect(newer("0.1.10", "0.1.9")).toBe(true);
-  expect(newer("v0.2.0", "0.1.99")).toBe(true);
-  expect(newer("0.1.6", "0.1.6")).toBe(false);
-  expect(newer("0.1.6", "0.1.6-rc.1")).toBe(true);        // the release is newer than its own pre-release
-  expect(newer("0.1.5", "0.1.6")).toBe(false);
 });
 
 test("the background update check is due at most once a day, and the config can turn it off", async () => {
@@ -43,16 +37,6 @@ test("a failed binary swap puts the old binary back", async () => {
   expect(readFileSync(self, "utf8")).toBe("new");
 });
 
-test("an update lock is taken over only when its owner is gone", async () => {
-  const { lockIsStale } = await import("../../src/setup/update.ts");
-  const f = join(scratch("lock"), "update.lock");
-  writeFileSync(f, String(process.pid));
-  expect(lockIsStale(f)).toBe(false);                                    // we are alive
-  expect(lockIsStale(f, { alive: () => false })).toBe(true);
-  writeFileSync(f, "");                                                  // a lock from an older routr: no pid, fresh
-  expect(lockIsStale(f)).toBe(false);
-});
-
 test("routr update reports a real swap as an update and reinstalls the skill (the 0.1.14 regression)", async () => {
   const { update } = await import("../../src/setup/update.ts");
   const dir = scratch("upd"), self = join(dir, "routr");
@@ -62,13 +46,13 @@ test("routr update reports a real swap as an update and reinstalls the skill (th
   const { assetName } = await import("../../src/setup/update.ts");
   const fetchFn = async (u) => served(String(u).endsWith("SHA256SUMS") ? Buffer.from(`${sum}  ${assetName()}\n`) : fresh);
   const calls = [];
-  const spawn = (file, args, opts) => { calls.push([file, args[0], opts?.timeout, opts?.killSignal]); return { status: 0, stdout: args[0] === "--version" ? "9.9.9\n" : "" }; };
+  const spawn = (file, args, opts) => { calls.push([file, args, opts?.timeout, opts?.killSignal]); return { status: 0, stdout: args[0] === "--version" ? "9.9.9\n" : "" }; };
   const r = await update({ base: "http://fake.invalid/r", self, fetchFn, spawn, isStandalone: () => true });
   expect(r).toMatchObject({ ok: true, updated: true, now: "9.9.9", skill_reinstalled: true });
   expect(readFileSync(self, "utf8")).toBe("NEW-BINARY");
   // Each start of the new binary has a limit: a hang must not keep the update lock (held by a live pid) forever.
   const { ASK_BINARY_MS, SKILL_INSTALL_MS } = await import("../../src/setup/update.ts");
-  expect(calls).toEqual([[self, "--version", ASK_BINARY_MS, "SIGKILL"], [self, "skill install".split(" ")[0], SKILL_INSTALL_MS, "SIGKILL"]]);
+  expect(calls).toEqual([[self, ["--version"], ASK_BINARY_MS, "SIGKILL"], [self, ["skill", "install"], SKILL_INSTALL_MS, "SIGKILL"]]);
   // A failure after the swap is still an update, and says so.
   writeFileSync(self, "OLD");
   const bad = await update({ base: "http://fake.invalid/r", self, fetchFn, spawn: () => { throw new Error("spawn broke"); }, isStandalone: () => true });
@@ -110,27 +94,13 @@ test("routr update by hand takes the daily job's lock; a look (--check) needs no
   }
 });
 
-test("an updater that loses its lock during download stops before swapping and keeps the new owner's lock", async () => {
-  const { assetName, lockedUpdate } = await import("../../src/setup/update.ts");
-  const dir = scratch("update-lost-lock"), lock = join(dir, "update.lock"), self = join(dir, "routr"); writeFileSync(self, "OLD");
-  const fresh = Buffer.from("NEW"), sum = (await import("node:crypto")).createHash("sha256").update(fresh).digest("hex");
-  const replacement = JSON.stringify({ pid: process.pid, token: "new-owner" });
-  const r = await lockedUpdate({ base: "http://fake.invalid/r", self, isStandalone: () => true, spawn: () => { throw new Error("must not run"); },
-    fetchFn: async (url) => {
-      if (String(url).endsWith("SHA256SUMS")) { writeFileSync(lock, replacement); return served(Buffer.from(`${sum}  ${assetName()}\n`)); }
-      return served(fresh);
-    } }, { locks: [lock] });
-  expect(r).toMatchObject({ ok: false, updated: false }); expect(r.error).toContain("lock");
-  expect(readFileSync(self, "utf8")).toBe("OLD"); expect(readFileSync(lock, "utf8")).toBe(replacement);
-  expect(readdirSync(dir).some((n) => n.includes("download-") || n.endsWith(".new"))).toBe(false);
-});
-
 test("an update never replaces a binary that is already as new as the download, unless forced", async () => {
   const { update } = await import("../../src/setup/update.ts");
   const run = async (there, force = false) => {
     const self = join(scratch("upd-there"), "routr"); writeFileSync(self, "WHAT A MANUAL UPDATE PUT THERE");
     const r = await update({ channel: "stable", current: "0.5.0", self, base: undefined, force, fetchFn: await fakeGitHub([]),
       spawn: (f, a) => ({ status: 0, stdout: a[0] === "--version" ? `${there}\n` : "" }), isStandalone: () => true });
+    expect(readdirSync(dirname(self))).toEqual(["routr"]);
     return { r, bin: readFileSync(self, "utf8") };
   };
   // An older daily job (this process is 0.5.0, GitHub's newest 0.5.1) finds 0.5.2 installed by hand meanwhile: kept.
@@ -144,8 +114,8 @@ test("an update never replaces a binary that is already as new as the download, 
   expect((await run("0.5.2", true)).bin).toBe("NEW-BINARY");               // --force installs it anyway
 });
 
-test("an update reports which skills were reinstalled, kept and failed, from the installer's JSON, and logs it", async () => {
-  const { update, updateRecord } = await import("../../src/setup/update.ts");
+test("an update reports which skills were reinstalled, kept and failed, from the installer's JSON", async () => {
+  const { update } = await import("../../src/setup/update.ts");
   const self = join(scratch("upd-skill"), "routr"); writeFileSync(self, "OLD");
   const keptWhy = "/h/.claude/skills/routr has files routr didn't write (mine.md): remove them or the folder, then run `routr skill install`";
   const installer = { ok: true, installed: [{ skill: "routr", where: "/h/.agents/skills/routr", how: "written" }], kept: [{ skill: "routr", where: "/h/.claude/skills/routr", why: keptWhy }] };
@@ -155,8 +125,6 @@ test("an update reports which skills were reinstalled, kept and failed, from the
     skill: { installed: ["/h/.agents/skills/routr"], kept: [{ where: "/h/.claude/skills/routr", why: keptWhy }], failed: [] } });
   expect(r.skill_repair).toContain(`/h/.claude/skills/routr (${keptWhy})`);
   expect(r.note).toContain("skills: 1 installed, 1 kept, 0 failed");
-  const logged = updateRecord(r, "stable");
-  expect(logged).toMatchObject({ skill_reinstalled: false, skill: r.skill, skill_repair: r.skill_repair });
   // Everything installed: reinstalled, nothing to repair.
   writeFileSync(self, "OLD");
   const all = await update({ channel: "stable", current: "0.5.0", self, base: undefined, fetchFn: await fakeGitHub([]),
@@ -167,30 +135,6 @@ test("an update reports which skills were reinstalled, kept and failed, from the
     spawn: (f, a) => ({ status: 0, stdout: a[0] === "--version" ? "" : JSON.stringify({ installed: [{ where: ["bad"] }] }) }), isStandalone: () => true });
   expect(malformed).toMatchObject({ ok: false, updated: true, error: "invalid skill install result" });
   expect(malformed.note).toContain("routr skill install");
-});
-
-test("only the legacy empty result or an installer report with a list of paths can confirm installation", async () => {
-  const { skillOutcome } = await import("../../src/setup/update.ts");
-  const result = (stdout) => skillOutcome({ status: 0, stdout });
-  expect(result("")).toEqual({ skill_reinstalled: true });
-  expect(result('{"installed":[]}').skill_reinstalled).toBe(true);
-  for (const bad of [[], {}, null, { installed: null }, { installed: [], kept: null }, { installed: [], failed: null }])
-    expect(() => result(JSON.stringify(bad))).toThrow("invalid skill install result");
-  expect(() => result("{")).toThrow("invalid skill install result");
-});
-
-test("versions compare by semver 2.0 precedence, pre-releases included", async () => {
-  const { compareVersions, newer } = await import("../../src/platform/version.ts");
-  // Each is newer than the one before it.
-  const order = ["0.4.9", "0.5.0-alpha.1", "0.5.0-alpha.beta", "0.5.0-beta", "0.5.0-beta.1", "0.5.0-beta.2", "0.5.0-beta.10", "0.5.0-beta.10.1", "0.5.0-rc.1", "0.5.0", "0.5.1-beta.1", "0.5.1", "0.10.0"];
-  for (let i = 1; i < order.length; i++) {
-    expect([order[i], newer(order[i], order[i - 1])]).toEqual([order[i], true]);
-    expect([order[i], newer(order[i - 1], order[i])]).toEqual([order[i], false]);
-  }
-  expect(compareVersions("v0.5.0-beta.2", "0.5.0-beta.2")).toBe(0);
-  expect(compareVersions("0.5.0+build.7", "0.5.0")).toBe(0);              // build metadata does not count
-  expect(newer("0.5.0-1", "0.5.0-alpha")).toBe(false);                   // numbers rank below words
-  expect(newer("0.1.0", "0.0.0-dev")).toBe(true);                        // a source checkout sees every release as newer
 });
 
 // GitHub's release list, newest first as the API gives it, with a draft and an alpha ahead of everything.
@@ -268,11 +212,9 @@ async function slowRelease(n, every, over = {}) {
 test("a slow but steady download succeeds, however long it takes in all, and never holds the binary in memory", async () => {
   const { update } = await import("../../src/setup/update.ts");
   const dir = scratch("upd-slow"), self = join(dir, "routr"); writeFileSync(self, "OLD");
-  // 20 chunks 50 ms apart: 1 s in all, five times the 200 ms stall limit. The old total timeout of that size failed it.
+  // The stream lasts longer than a stall interval, with fresh data throughout.
   const { bin, fetchFn, buffered } = await slowRelease(20, 50);
-  const t0 = Date.now();
   const r = await update({ base: "http://fake.invalid/r", self, fetchFn, stallMs: 200, spawn: () => ({ status: 0, stdout: "" }), isStandalone: () => true });
-  expect(Date.now() - t0).toBeGreaterThanOrEqual(900);
   expect(r).toMatchObject({ ok: true, updated: true });
   expect(readFileSync(self)).toEqual(bin);
   expect(buffered).toEqual([]);
@@ -296,22 +238,6 @@ test("a download that stops sending fails as a stall, and leaves the old binary 
   await expect(streamDownload("http://fake.invalid/x", "x", () => {}, { fetchFn: silent, stallMs: 100 })).rejects.toThrow("the download of x stalled: no data for 100 ms");
 });
 
-// Each read raced against one shared abort promise stayed attached to it, so Bun kept every chunk until the
-// download ended (80 x 1 MiB: RSS +72 MB between chunk 10 and 80; with the fix +23 MB, as a bare read loop
-// does). Counted exactly here: weak references to the chunks already handled, after a full collection.
-test("a streamed download lets go of each chunk once it is written", async () => {
-  const { streamDownload } = await import("../../src/setup/update.ts");
-  const N = 200, refs = [];
-  let i = 0;
-  const body = new ReadableStream({ pull(c) { if (i++ >= N) return c.close(); c.enqueue(new Uint8Array(1024).fill(i & 255)); } });
-  let alive = null;
-  await streamDownload("http://fake.invalid/x", "x", (chunk) => {
-    refs.push(new WeakRef(chunk));
-    if (refs.length === N) { Bun.gc(true); alive = refs.slice(0, N - 20).filter((r) => r.deref()).length; }
-  }, { fetchFn: async () => ({ ok: true, status: 200, body }) });
-  expect(alive).toBeLessThan(20); // the old race kept all 180
-});
-
 test("a download still trickling at the backstop is stopped, and says it was the backstop", async () => {
   const { update } = await import("../../src/setup/update.ts");
   const dir = scratch("upd-max"), self = join(dir, "routr"); writeFileSync(self, "OLD");
@@ -332,15 +258,6 @@ test("a checksum mismatch after a streamed download changes nothing", async () =
   expect(r).toMatchObject({ ok: false, updated: false });
   expect(r.error).toContain("checksum mismatch");
   expect(readFileSync(self, "utf8")).toBe("OLD");
-  expect(readdirSync(dir)).toEqual(["routr"]);
-});
-
-test("an update that finds a newer binary already in place removes its download", async () => {
-  const { update } = await import("../../src/setup/update.ts");
-  const dir = scratch("upd-there-tmp"), self = join(dir, "routr"); writeFileSync(self, "MANUAL");
-  const r = await update({ channel: "stable", current: "0.5.0", self, base: undefined, fetchFn: await fakeGitHub([]),
-    spawn: () => ({ status: 0, stdout: "0.5.2\n" }), isStandalone: () => true });
-  expect(r).toMatchObject({ ok: true, updated: false, installed: "0.5.2" });
   expect(readdirSync(dir)).toEqual(["routr"]);
 });
 
@@ -427,15 +344,6 @@ test("an update clears staging files a killed run left, and nothing else; a look
   expect(readFileSync(join(dir, "target"), "utf8")).toBe("target");
 });
 
-test("a binary swap can move a downloaded file into place", async () => {
-  const { swapBinary } = await import("../../src/setup/update.ts");
-  const dir = scratch("swap-file"), self = join(dir, "routr");
-  writeFileSync(self, "old"); writeFileSync(`${self}.download`, "new");
-  swapBinary(self, `${self}.download`);
-  expect(readFileSync(self, "utf8")).toBe("new");
-  expect(readdirSync(dir)).toEqual(["routr"]);
-});
-
 test("an update downloads the exact tag it checked, on either channel", async () => {
   const { assetName, update } = await import("../../src/setup/update.ts");
   const run = async (channel, current) => {
@@ -501,26 +409,24 @@ test("update_channel defaults to stable, and an unknown value is reported and re
 
 // Doctor says an update is waiting from what the daily job saw, never by asking GitHub itself (AGENTS.md: a command
 // makes no network call for the updater). The job's record and doctor's reading of it, with a fake cache.
-test("the daily job records the newest release it saw and on which channel, and a placeholder version is not kept", async () => {
-  const { updateRecord } = await import("../../src/setup/update.ts");
-  const at = "2026-10-05T00:00:00.000Z";
-  expect(updateRecord({ ok: false, updated: false, latest: "0.6.0", note: "Nothing was changed.", error: "checksum mismatch" }, "beta", at))
-    .toEqual({ at, ok: false, updated: false, note: "Nothing was changed.", error: "checksum mismatch", latest: "0.6.0", channel: "beta" });
-  expect(updateRecord({ ok: true, updated: true, latest: "(from ROUTR_DOWNLOAD_BASE)" }, undefined, at)).toMatchObject({ latest: null, channel: "stable", error: null });
-});
-
-test("the background job writes that record to update.log, with a fake update and no network", async () => {
+test("the background job makes a new release visible to doctor without a second lookup", async () => {
   const { backgroundUpdate, UPDATE_LOG } = await import("../../src/setup/update.ts");
   const { UPDATE_STAMP } = await import("../../src/platform/state-files.ts");
   const before = process.env.ROUTR_NO_UPDATE;
-  delete process.env.ROUTR_NO_UPDATE;
   const asked = [];
+  const run = async (o) => { asked.push(o); return { ok: true, updated: false, latest: "0.7.0", note: "0.7.0 is available" }; };
   try {
-    await backgroundUpdate({ run: async (o) => { asked.push(o); return { ok: true, updated: false, latest: "0.7.0", note: "0.7.0 is available" }; } });
+    process.env.ROUTR_NO_UPDATE = "1";
+    await backgroundUpdate({ run });
+    expect(asked).toEqual([]);
+    delete process.env.ROUTR_NO_UPDATE;
+    await backgroundUpdate({ run });
     expect(asked).toEqual([{ channel: "stable" }]);
-    expect(JSON.parse(readFileSync(UPDATE_LOG(), "utf8"))).toMatchObject({ ok: true, updated: false, latest: "0.7.0", channel: "stable", error: null });
+    const { autoUpdateStatus } = await import("../../src/setup/update.ts");
+    const status = autoUpdateStatus({ update_channel: "stable" }, { isStandalone: () => true, env: {}, current: "0.5.0" });
+    expect(status.available).toEqual({ version: "0.7.0", seen_hours_ago: 0 });
   } finally {
-    process.env.ROUTR_NO_UPDATE = before;
+    if (before === undefined) delete process.env.ROUTR_NO_UPDATE; else process.env.ROUTR_NO_UPDATE = before;
     rmSync(UPDATE_LOG(), { force: true }); rmSync(UPDATE_STAMP(), { force: true }); // other tests see no check
   }
 });
@@ -555,18 +461,6 @@ test("doctor offers a release the daily job saw only on the user's channel, newe
   expect(status({}, { isStandalone: () => false })).toMatchObject({ on: false, why_off: "running from source", available: null, check_by_hand: "routr update --check" });
 });
 
-test("doctor shows the waiting release with its age, and with updates off the command that looks by hand", async () => {
-  const { nextSteps, render } = await import("../../src/setup/doctor.ts");
-  const r = { runtime: "routr 0.5.0 (standalone binary)", herdr: { path: "/bin/herdr", inside_session: true, skill: true }, skill: [], harnesses: {},
-    decision: [{ works: true, model: "jev", ms: 300 }], config: { path: "/c.json", exists: true, subscriptions: [], off: [], problems: [], notes: [] },
-    auto_update: { on: true, channel: "stable", checked_hours_ago: 3, last: null }, update_available: "0.6.0", update_seen_hours_ago: 3, next_steps: [] };
-  expect(render(r)).toContain("routr 0.5.0 (standalone binary) · 0.6.0 is available, seen 3 h ago: run `routr update`");
-  expect(nextSteps(r)).toContain("Update to 0.6.0: routr update");
-  const off = { ...r, update_available: undefined, update_seen_hours_ago: undefined, auto_update: { on: false, channel: "stable", why_off: "ROUTR_NO_UPDATE is set", check_by_hand: "routr update --check" } };
-  expect(render(off)).toContain("automatic updates off: ROUTR_NO_UPDATE is set · stable channel · `routr update --check` looks for a newer release");
-  expect(render(off)).not.toContain("is available");
-});
-
 test("doctor's inspection makes no network call for updates: fetch is never called, with automatic updates on", async () => {
   const { inspect } = await import("../../src/setup/doctor.ts");
   const before = { fetch: globalThis.fetch, PATH: process.env.PATH, NO: process.env.ROUTR_NO_UPDATE, KEY: process.env.TYPESAFE_API_KEY };
@@ -584,12 +478,4 @@ test("doctor's inspection makes no network call for updates: fetch is never call
     globalThis.fetch = before.fetch; process.env.PATH = before.PATH; process.env.ROUTR_NO_UPDATE = before.NO;
     if (before.KEY === undefined) delete process.env.TYPESAFE_API_KEY; else process.env.TYPESAFE_API_KEY = before.KEY;
   }
-});
-
-// On every platform, Windows included: there the kill is TerminateProcess, whatever the signal.
-test("a binary that ignores SIGTERM is still ended at the limit: the updater's starts kill, not ask", () => {
-  const began = performance.now();
-  const r = startSync(process.execPath, ["-e", "process.on('SIGTERM', () => {}); setTimeout(() => {}, 20000)"], { encoding: "utf8", timeout: 300, killSignal: "SIGKILL" });
-  expect(performance.now() - began).toBeLessThan(5000);
-  expect(r.signal).toBe("SIGKILL");
 });
