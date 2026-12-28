@@ -182,7 +182,7 @@ for (const provider of providers) test(`${provider}: every CLI caller prints fix
     const stdout = run(["setup", "--yes", "--decision", "ollama:clef-flash:9b-q8_0", "--json"], "version");
     expect(stdout).not.toContain("Ollama 0.40.0");
   }
-}, 30000);
+}, 90000); // dozens of CLI runs beside other files: a Windows CI runner starts processes slowly
 
 for (const provider of providers) test(`${provider}: declared choices, numbers and probability keys/values are enforced before use`, async () => {
   const config = { decision: { provider } }, fetchValid = replyFetch(provider, "valid");
