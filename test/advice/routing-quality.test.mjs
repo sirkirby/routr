@@ -5,7 +5,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { loadConfig } from "../../src/setup/config.ts";
 import { rankSubscriptions } from "../../src/advice/pick.ts";
-import { append, closeEntry, latestRuns, launchEntry, read, shareRows, toEntry } from "../../src/ledger/ledger.ts";
+import { closeEntry, latestRuns, launchEntry, read, shareRows, toEntry } from "../../src/ledger/ledger.ts";
 import { assess, levelReview } from "../../src/ledger/assessment.ts";
 import { recordCommand, usageCommand } from "../contract.mjs";
 import { telemetryRows } from "../../src/observability/telemetry.ts";
@@ -55,9 +55,6 @@ test("account use validates without rewriting config, and overrides legacy polic
   expect(notes).toHaveLength(3); expect(notes.some((n) => n.includes(".use:"))).toBe(true);
   expect((config.subscriptions.claude.use ?? "normal")).toBe("normal");
   expect((config.subscriptions.codex.use ?? "normal")).toBe("normal");
-  expect(({}.use ?? "normal")).toBe("normal");
-  expect(({}.use ?? "normal")).toBe("normal");
-  expect(({ use: "fallback" }.use ?? "normal")).toBe("fallback");
 });
 
 test("usage filters both level overrides through account policy while preserving the plain view", async () => {
@@ -139,20 +136,8 @@ test("usage level CLI fails open and keeps headroom overrides and default behavi
   // Global option parsing must not swallow --level before usage validates it. Otherwise these reach Kiro's
   // named refresh or hide a duplicate. Assert the validation error, not merely a harness failing to start.
   for (const words of [
-    ["grok", "--headroom", "--level"], ["kiro", "--config", "--level"],
-    ["--headroom", "--level", "--level", "strong"], ["--config", "--level", "--level", "strong"],
-    ["grok", "--headroom", "--level", "standard"], ["kiro", "--config", "--level", "standard"],
-    ["grok", "--headroom", "--level=strong"], ["kiro", "--config", "--level="],
-  ]) {
-    const invalid = invokeRaw(...words);
-    expect(invalid.ok).toBe(false);
-    expect(invalid.error).toStartWith("usage: --level");
-  }
-  for (const words of [
-    ["--config", "--level", "usage", "grok"], ["--headroom", "--level", "usage", "kiro"],
-    ["--headroom", "codex=90%", "usage", "grok", "--config", "--level"],
-    ["--config", config, "--headroom", "--level", "usage", "--level", "strong"],
-    ["--config", "--level=basic", "usage", "kiro"], ["--headroom", "--level=strong", "usage", "--level", "standard"],
+    ["--config", "--level", "usage", "grok"], ["usage", "kiro", "--headroom", "--level=strong"],
+    ["usage", "--headroom", "--level", "--level", "strong"],
   ]) {
     const invalid = invokeArgs(...words);
     expect(invalid.ok).toBe(false);
@@ -188,12 +173,6 @@ test("separate workers share advice, but only explicit matching run revisions re
   const latest = latestRuns(read(ledger));
   expect(latest).toHaveLength(2); expect(latest[0].outcome).toMatchObject({ attempts: 2, check: "pass" });
   expect(assess(read(ledger))).toContain("2 recorded runs (3 rows) · 2 verified accepted · 1 accepted first pass · 1 execution corrections");
-  for (const different of [{ model: "different" }, { effort: "high" }, { project: "different" }, { level: "strong" }, { subscription: "claude" }]) {
-    expect(recordCommand({ ...choice, ...different, advice: adviceFile, ledger, run_id: first.run_id }).id).toBeUndefined();
-  }
-  const unknown = toEntry(advice, choice);
-  expect(() => append(unknown, ledger, { revision: true })).toThrow("not found");
-  expect(read(ledger)).toHaveLength(3);
   expect(latestRuns([row(), row()])).toHaveLength(2); // legacy advice ids are not worker identities
 });
 

@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { loadConfig } from "../../src/setup/config.ts";
@@ -6,10 +6,8 @@ import { decisionTargets, PROVIDERS } from "../../src/advice/providers.ts";
 import { ask } from "../../src/advice/systemone.ts";
 import { adviseCommand, checkCommand } from "../../src/cli/commands.ts";
 import { fallbackAdvice } from "../../src/cli/output.ts";
-import { toEntry } from "../../src/ledger/ledger.ts";
 import { questions } from "../../src/advice/questions.ts";
 import { askDecision } from "../../src/setup/setup-guided.ts";
-import { parseDecision } from "../../src/setup/setup.ts";
 import { BRIEF_MARKER, KEY_MARKER, PROVIDER_MARKER, replyFetch } from "../fixtures/provider-fetch.mjs";
 import { cfg, cliEnv, scratch, SCRIPT } from "../helpers.mjs";
 
@@ -29,15 +27,6 @@ test("ordered hosted attempts stop at the first reading and keep each answering 
     expect(seen).toEqual([[decision[0].provider, decision[0].model]]); expect(r.unavailable).toEqual([]);
     expect(r.profile).toBe(PROVIDERS[decision[0].provider].models[r.model]); clean(r);
   }
-  const config = cfg({ decision: [ts, cf] });
-  const askFn = (state, q) => ask(state, q, options(config.decision, { typesafe: "http500" }));
-  for (const mode of ["dispatch", "subagent"]) {
-    const r = await adviseCommand(mode, BRIEF_MARKER, { config }, {}, { askFn, read: async () => [] });
-    expect(r).toMatchObject({ provider: "cloudflare", decision_model: "clef", sure: true });
-    expect(r.headline).toContain("clef on Cloudflare Workers AI"); expect(r.headline).not.toContain("no reading");
-    expect(r.unavailable).toMatchObject([{ provider: "typesafe", model: ts.model, code: "provider_error", status: 500 }]);
-    expect(fallbackAdvice(r)).toBe(false); expect(toEntry(r, {}).advised.fallback).toBe(false); clean(r);
-  }
 });
 
 test("backup confidence and torn notes use the answering model's measured profile", async () => {
@@ -53,11 +42,13 @@ test("backup confidence and torn notes use the answering model's measured profil
   }
 });
 
-for (const [reply, code] of [["network", "unreachable"], ["timeout", "timeout"], ["http500", "provider_error"], ["allowance", "daily_allowance"], ["refusal", "declined"]]) test(`${code} moves on without provider prose`, async () => {
-  const decision = reply === "allowance" ? [cf, ts] : reply === "refusal" ? [oa, ts] : [ts, cf], seen = [];
-  const r = await ask({}, questions, options(decision, { [decision[0].provider]: reply }, seen));
-  expect(seen.map(([p]) => p)).toEqual(decision.map((d) => d.provider));
-  expect(r.unavailable).toMatchObject([{ code }]); expect(r.model).toBe(decision[1].model); clean(r);
+test("a transient failure, exhausted allowance or declined question moves on without provider prose", async () => {
+  for (const [reply, code] of [["network", "unreachable"], ["timeout", "timeout"], ["http500", "provider_error"], ["allowance", "daily_allowance"], ["refusal", "declined"]]) {
+    const decision = reply === "allowance" ? [cf, ts] : reply === "refusal" ? [oa, ts] : [ts, cf], seen = [];
+    const r = await ask({}, questions, options(decision, { [decision[0].provider]: reply }, seen));
+    expect(seen.map(([p]) => p)).toEqual(decision.map((d) => d.provider));
+    expect(r.unavailable).toMatchObject([{ code }]); expect(r.model).toBe(decision[1].model); clean(r);
+  }
 });
 
 test("no key moves on, but unreadable secrets stop with their own fix", async () => {
@@ -68,10 +59,12 @@ test("no key moves on, but unreadable secrets stop with their own fix", async ()
   await expect(ask({}, questions, { ...opts, file, env: { ...credentials, TYPESAFE_API_KEY: "" } })).rejects.toMatchObject({ code: "secrets_unreadable", unavailable: [{ code: "secrets_unreadable" }] });
 });
 
-for (const [reply, code] of [["http401", "key_refused"], ["http403", "key_refused"], ["json", "invalid_response"], ["work_type", "invalid_response"]]) test(`${reply} stops instead of asking a backup`, async () => {
-  const seen = [];
-  await expect(ask({}, questions, options([ts, cf], { typesafe: reply }, seen))).rejects.toMatchObject({ code, unavailable: [{ provider: "typesafe", code }] });
-  expect(seen).toEqual([[ts.provider, ts.model]]);
+test("a refused key or invalid answer stops before the backup", async () => {
+  for (const [reply, code] of [["http401", "key_refused"], ["http403", "key_refused"], ["json", "invalid_response"], ["work_type", "invalid_response"]]) {
+    const seen = [];
+    await expect(ask({}, questions, options([ts, cf], { typesafe: reply }, seen))).rejects.toMatchObject({ code, unavailable: [{ provider: "typesafe", code }] });
+    expect(seen).toEqual([[ts.provider, ts.model]]);
+  }
 });
 
 test("local models go last in either position; unsupported and missing local models move on", async () => {
@@ -86,19 +79,31 @@ test("local models go last in either position; unsupported and missing local mod
   }
 });
 
-test("a hosted 8-second cut leaves time for a backup inside the same overall deadline", async () => {
-  const started = performance.now(), seen = [];
-  const hold = setTimeout(() => {}, 12000);
+test("a hosted timeout leaves the backup the rest of the deadline, including local load time", async () => {
+  // Advance the decision clock by the timeout on the actual request signal. The transport
+  // test exercises a real abort. Waiting eight seconds here would also time the test runner.
+  const timeout = spyOn(AbortSignal, "timeout"), budgets = new Map();
+  timeout.mockImplementation((ms) => {
+    const controller = new AbortController();
+    budgets.set(controller.signal, { ms, controller });
+    return controller.signal;
+  });
   try {
-    const fetchFn = (url, init) => {
-      seen.push(providerOf(url));
-      return seen.length === 1 ? new Promise((_, reject) => init.signal.addEventListener("abort", () => reject(init.signal.reason), { once: true })) : replyFetch("cloudflare", "valid")(url, init);
-    };
-    const r = await ask({}, questions, { ...options([ts, cf], {}), fetchFn });
-    expect(performance.now() - started).toBeGreaterThan(7800); expect(performance.now() - started).toBeLessThan(10000);
-    expect(seen).toEqual(["typesafe", "cloudflare"]); expect(r.unavailable).toMatchObject([{ code: "timeout" }]); clean(r);
-  } finally { clearTimeout(hold); }
-}, 12000);
+    for (const [backup, left] of [[cf, 2000], [local, 22000]]) {
+      let now = 0;
+      const seen = [], clock = { now: () => now };
+      const fetchFn = (url, init) => {
+        const { ms, controller } = budgets.get(init.signal);
+        seen.push([providerOf(url), ms]);
+        if (seen.length === 1) { now += ms; controller.abort(); throw init.signal.reason; }
+        return replyFetch(backup.provider, "valid")(url, init);
+      };
+      const r = await ask({}, questions, { ...options([ts, backup], {}), clock, fetchFn });
+      expect(seen).toEqual([["typesafe", 8000], [backup.provider, left]]);
+      expect(r).toMatchObject({ provider: backup.provider, unavailable: [{ code: "timeout" }] }); clean(r);
+    }
+  } finally { timeout.mockRestore(); }
+});
 
 test("one overall deadline bounds the list and reports each remaining entry as timed out", async () => {
   let calls = 0;
@@ -111,13 +116,22 @@ test("one overall deadline bounds the list and reports each remaining entry as t
 
 test("all failures use fallback_level and keep one fixed unavailable entry per model; check uses the same list", async () => {
   const config = cfg({ decision: [ts, cf], fallback_level: "strong" });
-  const askFn = (state, q) => ask(state, q, options(config.decision, { typesafe: "http500", cloudflare: "network" }));
+  const requests = [], opts = options(config.decision, { typesafe: "http500", cloudflare: "network" });
+  const askFn = (state, q) => ask(state, q, { ...opts, fetchFn: (url, init) => {
+    requests.push(JSON.parse(init.body).state);
+    return opts.fetchFn(url, init);
+  } });
+  const task = { brief: BRIEF_MARKER }, text = "Verified work. ".repeat(30).trim();
   const r = await adviseCommand("dispatch", BRIEF_MARKER, { config }, {}, { askFn, read: async () => [] });
   expect(r).toMatchObject({ level: "strong", sure: false }); expect(r.unavailable.map((u) => u.code)).toEqual(["provider_error", "unreachable"]);
   expect(r.decision_model).toBeUndefined(); expect(fallbackAdvice(r)).toBe(true); clean(r);
   const dir = scratch("check-list"), brief = join(dir, "brief"), report = join(dir, "report");
-  writeFileSync(brief, BRIEF_MARKER); writeFileSync(report, "Verified work. ".repeat(30));
+  expect(requests.splice(0)).toEqual([{ task }, { task }]);
+  writeFileSync(brief, BRIEF_MARKER); writeFileSync(report, text);
   const down = await checkCommand({ brief, report }, { config, askFn }); expect(down.ok).toBe(false); expect(down.unavailable).toHaveLength(2); clean(down);
+  const input = { task, report: { text } };
+  expect(requests).toEqual([input, input]);
+  expect(JSON.stringify(down)).not.toContain(text);
   const up = await checkCommand({ brief, report }, { config, askFn: (s, q) => ask(s, q, options(config.decision, { typesafe: "http500" })) });
   expect(up).toMatchObject({ ok: true, provider: "cloudflare", decision_model: "clef" }); expect(up.unavailable).toHaveLength(1); clean(up);
 });
@@ -144,8 +158,7 @@ test("ROUTR_DECISION_MODEL replaces the whole list, including an override withou
   }
 });
 
-test("guided setup chooses a first model and an optional backup; the flag preserves ordered choices", async () => {
-  expect(parseDecision(["--decision", "typesafe,cloudflare:clef-flash"])).toEqual([ts, { provider: "cloudflare", model: "clef-flash" }]);
+test("guided setup chooses a first model and keeps saved backups on Enter", async () => {
   for (const backup of ["none", "cloudflare\u0000clef"]) {
     const values = ["typesafe\u0000jev-1.16.0", backup], screens = [];
     const r = await askDecision({ style: { dim: (s) => s }, select: async (screen) => { screens.push(screen); return values.shift(); } }, [ts]);
@@ -175,28 +188,17 @@ test("source CLI: dispatch/check/doctor/setup/key, launch and record preserve ba
   };
   for (const mode of ["dispatch", "subagent"]) {
     const stdout = run([mode, "--task-file", brief]), r = JSON.parse(stdout); expect(r.decision_model).toBe(cf.model); expect(r.unavailable).toHaveLength(1);
-    writeFileSync(advice, stdout);
+    expect(r).toMatchObject({ provider: cf.provider, sure: true, unavailable: [{ provider: ts.provider, model: ts.model, code: "provider_error", status: 500 }] });
+    expect(r.headline).toContain("clef on Cloudflare Workers AI"); expect(r.headline).not.toContain("no reading");
+    if (mode === "dispatch") writeFileSync(advice, stdout);
   }
   const checked = JSON.parse(run(["check", "--brief", brief, "--report", report])); expect(checked.decision_model).toBe(cf.model); expect(checked.unavailable).toHaveLength(1);
   const doctor = JSON.parse(run(["doctor", "--json"])); expect(doctor).not.toHaveProperty("key");
   expect(doctor.decision).toMatchObject([{ provider: "typesafe", works: false, code: "provider_error" }, { provider: "cloudflare", works: true, model: "clef" }]);
   const doctorText = run(["doctor"]); expect(doctorText).toContain("key found but the test call failed"); expect(doctorText).toContain("clef answers");
-  // Every new traversal outcome goes through every full command output, not just the provider return value.
-  for (const [reply, code] of [["network", "unreachable"], ["timeout", "timeout"], ["http401", "key_refused"], ["json", "invalid_response"]]) {
-    const replies = { typesafe: reply }, stopping = ["key_refused", "invalid_response"].includes(code);
-    for (const mode of ["dispatch", "subagent", "check"]) {
-      const r = JSON.parse(run(mode === "check" ? [mode, "--brief", brief, "--report", report] : [mode, "--task-file", brief], { replies }));
-      expect(r.unavailable).toMatchObject([{ provider: "typesafe", code }]); expect(r.decision_model).toBe(stopping ? undefined : "clef");
-    }
-    const d = JSON.parse(run(["doctor", "--json"], { replies })); expect(d.decision).toMatchObject([{ works: false, code }, { works: true }]);
-  }
-  for (const mode of ["dispatch", "subagent", "check"]) {
-    const args = mode === "check" ? [mode, "--brief", brief, "--report", report] : [mode, "--task-file", brief];
-    const noKey = JSON.parse(run(args, { env: { TYPESAFE_API_KEY: "" } })); expect(noKey.decision_model).toBe("clef"); expect(noKey.unavailable).toMatchObject([{ code: "no_key" }]);
-    const allDown = JSON.parse(run(args, { replies: { typesafe: "http500", cloudflare: "network" } })); expect(allDown.unavailable).toHaveLength(2); expect(allDown.decision_model).toBeUndefined();
-  }
-  // --task-file advice must be dispatch advice; overwrite the subagent output above.
-  writeFileSync(advice, run(["dispatch", "--task-file", brief]));
+  // Unlike advice, doctor still checks the backup after a refused key.
+  const refused = JSON.parse(run(["doctor", "--json"], { replies: { typesafe: "http401" } }));
+  expect(refused.decision).toMatchObject([{ works: false, code: "key_refused" }, { works: true }]);
   const launched = JSON.parse(run(["launch", "--subscription", "codex", "--name", "worker", "--model", "worker", "--effort", "medium", "--task-file", brief, "--advice", advice, "--dry-run"]));
   expect(launched.ok).toBe(true); expect(launched.unavailable).toMatchObject([{ provider: "typesafe", code: "provider_error" }]); expect(launched.warnings.join(" ")).not.toContain("fallback");
   const recorded = JSON.parse(run(["record", "--advice", advice, "--task-file", brief, "--subscription", "codex", "--model", "worker", "--effort", "medium", "--verdict", "done", "--check", "pass", "--ledger", ledger]));

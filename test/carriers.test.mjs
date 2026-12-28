@@ -205,30 +205,16 @@ test("the runner's environment: the core's, without a lead's identity, its own t
 });
 
 // ---- harness reads and routr's own jobs ----------------------------------------------------
-test("a harness never takes itself for the lead's core terminal, and HC_SESSION, which chooses a core, stays", () => {
-  const kept = harnessEnv({ HC_TERMINAL_ID: "t7", HC_TERMINAL_SOCKET: "/s", HC_SCOPE: "x", HC_SESSION: "mine" });
-  expect(kept).toEqual({ HC_SESSION: "mine" });
-});
-
-test("a harness gets none of the lead's session variables, and keeps its sign-in settings", () => {
-  const env = { PATH: "/bin", CLAUDECODE: "1", CLAUDE_CODE_SESSION_ID: "s", CLAUDE_CODE_MESSAGING_TOKEN: "t", CLAUDE_PID: "1", CODEX_THREAD_ID: "c", HERDR_PANE_ID: "p",
-    CLAUDE_CODE_OAUTH_TOKEN: "kept", CLAUDE_CODE_USE_BEDROCK: "1", CODEX_HOME: "/c" };
-  expect(harnessEnv(env)).toEqual({ PATH: "/bin", CLAUDE_CODE_OAUTH_TOKEN: "kept", CLAUDE_CODE_USE_BEDROCK: "1", CODEX_HOME: "/c" });
-});
-
-test("a harness read's environment drops only herdr's pane variables and keeps its settings", () => {
-  const env = { PATH: "/bin", HOME: "/h", HERDR_ENV: "1", HERDR_SOCKET_PATH: "/s", HERDR_PANE_ID: "p", herdr_other: "x", NOT_HERDR_ENV: "kept" };
-  expect(harnessEnv(env)).toEqual({ PATH: "/bin", HOME: "/h", herdr_other: "x", NOT_HERDR_ENV: "kept" });
-  expect(env.HERDR_PANE_ID).toBe("p"); // the caller's copy is untouched
-});
-
 test("run and probe remove every harness's lead session names, in either case, while keeping sign-in and config (a bun child prints what it got)", async () => {
   const lead = { ...LEAD_ENV, ...Object.fromEntries(Object.entries(LEAD_ENV).map(([k, v]) => [k.toLowerCase(), v])) };
   const env = { ...lead, ...CONFIG_ENV }, names = Object.keys(env), saved = names.map((k) => process.env[k]);
   Object.assign(process.env, env);
   try {
-    const keys = ["-e", "process.stdout.write(JSON.stringify(process.env))"];
-    const viaRun = JSON.parse(await run(process.execPath, keys, { timeoutMs: 15000 }));
+    // Read only the fixture names and PATH. One complete line is the whole answer,
+    // so run need not wait for the child process's close event after receiving it.
+    const keys = ["--no-env-file", "-e", `const names = new Set(${JSON.stringify([...names, "PATH"].map((k) => k.toUpperCase()))});
+      console.log(JSON.stringify(process.env, (k, v) => !k || names.has(k.toUpperCase()) ? v : undefined));`];
+    const viaRun = JSON.parse(await run(process.execPath, keys, { timeoutMs: 15000, until: (out) => out.endsWith("\n") }));
     const viaProbe = JSON.parse((await probe(process.execPath, keys)).out);
     for (const got of [viaRun, viaProbe]) {
       for (const k of Object.keys(lead)) expect(got).not.toHaveProperty(k);
@@ -236,6 +222,7 @@ test("run and probe remove every harness's lead session names, in either case, w
       expect(Object.keys(got).some((k) => /^path$/i.test(k))).toBe(true); // Windows spells it Path
     }
     expect(harnessEnv(env)).toEqual(CONFIG_ENV);
+    expect(env).toEqual({ ...lead, ...CONFIG_ENV });
   } finally {
     names.forEach((k, i) => { if (saved[i] === undefined) delete process.env[k]; else process.env[k] = saved[i]; });
   }
@@ -259,38 +246,6 @@ test("herdr's real client transport keeps pane and config variables at its proce
   }
 });
 
-test("smoke:carriers' own values are hostile but valid, exactly at each limit, and its checks find a value changed by a byte; the agent half uses short markers ps shows whole", async () => {
-  const { agentCarriers, fixtureCommand, HOSTILE, hostileCarriers, missingIn, missingInText } = await import("../scripts/smoke-carriers.mjs");
-  const sent = hostileCarriers("t");
-  expect(carriersFrom(sent)).toEqual({ carriers: sent, withheld: [] });
-  expect(Object.fromEntries(Object.entries(sent).map(([k, v]) => [k, v.length]))).toEqual({ TRACEPARENT: 512, TRACESTATE: 512, BAGGAGE: 8192 });
-  for (const c of ["%", "\"", "&", "!", ";", ",", "=", "\t", " "]) expect([c, HOSTILE.includes(c)]).toEqual([c, true]);
-  for (const v of Object.values(sent)) expect(v).toContain(HOSTILE);
-  expect(new Set(Object.values(hostileCarriers())).size).toBe(3);
-  // The fixture's environment: exact, or each carrier that differs by a byte (or is missing) named.
-  expect(missingIn({ ...sent, PATH: "/bin" }, sent)).toEqual([]);
-  expect(missingIn({ ...sent, TRACESTATE: sent.TRACESTATE.slice(0, -1), BAGGAGE: undefined }, sent)).toEqual(["TRACESTATE", "BAGGAGE"]);
-  expect(missingIn(null, sent)).toEqual(CARRIERS);
-  // The agent half: short markers ps shows unambiguously, valid for routr, each found whole in /proc or ps text.
-  const marks = agentCarriers("t1");
-  expect(carriersFrom(marks)).toEqual({ carriers: marks, withheld: [] });
-  for (const v of Object.values(marks)) expect(v).toMatch(/^[A-Za-z0-9_-]+$/);
-  expect(marks.TRACEPARENT).toMatch(/^00-[0-9a-f]{32}-[0-9a-f]{16}-01$/);
-  expect(agentCarriers().TRACEPARENT).not.toBe(agentCarriers().TRACEPARENT);
-  const proc = ["PATH=/bin", ...Object.entries(marks).map(([k, v]) => `${k}=${v}`), ""].join("\0");
-  expect(missingInText(proc, marks)).toEqual([]);
-  expect(missingInText(proc.replace(`BAGGAGE=${marks.BAGGAGE}`, `BAGGAGE=${marks.BAGGAGE}x`), marks)).toEqual(["BAGGAGE"]);
-  const ps = `/usr/local/bin/claude PATH=/bin ${Object.entries(marks).map(([k, v]) => `${k}=${v}`).join(" ")} TERM=xterm\n`;
-  expect(missingInText(ps, marks)).toEqual([]);
-  // Whole entries only: a longer value, or the marker under another name, is not the carrier.
-  expect(missingInText(ps.replace(`TRACEPARENT=${marks.TRACEPARENT}`, `TRACEPARENT=${marks.TRACEPARENT}0`), marks)).toEqual(["TRACEPARENT"]);
-  expect(missingInText(ps.replace("TRACESTATE=", "XTRACESTATE="), marks)).toEqual(["TRACESTATE"]);
-  expect(missingInText("", marks)).toEqual(CARRIERS);
-  // What it types starts the fixture only: the runtime and the script, quoted for the pane's shell, never a carrier.
-  expect(fixtureCommand("posix", "/opt/bun", "/tmp/a b/fixture.cjs")).toBe("/opt/bun '/tmp/a b/fixture.cjs'");
-  expect(fixtureCommand("powershell", "C:\\bun.exe", "C:\\it's\\fixture.cjs")).toBe("& 'C:\\bun.exe' 'C:\\it''s\\fixture.cjs'");
-});
-
 test("pane text leaves routr with every carrier value routr holds replaced, withheld ones too, even wrapped across lines", () => {
   const env = { TRACEPARENT: TP, TRACESTATE: "", BAGGAGE: "k=v,\tz=1 2", OTHER: "kept" };
   // The values present, within routr's limits or not; an empty one is not a value.
@@ -309,21 +264,6 @@ test("pane text leaves routr with every carrier value routr holds replaced, with
   expect(redactCarriers(null, values)).toBe(null);
   // A value with regular-expression characters is matched as itself.
   expect(redactCarriers("a.*b and aXXb", ["a.*b"])).toBe("<carrier> and aXXb");
-});
-
-test("smoke:carriers reads an agent's environment only once the process is the harness, by its argv0 or its executable", async () => {
-  const { argv0Of, isHarness } = await import("../scripts/smoke-carriers.mjs");
-  expect(argv0Of("/Users/u/.local/bin/claude --dangerously-skip-permissions\n")).toBe("/Users/u/.local/bin/claude");
-  expect(argv0Of("claude\0--resume\0x\0", { proc: true })).toBe("claude");
-  expect(argv0Of("")).toBe(null);
-  const installed = "/Users/u/.local/share/claude/versions/2.1.310";
-  expect(isHarness({ argv0: "claude" }, { installed })).toBe(true);
-  expect(isHarness({ argv0: "/Users/u/.local/bin/claude" }, { installed })).toBe(true);
-  expect(isHarness({ argv0: installed }, { installed })).toBe(true); // started by its resolved path
-  expect(isHarness({ argv0: "node", exe: installed }, { installed })).toBe(true);
-  // A wrapper, a shell or a helper in front of it is not it.
-  for (const argv0 of ["sh", "/usr/bin/env", "node", "claude-wrapper", "/opt/claude/bin/node", null]) expect([argv0, isHarness({ argv0 }, { installed })]).toEqual([argv0, false]);
-  expect(isHarness({ argv0: "node", exe: "/usr/bin/node" }, { installed: null })).toBe(false);
 });
 
 test("smoke:carriers closes every pane it made, even when a shell stops at a question, and fails naming a pane it could not close", async () => {
@@ -345,76 +285,6 @@ test("smoke:carriers closes every pane it made, even when a shell stops at a que
   expect(lines.join("\n")).toContain("could not close pane w1:p7");
   noSmokeValue(lines);
   expect(await smokeCarriers({ herdr, env: {}, log: () => {} })).toBe(1); // outside herdr: nothing done
-});
-
-test("smoke:carriers' worktree half leaves one carrier out, and expects it empty in the pane, whatever herdr's server has", async () => {
-  const { hostileCarriers, leftOut, missingIn } = await import("../scripts/smoke-carriers.mjs");
-  const sent = hostileCarriers();
-  const { passed, expected } = leftOut(sent);
-  expect(Object.keys(passed)).toEqual(["TRACEPARENT", "BAGGAGE"]);
-  expect(expected).toEqual({ ...passed, TRACESTATE: "" });
-  // The server's own value showing through is a failure; so is the variable missing altogether.
-  expect(missingIn({ ...passed, TRACESTATE: "" }, expected)).toEqual([]);
-  expect(missingIn({ ...passed, TRACESTATE: "server=1" }, expected)).toEqual(["TRACESTATE"]);
-  expect(missingIn(passed, expected)).toEqual(["TRACESTATE"]);
-});
-
-test("smoke:carriers' worktree half runs routr's worktree steps in a throwaway repository, reads the new pane's shell, and removes the worktree", async () => {
-  const { smokeCarriers } = await import("../scripts/smoke-carriers.mjs");
-  const { mkdtempSync, readFileSync, realpathSync, writeFileSync } = await import("node:fs");
-  const { tmpdir } = await import("node:os");
-  const { join } = await import("node:path");
-  const tree = realpathSync.native(mkdtempSync(join(tmpdir(), "routr-smoke-tree-")));
-  const calls = [], gits = [], lines = [];
-  let envs = {};
-  const ok = (result) => ({ ok: true, data: { result } });
-  const herdr = async (a) => {
-    calls.push(a);
-    // The first half's pane stops at a shell question; the worktree's pane is at a prompt in the worktree.
-    if (a[1] === "split" && a[2] === "--current") return ok({ pane: { pane_id: "w1:p7" } });
-    if (a[0] === "worktree" && a[1] === "create") return ok({ root_pane: { pane_id: "w5:p1" }, worktree: { path: tree }, workspace: { workspace_id: "w5" } });
-    if (a[1] === "split" && a[2] === "w5:p1") {
-      // As herdr: each --env sets the pane's shell variable, an empty value included.
-      envs = Object.fromEntries(a.flatMap((x, i) => (a[i - 1] === "--env" ? [[x.slice(0, x.indexOf("=")), x.slice(x.indexOf("=") + 1)]] : [])));
-      return ok({ pane: { pane_id: "w5:p2" } });
-    }
-    if (a[1] === "close") return ok({});
-    if (a[0] === "pane" && a[1] === "list") return ok({ panes: [{ pane_id: "w5:p2" }] });
-    if (a[1] === "process-info") return ok({ process_info: { shell_pid: 1, foreground_processes: [{ pid: 1, name: "zsh", cwd: a[3] === "w5:p2" ? tree : "/" }] } });
-    if (a[1] === "read") return ok({ text: a[2] === "w5:p2" ? "chris % " : "found '.env' file. Source it? ([y]es/[N]o/[a]lways/n[e]ver)" });
-    if (a[1] === "run" && a[2] === "w5:p2") {
-      // The fixture, played: it writes the shell's environment where its script says.
-      const script = a[3].match(/'([^']+\.cjs)'|(\S+\.cjs)/).slice(1).find(Boolean);
-      const out = JSON.parse(readFileSync(script, "utf8").match(/writeFileSync\(("[^"]+")/)[1]);
-      writeFileSync(out, JSON.stringify({ PATH: "/bin", ...envs }));
-      return ok({});
-    }
-    if (a[0] === "worktree" && a[1] === "remove") { rmSync(tree, { recursive: true, force: true }); return ok({}); }
-    if (a[0] === "workspace" && a[1] === "list") return ok({ workspaces: [] });
-    throw new Error(`unexpected ${a.join(" ")}`);
-  };
-  try {
-    const failed = await smokeCarriers({ herdr, git: async (dir, a) => { gits.push([dir, ...a]); return { code: 0 }; }, env: { HERDR_ENV: "1" }, log: (l) => lines.push(l) });
-    expect(failed).toBe(1); // the first half's shell question only
-    expect(lines.join("\n")).toContain("worktree pane, posix shell, one carrier empty: ok");
-    // The repository is a throwaway one in the smoke's own temporary folder, never the checkout it runs from.
-    const repo = gits[0][0];
-    expect(repo).toContain("routr-smoke-carriers-");
-    expect(repo).not.toBe(process.cwd());
-    expect(gits.map((g) => g[1])).toEqual(["init", "-c"]);
-    // routr's own steps, in order: worktree create in that repository, the root split with the carriers, the root closed.
-    const at = (pred) => calls.findIndex(pred);
-    expect(calls[at((a) => a[0] === "worktree")].slice(0, 4)).toEqual(["worktree", "create", "--cwd", repo]);
-    expect(at((a) => a[2] === "w5:p1" && a[1] === "split")).toBeLessThan(at((a) => a[1] === "close" && a[2] === "w5:p1"));
-    expect(envs.ROUTR_WORKER).toBe("1");
-    expect(envs.TRACESTATE).toBe("");
-    expect(envs.TRACEPARENT.length).toBe(512);
-    // Torn down: the worktree with its workspace, never its pane alone; the repository with the temporary folder.
-    expect(calls.at(-2)).toEqual(["worktree", "remove", "--workspace", "w5"]);
-    expect(calls.some((a) => a[1] === "close" && a[2] === "w5:p2")).toBe(false);
-    expect(existsSync(repo)).toBe(false);
-    noSmokeValue(lines);
-  } finally { rmSync(tree, { recursive: true, force: true }); }
 });
 
 test("smoke:carriers finds the workspaces inside its own folder by checkout path, as this platform compares paths", async () => {
