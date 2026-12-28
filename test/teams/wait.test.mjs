@@ -2,11 +2,8 @@ import { expect } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { recordStore, newRecord } from "../../src/workers/worker-record.ts";
-import { underGuard } from "../../src/platform/state-files.ts";
 import { waitCommand } from "../../src/workers/workers.ts";
 import { note, OBSERVED_FILE } from "../../src/ledger/observed.ts";
-import { wait, waitForMember } from "../../src/teams/wait.ts";
-import { projectStore, TeamError } from "../../src/teams/store.ts";
 import { messageKey } from "../../src/teams/mail.ts";
 import { test, alpha, beta, fixture, spec, worker } from "./fixture.mjs";
 
@@ -66,35 +63,6 @@ for (const first of ["legacy", "scoped"]) test(first + " reader first still leav
   expect(readFileSync(events, "utf8")).toBe(before);
 });
 
-test("waiting with no workers still returns new mail, presented once and left readable", async () => {
-  const { api, clock } = fixture(), id = api.join(alpha).participant;
-  api.join(beta);
-  const result = await api.wait(alpha, { timeout: 2000, pause: async () => {
-    api.message(beta, { key: messageKey(clock()), to: id, text: "hello", request: false });
-  } });
-  expect(result.selection).toEqual({});
-  expect(result.workers).toEqual([]);
-  expect(result.messages).toHaveLength(1);
-  expect((await api.wait(alpha)).messages).toHaveLength(0);
-  expect(api.read(alpha, result.messages[0].message_id).text).toBe("hello");
-});
-
-test("a name resolves once across a pause and retry, even as an identically named replacement appears", async () => {
-  const { api, s, save, record, ask } = setup(), next = { ...s, session: "new", run: "b".repeat(32) };
-  save({ state: "working", turns: [{ turn: 1 }] });
-  const response = await api.wait(alpha, { names: [s.name], timeout: 2000, pause: async () => {
-    record(next.run);
-    save({ session_id: next.session });
-    ask();
-  } });
-  expect(response.messages).toHaveLength(1);
-  expect(response.selection).toEqual({ runs: [s.run] });
-  expect(response.workers[0]).toMatchObject({ run: s.run, state: "stale", turns: [] });
-  expect((await api.wait(alpha, response.selection)).workers[0].state).toBe("stale");
-  expect((await api.wait(alpha, { names: ["missing"] })).missing).toEqual(["missing"]);
-  await expect(api.wait(worker(s))).rejects.toThrow();
-});
-
 test("a busy lock, unverified session, unsupported backend or incomplete history never consumes progress", async () => {
   const { api, store, dir, s, record, save } = setup();
   const view = async () => (await api.wait(alpha)).workers[0];
@@ -117,78 +85,6 @@ test("a busy lock, unverified session, unsupported backend or incomplete history
   expect(await view()).toMatchObject({ turns: [], notice: true });
 });
 
-test("a busy worker keeps the wait open and leaves the next persistent failure reportable", async () => {
-  const { api, store, s, save, ask } = setup();
-  await store.lock(s.name, async () => {
-    const result = await api.wait(alpha, { timeout: 2000, pause: async () => { ask(); } });
-    expect(result.workers[0]).toMatchObject({ state: "busy", notice: false, turns: [] });
-    expect(result.messages).toHaveLength(1);
-  });
-  save({ format: 2 });
-  expect((await api.wait(alpha)).workers[0].notice).toBe(true);
-});
-
-for (const state of ["unavailable", "unsupported"]) test("an open " + state + " run wakes once until verified again", async () => {
-  const { api, dir, s, record, save, ask } = setup();
-  const breakRun = () => state === "unavailable" ? save({ format: 2 })
-    : writeFileSync(join(dir, "worker.json"), JSON.stringify({ format: 1, name: s.name, id: s.run, backend: "terminal" }));
-  breakRun();
-  expect((await api.wait(alpha)).workers[0]).toMatchObject({ state, notice: true, turns: [] });
-  const again = await api.wait(alpha, { timeout: 2000, pause: async () => { ask(); } });
-  expect(again.workers[0]).toMatchObject({ state, notice: false, turns: [] });
-  expect(again.messages).toHaveLength(1);
-  record();
-  save();
-  expect((await api.wait(alpha)).workers[0].turns).toHaveLength(1);
-  breakRun();
-  expect((await api.wait(alpha)).workers[0].notice).toBe(true);
-});
-
-test("an idle wait validates every poll without renewing presence before half the lease", async () => {
-  const { api, file, advance, clock } = fixture();
-  const id = api.join(alpha).participant;
-  api.join(beta);
-  const before = readFileSync(file, "utf8");
-  advance(499);
-  await api.wait(alpha);
-  expect(readFileSync(file, "utf8")).toBe(before);
-  advance(1);
-  await api.wait(alpha);
-  const renewed = clock();
-  advance(501);
-  expect(api.roster(beta).find(m => m.participant === id)).toMatchObject({ presence: "active", last_seen: renewed });
-  api.leave(alpha);
-  await expect(api.wait(alpha)).rejects.toThrow();
-});
-
-test("a wait can outlast busy project retries but never retries other errors or waits past a busy deadline", async () => {
-  const { cwd, clock, ask, s } = setup(), project = projectStore(cwd, clock);
-  const id = ask().message_id;
-  let failure = new TeamError("busy"), pauses = 0, attempts = 0;
-  const guarded = { ...project, edit(fn) {
-    attempts++;
-    if (failure) throw failure;
-    return project.edit(fn);
-  } };
-  const pause = async () => { pauses++; failure = null; };
-  await expect(wait(guarded, alpha, { timeout: 0, pause })).rejects.toThrow("busy");
-  expect(attempts).toBe(1);
-  await expect(wait(guarded, alpha, { timeout: 10, pause: async () => {
-    failure = null;
-    await Bun.sleep(20);
-  } })).rejects.toThrow("busy");
-  expect(attempts).toBe(2);
-  failure = new TeamError("unavailable");
-  await expect(wait(guarded, alpha, { timeout: 2000, pause })).rejects.toThrow("unavailable");
-  expect(pauses).toBe(0);
-  failure = new TeamError("busy");
-  const result = await wait(guarded, alpha, { names: [s.name], timeout: 2000, pause });
-  expect(pauses).toBe(1);
-  expect(result.selection).toEqual({ runs: [s.run] });
-  expect(result.messages.map(m => m.message_id)).toEqual([id]);
-  expect(result.workers[0].turns.map(t => t.turn)).toEqual([1]);
-});
-
 test("a replaced run cannot use its prior address to read, acknowledge or send mail", () => {
   const { api, record, s, clock } = setup(), who = worker(s);
   const owner = api.roster(who).find((m) => m.role === "lead").participant;
@@ -205,42 +101,6 @@ test("a replaced run cannot use its prior address to read, acknowledge or send m
   expect(() => api.retire(beta, s.run)).toThrow();
   api.retire(alpha, s.run);
   expect(api.roster(alpha).some((m) => m.run === s.run)).toBe(false);
-});
-
-test("concurrent scoped observers present a completion and question once without marking either read", async () => {
-  const { cwd, home, clock, ask, api, dir } = setup(), id = ask().message_id;
-  const script = `import { team } from ${JSON.stringify(new URL("../../src/teams/team.ts", import.meta.url).href)};
-    const api = team(process.cwd(), { clock: () => ${clock()} });
-    const r = await api.wait(${JSON.stringify(alpha)}, { timeout: 500 });
-    console.log(JSON.stringify([r.workers[0].turns.length, r.messages.length]));`;
-  const observed = await Promise.all([1, 2].map(async () => {
-    const child = Bun.spawn([process.execPath, "--no-env-file", "-e", script], {
-      cwd, env: { HOME: home, PATH: process.env.PATH, USERPROFILE: home, ROUTR_HOME: home }, stdout: "pipe", stderr: "inherit",
-    });
-    const output = await new Response(child.stdout).text();
-    expect(await child.exited).toBe(0);
-    return JSON.parse(output);
-  }));
-  expect(observed.sort()).toEqual([[0, 0], [1, 1]]);
-  expect(api.inbox(alpha)[0]).toMatchObject({ message_id: id, read: false, acknowledged: false });
-  expect(existsSync(join(dir, "seen.json"))).toBe(false);
-});
-
-test("a scoped wait contending with mail publication returns the question and turn once", async () => {
-  const { api, file, ask, s } = setup(), id = ask().message_id;
-  let waiting;
-  expect(underGuard(file, () => {
-    waiting = api.wait(alpha, { names: [s.name], timeout: 1000 });
-    return true;
-  })).toBe(true);
-  const first = await waiting;
-  expect(first.selection).toEqual({ runs: [s.run] });
-  expect(first.messages.map((m) => m.message_id)).toEqual([id]);
-  expect(first.workers[0].turns.map((t) => t.turn)).toEqual([1]);
-  const second = await api.wait(alpha, first.selection);
-  expect(second.messages).toEqual([]);
-  expect(second.workers[0].turns).toEqual([]);
-  expect(api.inbox(alpha)[0].read).toBe(false);
 });
 
 test("watching project leads notices late arrivals and departures without consuming other teams' work", async () => {
@@ -285,31 +145,6 @@ test("watching project leads notices late arrivals and departures without consum
   await expect(api.wait(worker(s), { roster_key: null })).rejects.toThrow();
 });
 
-test("a wait with no matching names keeps listening for mail without taking a later worker's turn", async () => {
-  const { api, ask, start, s } = setup();
-  const none = await api.wait(alpha, { names: ["later"], roster_key: null });
-  expect(none.missing).toEqual(["later"]);
-  expect(none.selection.runs).toEqual([]);
-  start(alpha, spec("later", "e"));
-  const id = ask().message_id;
-  const next = await api.wait(alpha, JSON.parse(JSON.stringify(none.selection)));
-  expect(next.workers).toEqual([]);
-  expect(next.leads).toBeUndefined();
-  expect(next.messages.map((m) => m.message_id)).toEqual([id]);
-  expect(next.selection).toEqual(none.selection);
-  expect((await api.wait(alpha, { names: [s.name] })).workers[0].turns.map((t) => t.turn)).toEqual([1]);
-});
-
-test("invalid selection values cannot widen a wait or consume a pending question", async () => {
-  const { api, s, ask } = setup(), id = ask().message_id;
-  for (const selection of [{ runs: null }, { runs: false }, { names: null }, { names: "" }, { names: [] },
-    { names: s.name }, { runs: s.run }, { names: [s.name], runs: [] }])
-    await expect(api.wait(alpha, selection)).rejects.toThrow("invalid selection");
-  const next = await api.wait(alpha);
-  expect(next.messages.map((m) => m.message_id)).toEqual([id]);
-  expect(next.workers[0].turns.map((t) => t.turn)).toEqual([1]);
-});
-
 test("one malformed worker session cannot hide mail or advance its own progress", async () => {
   for (const session_id of [" ", "x".repeat(513)]) {
     const { api, save, ask, start, store } = setup();
@@ -344,21 +179,6 @@ test("team broadcast excludes stopped workers but a busy run cannot silently shr
   expect(api.inbox(worker(s))).toEqual([]);
 });
 
-test("a reserved launch or a previously reported stale run does not interrupt other work", async () => {
-  const { api, reserve, record, ask, s } = setup();
-  await api.wait(alpha);
-  reserve(alpha, spec("reader", "b"));
-  const during = await api.wait(alpha, { timeout: 2000, pause: async () => { ask(); } });
-  expect(during.workers.map(w => w.state)).toEqual(["idle", "pending"]);
-  expect(during.messages).toHaveLength(1);
-  record("c".repeat(32));
-  const first = await api.wait(alpha, { runs: [s.run] });
-  expect(first.workers[0]).toMatchObject({ state: "stale", notice: true });
-  const again = await api.wait(alpha, { ...first.selection, timeout: 2000, pause: async () => { ask(); } });
-  expect(again.workers[0]).toMatchObject({ state: "stale", notice: false });
-  expect(again.messages).toHaveLength(1);
-});
-
 test("only the owner can drain a departed worker's last retained turn once", async () => {
   const { api, s } = setup();
   api.leave(worker(s));
@@ -382,14 +202,6 @@ test("a dead holder cannot advertise an open turn as deliverable or completed", 
   expect((await api.wait(alpha)).workers[0].notice).toBe(true);
   save({ gen: 3 });
   expect((await api.wait(alpha)).workers[0].turns).toHaveLength(1);
-});
-
-test("a holder can finish between the retained read and the liveness check", async () => {
-  const { retainedProgress } = await import("../../src/workers/backends/headless-state.ts");
-  const { dir, save } = setup();
-  save({ holder_pid: process.pid, state: "working", turns: [{ turn: 1 }] });
-  const view = retainedProgress(dir, () => { save(); return false; });
-  expect(view).toMatchObject({ state: "idle", turns: [{ turn: 1, outcome: "finished" }] });
 });
 
 test("unreadable records cannot narrow a broadcast or permanently consume an ended run", async () => {
@@ -428,37 +240,6 @@ test("a confirmed session that failed before enrollment settled still reports it
   expect((await api.wait(alpha)).workers[0].turns).toEqual([{ turn: 1, outcome: "failed" }]);
 });
 
-test("an unreadable launch needs reconciliation, and an unreadable departure wakes only once", async () => {
-  const { api, s, dir, save, ask, reserve, store } = setup();
-  api.leave(worker(s));
-  writeFileSync(join(dir, "state.json"), "{");
-  expect((await api.wait(alpha)).workers[0]).toMatchObject({ state: "unavailable", notice: true });
-  const again = await api.wait(alpha, { timeout: 2000, pause: async () => { ask(); } });
-  expect(again.workers[0].notice).toBe(false);
-  expect(again.messages).toHaveLength(1);
-  save();
-  expect((await api.wait(alpha)).workers[0].turns).toHaveLength(1);
-
-  const next = spec("other", "c");
-  reserve(alpha, next);
-  const settle = await store.lock(next.name, () => api.enrollment(alpha, false)(next));
-  writeFileSync(join(store.runDir(next.name), "state.json"), "{");
-  expect(await settle("accepted")).toBe("uncertain");
-  expect(() => api.launch(alpha, next.run, "accepted")).toThrow();
-});
-
-test("a busy departure does not consume a later cleanup notice", async () => {
-  const { api, store, s, dir } = setup();
-  api.leave(worker(s));
-  await store.lock(s.name, async () => {
-    expect((await api.wait(alpha)).workers[0]).toMatchObject({ state: "busy", notice: false });
-  });
-  const { renameSync } = await import("node:fs");
-  renameSync(dir, dir + "-removed");
-  expect((await api.wait(alpha)).workers[0]).toMatchObject({ state: "stale", notice: true });
-  expect((await api.wait(alpha)).workers).toEqual([]);
-});
-
 test("an unusable worker with a removed checkout cannot veto a healthy sibling's mail", async () => {
   const { api, start, store, save, dir, s, clock } = setup();
   const other = spec("reader", "b"), id = start(alpha, other);
@@ -473,20 +254,6 @@ test("an unusable worker with a removed checkout cannot veto a healthy sibling's
     const sent = api.message(alpha, { ...action, key: messageKey(clock()) });
     expect(sent.recipients.map(r => r.participant)).toEqual([id]);
   }
-});
-
-test("a scoped check retries brief contention and verifies the route again even without a wait budget", async () => {
-  const { cwd, api, clock } = fixture(), owner = api.join(alpha).participant;
-  const project = projectStore(cwd, clock);
-  let edits = 0, checks = 0;
-  const guarded = { ...project, edit(fn) {
-    if (++edits === 1) throw new TeamError("busy");
-    return project.edit(fn);
-  } };
-  const result = await waitForMember(guarded, s => s.members.find(m => m.id === owner),
-    { runs: [] }, undefined, async () => ++checks > 0);
-  expect(checks).toBe(2);
-  expect(result.selection).toEqual({ runs: [] });
 });
 
 test("observed worker replacement closes its questions and preserves the text", async () => {

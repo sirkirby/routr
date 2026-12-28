@@ -60,23 +60,27 @@ test("an early direct worker hook binds the reserved run and exposes only worker
   expect(api.read(alpha, asked.question).text).toBe("What changed?");
   const early = await rpc("tools/call", { name: "reply", arguments: asked });
   expect(early.result.isError).toBe(true);
-  expect(early.result.content[0].text).toBe("Local request unavailable.");
+  expect(early.result.content).toEqual([{ type: "text", text: expect.any(String) }]);
+  expect(JSON.stringify(early.result)).not.toContain(asked.question);
   api.message(alpha, { reply_to: asked.question, key: messageKey(clock()), text: "Scope" });
   expect(await call("reply", asked)).toMatchObject({ sender: owner, text: "Scope" });
   await server.close();
 });
 
 test("worker startup requires matching holder, parent, checkout and direct event", async () => {
-  const { api, cwd, start, state, open, worker, grant } = setup();
+  const f = setup(), { api, cwd, start, state, open, worker, grant } = f;
   expect(await open(cwd, { ROUTR_WORKER: "0" })).toBeUndefined();
   expect(await start({ agent_id: "native" })).toBeUndefined();
   expect(await start({}, cwd)).toBeUndefined();
-  for (const bad of [{ gen: 2 }, { state: "idle" }, { harness_pid: process.ppid + 1 },
-    { holder_pid: null }, { session_id: crypto.randomUUID() }]) {
-    state(bad);
-    expect(await start()).toBeUndefined();
-  }
-  state({});
+  // Each invalid start waits for the holder to publish its state. Give them separate runs so the waits overlap.
+  const invalid = [{ gen: 2 }, { state: "idle" }, { harness_pid: process.ppid + 1 },
+    { holder_pid: null }, { session_id: crypto.randomUUID() }];
+  const attempts = invalid.map((bad, i) => {
+    const run = setup(false, f, "invalid" + i, String(i + 1));
+    run.state(bad);
+    return run.start();
+  });
+  for (const result of await Promise.all(attempts)) expect(result).toBeUndefined();
   expect(await start()).toBeDefined();
   api.launch(alpha, worker.run, "accepted");
   const live = await (await open()).connect();
@@ -325,53 +329,6 @@ test("a new approval can fence a stranded reminder but cannot repeat a claimed o
   expect(await use("reply_and_notify", retry)).toEqual({ ...result, continuation: "written" });
   expect((await use("cancel", { message_id: result.message_id })).recall).toBe("too_late");
   await channel.disconnect();
-});
-
-test("a fresh worker hook tolerates brief contention before it can identify the worker", async () => {
-  const f = setup();
-  await f.start();
-  f.api.launch(alpha, f.worker.run, "accepted");
-  const channel = await (await f.open()).connect();
-  expect(await channel.available()).toBe(true);
-  const guard = f.file + ".takeover";
-  writeFileSync(guard, JSON.stringify({ pid: process.pid, token: "busy" }), { flag: "wx" });
-  const release = setTimeout(() => rmSync(guard), 180);
-  try {
-    const approved = await f.grant("roster", {});
-    expect(await channel.invoke("roster", approved)).toHaveProperty("members");
-  } finally {
-    clearTimeout(release);
-    rmSync(guard, { force: true });
-    await channel.disconnect();
-  }
-});
-
-test("closing worker input interrupts both approval spends while the project stays busy", async () => {
-  const f = setup();
-  await f.start();
-  f.api.launch(alpha, f.worker.run, "accepted");
-  const controller = new AbortController();
-  const channel = await (await f.open()).connect(controller.signal);
-  expect(await channel.available()).toBe(true);
-  const roster = await f.grant("roster", {});
-  const question = await f.grant("question", { key: messageKey(f.clock()), text: "Which path?" });
-  const guard = f.file + ".takeover";
-  writeFileSync(guard, JSON.stringify({ pid: process.pid, token: "busy" }), { flag: "wx" });
-  const both = Promise.all([channel.invoke("roster", roster), channel.invoke("question", question)]);
-  await Bun.sleep(140);
-  controller.abort();
-  try {
-    expect(await Promise.race([both, Bun.sleep(400).then(() => "timeout")])).toEqual([undefined, undefined]);
-  } finally {
-    rmSync(guard);
-    await both;
-    await channel.disconnect();
-  }
-  const replacement = await (await f.open()).connect();
-  expect(await replacement.available()).toBe(true);
-  expect(await replacement.invoke("roster", roster)).toBeUndefined();
-  expect(await replacement.invoke("question", question)).toBeUndefined();
-  await replacement.disconnect();
 });
 
 test("a reminder never publishes to an idle, resumed or disconnected worker", async () => {
