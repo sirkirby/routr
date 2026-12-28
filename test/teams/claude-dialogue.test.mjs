@@ -7,13 +7,11 @@ async function project() {
   const { cwd, peer, clock } = fixture();
   participate(cwd, true, clock);
   let n = 0;
-  return async function lead(path = cwd, visible = () => true) {
-    const session = crypto.randomUUID(), address = "t" + (++n);
-    const env = { CLAUDE_CODE_SESSION_ID: session, CLAUDE_CODE_ENTRYPOINT: "cli", HC_TERMINAL_ID: address, HC_TERMINAL_SOCKET: "local" };
-    const run = async () => ({ code: await visible() ? 0 : 1, out: JSON.stringify({ address, state: "live", status: "idle", parent: null,
-      foreground: { pid: process.ppid, name: "claude", cwd: path === "linked" ? peer : path, argv: ["claude"] } }) });
+  return async function lead(path = cwd) {
+    const session = crypto.randomUUID();
+    const env = { CLAUDE_CODE_SESSION_ID: session, CLAUDE_CODE_ENTRYPOINT: "cli" };
     const dir = path === "linked" ? peer : path;
-    const open = () => claudeSession(dir, { env, run, clock });
+    const open = () => claudeSession(dir, { env, clock });
     const hook = async data => hookResponse(await open(), { session_id: session, cwd: dir, ...data });
     const startup = await hook({ hook_event_name: "SessionStart", source: "startup" });
     const server = claudeProtocol(await open());
@@ -30,7 +28,7 @@ async function project() {
       if (r?.result && !r.result.isError) return JSON.parse(r.result.content[0].text);
     }
     const use = async (name, args = {}) => invoke(name, await approve(name, args) ?? args);
-    return { use, approve, invoke, tools, startup, close: server.close, end: () => hook({ hook_event_name: "SessionEnd" }) };
+    return { env, use, approve, invoke, tools, startup, close: server.close, end: () => hook({ hook_event_name: "SessionEnd" }) };
   };
 }
 
@@ -150,38 +148,30 @@ test("scope and wait length are bound to the approval and a missing run stays st
   expect(observed.selection.runs).toEqual([run]);
 });
 
-test("loss of foreground during a wait leaves the next presentation for the lead", async () => {
+test("a session that stops qualifying during a wait leaves the next presentation for the lead", async () => {
   const lead = await project(), sender = await lead();
-  let probe = () => true;
-  const owner = await lead("linked", () => probe());
+  const owner = await lead("linked");
   const { participant } = await owner.use("roster");
   const key = (await sender.use("roster")).key;
   const approved = await owner.approve("progress", { timeout_ms: 3000 });
-  let count = 0, letter;
-  probe = async () => {
-    if (++count === 1) return true;
-    letter = await sender.use("message", { key, to: participant, request: true, text: "Can I merge?" });
-    return false;
-  };
-  expect(await owner.invoke("progress", approved)).toBeUndefined();
-  probe = () => true;
-  expect(count).toBe(2);
+  const waiting = owner.invoke("progress", approved);
+  await Bun.sleep(100);
+  owner.env.CLAUDE_CODE_ENTRYPOINT = "sdk-cli";
+  const letter = await sender.use("message", { key, to: participant, request: true, text: "Can I merge?" });
+  expect(await waiting).toBeUndefined();
+  owner.env.CLAUDE_CODE_ENTRYPOINT = "cli";
   expect(await owner.invoke("progress", approved)).toBeUndefined();
   expect((await owner.use("progress")).messages.map(m => m.message_id)).toEqual([letter.message_id]);
 });
 
 test("an idle check reaches its timeout and closing a connection withdraws a pending wait", async () => {
   const lead = await project();
-  let started, checks = 0;
-  const owner = await lead("linked", () => { checks++; started?.(); return true; });
+  const owner = await lead("linked");
   const idle = await owner.use("progress", { runs: [], timeout_ms: 20 });
   expect(idle).toEqual({ workers: [], messages: [], missing: [], selection: { runs: [] } });
   const approved = await owner.approve("progress", { timeout_ms: 4000 });
-  const first = new Promise(resolve => { started = resolve; });
-  const before = checks;
   const wait = owner.invoke("progress", approved);
-  await first;
+  await Bun.sleep(100);
   await owner.close();
   expect(await wait).toBeUndefined();
-  expect(checks).toBe(before + 1);
 });

@@ -1190,7 +1190,7 @@ routr, one sent a question and the other replied. The first reply attempt was re
 reason. A later attempt succeeded. A question without a named channel went through another installed
 service. These checks did not establish how often either outcome occurs.
 
-### Claude Code leads outside herdr-core
+### Claude Code leads in any terminal
 
 On 2026-12-27 a local build ran with hooks and the server given to each invocation, a temporary routr
 state folder and no herdr or herdr-core variable in the environment: macOS arm64 with Claude Code 2.1.358
@@ -1202,11 +1202,22 @@ worktree joined, asked and answered each other, and a lead in a separate clone s
 one lead kept its address, enrolled a headless worker and answered its question. A `claude -p` run with the
 same hooks and server joined nothing and listed no team tool. On macOS a startup hook of a `claude -p` run
 saw the entrypoint as `sdk-cli`; the value was not read on Linux or Windows. It is the only difference
-routr can see between the two kinds of run outside herdr-core. A session started with the worker marker joined nothing. After quit and `--continue` the old
+routr can see between the two kinds of run. A session started with the worker marker joined nothing. After quit and `--continue` the old
 address was ended and the session had no tool. Two leads in one folder that cleared at the same moment each
 kept their own address. Each case ran once per system. The entrypoint value is not in Claude Code's
 documentation. Not exercised: a persistent registration on Linux and Windows, native child processes,
 and a terminal lost without a session end.
+
+On 2026-12-28 on macOS arm64, a local build that asks herdr-core nothing about a lead ran with Claude Code
+2.1.358 in a private herdr-core 0.1.23 server, with hooks and the server given to each invocation and a
+temporary routr state folder. A lead in a terminal with no parent joined. A lead in a terminal that another
+terminal had opened joined in a linked worktree, which earlier builds refused there; the two asked and
+answered each other, and the second kept its address across `/clear`. A lead inside tmux in a third terminal
+joined with both herdr-core variables in its environment and tmux as the terminal's foreground program,
+which earlier builds also refused. A `claude -p` run in a herdr-core terminal listed no team tool and joined
+nothing, and an interactive session started there with the worker marker joined nothing. All three leads
+were retired when they exited. Each case ran once, with named tool calls. No worker was launched by routr
+into a herdr-core terminal for this check: the marked session stood in for one.
 
 ### Persistent registration and session changes
 

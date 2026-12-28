@@ -243,11 +243,9 @@ function capacity() {
 async function routedMailbox() {
   const mailbox = capacity(), { cwd, clock } = mailbox;
   const session = crypto.randomUUID();
-  const env = { HC_TERMINAL_ID: "t7", HC_TERMINAL_SOCKET: "local", CLAUDE_CODE_SESSION_ID: session, CLAUDE_CODE_ENTRYPOINT: "cli" };
-  const run = async () => ({ code: 0, out: JSON.stringify({ address: "t7", state: "live", parent: null, status: "idle",
-    foreground: { cwd, pid: process.ppid, name: "claude", argv: ["claude"] } }) });
+  const env = { CLAUDE_CODE_SESSION_ID: session, CLAUDE_CODE_ENTRYPOINT: "cli" };
   participate(cwd, true, clock);
-  const open = () => claudeSession(cwd, { clock, env, run });
+  const open = () => claudeSession(cwd, { clock, env });
   const hook = async event => (await open()).hook({ cwd, session_id: session, ...event });
   await hook({ hook_event_name: "SessionStart", source: "startup" });
   const server = await (await open()).connect();

@@ -85,7 +85,7 @@ routr", or paste [INSTALL.md](INSTALL.md) into it: it uses the same command and 
 setting, and everything setup asks and writes, is in [docs/setup.md](docs/setup.md).
 Setup also registers local team hooks and a user MCP server for enabled, signed-in default Claude Code and Codex
 accounts. Fresh sessions in the same Git project can discover peers. A Claude Code lead started
-fresh in any terminal can join for lead dialogue; in a Herdr Core terminal, Core must confirm it. Codex gets project announcements after you review the commands in `/hooks`.
+fresh in any terminal can join for lead dialogue. Codex gets project announcements after you review the commands in `/hooks`.
 Use `routr setup --no-teams` to skip registration this time. [Local team settings](docs/contracts.md#local-team-settings)
 cover opting out by harness or project.
 

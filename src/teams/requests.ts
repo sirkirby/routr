@@ -135,8 +135,8 @@ export async function invokeRequest(project: Project, member: Verify, live: () =
   // Closing a shared stream cannot retire the session. Finish spending
   // its approval even after cancellation so another stream cannot reuse it.
   const permit = await spend(project, member, callId, call, shared ? undefined : signal);
-  // A foreground refusal spends the call as well. Do not wait on Core
-  // under the mailbox guard or extend the grant while waiting.
+  // A session that no longer qualifies spends the call as well. Never run
+  // that check under the mailbox guard or extend the grant while it runs.
   if (!permit) return;
   if (call.name === "reply_and_notify") {
     const { recipients, ...result } = await answerAndContinue(project, (s, now) => {
@@ -161,7 +161,7 @@ export async function invokeRequest(project: Project, member: Verify, live: () =
     if (!await current(true)) return;
     return start(call.args, () => current(false));
   }
-  // Concurrent inbox polls can occupy the guard across several foreground
+  // Concurrent inbox polls can occupy the guard across several session
   // checks. Retry this transaction only, with the original spent grant.
   return retryBusy(() => project.edit((s, now) => {
     const me = member(s, now);

@@ -9,7 +9,8 @@ A short history of what changed in each routr release, one line per change. Each
 
 [Full notes](docs/releases/v1.0.0.md)
 
-- Let Claude Code leads join local teams from any terminal on macOS, Linux and Windows. Herdr Core is no longer required, and still confirms sessions in its own terminals. (#344)
+- Use one rule for Claude Code leads in every terminal. routr no longer asks Herdr Core about a session, so a lead also joins from a terminal that another terminal opened or from tmux inside one. (#345)
+- Let Claude Code leads join local teams from any terminal on macOS, Linux and Windows. Herdr Core is no longer required. (#344)
 - Keep local worker dialogue across a verified Claude `/clear`, explain resume limits and let setup skip teams without cancelling other changes. Support group-writable Unix settings and check hook compatibility. (#343)
 - Keep full team inboxes readable, retire replaced workers and protect renamed servers during removal. (#340)
 - Register teams during full setup for enabled, signed-in default Claude Code and Codex accounts. Remember team opt-outs. (#339)
