@@ -250,15 +250,18 @@ test("a download still trickling at the backstop is stopped, and says it was the
   expect(readdirSync(dir)).toEqual(["routr"]);
 });
 
-test("a checksum mismatch after a streamed download changes nothing", async () => {
+test("a checksum mismatch after a streamed download, or no checksum for this platform, changes nothing", async () => {
   const { update } = await import("../../src/setup/update.ts");
   const dir = scratch("upd-sum"), self = join(dir, "routr"); writeFileSync(self, "OLD");
   const { fetchFn } = await slowRelease(5, 5, { sum: "0".repeat(64) });
-  const r = await update({ base: "http://fake.invalid/r", self, fetchFn, spawn: () => ({ status: 0, stdout: "" }), isStandalone: () => true });
-  expect(r).toMatchObject({ ok: false, updated: false });
-  expect(r.error).toContain("checksum mismatch");
-  expect(readFileSync(self, "utf8")).toBe("OLD");
-  expect(readdirSync(dir)).toEqual(["routr"]);
+  const unlisted = async (u) => (String(u).endsWith("SHA256SUMS") ? served(Buffer.from(`${"0".repeat(64)}  routr-another-platform\n`)) : fetchFn(u));
+  for (const from of [fetchFn, unlisted]) {
+    const r = await update({ base: "http://fake.invalid/r", self, fetchFn: from, spawn: () => ({ status: 0, stdout: "" }), isStandalone: () => true });
+    expect(r).toMatchObject({ ok: false, updated: false });
+    expect(r.error).toContain("checksum mismatch");
+    expect(readFileSync(self, "utf8")).toBe("OLD");
+    expect(readdirSync(dir)).toEqual(["routr"]);
+  }
 });
 
 // A fixed `${self}.download` opened with "w" followed a link to the binary itself, so a checksum mismatch

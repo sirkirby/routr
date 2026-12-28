@@ -149,7 +149,7 @@ test("cleanup --worker keeps a worktree that took the place of the one launch ma
   expect(w.run(["cleanup", "--worker", "r1"]).state).toBe("removed");
 }, 60000);
 
-test("a launch whose worktree git did not make leaves a branch of that name alone: it may be another command's", async () => {
+test("a launch taken back leaves a branch git did not make for it, which may be another command's, and its own once that holds a commit", async () => {
   const w = world(), g = repo(w), start = g("rev-parse", "HEAD");
   g("branch", "raced");
   const out = { warnings: [] };
@@ -158,6 +158,11 @@ test("a launch whose worktree git did not make leaves a branch of that name alon
   const none = { warnings: [] };
   await unmakeWorktree({ added: false, branch: "never", source: w.work, start, path: join(w.home, "wt"), files: [], dirs: [] }, none);
   expect(none.warnings).toEqual([]);
+  const path = join(w.home, "moved");
+  g("worktree", "add", "-q", "-b", "moved", path); g("-C", path, "commit", "-q", "--allow-empty", "-m", "work");
+  const work = g("rev-parse", "moved");
+  await unmakeWorktree({ added: true, branch: "moved", source: w.work, start, path, files: [], dirs: [] }, { warnings: [] });
+  expect([existsSync(path), g("rev-parse", "moved")]).toEqual([false, work]);
 });
 
 test("outside herdr, cleanup lists and removes worktrees through git, and says what it cannot see", () => {

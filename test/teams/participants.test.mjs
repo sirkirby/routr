@@ -152,4 +152,8 @@ test("group permissions never substitute for ownership or private team storage",
   const uid = process.getuid();
   expect(() => checkTeamAccess({ uid: uid + 1, mode: 0o700 }, "~/.local")).toThrow("own ~/.local");
   expect(() => checkTeamAccess({ uid, mode: 0o750 }, "teams", true)).toThrow("private");
+  const { api, file } = fixture();
+  api.join(alpha);
+  chmodSync(dirname(file), 0o755); // the team folder itself, opened to others since
+  expect(() => api.join(beta)).toThrow("private");
 });

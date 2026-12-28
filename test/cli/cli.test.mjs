@@ -1,7 +1,7 @@
 // the CLI: help, dispatch, versions, skill install, key set
 import { expect, test } from "bun:test";
 import { dirname, join } from "node:path";
-import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 
 import { COMMANDS } from "../../src/cli/command-table.ts";
 import { DESCRIPTION, formatCommandHelp, formatTopLevelHelp, formatUnknownUsage } from "../../src/cli/help.ts";
@@ -507,9 +507,12 @@ test("routr key set stores a piped key owner-only, never prints it, and refuses 
   expect(bad.exitCode).toBe(1);
   expect(readFileSync(file, "utf8")).toContain("0123456789abcdef");    // the earlier key is untouched
   // Cloudflare's two values, piped one per line, are merged in beside TypeSafe's key; a bad account ID writes nothing.
+  // A file others could read, as one made by hand can be, is owner-only once a key goes in.
+  chmodSync(file, 0o644);
   const cf = Bun.spawnSync(["bun", SCRIPT, "key", "set", "cloudflare", "--no-verify"], { env, stdin: Buffer.from("cf_test_0123456789abcdef\n0123456789ABCDEF0123456789ABCDEF\n") });
   expect(cf.exitCode).toBe(0);
   expect(cf.stdout.toString() + cf.stderr.toString()).not.toContain("cf_test_");
+  if (process.platform !== "win32") expect(statSync(file).mode & 0o777).toBe(0o600);
   expect(readFileSync(file, "utf8")).toBe("TYPESAFE_API_KEY=ts_test_0123456789abcdef\nCLOUDFLARE_API_TOKEN=cf_test_0123456789abcdef\nCLOUDFLARE_ACCOUNT_ID=0123456789abcdef0123456789abcdef\n");
   const named = Bun.spawnSync(["bun", SCRIPT, "key", "set", "cloudflare", "--no-verify"], { env, stdin: Buffer.from("CLOUDFLARE_ACCOUNT_ID=fedcba9876543210fedcba9876543210\nCLOUDFLARE_API_TOKEN=cf_next_0123456789abcdef\n") });
   expect(named.exitCode).toBe(0);                                         // NAME=value lines, in any order, replace in place

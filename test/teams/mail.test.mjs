@@ -67,6 +67,7 @@ test("workers only reach their own lead and an isolated reviewer receives no tea
   expect(api.inbox(worker(replacement))).toHaveLength(0);
   api.read(alpha, question.message_id);
   expect(() => api.message(alpha, { key: key(), reply_to: question.message_id, text: "answer" })).toThrow();
+  expect(send(beta, "project").recipients.map((r) => r.participant)).toEqual([a]); // leads only: not alpha's worker
 });
 
 test("bad input and an occupied temporary path leave the prior snapshot untouched", () => {

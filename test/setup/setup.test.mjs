@@ -806,6 +806,8 @@ test("routr uninstall keeps the user's data unless purged, removes only routr's 
   expect(existsSync(join(home, ".kiro/skills/routr-orchestrate")) || existsSync(join(home, ".agents/skills/routr-orchestrate"))).toBe(false);
   if (linked) expect(readFileSync(join(home, ".claude/skills/routr/SKILL.md"), "utf8")).toBe("mine"); // the developer's link and its target stay
   expect(JSON.parse(readFileSync(join(home, ".claude/settings.json"), "utf8"))).toEqual({ model: "opus" });
+  // The settings as they were are kept beside the file, as the prompt says.
+  expect(JSON.parse(readFileSync(join(home, ".claude/settings.json.bak-before-routr-uninstall"), "utf8")).statusLine.command).toBe("/x/routr statusline");
   if (linked) { expect(lstatSync(join(home, ".claude/settings.json")).isSymbolicLink()).toBe(true); expect(JSON.parse(readFileSync(settingsAt, "utf8"))).toEqual({ model: "opus" }); }
   expect(Bun.spawnSync([process.execPath, SCRIPT, "uninstall", "--yes", "--purge"], { env }).exitCode).toBe(0);
   expect(existsSync(join(home, ".config/routr"))).toBe(false);
@@ -815,7 +817,7 @@ test("routr uninstall keeps the user's data unless purged, removes only routr's 
 });
 
 test("routr uninstall stops while a headless worker is here, and --purge while a worktree a headless launch made is: it never deletes them unchecked", async () => {
-  const { uninstallPlan, leftovers } = await import("../../src/setup/uninstall.ts");
+  const { uninstall, uninstallPlan, leftovers } = await import("../../src/setup/uninstall.ts");
   const home = scratch("un-headless"), env = cliEnv(home);
   for (const d of [".config/routr", ".cache/routr", ".local/state/routr/s", ".local/state/routr/workers/rev1"]) mkdirSync(join(home, d), { recursive: true });
   writeFileSync(join(home, ".local/state/routr/workers/rev1/worker.json"), JSON.stringify({ format: 1, name: "rev1", kind: "claude", model: "m", cwd: home }));
@@ -863,8 +865,14 @@ test("routr uninstall stops while a headless worker is here, and --purge while a
   expect(readFileSync(join(tree, "work.txt"), "utf8")).toBe("uncommitted");
   expect(existsSync(join(home, ".local/state/routr"))).toBe(false);
   expect(existsSync(join(home, ".cache/routr"))).toBe(false);
-  // Once the worktree is finished too, --purge removes the rest.
+  // Once the worktree is finished too, --purge removes the rest: but not a worker launched since the plan was made (a
+  // person may answer the prompt minutes later), nor its worktree. The sender check runs between the plan and the removal.
   rmSync(tree, { recursive: true });
+  const late = join(home, ".local/state/routr/workers/late");
+  const launchMeanwhile = () => { for (const d of [late, tree]) mkdirSync(d, { recursive: true }); writeFileSync(join(tree, "work.txt"), "uncommitted"); return false; };
+  expect(await uninstall(["--yes", "--purge", "--json"], { home, binary: null, accounts: [], senderStatus: launchMeanwhile })).toMatchObject({ ok: false });
+  expect([existsSync(late), existsSync(join(tree, "work.txt"))]).toEqual([true, true]);
+  for (const d of [late, tree]) rmSync(d, { recursive: true });
   expect(run("uninstall", "--yes", "--purge").exitCode).toBe(0);
   expect(existsSync(join(home, ".local/share/routr"))).toBe(false);
 }, 30000);
