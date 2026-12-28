@@ -342,24 +342,30 @@ test("split UTF-8 stays intact while collecting harness output and settings reje
     expect(await run(process.execPath, ["-e", "process.stdout.write(Buffer.from([" + bytes + "]))"], { strictUtf8: true })).toBeNull();
 });
 
-test("a child the runtime ended inside its start is not waited for: a read is started again, an action keeps its exit code, anything else has no answer", async () => {
+test("a child the runtime ended inside its start is not waited for: it is started once more, unless its caller says it acts", async () => {
   // What Bun handed back on a busy macOS machine: the exit code already there, the streams closed, and no event after.
   const ended = () => Object.assign(new EventEmitter(), { exitCode: 0, signalCode: null, pid: 1, kill() {}, stdin: new PassThrough(), stdout: new PassThrough().destroy(), stderr: new PassThrough().destroy() });
   let starts = 0;
   const once = (...a) => (starts++ ? spawn(...a) : ended()), never = () => { starts++; return ended(); };
   const say = ["-e", "console.log('here')"], began = Date.now();
-  expect(await probe(process.execPath, say, { lost: "again", via: once })).toEqual({ out: "here\n", code: 0 });
+  expect(await probe(process.execPath, say, { via: once })).toEqual({ out: "here\n", code: 0 });
   expect(starts).toBe(2);
-  expect(await probe(process.execPath, say, { lost: "again", via: never })).toBeNull(); // once more, not for ever
+  starts = 0;
+  expect(await run(process.execPath, say, { via: once })).toBe("here\n");
+  expect(starts).toBe(2);
+  starts = 0;
+  expect([await probe(process.execPath, say, { via: never }), await run(process.execPath, say, { via: never }), starts]).toEqual([null, null, 4]); // once more, not for ever
+  starts = 0;
   expect(await probe("git", ["worktree", "add"], { lost: "code", separate: true, via: never })).toEqual({ out: "", err: "", code: 0 });
-  expect(await probe(process.execPath, say, { via: never })).toBeNull();
-  expect(await run(process.execPath, say, { via: never })).toBeNull();
+  expect(await probe(process.execPath, say, { lost: "none", via: never })).toBeNull();
+  expect(await run(process.execPath, say, { lost: "none", via: never })).toBeNull();
   expect(await run(process.execPath, say, { status: true, via: never })).toBe(0);
+  expect(starts).toBe(4); // a command that acts is never started twice
   expect(Date.now() - began).toBeLessThan(5000); // each limit is 8 or 15 seconds
   // One that has ended while its output is still open (something it started holds the pipe) is waited for, and started once.
   const open = () => { starts++; const c = ended(); c.stdout = new PassThrough(); setTimeout(() => { c.stdout.end("late\n"); c.emit("close", 0, null); }, 300); return c; };
   starts = 0;
-  expect(await probe(process.execPath, say, { lost: "again", via: open })).toEqual({ out: "late\n", code: 0 });
+  expect(await probe(process.execPath, say, { via: open })).toEqual({ out: "late\n", code: 0 });
   expect(await run(process.execPath, say, { via: open })).toBe("late\n");
   expect(starts).toBe(2);
 });

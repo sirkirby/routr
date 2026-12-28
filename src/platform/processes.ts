@@ -27,11 +27,11 @@ export const standalone = () => COMPILED;
 type Options = (SpawnOptions | SpawnSyncOptions) & { visible?: boolean; cwd?: string };
 type Start = { via?: typeof spawn; platform?: NodeJS.Platform; account?: Overlay | null };
 type Limits = { timeoutMs?: number; cwd?: string; account?: Overlay | null; maxBytes?: number; via?: typeof spawn };
-type Run = Limits & { strictUtf8?: boolean; input?: string; until?: (text: string) => boolean; env?: NodeJS.ProcessEnv; status?: boolean; exitZero?: boolean };
-// `lost`: what probe answers for a child the runtime finished inside the start (see `held` below). "again": start it
-// once more, for a command that only reads. "code": its exit code with no output, for a command that acts and whose
-// caller uses only that. Neither: no answer, at once.
-type Probe = Limits & { separate?: boolean; lost?: "again" | "code" };
+// `lost`: both runners collect what a command says, so a child the runtime ended inside its start (see `held` below)
+// is started once more. A command that acts must not be, and says which answer it takes instead: "none", no answer;
+// from probe "code", its exit code with no output. A caller of run that asked for `status` gets the exit code.
+type Run = Limits & { strictUtf8?: boolean; input?: string; until?: (text: string) => boolean; env?: NodeJS.ProcessEnv; status?: boolean; exitZero?: boolean; lost?: "none" };
+type Probe = Limits & { separate?: boolean; lost?: "code" | "none" };
 export type Result = { out: string; err?: string; code: number | null };
 export const startOptions = ({ visible = false, ...opts }: Options = {}) => ({ ...opts, windowsHide: !visible });
 // Start a process with those defaults: `start` as node's spawn, `startSync` as spawnSync, the command resolved on
@@ -270,7 +270,7 @@ export const selfCommand = (args: string[]) => standalone() ? [process.execPath,
 // `account`: as start takes it. `maxBytes`: more output than this (bytes) is no answer: null, and the process stopped.
 export function run(cmd: string, args: string[], opts: Run & { status: true; until?: never }): Promise<number | null>;
 export function run(cmd: string, args: string[], opts?: Run & { status?: false }): Promise<string | null>;
-export function run(cmd: string, args: string[], { input, strictUtf8 = false, timeoutMs = 8000, until, cwd, env, status = false, exitZero = false, account, maxBytes = 16 * 1024 * 1024, via }: Run = {}): Promise<string | number | null> {
+export function run(cmd: string, args: string[], { input, strictUtf8 = false, timeoutMs = 8000, until, cwd, env, status = false, exitZero = false, account, maxBytes = 16 * 1024 * 1024, via, lost }: Run = {}): Promise<string | number | null> {
   return new Promise((resolve) => {
     let out = "", bytes = 0, done = false, exited = false;
     const finish = (v: string | number | null) => { if (done) return; done = true; clearTimeout(timer); if (!exited) stop(child); resolve(v); };
@@ -280,7 +280,12 @@ export function run(cmd: string, args: string[], { input, strictUtf8 = false, ti
     child.on("error", () => finish(null));
     child.on("exit", () => { exited = true; });
     // Its exit code is still true; what it printed is not there to give.
-    if (held(child)) unheard(() => done || exited, () => { exited = true; finish(status ? child.exitCode : null); });
+    if (held(child)) unheard(() => done || exited, () => {
+      exited = true;
+      if (status || lost) return finish(status ? child.exitCode : null);
+      done = true; clearTimeout(timer);
+      resolve(run(cmd, args, { input, strictUtf8, timeoutMs, until, cwd, env, exitZero, account, maxBytes, via, lost: "none" }));
+    });
     // Pipe chunks can split a character. Settings returned to a harness
     // must also refuse invalid or truncated bytes instead of rewriting them.
     const decoder = new TextDecoder("utf-8", { fatal: strictUtf8, ignoreBOM: true });
@@ -318,9 +323,9 @@ export function probe(cmd: string, args: string[], { timeoutMs = 15000, cwd, sep
     if (held(child)) unheard(() => done || exited, () => {
       exited = true;
       if (lost === "code") return finish(separate ? { out: "", err: "", code: child.exitCode } : { out: "", code: child.exitCode });
-      if (lost !== "again") return finish(null);
+      if (lost) return finish(null);
       done = true; clearTimeout(timer);
-      resolve(probe(cmd, args, { timeoutMs, cwd, separate, account, maxBytes, via }));
+      resolve(probe(cmd, args, { timeoutMs, cwd, separate, account, maxBytes, via, lost: "none" }));
     });
     for (const stream of [child.stdout!, child.stderr!]) {
       const decoder = new TextDecoder("utf-8", { ignoreBOM: true });

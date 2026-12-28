@@ -128,9 +128,9 @@ export async function callHerdr(run: (args: string[], ms: number) => Promise<Her
   catch (e) { return { ...processFailure("herdr", args, "herdr_unreachable", fields(e).code === "ENOENT"), data: {} }; }
 }
 const gitReads = (args: string[]) => ["rev-parse", "status", "ls-files", "for-each-ref"].includes(args[0]) || args[0] === "worktree" && args[1] === "list";
-// For a git child lost inside its start (the process runner's `lost`): a read is started once more; an action ran,
-// and its exit code is all its caller uses.
-export const gitLost = (args: string[]) => (gitReads(args) ? "again" : "code");
+// For a git child lost inside its start (the process runner's `lost`): a read is started once more, as the runner
+// does unasked; an action ran, and its exit code is all its caller uses.
+export const gitLost = (args: string[]) => (gitReads(args) ? undefined : "code");
 export async function callGit(run: (dir: string, args: string[]) => Promise<{ code: number | null; out: string } | null>, dir: string, args: string[]) {
   let r;
   try { r = await run(dir, args); } catch {}
