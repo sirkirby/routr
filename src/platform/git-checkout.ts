@@ -21,11 +21,13 @@ export function gitDirectories(cwd: string, env = process.env, timeout?: number)
 export const gitOrigin = (cwd: string) => read(cwd, ["config", "--get", "remote.origin.url"]);
 export const gitBranch = (cwd: string) => read(cwd, ["symbolic-ref", "--quiet", "--short", "HEAD"]);
 
-// A trace label may go missing, so its reads stop at one second. A local address may not: the team server opens
-// the project once, and a read stopped then leaves that session without team tools. With the one-second limit,
-// two of these reads were stopped on a 4-core Windows 11 VM running two test suites side by side, where they took
-// up to 1.1 s (2026-12-28). Three seconds is the shortest time a harness gives one of routr's hooks.
-const PROJECT_READ_MS = 3000;
+// A trace label may go missing, so its reads stop at one second. A local address may not: a team server opens
+// the project once, and a read stopped then leaves that server without team tools for as long as it runs. With
+// the one-second limit, two of these reads were stopped on a 4-core Windows 11 VM running two test suites side
+// by side, where they took up to 1.1 s (2026-12-28). Two seconds fits twice inside the five seconds a harness
+// gives a hook (an enrolled worker's hook reads twice), once inside the three-second ones, and inside the three
+// seconds a status probe waits for a worker's holder, which this read blocks.
+const PROJECT_READ_MS = 2000;
 
 // A local address must follow the checkout on disk even inside a Git hook. Trace metadata still
 // describes Git as invoked by the user. Neither the remote nor the path alone identifies a local project.
