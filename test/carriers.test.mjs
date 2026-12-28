@@ -214,8 +214,8 @@ test("run and probe remove every harness's lead session names, in either case, w
     // so run need not wait for the child process's close event after receiving it.
     const keys = ["--no-env-file", "-e", `const names = new Set(${JSON.stringify([...names, "PATH"].map((k) => k.toUpperCase()))});
       console.log(JSON.stringify(process.env, (k, v) => !k || names.has(k.toUpperCase()) ? v : undefined));`];
-    const viaRun = JSON.parse(await run(process.execPath, keys, { timeoutMs: 15000, until: (out) => out.endsWith("\n") }));
-    const viaProbe = JSON.parse((await probe(process.execPath, keys)).out);
+    const viaRun = JSON.parse(await run(process.execPath, keys, { timeoutMs: 15000, until: (out) => out.endsWith("\n"), lost: "again" }));
+    const viaProbe = JSON.parse((await probe(process.execPath, keys, { lost: "again" })).out);
     for (const got of [viaRun, viaProbe]) {
       for (const k of Object.keys(lead)) expect(got).not.toHaveProperty(k);
       expect(got).toMatchObject(CONFIG_ENV);

@@ -357,7 +357,7 @@ export async function readCodexLive({ account = null, exec = run, fallback = acc
     { jsonrpc: "2.0", id: 2, method: "account/rateLimits/read", params: {} },
   ];
   let out, code;
-  try { out = await exec("codex", ["app-server"], { input: msgs.map((m) => JSON.stringify(m)).join("\n") + "\n", timeoutMs: 6000, until: (o) => /"id":2[,}][^\n]*\n/.test(o), ...(account ? { account: account.env } : {}) }); }
+  try { out = await exec("codex", ["app-server"], { input: msgs.map((m) => JSON.stringify(m)).join("\n") + "\n", timeoutMs: 6000, until: (o) => /"id":2[,}][^\n]*\n/.test(o), lost: "again", ...(account ? { account: account.env } : {}) }); }
   catch { code = "read_failed"; } // wait for the whole line, not the first bytes of it
   for (const line of (out ?? "").split("\n")) {
     try {

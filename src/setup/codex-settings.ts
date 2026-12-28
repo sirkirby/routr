@@ -16,8 +16,9 @@ export const codexCall: CodexCall = async (method, params) => {
     { id: 1, method: "initialize", params: { clientInfo: { name: "routr", version: "0" } } },
     { method: "initialized", params: {} }, { id: 2, method, params },
   ].map(o => JSON.stringify(o)).join("\n") + "\n";
+  // Only the read is sent twice (the runner's `lost`): a write that was taken and then sent again would be refused for its version.
   const response = await run(HARNESSES.codex.executable, ["app-server", "--stdio"], { input, strictUtf8: true, cwd: home(), timeoutMs: 10000,
-    until: out => /"id":\s*2[,}][^\n]*\n/.test(out) });
+    until: out => /"id":\s*2[,}][^\n]*\n/.test(out), ...(method === "config/read" ? { lost: "again" as const } : {}) });
   for (const line of (response ?? "").split("\n")) {
     if (!line) continue;
     const item = fields(JSON.parse(line));

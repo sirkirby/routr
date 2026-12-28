@@ -4,13 +4,13 @@ import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, rmdirSync } from
 import { basename, isAbsolute, join, relative } from "node:path";
 import { createHash } from "node:crypto";
 import { displayCommand } from "../cli/next.ts";
-import { callGit } from "./process-boundary.ts";
+import { callGit, gitLost } from "./process-boundary.ts";
 import { dropCopy } from "./worktree-copy.ts";
 import { ensureParent, folderId, realPath, WORKTREES_DIR, worktreeFolder } from "./state-files.ts";
 import { probe as runProbe } from "./processes.ts";
 
 // In routr's own folder, one per repository and branch, its branch new and starting at --base (or the checkout's HEAD).
-export const git = (dir: string, args: string[]) => callGit((d, a) => runProbe("git", ["-C", d, ...a], { timeoutMs: 20000, separate: true }), dir, args);
+export const git = (dir: string, args: string[]) => callGit((d, a) => runProbe("git", ["-C", d, ...a], { timeoutMs: 20000, separate: true, lost: gitLost(a) }), dir, args);
 const worktreePath = (source: string, branch: string) => join(WORKTREES_DIR(), `${basename(source)}-${createHash("sha1").update(source).digest("hex").slice(0, 8)}`, worktreeFolder(branch));
 // git's one-line answer, its line ending dropped and nothing else (a folder's name may end in a space).
 const line = (out: string) => out.replace(/\r?\n$/, "");

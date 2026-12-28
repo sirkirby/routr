@@ -26,9 +26,14 @@ export const standalone = () => COMPILED;
 // worker's runner) keeps that terminal's console, which a hidden start would take from it. Not measured on Windows.
 type Options = (SpawnOptions | SpawnSyncOptions) & { visible?: boolean; cwd?: string };
 type Start = { via?: typeof spawn; platform?: NodeJS.Platform; account?: Overlay | null };
-type Limits = { timeoutMs?: number; cwd?: string; account?: Overlay | null; maxBytes?: number };
-type Run = Limits & { strictUtf8?: boolean; input?: string; until?: (text: string) => boolean; env?: NodeJS.ProcessEnv; status?: boolean; exitZero?: boolean };
-type Probe = Limits & { separate?: boolean };
+type Limits = { timeoutMs?: number; cwd?: string; account?: Overlay | null; maxBytes?: number; via?: typeof spawn };
+// `lost`: what a runner answers for a child the runtime ended inside its start (see `held` below). Unsaid: no answer,
+// at once, and from run the exit code when `status` asked for it. "again": the command is started once more, within
+// the time the first start left. Only for a command that changes nothing and that nothing counts: a harness's usage
+// read is not one (Kiro's makes a session, Grok's is promised once a call, Claude's is checked before each start).
+// "code", from probe: the exit code with no output, for a command that acts and whose caller uses only that.
+type Run = Limits & { strictUtf8?: boolean; input?: string; until?: (text: string) => boolean; env?: NodeJS.ProcessEnv; status?: boolean; exitZero?: boolean; lost?: "again" };
+type Probe = Limits & { separate?: boolean; lost?: "again" | "code" };
 export type Result = { out: string; err?: string; code: number | null };
 export const startOptions = ({ visible = false, ...opts }: Options = {}) => ({ ...opts, windowsHide: !visible });
 // Start a process with those defaults: `start` as node's spawn, `startSync` as spawnSync, the command resolved on
@@ -184,6 +189,15 @@ export function windowsCommand(cmd: string, args: string[] = [], { env = process
 // only the child is killed, and not through here. `via` and `after` are test seams.
 const KILL_GRACE_MS = 2000;
 const alive = (child: ChildProcess) => child.exitCode == null && child.signalCode == null;
+// A child that comes back from its start already ended, its output streams already closed. Node never does this:
+// an exit is told on a later turn, after the caller has put its listeners on. Bun 1.4.3 on macOS can, when this
+// process was held up for the child's whole life: no event follows and what the child printed is gone (2026-12-28,
+// three-core machines running three test workers: 6 children in 176 runs of the test suite, each gone with exit
+// code 0 and no event seconds later; for the 3 looked at as the start returned, the code was there and the output
+// stream ended and destroyed). One whose stream is still open is not this: it is waited for as any child is.
+// `unheard` gives the events one moment to come all the same, then hands the child over as lost.
+const held = (child: ChildProcess) => !alive(child) && [child.stdout, child.stderr].every((s) => !s || s.destroyed);
+const unheard = (heard: () => boolean, lost: () => void) => { later(100, () => { if (!heard()) lost(); }); };
 const later = (ms: number, fn: () => void) => { const t = setTimeout(fn, ms); t.unref?.(); return t; };
 // Children still owed their last kill, and the taskkills still running for them. The grace timers are unref'd, and
 // usage and doctor call process.exit right after printing, so a timer alone never fired there and a child that
@@ -258,15 +272,24 @@ export const selfCommand = (args: string[]) => standalone() ? [process.execPath,
 // `account`: as start takes it. `maxBytes`: more output than this (bytes) is no answer: null, and the process stopped.
 export function run(cmd: string, args: string[], opts: Run & { status: true; until?: never }): Promise<number | null>;
 export function run(cmd: string, args: string[], opts?: Run & { status?: false }): Promise<string | null>;
-export function run(cmd: string, args: string[], { input, strictUtf8 = false, timeoutMs = 8000, until, cwd, env, status = false, exitZero = false, account, maxBytes = 16 * 1024 * 1024 }: Run = {}): Promise<string | number | null> {
+export function run(cmd: string, args: string[], { input, strictUtf8 = false, timeoutMs = 8000, until, cwd, env, status = false, exitZero = false, account, maxBytes = 16 * 1024 * 1024, via, lost }: Run = {}): Promise<string | number | null> {
   return new Promise((resolve) => {
     let out = "", bytes = 0, done = false, exited = false;
     const finish = (v: string | number | null) => { if (done) return; done = true; clearTimeout(timer); if (!exited) stop(child); resolve(v); };
+    const began = Date.now();
     let child: ChildProcess;
-    try { child = start(cmd, args, { stdio: ["pipe", "pipe", "ignore"], env: harnessEnv(env), ...(cwd ? { cwd } : {}) }, { account }); } catch { return resolve(null); }
+    try { child = start(cmd, args, { stdio: ["pipe", "pipe", "ignore"], env: harnessEnv(env), ...(cwd ? { cwd } : {}) }, { account, via }); } catch { return resolve(null); }
     const timer = setTimeout(() => finish(null), timeoutMs);
     child.on("error", () => finish(null));
     child.on("exit", () => { exited = true; });
+    // Its exit code is still true; what it printed is not there to give.
+    if (held(child)) unheard(() => done || exited, () => {
+      exited = true;
+      const left = timeoutMs - (Date.now() - began);
+      if (status || lost !== "again" || left <= 0) return finish(status ? child.exitCode : null);
+      done = true; clearTimeout(timer);
+      resolve(run(cmd, args, { input, strictUtf8, timeoutMs: left, until, cwd, env, exitZero, account, maxBytes, via }));
+    });
     // Pipe chunks can split a character. Settings returned to a harness
     // must also refuse invalid or truncated bytes instead of rewriting them.
     const decoder = new TextDecoder("utf-8", { fatal: strictUtf8, ignoreBOM: true });
@@ -292,15 +315,24 @@ export function run(cmd: string, args: string[], { input, strictUtf8 = false, ti
 // `separate: true` keeps stderr out of `out`, in `err`: for output that is parsed (cleanup's `git status -z`).
 // `account`: as start takes it. `maxBytes`, when given: more output than this on both streams together is no answer:
 // null, and the process stopped (as run's).
-export function probe(cmd: string, args: string[], { timeoutMs = 15000, cwd, separate = false, account, maxBytes = Infinity }: Probe = {}): Promise<Result | null> {
+export function probe(cmd: string, args: string[], { timeoutMs = 15000, cwd, separate = false, account, maxBytes = Infinity, lost, via }: Probe = {}): Promise<Result | null> {
   return new Promise((resolve) => {
     let out = "", err = "", bytes = 0, done = false, exited = false, child: ChildProcess;
+    const began = Date.now();
     const over = (d: Buffer) => { bytes += d.length; if (bytes <= maxBytes) return false; finish(null); return true; };
     const finish = (v: Result | null) => { if (done) return; done = true; clearTimeout(timer); if (!exited) stop(child); resolve(v); };
-    try { child = start(cmd, args, { stdio: ["ignore", "pipe", "pipe"], env: harnessEnv(), ...(cwd ? { cwd } : {}) }, { account }); } catch { return resolve(null); }
+    try { child = start(cmd, args, { stdio: ["ignore", "pipe", "pipe"], env: harnessEnv(), ...(cwd ? { cwd } : {}) }, { account, via }); } catch { return resolve(null); }
     const timer = setTimeout(() => finish(null), timeoutMs);
     child.on("error", () => finish(null));
     child.on("exit", () => { exited = true; });
+    if (held(child)) unheard(() => done || exited, () => {
+      exited = true;
+      if (lost === "code") return finish(separate ? { out: "", err: "", code: child.exitCode } : { out: "", code: child.exitCode });
+      const left = timeoutMs - (Date.now() - began);
+      if (lost !== "again" || left <= 0) return finish(null);
+      done = true; clearTimeout(timer);
+      resolve(probe(cmd, args, { timeoutMs: left, cwd, separate, account, maxBytes, via }));
+    });
     for (const stream of [child.stdout!, child.stderr!]) {
       const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
       const append = (text: string) => { if (separate && stream === child.stderr) err += text; else out += text; };
