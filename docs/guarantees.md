@@ -1061,10 +1061,10 @@ retry records retained as needed to prevent replay. No background timer removes 
 The endpoints send no team records to the decision model, ledger, telemetry or OpenTelemetry. A harness can
 retain what it reads, including tool results, under its own policies.
 
-An orderly disconnection marks the inbox unavailable. A verified replacement on the same terminal and session
-can wait for the old server to detach within the startup deadline, then reopen the inbox with fresh approvals. A crash or an unwritable project snapshot can leave stale presence.
-A Claude lead that runs `/clear` becomes unavailable until the matching start on the same foreground
-process and terminal. The surviving server can keep the address, correspondence and worker ownership.
+An orderly disconnection marks the inbox unavailable. A verified replacement in the same process and session
+(and the same herdr-core terminal, where there is one) can wait for the old server to detach within the startup deadline, then reopen the inbox with fresh approvals. A crash or an unwritable project snapshot can leave stale presence.
+A Claude lead that runs `/clear` becomes unavailable until the matching start in the same Claude Code
+process and checkout, which herdr-core must also confirm in its own terminals. The surviving server can keep the address, correspondence and worker ownership.
 Each call needs fresh approval. A late or unmatched start cannot claim the inbox.
 
 The project snapshot is limited to 8 MiB. New mail leaves room for the first tool approval
@@ -1089,7 +1089,9 @@ contents and sending an answer are separate operations. A message grants no perm
 ### Worker participation
 
 Only a verified lead's `launch_worker` call requests enrollment. Ordinary CLI launches keep their usual
-backend and do not join. The team tool uses the normal dispatch advice, worktree, sign-in, launch record
+backend and enroll no worker. The workers they start carry the worker marker and cannot be leads, except in a pane you
+named with `--pane` or an agent taken over there: routr sets nothing in that pane's environment, so a Claude Code
+session there is unmarked and can join as a lead of its own, like any session you start yourself. The team tool uses the normal dispatch advice, worktree, sign-in, launch record
 and subscription checks. The launch itself has the same ledger and optional export behavior as ordinary launch.
 Its tool arguments, approval and team correspondence stay out of those records.
 Each reservation attempt checks that the lead still has the hook that approved the launch.

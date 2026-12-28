@@ -72,6 +72,8 @@ settings file. If it reports a config mismatch, dispatch again with those settin
 does not stand in for a fresh dispatch. Pass no `--pane` where the settings list more than one
 account of the harness, except in routr's own rerun: an existing pane keeps its own shell's environment, so the worker could
 run on another account (launch refuses it for an extra account, and cannot see it for the harness's own name).
+A Claude Code worker in a `--pane` you name also has no worker marker: with local teams on it can join as a lead of
+its own. Let routr split the pane when the roster should show leads only.
 `--name` is the worker's name for as long as it exists, and what every later command takes: launch refuses a name a
 worker still holds. Finish that worker first (`routr cleanup --worker <name>`), or choose another name.
 

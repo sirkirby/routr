@@ -743,3 +743,26 @@ test("a session in a terminal Core does not manage joins on the harness's eviden
   expect(mail()).toBeUndefined();
   expect(asked).toBe(0);
 });
+
+test("a hook and a server that disagree about a Core terminal never pair, and empty names mean no Core terminal", async () => {
+  const { open, env, start, end, api } = await setup();
+  const { HC_TERMINAL_ID, HC_TERMINAL_SOCKET, ...plain } = env;
+  const before = api.roster(alpha).length;
+  // The route covers the terminal's name: neither half-pair can spend the other's startup.
+  expect(await (await open({ env: plain })).hook(start)).toBe("startup");
+  expect(await (await open()).connect()).toBeUndefined();
+  expect(await (await open({ env: plain })).connect()).toBeDefined();
+  await (await open({ env: plain })).hook(end);
+  const second = crypto.randomUUID(), at = (base) => open({ env: { ...base, CLAUDE_CODE_SESSION_ID: second } });
+  expect(await (await at(env)).hook({ ...start, session_id: second })).toBe("startup");
+  expect(await (await at(plain)).connect()).toBeUndefined();
+  expect(api.roster(alpha)).toHaveLength(before);
+  expect(await (await at(env)).connect()).toBeDefined();
+  await (await at(env)).hook({ ...end, session_id: second });
+  // An exported empty name is how the rest of routr reads "not in a Core terminal" too.
+  const empty = { ...plain, HC_TERMINAL_ID: "", HC_TERMINAL_SOCKET: "", CLAUDE_CODE_SESSION_ID: crypto.randomUUID() };
+  const fresh = { ...start, session_id: empty.CLAUDE_CODE_SESSION_ID };
+  expect(await (await open({ env: empty, run: async () => { throw new Error("asked"); } })).hook(fresh)).toBe("startup");
+  for (const half of [{ HC_TERMINAL_ID }, { HC_TERMINAL_SOCKET }]) expect(await open({ env: { ...empty, ...half } })).toBeUndefined();
+  expect(await (await open({ env: empty })).connect()).toBeDefined();
+});
