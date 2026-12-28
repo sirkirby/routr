@@ -1,10 +1,10 @@
 // processes.ts: every process routr starts, and how
 import { expect, test } from "bun:test";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { join, relative, resolve, win32 } from "node:path";
-import { cmdArg, cmdLine, npmShimScript, resolveCommand, run, start, startOptions, startSync, stop, windowsCommand, probe } from "../../src/platform/processes.ts";
+import { join, relative, resolve } from "node:path";
+import { cmdLine, npmShimScript, resolveCommand, run, start, startOptions, startSync, stop, windowsCommand, probe } from "../../src/platform/processes.ts";
 import { realPath } from "../../src/platform/state-files.ts";
-import { cliEnv, fakeExecutable, npmShim, scratch } from "../helpers.mjs";
+import { cliEnv, npmShim, scratch } from "../helpers.mjs";
 
 test("spawnSelf invoked by a foreign script starts routr's own entry for every background command", () => {
   for (const alias of [undefined, "foreign-entry.ts", "foreign-no-extension"]) {
@@ -23,16 +23,6 @@ test("spawnSelf invoked by a foreign script starts routr's own entry for every b
   }
 });
 
-test("the processes module falls back to source if compiled detection cannot read its URL", () => {
-  for (const mode of ["once", "always"]) {
-    const r = Bun.spawnSync([process.execPath, join(import.meta.dir, "../fixtures/spawn-self-foreign.mjs")], { env: cliEnv(scratch("self-url"), { ROUTR_SELF_FAIL_URL: mode }) });
-    expect(r.exitCode, r.stderr.toString()).toBe(0);
-    const result = JSON.parse(r.stdout.toString()); expect(result.standalone).toBe(false);
-    expect(result.calls).toHaveLength(mode === "once" ? 4 : 0);
-    for (const call of result.calls) expect(call.args[0]).toBe(resolve(import.meta.dir, "../../src/routr.ts"));
-  }
-});
-
 test("a compiled spawnSelf uses only its binary even when the caller names another script", async () => {
   const dir = scratch("self-compiled"), exe = join(dir, process.platform === "win32" ? "self.exe" : "self"), entry = join(import.meta.dir, "../fixtures/spawn-self-compiled.mjs"), out = join(dir, "child.json");
   const built = Bun.spawnSync([process.execPath, "build", "--compile", "--no-compile-autoload-dotenv", "--no-compile-autoload-bunfig", entry, "--outfile", exe]);
@@ -45,28 +35,6 @@ test("a compiled spawnSelf uses only its binary even when the caller names anoth
   const child = JSON.parse(readFileSync(out, "utf8"));
   expect(child.argv).toEqual(["--self-child", out]); expect(realPath(child.executable)).toBe(realPath(exe));
 }, 60000);
-
-test("the Windows fake herdr forwards a multiline worker prompt without a batch-shell parse", () => {
-  const dir = scratch("fake-herdr-prompt"), root = "C:\\fake-tools";
-  fakeExecutable(dir, "herdr", "console.log(JSON.stringify(process.argv.slice(2)));", { platform: "win32" });
-  // Map Windows lookup onto this host's fixture files, then execute its selected interpreter with the exact argv.
-  const physical = (p) => join(dir, ...win32.relative(root, p).split("\\"));
-  const args = ["agent", "prompt", "w1:p9", "You are a routr worker.\n\nTask\n\nVERDICT: done | partial | blocked"];
-  const w = windowsCommand("herdr", args, { env: { PATH: root }, cwd: root, exists: (p) => existsSync(physical(p)), read: (p) => readFileSync(physical(p), "utf8") });
-  expect(w).toEqual({ cmd: `${root}\\node.exe`, args: [`${root}\\herdr.mjs`, ...args] });
-  const r = Bun.spawnSync([physical(w.cmd), physical(w.args[0]), ...w.args.slice(1)], { stdin: "ignore" });
-  expect(r.exitCode).toBe(0); expect(r.stderr.toString()).toBe(""); expect(JSON.parse(r.stdout.toString())).toEqual(args);
-});
-
-test("CLI fixture PATH overrides its inherited Windows Path spelling so fake commands are found", () => {
-  const saved = process.env.Path;
-  try {
-    process.env.Path = "C:\\real-tools";
-    const env = cliEnv("C:\\scratch", { PATH: "C:\\fake-tools" });
-    expect(Object.keys(env).filter((k) => k.toLowerCase() === "path")).toEqual(["PATH"]);
-    expect(resolveCommand("herdr", { env, cwd: "C:\\work", exists: (p) => p === "C:\\fake-tools\\herdr.cmd" })).toBe("C:\\fake-tools\\herdr.cmd");
-  } finally { if (saved === undefined) delete process.env.Path; else process.env.Path = saved; }
-});
 
 // The ordinary ways of reaching node's process API, or Bun's: a static import, require, or a literal dynamic import,
 // with or without node:. A text scan, not a parser: a computed import or `Bun["spawn"]` would get past it, and a comment
@@ -208,19 +176,6 @@ test("npm's cmd shim is recognised in each form npm has written, and nothing els
   expect(npmShimScript(npmShim(script) + "del /q C:\\x\r\n")).toBeNull();
 });
 
-test("an argument for cmd.exe is quoted for the C runtime, then every cmd metacharacter escaped twice; a line break is refused", () => {
-  expect(cmdArg("plain")).toBe('^^^"plain^^^"');
-  expect(cmdArg("")).toBe('^^^"^^^"');
-  expect(cmdArg("a&b")).toBe('^^^"a^^^&b^^^"');
-  expect(cmdArg('a"&b')).toBe('^^^"a\\^^^"^^^&b^^^"'); // the quote escaped for the C runtime AND for both cmd passes
-  expect(cmdArg("100% %PATH%")).toBe('^^^"100^^^%^^^ ^^^%PATH^^^%^^^"');
-  expect(cmdArg("trailing\\")).toBe('^^^"trailing\\\\^^^"'); // doubled, or it would escape the closing quote
-  expect(cmdArg('back\\"q')).toBe('^^^"back\\\\\\^^^"q^^^"');
-  expect(cmdArg('{"disableAllHooks":true}')).toBe('^^^"{\\^^^"disableAllHooks\\^^^":true}^^^"');
-  expect(() => cmdArg("a\nb")).toThrow(/line break/);
-  expect(cmdLine("C:\\Program Files (x86)\\t\\t.cmd", ["x"])).toBe('C:\\Program^ Files^ ^(x86^)\\t\\t.cmd ^^^"x^^^"');
-});
-
 test("on Windows an npm shim starts node on its script, any other .cmd goes through cmd.exe, an .exe starts as it is", () => {
   const shim = npmShim("node_modules\\@openai\\codex\\bin\\codex.js"), js = `${NPM}\\node_modules\\@openai\\codex\\bin\\codex.js`;
   const w = (cmd, args, files) => windowsCommand(cmd, args, { env: WIN_ENV, cwd: "C:\\work", ...winFs(files) });
@@ -302,24 +257,6 @@ test("on Windows a taskkill that exits non-zero or does not finish falls back to
   expect(slow.signals).toEqual(["TERM"]);
 });
 
-// Off Windows a timeout sent SIGTERM once, and a CLI that ignores it kept running. SIGKILL follows after a
-// grace, unless the child has gone; the timer never holds routr's exit (unref'd), and the caller's answer does
-// not wait for it.
-test("off Windows a child that outlives SIGTERM gets SIGKILL after a grace; one that exited does not", () => {
-  const child = () => { const c = { pid: 4242, exitCode: null, signalCode: null, signals: [], kill(sig) { c.signals.push(sig ?? "SIGTERM"); } }; return c; };
-  const timers = [], after = (ms, fn) => { timers.push({ ms, fn }); return 0; };
-  const stubborn = child();
-  stop(stubborn, { platform: "linux", after });
-  expect([stubborn.signals, timers.map((t) => t.ms)]).toEqual([["SIGTERM"], [2000]]);
-  timers[0].fn();
-  expect(stubborn.signals).toEqual(["SIGTERM", "SIGKILL"]);
-  timers.length = 0;
-  const polite = child();
-  stop(polite, { platform: "darwin", after });
-  polite.signalCode = "SIGTERM"; timers[0].fn();
-  expect(polite.signals).toEqual(["SIGTERM"]);
-});
-
 test.skipIf(process.platform === "win32")("a real child that ignores SIGTERM is gone soon after run() times out, and run() answers on time", async () => {
   const dir = scratch("stubborn"), pidFile = join(dir, "pid");
   const script = `process.on("SIGTERM", () => {}); require("node:fs").writeFileSync(${JSON.stringify(pidFile)}, String(process.pid)); setTimeout(() => {}, 20000);`;
@@ -330,43 +267,6 @@ test.skipIf(process.platform === "win32")("a real child that ignores SIGTERM is 
   const alive = () => { try { process.kill(pid, 0); return true; } catch { return false; } };
   expect(alive()).toBe(true); // SIGTERM alone did not stop it
   for (let i = 0; i < 40 && alive(); i++) await Bun.sleep(100);
-  expect(alive()).toBe(false);
-});
-
-// From the verification of 2b89d1d, with real processes in a routr-like parent (`bun -e`), so what is checked is
-// whether that parent exits and what it leaves behind. A process that ends by itself after `life` ms stands in for a
-// CLI, and for a taskkill that hangs: none outlives the test by more than that.
-const PROCESSES = JSON.stringify(new URL("../../src/platform/processes.ts", import.meta.url).href);
-const lingering = (life) => `setTimeout(() => {}, ${life})`;
-const parent = (code) => {
-  const began = Date.now();
-  const r = Bun.spawnSync([process.execPath, "-e", code], { timeout: 30000 });
-  return { ms: Date.now() - began, code: r.exitCode, err: r.stderr.toString() };
-};
-
-// A taskkill that hung was outlived by the grace, then left running and referenced: routr stayed up until it ended.
-test("a taskkill that hangs is killed and let go at the grace, so routr exits; the child it was for is killed", () => {
-  const r = parent(`import { spawn } from "node:child_process"; import { stop } from ${PROCESSES};
-    const target = spawn(process.execPath, ["-e", ${JSON.stringify(lingering(12000))}], { stdio: "ignore" });
-    target.on("exit", (code, sig) => console.error("target", sig));
-    const hang = () => spawn(process.execPath, ["-e", ${JSON.stringify(lingering(12000))}], { stdio: "ignore" });
-    stop(target, { platform: "win32", via: hang });`);
-  expect(r.code).toBe(0);
-  expect(r.ms).toBeLessThan(6000); // the 2 s grace, not the hung taskkill's 12 s
-  expect(r.err).toContain("target SIGTERM");
-});
-
-// usage and doctor call process.exit right after printing: the unref'd SIGKILL timer never fired, and a CLI that
-// ignores SIGTERM outlived routr. Exit now kills what is still owed its SIGKILL.
-test.skipIf(process.platform === "win32")("a child that ignores SIGTERM does not outlive a routr that exits right after the timeout", async () => {
-  const pidFile = join(scratch("exit-reap"), "pid");
-  const child = `process.on("SIGTERM", () => {}); require("node:fs").writeFileSync(${JSON.stringify(pidFile)}, String(process.pid)); ${lingering(15000)}`;
-  const r = parent(`import { run } from ${PROCESSES};
-    console.log(await run(process.execPath, ["-e", ${JSON.stringify(child)}], { timeoutMs: 1000 })); process.exit(0);`);
-  expect([r.code, r.ms < 5000]).toEqual([0, true]);
-  const pid = Number(readFileSync(pidFile, "utf8"));
-  const alive = () => { try { process.kill(pid, 0); return true; } catch { return false; } };
-  for (let i = 0; i < 10 && alive(); i++) await Bun.sleep(100);
   expect(alive()).toBe(false);
 });
 

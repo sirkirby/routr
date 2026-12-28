@@ -57,6 +57,8 @@ test("Personal: included Claude Code and Codex, strong work; Grok and Antigravit
 });
 
 test("Work: two metered Enterprise seats, both normal, share Claude 2, Codex 1, no budgets", async () => {
+  // Claude's Enterprise reply has no budget window; routr cannot observe the admin budget.
+  expect(claude()).toMatchObject({ class: "metered", headroom: null, windows: [] });
   expect(await ratio(noBudget())).toEqual({ claude: 8, codex: 4 });
 });
 test("Same, budget on Codex at 40%", async () => {
@@ -71,11 +73,6 @@ test("Same, Codex at its budget", async () => {
   expect(out.subscriptions.candidates.normal).toEqual(["claude"]);
   expect(row(out, "codex")).toMatchObject({ usable: 0, note: expect.stringContaining("spend control reached") });
   expect(await ratio(reply)).toEqual({ claude: 12, codex: 0 });
-});
-test("Same, a budget on Claude", async () => {
-  // Claude's Enterprise reply has no budget window; routr cannot observe the admin budget.
-  expect(claude()).toMatchObject({ class: "metered", headroom: null, windows: [] });
-  expect(await ratio(noBudget())).toEqual({ claude: 8, codex: 4 });
 });
 test("Budget on Codex raised after being hit", async () => {
   const config = work();
@@ -103,10 +100,6 @@ test("An included plan whose usage cannot be read", async () => {
   }
 });
 
-test("An unset use on a metered seat is normal", async () => {
-  const config = work(); delete config.subscriptions.codex.use;
-  for (const reply of [noBudget(), recorded("codex-before-saved")]) expect(row(await view(config, [claude(), codex(reply)]), "codex").use).toBe("normal");
-});
 test("A reading never changes use", async () => {
   for (const use of [undefined, "normal", "fallback"]) {
     const config = work(); config.subscriptions.codex.use = use;

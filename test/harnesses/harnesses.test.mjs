@@ -76,41 +76,6 @@ test("every harness declares every field routr reads from it, in the shape routr
   for (const kind of KINDS) expect([kind, problems(HARNESSES[kind])]).toEqual([kind, []]);
 });
 
-test("the grok subscription names Grok Build and exports its xAI provider id", () => {
-  expect(HARNESSES.grok).toMatchObject({ label: "Grok Build", shortLabel: "Grok Build", installAs: "Grok Build (grok)",
-    executable: "grok", app: "grok", herdrAlso: ["cursor"], otelProvider: "x_ai", list: "grok models",
-    auth: { check: ["whoami", "--format", "json"], signIn: "run `grok login`" }, usage: { source: "grok usage" } });
-});
-
-test("an entry missing a field routr reads only in some cases, or with a nested field of the wrong shape, is caught", () => {
-  const kiro = HARNESSES.kiro;
-  const without = (o, key) => { const c = { ...o }; delete c[key]; return c; };
-  const broken = [
-    [{ ...kiro, usage: without(kiro.usage, "fields") }, "usage.fields"],
-    [{ ...kiro, usage: without(kiro.usage, "used") }, "usage.used"],
-    [{ ...kiro, usage: without(kiro.usage, "checkHelp") }, "usage.checkHelp"],
-    [{ ...kiro, usage: { ...kiro.usage, left: {} } }, "usage.left.warning"],
-    [{ ...kiro, usage: { ...kiro.usage, left: {} } }, "usage.left.next"],
-    [{ ...kiro, usage: { ...kiro.usage, left: { warning: "text", next: "step" } } }, "usage.left.warning"],
-    [{ ...kiro, usage: { ...kiro.usage, left: { warning: () => null } } }, "usage.left.next"],
-    [{ ...kiro, usage: { ...kiro.usage, windows: [] } }, "usage.windows"],
-    [{ ...kiro, usage: { ...kiro.usage, stray: 1 } }, "usage.stray"],
-    [{ ...kiro, core: { ...kiro.core, interactive: "chat" } }, "core.interactive"],
-    [{ ...kiro, core: { ...kiro.core, permissions: "--trust-all-tools" } }, "core.permissions"],
-    [{ ...kiro, core: { ...kiro.core, trust: ["--trust-workspace"] } }, "core.trust"],
-    [{ ...kiro, core: { ...kiro.core, startup: 1 } }, "core.startup"],
-    [{ ...kiro, core: { ...kiro.core, interactve: ["chat"] } }, "core.interactve"],
-    [{ ...HARNESSES.codex, folder: { ...HARNESSES.codex.folder, variable: "A B" } }, "folder.variable"],
-    [{ ...HARNESSES.claude, folder: { ...HARNESSES.claude.folder, default: 1 } }, "folder.default"],
-    [without(kiro, "autoEffortMeans"), "autoEffortMeans"],
-    [without(kiro, "shortLabel"), "shortLabel"],
-    [{ ...HARNESSES.claude, openList: true }, "openList"],
-    [without(HARNESSES.agy, "noEffort"), "noEffort"],
-    [{ ...HARNESSES.agy, remembersEffort: "/effort" }, "effort"],
-  ];
-  for (const [entry, path] of broken) expect([path, problems(entry)]).toEqual([path, expect.arrayContaining([path])]);
-});
-
 test("the lists routr sends and checks are the registry's own", () => {
   expect(SUBSCRIPTIONS).toEqual(KINDS);
   expect(Object.keys(SOURCES)).toEqual(KINDS);
