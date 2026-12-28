@@ -208,7 +208,7 @@ necessary `@ts-expect-error` on the same line. Never disable checking for a file
 
 Run `bun run adoption` to check the whole working tree under `src/`, including new files. It verifies module
 extensions, inclusion in the TypeScript project and suppression directives. It reports executable modules
-and declarations separately by directory. CI runs it on pull requests and pushes to main.
+and declarations separately by directory. CI runs it with the tests.
 
 ## Building and releasing
 
@@ -231,7 +231,7 @@ own PR, so a change in Bun's behaviour shows in that PR's tests apart from any o
 those flags, Bun still loads a `.env` and `bunfig.toml` from the folder you run it in, so routr there does not see the
 environment the release binary sees.
 
-Merging to `main` only runs the tests. **A release happens when a version tag is pushed, and only then:**
+Merging to `main` releases nothing. **A release happens when a version tag is pushed, and only then:**
 
     git tag -a vX.Y.Z <commit> -m "routr vX.Y.Z" && git push origin refs/tags/vX.Y.Z
 
@@ -287,13 +287,15 @@ The last command is `bun test` with 30 seconds for each test that sets no limit 
 routr several times over, and a slow machine takes longer than Bun's own 5 seconds to do it; Bun reads a limit for
 the whole suite from the command line only. A test asserts how long something took only where the time is what it tests.
 
-Test files run side by side, each in its own process, so the suite takes about as long as its slowest file. A file
-shares nothing with another: its own throwaway folders, no fixed port, nothing left in the environment.
+Test files run side by side in as many worker processes as the machine has cores, each file on its own. With
+enough cores the suite takes about as long as its slowest file. A file shares nothing with another: its own
+throwaway folders, a listening port the system picks, nothing left in the environment.
 `test/timings.json` holds how long each file took, and only decides which start first; refresh it with
 `bun run test --update-timings` when a file's weight changes. Split a file that has become the slowest by far.
 
-CI runs all of it on every pull request. A push to `main` skips the test jobs when exactly these files have already
-passed, which is the case after a pull request's merge: the run leaves an artifact named for the tree it tested.
+CI runs all of it on every pull request. A run that passes leaves an artifact named for the tree it tested. A push
+to `main` skips the test jobs, lint, typecheck and adoption included, when this workflow already passed for exactly
+these files, as after the merge of a pull request that was up to date with `main`. Otherwise it runs them.
 
 Tests cover the pure parts: reading answers into advice, ranking subscriptions, the ledger, help text, the launch
 planner, and headless workers against fake harnesses. Nothing in the test suite calls a model or a real harness.

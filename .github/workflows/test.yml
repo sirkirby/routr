@@ -9,9 +9,9 @@ on:
 permissions:
   contents: read
 
-# A newer push to a pull request replaces the run for the older one.
+# A newer push to a pull request replaces the run for the older one. Each push to main keeps its own run.
 concurrency:
-  group: test-${{ github.event.pull_request.number || github.ref }}
+  group: test-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -32,17 +32,20 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         # `tested` below leaves the name. One from a fork is not taken: its author decides what the checks are there.
+        # Nor one from another workflow or from a run that did not end well: only this workflow's pass counts.
         run: |
           set -euo pipefail
           TREE=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA" --jq .commit.tree.sha)
           [ -n "$TREE" ]
-          RUN=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=tested-$TREE" --jq '[.artifacts[]
-            | select((.expired | not) and .workflow_run.head_repository_id == .workflow_run.repository_id)
-            | .workflow_run.id][0] // ""')
-          if [ -n "$RUN" ]; then
-            echo "before=true" >> "$GITHUB_OUTPUT"
-            echo "These files passed in $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$RUN" >> "$GITHUB_STEP_SUMMARY"
-          fi
+          for RUN in $(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=tested-$TREE" --jq '.artifacts[]
+            | select(.expired == false and .workflow_run.head_repository_id == .workflow_run.repository_id)
+            | .workflow_run.id'); do
+            if [ "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" --jq '"\(.path) \(.conclusion)"')" = ".github/workflows/test.yml success" ]; then
+              echo "before=true" >> "$GITHUB_OUTPUT"
+              echo "These files passed in $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$RUN" >> "$GITHUB_STEP_SUMMARY"
+              break
+            fi
+          done
 
   # The branch rules on main name this job's three legs: renaming one means changing them too.
   test:

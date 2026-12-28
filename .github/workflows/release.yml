@@ -3,7 +3,7 @@ name: Release
 # Pushing a version tag is the ONLY thing that creates a release:
 #   git tag v0.2.0 && git push origin v0.2.0          stable release
 #   git tag v0.2.0-rc.1 && git push origin v0.2.0-rc.1   pre-release (-alpha. / -beta. / -rc.)
-# Merging to main runs the tests (test.yml) and nothing else.
+# Merging to main releases nothing: test.yml runs the tests, or reuses a pull request's pass for the same files.
 on:
   push:
     tags:
