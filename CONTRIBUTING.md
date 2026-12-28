@@ -313,18 +313,21 @@ it fails when someone who uses routr, a person at a terminal or an agent followi
   reader.
 
 What gets none: how the code is built (a helper's return shape, call order, a private function's edge case) where
-a flow test already fails for the same break; an improbable sequence found in review, unless breaking it would
-expose or lose a person's data; one shared behaviour again for each harness, provider or command; wording that is
-not a contract (fixed error codes, the launch prompt and help from the command table are); a format or migration
-no release wrote; how long something took, unless the time is the behaviour.
+a flow test already fails for the same break; an improbable sequence, unless breaking it would expose or lose a
+person's data; one shared behaviour again for each harness, provider or command, except a rule that holds
+everywhere, which is checked on the whole output of every command; wording that is not a contract (fixed error
+codes, the launch prompt and help from the command table are); a format or migration no release wrote; how long
+something took, unless the time is the behaviour. A harness's entries in the registry tables are the one table
+for its reader, not a test for each harness.
 
-A bug found in review gets a fix. A change that replaces something removes its tests in the same pull request.
+A bug found in review gets a fix, and a test only when it breaks a contract or guarantee that no test fails for.
+A change that replaces something removes its tests in the same pull request.
 A test that takes seconds has to earn them: when it loops over every harness to prove one shared piece of code,
 drive one and say why one stands for all.
 
 Before trusting a cut, break each protection that is meant to stay, one small change to the source at a time,
 and see that a test fails. List in the pull request what is no longer tested, so the decision is the reviewer's
-too. A reviewer asks for a test only where a user would notice the break and no test fails for it.
+too. A reviewer asks for a test only where a break of a contract or guarantee fails none.
 
 The skill ships in the binary, so its guides are tested against it: every `routr` command and flag a guide writes
 exists (in code spans and code blocks), every command is named in a guide and every flag in a guide that names its

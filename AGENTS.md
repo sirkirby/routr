@@ -97,9 +97,10 @@ page and its tests in the same PR.
   and follows moved modules.
 - Keep the tests few and fast. A test stays only if it fails when someone who uses routr would notice: a command's
   contract, a guarantee, a flow the skill teaches, a harness or provider misread at the boundary that reads it.
-  A bug found in review gets a fix, not a test of its own, unless it would expose or lose a person's data. Write no
-  test of how the code is built, of wording that is not a contract, of a format no release wrote, or of one shared
-  behaviour again for each harness, provider or command. A change removes the tests of what it replaces.
+  A bug found in review gets a fix, and a test only when it breaks a contract or guarantee that no test fails for.
+  Write no test of how the code is built where a flow test already fails for the same break, of wording that is
+  not a contract, of a format no release wrote, or of one shared behaviour again for each harness, provider or
+  command (the whole-output rule below is the exception). A change removes the tests of what it replaces.
   CONTRIBUTING.md says how to cut.
 - Group new domain tests under the matching directory in `test/`. Keep repository-wide checks at the root
   of the test suite. Move existing suites when working in their domain.
