@@ -1072,8 +1072,8 @@ pause a lead on clear or exit, Routr retires that address and its worker address
 Quitting ends lead access. An address with workers, or one waiting for a clear to complete, can remain
 visible with unavailable delivery for up to ten minutes. Existing worker connections can still read
 delivered mail during this period. The next project operation after expiry retires those addresses.
-A new Claude process cannot inherit the inbox by resuming the conversation. If the direct resume hook
-runs in an eligible terminal, it tells the lead how to check existing work and join afresh.
+A new Claude process cannot inherit the inbox by resuming the conversation. A direct resume event in a
+participating project tells the lead how to check existing work and join afresh.
 Disabling participation or excluding the project still revokes access without waiting for expiry.
 Reading a question or using plain `reply` never starts another turn.
 

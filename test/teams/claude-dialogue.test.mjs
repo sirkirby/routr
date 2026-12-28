@@ -167,11 +167,16 @@ test("a session that stops qualifying during a wait leaves the next presentation
 test("an idle check reaches its timeout and closing a connection withdraws a pending wait", async () => {
   const lead = await project();
   const owner = await lead("linked");
-  const idle = await owner.use("progress", { runs: [], timeout_ms: 20 });
+  const granted = await owner.approve("progress", { runs: [], timeout_ms: 300 }), began = performance.now();
+  const idle = await owner.invoke("progress", granted);
+  expect(performance.now() - began).toBeGreaterThanOrEqual(300);
   expect(idle).toEqual({ workers: [], messages: [], missing: [], selection: { runs: [] } });
   const approved = await owner.approve("progress", { timeout_ms: 4000 });
   const wait = owner.invoke("progress", approved);
   await Bun.sleep(100);
+  const closing = performance.now();
   await owner.close();
   expect(await wait).toBeUndefined();
+  // The wait itself ends with the connection: it does not run out its four seconds unseen.
+  expect(performance.now() - closing).toBeLessThan(1000);
 });

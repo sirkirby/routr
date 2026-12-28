@@ -1,7 +1,7 @@
 import { messageKey, submit } from "../../src/teams/mail.ts";
 import { projectStore } from "../../src/teams/store.ts";
 import { expect, test as run } from "bun:test";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fixtureGit, scratch } from "../helpers.mjs";
 import { recordStore, newRecord } from "../../src/workers/worker-record.ts";
@@ -16,6 +16,21 @@ export const test = (title, body) => run(title, async () => {
   try { await body(); }
   finally { if (original === undefined) delete process.env.ROUTR_HOME; else process.env.ROUTR_HOME = original; }
 });
+// A Claude session reads its own evidence again before each attempt at the
+// mailbox, outside the project guard. Acting at the next such read places a
+// change exactly between two steps of one call: after its approval is spent and
+// before its result is published, or after readiness and before the join. Arm
+// it right before the call under test.
+export function atNextCheck(env, file, act) {
+  const value = env.CLAUDE_CODE_ENTRYPOINT;
+  Object.defineProperty(env, "CLAUDE_CODE_ENTRYPOINT", { configurable: true, enumerable: true, get() {
+    if (!existsSync(file + ".takeover")) {
+      Object.defineProperty(env, "CLAUDE_CODE_ENTRYPOINT", { configurable: true, enumerable: true, writable: true, value });
+      act();
+    }
+    return value;
+  } });
+}
 export const lead = (session) => ({ role: "lead", harness: "fixture", session, instance: session + "-live" });
 export const alpha = lead("alpha"), beta = lead("beta");
 export const spec = (name, digit, isolated = false) => ({ name, run: digit.repeat(32), isolated, session: name + "-" + digit, harness: "claude" });

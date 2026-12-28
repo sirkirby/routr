@@ -135,8 +135,9 @@ export async function invokeRequest(project: Project, member: Verify, live: () =
   // Closing a shared stream cannot retire the session. Finish spending
   // its approval even after cancellation so another stream cannot reuse it.
   const permit = await spend(project, member, callId, call, shared ? undefined : signal);
-  // A session that no longer qualifies spends the call as well. Never run
-  // that check under the mailbox guard or extend the grant while it runs.
+  // The approval is spent before the session is checked again: a call
+  // refused from here on is gone. One refused earlier, with the session not
+  // qualifying when it was made, leaves its approval usable until it expires.
   if (!permit) return;
   if (call.name === "reply_and_notify") {
     const { recipients, ...result } = await answerAndContinue(project, (s, now) => {

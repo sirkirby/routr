@@ -100,7 +100,7 @@ export async function waitForMember(project: Project, member: (s: State, now: nu
   });
   for (;;) {
     let result;
-    // Never hold the mailbox guard while checking that the session still qualifies.
+    // The check between polls runs outside the mailbox guard.
     try { result = live ? await retryBusy(poll, "mail", live) : poll(); }
     catch (error) {
       // The wait owns its deadline. Zero skips the next poll after contention retries.

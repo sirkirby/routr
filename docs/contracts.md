@@ -2127,8 +2127,8 @@ Bad arguments exit 2 with fixed usage on standard error. A hook event or MCP lin
 - `routr team claude-hook` reads one JSON document. A direct `SessionStart` with source `startup` offers a
   short-lived startup record and returns fixed startup guidance in `hookSpecificOutput.additionalContext`.
   A session needs a direct event of an interactive session with no worker marker, in a participating
-  project, within three seconds of the hook's entry. No terminal lookup is made, in herdr, herdr-core or
-  anywhere else. The guidance contains no participant details or message text.
+  project. A busy project is retried for a short while, never past three seconds from the moment the hook
+  has read its event. No terminal lookup is made, in herdr, herdr-core or anywhere else. The guidance contains no participant details or message text.
   A matching
   `PreToolUse` can return `hookSpecificOutput` with `hookEventName` and `updatedInput`. The latter adds a one-use
   `callId` to the exact tool input. Other outcomes have empty stdout. The hook grants no harness permission.

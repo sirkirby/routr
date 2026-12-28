@@ -1,4 +1,4 @@
-import { unlinkSync, writeFileSync } from "node:fs";
+import { readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { PassThrough, Readable } from "node:stream";
 import { claudeHook, claudeStdio } from "../../src/teams/stdio.ts";
 import { expect } from "bun:test";
@@ -6,7 +6,7 @@ import { hookResponse, claudeProtocol } from "../../src/teams/protocol.ts";
 import { claudeSession, participate } from "../../src/teams/claude-session.ts";
 import { messageKey } from "../../src/teams/mail.ts";
 import { ROUTR_VERSION } from "../../src/platform/version.ts";
-import { alpha, fixture, test } from "./fixture.mjs";
+import { alpha, atNextCheck, fixture, test } from "./fixture.mjs";
 
 const list = { jsonrpc: "2.0", id: 0, method: "tools/list" };
 const start = { ...list, id: "hello", method: "initialize", params: {
@@ -209,15 +209,20 @@ test("EOF with a call in flight cancels the read and all queued responses", asyn
   const to = api.roster(alpha)[1].participant;
   const { message_id } = api.message(alpha, { to, key: messageKey(clock()), request: true, text: "private" });
   const grant = await hook({ hook_event_name: "PreToolUse", tool_name: "mcp__routr__read", tool_input: { message_id } });
-  // A busy project keeps the call waiting while its input closes.
-  const guard = file + ".takeover";
-  writeFileSync(guard, JSON.stringify({ pid: process.pid, token: "busy" }), { flag: "wx" });
+  // The project turns busy at the check after the approval is spent, so the
+  // call is held between spending and reading while its input closes.
+  const guard = file + ".takeover", held = Promise.withResolvers();
+  atNextCheck(env, file, () => {
+    writeFileSync(guard, JSON.stringify({ pid: process.pid, token: "busy" }), { flag: "wx" });
+    held.resolve();
+  });
   pipe.write(frame(request("read", grant.hookSpecificOutput.updatedInput)) + "malformed\n");
-  await Bun.sleep(30);
+  await held.promise;
   pipe.end();
   await Bun.sleep(30);
   unlinkSync(guard);
   await done;
+  expect(JSON.parse(readFileSync(file, "utf8")).permits ?? []).toHaveLength(0);
   expect(api.status(alpha, message_id).recipients[0].read).toBe(false);
   expect(rows).toHaveLength(2);
 });
@@ -257,9 +262,18 @@ test("a busy join after readiness retries within the startup deadline", async ()
   await hook({ hook_event_name: "SessionStart", source: "startup" });
   const guard = file + ".takeover";
   const endpoint = await claudeSession(cwd, { env, clock });
-  writeFileSync(guard, JSON.stringify({ pid: process.pid, token: "busy" }), { flag: "wx" });
-  const released = new Promise(resolve => setTimeout(() => { unlinkSync(guard); resolve(); }, 170));
+  // The session reads its evidence once more, outside the project guard, between
+  // seeing the startup and joining. Making the project busy at that read puts
+  // the contention on the join and not on the readiness check before it.
+  let released;
+  atNextCheck(env, file, () => {
+    writeFileSync(guard, JSON.stringify({ pid: process.pid, token: "busy" }), { flag: "wx" });
+    released = new Promise(resolve => setTimeout(() => { unlinkSync(guard); resolve(); }, 170));
+  });
+  const began = performance.now();
   const server = await endpoint.connect(new AbortController().signal);
+  expect(released).toBeDefined();
+  expect(performance.now() - began).toBeGreaterThanOrEqual(150);
   await released;
   expect(server).toBeDefined();
   await server.disconnect();

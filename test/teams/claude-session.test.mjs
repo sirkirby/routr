@@ -6,7 +6,7 @@ import { claudeSession, participate } from "../../src/teams/claude-session.ts";
 import { endRoute } from "../../src/teams/participants.ts";
 import { projectStore } from "../../src/teams/store.ts";
 import { messageKey } from "../../src/teams/mail.ts";
-import { alpha, beta, fill, fixture, spec, test } from "./fixture.mjs";
+import { alpha, atNextCheck, beta, fill, fixture, spec, test } from "./fixture.mjs";
 
 async function setup() {
   const f = fixture(), { cwd, clock, api } = f;
@@ -35,6 +35,8 @@ async function setup() {
   }
   return { ...f, env, owner, open, start, end, session, event, hook, connect };
 }
+
+const permits = file => (JSON.parse(readFileSync(file, "utf8")).permits ?? []).length;
 
 test("a session needs both endpoints and a single fresh startup", async () => {
   const { open, hook, start, end, env, api, peer, clock, file, session } = await setup();
@@ -229,6 +231,45 @@ test("an approval does not outlive its lifetime or an opt-out", async () => {
   }
 });
 
+test("an approval already spent on a call does not outlive its lifetime or an opt-out before the result is published", async () => {
+  for (const change of ["expiry", "opt-out"]) {
+    const { connect, api, cwd, clock, advance, env, file } = await setup();
+    const { server, ask, approve } = await connect();
+    const message_id = ask(alpha, "question");
+    const grant = await approve("read", { message_id });
+    expect(permits(file)).toBe(1);
+    let left;
+    atNextCheck(env, file, () => {
+      left = permits(file);
+      if (change === "expiry") advance(10_000);
+      else { participate(cwd, false, clock); participate(cwd, true, clock); }
+    });
+    expect(await server.invoke("read", grant)).toBeUndefined();
+    expect(left).toBe(0);
+    expect(api.status(alpha, message_id).recipients[0].read).toBe(false);
+  }
+});
+
+test("a call refused before its approval is spent can still be made, and one refused after is gone", async () => {
+  const { connect, env, file, api } = await setup();
+  const { server, ask, approve, use } = await connect();
+  const first = ask(alpha, "first"), early = await approve("read", { message_id: first });
+  env.ROUTR_WORKER = "1";
+  expect(await server.invoke("read", early)).toBeUndefined();
+  expect(permits(file)).toBe(1);
+  delete env.ROUTR_WORKER;
+  expect((await server.invoke("read", early)).correspondence).toBe("first");
+  const second = ask(beta, "second"), late = await approve("read", { message_id: second });
+  let left;
+  atNextCheck(env, file, () => { left = permits(file); env.ROUTR_WORKER = "1"; });
+  expect(await server.invoke("read", late)).toBeUndefined();
+  expect(left).toBe(0);
+  delete env.ROUTR_WORKER;
+  expect(await server.invoke("read", late)).toBeUndefined();
+  expect(api.status(beta, second).recipients[0].read).toBe(false);
+  expect((await use("read", { message_id: second })).correspondence).toBe("second");
+});
+
 test("a late startup cannot reverse an end before attachment", async () => {
   for (const pending of [false, true]) {
     const { open, hook, start, end, api } = await setup();
@@ -250,7 +291,7 @@ test("a startup event from another folder cannot reserve a startup, and missing 
   expect(await (await open()).connect()).toBeDefined();
 });
 
-test("a native child marker excludes a hook event and a server", async () => {
+test("a subordinate event cannot start a lead and a native child marker excludes a server", async () => {
   const { env, open, start } = await setup();
   const hookProcess = await open({ env: { ...env, CLAUDE_CODE_CHILD_SESSION: "1" } });
   await hookProcess.hook({ ...start, agent_id: "subordinate" });
@@ -350,22 +391,29 @@ test("a busy spend cannot leave an approval reusable after the refusal", async (
 });
 
 test("a lead can still approve an inspection through successive worker polls", async () => {
-  const { file, hook, connect, event } = await setup();
+  const { file, open, connect, event } = await setup();
   const { server } = await connect();
-  const [, callId] = await Promise.all([hold(file, 150), hook(event("peer_history"))]);
+  // The endpoint is open before the project is busy, so the approval itself meets the contention.
+  const endpoint = await open();
+  const [, callId] = await Promise.all([hold(file, 150), endpoint.hook(event("peer_history"))]);
   expect(callId).toBeString();
   expect(await server.invoke("peer_history", { callId })).toEqual([]);
   expect(await server.invoke("peer_history", { callId })).toBeUndefined();
 });
 
 test("initial discovery and scoped progress tolerate the same worker polling as tool calls", async () => {
-  const { file, connect, hook, event } = await setup();
+  const { file, env, connect, hook, event } = await setup();
   const { server } = await connect();
   const [, listed] = await Promise.all([hold(file, 150), server.available()]);
   expect(listed).toBe(true);
   const args = { runs: [] };
   const callId = await hook(event("progress", args));
-  const [, result] = await Promise.all([hold(file, 150), server.invoke("progress", { ...args, callId })]);
+  // Busy from the first check after the approval is spent: the poll meets it, not the spend.
+  let left, held;
+  atNextCheck(env, file, () => { left = permits(file); held = hold(file, 150); });
+  const result = await server.invoke("progress", { ...args, callId });
+  expect(left).toBe(0);
+  await held;
   expect(result).toMatchObject({ workers: [], selection: { runs: [] } });
 });
 
@@ -503,16 +551,33 @@ test("a late clear and a resume cannot claim a detached or retired address", asy
 });
 
 test("a terminal's own name in the environment changes nothing, whatever it holds", async () => {
-  const { open, env, start, end, api } = await setup();
+  const { open, env, start, end, event, api, clock, session } = await setup();
   const before = api.roster(alpha).length;
-  // No terminal program is asked about a lead, so a name that would be no
-  // address at all, half a name, or names the hook and server see differently
-  // neither admit nor refuse.
-  const hookSide = { ...env, HC_TERMINAL_ID: "remote/t7", HERDR_ENV: "1" }, serverSide = { ...env, HC_TERMINAL_SOCKET: "local" };
-  expect(await (await open({ env: hookSide })).hook(start)).toBe("startup");
-  const server = await (await open({ env: serverSide })).connect();
-  expect(server.joined.leads).toHaveLength(before);
+  // No terminal program is asked about a lead. A complete name that no Herdr
+  // Core serves would fail any lookup, and names that differ between hook and
+  // server, between approval and use, across a reconnect and across a clear
+  // would fail any comparison.
+  const nowhere = "/nonexistent/herdr-core.sock";
+  const named = (id, socket, extra = {}) => open({ env: { ...env, HC_TERMINAL_ID: id, HC_TERMINAL_SOCKET: socket, ...extra } });
+  expect(await (await named("t7", nowhere)).hook(start)).toBe("startup");
+  const server = await (await named("t8", "/other.sock")).connect(), id = server.joined.participant;
   expect(api.roster(alpha)).toHaveLength(before + 1);
-  await (await open({ env: hookSide })).hook(end);
+  const read = async (endpoint, hookEnv, text, extra = {}) => {
+    const message_id = api.message(alpha, { key: messageKey(clock()), to: id, request: true, text }).message_id;
+    const callId = await (await hookEnv).hook({ ...event("read", { message_id }), ...extra });
+    return (await endpoint.invoke("read", { message_id, callId }))?.correspondence;
+  };
+  expect(await read(server, named("remote/t7", ""), "one")).toBe("one");
+  await server.disconnect();
+  const again = await (await named("t1", "")).connect();
+  expect(again.joined.participant).toBe(id);
+  expect(await read(again, named("t7", nowhere), "two")).toBe("two");
+  const next = crypto.randomUUID(), cleared = { CLAUDE_CODE_SESSION_ID: next };
+  await (await named("t2", nowhere)).hook({ ...end, reason: "clear" });
+  expect(await (await named("t9", "/third.sock", cleared)).hook({ ...start, source: "clear", session_id: next })).toBe("startup");
+  expect(await again.available()).toBe(true);
+  expect(await read(again, named("t3", nowhere, cleared), "three", { session_id: next })).toBe("three");
+  await (await named("t4", "", cleared)).hook({ ...end, session_id: next });
   expect(api.roster(alpha)).toHaveLength(before);
+  expect(session).not.toBe(next);
 });
