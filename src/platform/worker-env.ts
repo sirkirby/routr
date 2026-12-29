@@ -38,7 +38,7 @@ const LEAD_SESSION = /^(?:HERDR_(?:ENV|SOCKET_PATH|CLIENT_SOCKET_PATH|SESSION|BI
 // Grok Build names its own beside the Cursor one, and routr leaves that one in what it starts (docs/harnesses.md).
 const SHELL_SESSION: Record<string, string[]> = {
   claude: ["CLAUDE_CODE_SESSION_ID"], codex: ["CODEX_THREAD_ID", "CODEX_SESSION_ID"], grok: ["CURSOR_CONVERSATION_ID", "GROK_SESSION_ID"],
-  antigravity: ["ANTIGRAVITY_CONVERSATION_ID"], kiro: ["KIRO_SESSION_ID"],
+  agy: ["ANTIGRAVITY_CONVERSATION_ID"], kiro: ["KIRO_SESSION_ID"],
 };
 export const shellHarnesses = (env: NodeJS.ProcessEnv) => Object.keys(SHELL_SESSION).filter((h) => SHELL_SESSION[h].some((name) => envOn(env, name)));
 

@@ -13,6 +13,8 @@
 //       and turn, and no call stays open.
 //   spell(session): the one spelling of a session id the harness writes in more than one (Codex: letter case).
 //   tool(name): the name its model knows one of routr's team tools by, for what routr tells a lead to use.
+//   review: what the person still does in the harness before a registration works there, for guided setup to
+//     say beside it. None where registering is enough.
 //   endpoints(): its hook and its tool server, loaded when one runs.
 //   installer(): what puts its hooks and its server in the harness's own settings and takes them out, for the
 //     `team` command, setup and uninstall.
@@ -43,6 +45,7 @@ type Lead = {
   proof: "held" | "call";
   spell?(session: string): string;
   tool(name: string): string;
+  review?: string;
   endpoints(): Promise<Endpoints>;
   installer(): Promise<Installer>;
 };
@@ -63,7 +66,7 @@ const LEADS: Record<string, Lead> = {
       const thread = envOn(env, "CODEX_THREAD_ID")?.toLowerCase(), root = envOn(env, "CODEX_SESSION_ID")?.toLowerCase();
       return sessionId(thread) && (!root || root === thread) ? thread : undefined;
     },
-    proof: "call", tool: mcpTool,
+    proof: "call", tool: mcpTool, review: "review with /hooks",
     spell: (session) => sessionId(session) ? session.toLowerCase() : session,
     endpoints: async () => (await import("./codex-session.ts")).endpoints,
     installer: async () => (await import("../setup/codex-install.ts")).installer,

@@ -66,7 +66,7 @@ export async function configureCodex(action: string, { fromSetup = false, binary
         withdrawn = true;
         rememberDisable(dir, "codex");
       }
-      const before = snapshot(proof, true);
+      const before = snapshot(proof);
       const saved = before.data.empty;
       const empty = Array.isArray(saved) ? codexEvents.filter(name => saved.includes(name)) : [];
       const ready = { version: 1, binary, stage: "ready", empty };
@@ -76,8 +76,8 @@ export async function configureCodex(action: string, { fromSetup = false, binary
       const removed = async () => {
         await retryBusy(() => {
           owned();
-          requireSafe(!hasCodexHook(snapshot(join(config, "hooks.json")).data.hooks));
-          const last = snapshot(proof, true);
+          requireSafe(!hasCodexHook(snapshot(join(config, "hooks.json"), "~/.codex/hooks.json").data.hooks));
+          const last = snapshot(proof);
           requireSafe(last.raw === before.raw || isDeepStrictEqual(last.data, { ...ready, stage: "removing" }));
           finishTeamRemoval("codex");
           if (last.raw) unlinkSync(proof);
@@ -99,10 +99,10 @@ export async function configureCodex(action: string, { fromSetup = false, binary
       };
       const verify = (allowAbsent = false) => {
         owned();
-        requireSafe(file === userFile(root, allowAbsent) && !hasCodexHook(snapshot(join(config, "hooks.json")).data.hooks));
+        requireSafe(file === userFile(root, allowAbsent) && !hasCodexHook(snapshot(join(config, "hooks.json"), "~/.codex/hooks.json").data.hooks));
       };
       verify(adding);
-      requireSafe(before.raw === snapshot(proof, true).raw);
+      requireSafe(before.raw === snapshot(proof).raw);
       if (before.raw && !withdrawn) {
         requireSafe(isDeepStrictEqual(before.data, ready) && plan.installed && automatic(undefined, "codex"));
         return { ok: true, text: enabled };
