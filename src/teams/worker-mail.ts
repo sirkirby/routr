@@ -43,7 +43,7 @@ function open(id: Run, clock: () => number) {
   if (found.unreadable || record && !shellRun(record)) throw new TeamError("busy");
   if (!record || shellRun(record) !== id.run || typeof record.cwd !== "string") return;
   let project;
-  try { project = projectIfAny(record.cwd, clock, "claude"); } catch { throw new TeamError("busy"); }
+  try { project = projectIfAny(record.cwd, clock, "project"); } catch { throw new TeamError("busy"); }
   if (!project) throw new NoTeam();
   return { project, created: Date.parse(String(record.created_at)) };
 }

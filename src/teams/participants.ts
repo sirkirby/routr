@@ -53,7 +53,7 @@ function validMember(value: unknown): value is Member {
   if (Object.hasOwn(m, "cleared") && (!m.hook || !digest(m.cleared) || m.cleared === m.session)) return false;
   if (Object.hasOwn(m, "pause") && (!lead || m.status !== "detached" || !digest(m.pause))) return false;
   if (Object.hasOwn(m, "roster") && !digest(m.roster)) return false;
-  // Keep the marker after retirement: a Codex lead never owned a worker.
+  // The marker stays after retirement: it says how that lead's calls were proven.
   if (Object.hasOwn(m, "harness") && (m.harness !== "codex" || !m.route && m.status !== "ended")) return false;
   return exact(m, ["id", ...(m.hook ? ["hook"] : []), ...(m.cleared ? ["cleared"] : []), ...(m.pause ? ["pause"] : []), ...(m.route ? ["route"] : []), ...(m.harness ? ["harness"] : []), ...(m.roster ? ["roster"] : []), "session", "instance", "retired", "seen", "description", "status", "worker"]) &&
     identifier(m.id) && digest(m.session) && digest(m.instance) &&
@@ -62,7 +62,7 @@ function validMember(value: unknown): value is Member {
 }
 export function validMembers(value: unknown): value is Member[] {
   if (!Array.isArray(value) || !value.every(validMember)) return false;
-  const leads = new Set(value.filter((m) => !m.worker && !m.harness).map((m) => m.id));
+  const leads = new Set(value.filter((m) => !m.worker).map((m) => m.id));
   return unique(value.flatMap(m => m.route ? m.hook ? [m.route, m.hook] : [m.route] : [])) && unique(value.map((m) => m.session)) && unique(value.map((m) => m.id)) &&
     unique(value.flatMap((m) => m.worker && m.status !== "ended" ? [m.worker.name] : [])) &&
     value.every((m) => !m.worker || leads.has(m.worker.owner));
@@ -221,7 +221,7 @@ export function end(members: Member[], me: Member) {
 // The worker a lead's launch left a record of. A name is free again only once the
 // worker that had it is cleaned up, so an open member with this name is of a run that has gone.
 export function enrol(members: Member[], me: Member, spec: Run, now: number, archived: Archived) {
-  if (me.worker || me.harness || me.status !== "open" || !identifier(spec.run) || !name(spec.name)) throw new Error("invalid worker");
+  if (me.worker || me.status !== "open" || !identifier(spec.run) || !name(spec.name)) throw new Error("invalid worker");
   const key = runKey(spec.run), prior = members.find((m) => m.session === key);
   if (prior) {
     if (prior.worker?.owner !== me.id || prior.worker.name !== spec.name) throw new Error("retired");

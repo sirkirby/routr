@@ -177,9 +177,8 @@ test("one MCP stream discovers project tools before startup and serves separate 
     expect((await rpc("tools/list")).result.tools).toEqual([]);
     automatic(true, "codex");
     const { tools } = (await rpc("tools/list")).result;
-    expect(tools.map(t => t.name).sort()).toEqual(["ack", "cancel", "describe", "inbox", "message", "read", "reply", "requests", "roster", "status"]);
+    expect(tools.map(t => t.name).sort()).toEqual(["ack", "cancel", "describe", "inbox", "message", "peer_history", "peers", "read", "reply", "requests", "roster", "status", "wait"]);
     expect(JSON.stringify(tools)).not.toContain("callId");
-    expect(JSON.stringify(tools)).not.toContain("worker");
     f.api.join(alpha);
     expect(f.api.roster(alpha)).toHaveLength(1);
     const context = [];
@@ -195,7 +194,7 @@ test("one MCP stream discovers project tools before startup and serves separate 
     const result = (await rpc("tools/call", params)).result;
     expect(JSON.parse(result.content[0].text).members).toHaveLength(3);
     expect((await rpc("tools/call", params)).result.isError).toBe(true);
-    expect((await rpc("tools/call", { ...params, name: "peers" })).error.code).toBe(-32602);
+    expect((await rpc("tools/call", { ...params, name: "unlisted" })).error.code).toBe(-32602);
     excludeProject(f.cwd, true, f.clock);
     expect((await rpc("tools/list")).result.tools).toEqual([]);
   } finally {

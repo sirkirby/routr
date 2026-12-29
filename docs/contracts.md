@@ -67,6 +67,7 @@ Names that mean one thing everywhere:
 | `usage` | `subscription` (null for routr's own ranking failure), `source`, `reading` (`unknown` or `kept`), `reading_source` and `age_sec` for a kept reading | `dispatch`, `usage` |
 | `brief`, `report` | none | `check` |
 | `model list` | `subscription` | `launch` (a harness whose model list routr checks could not be read) |
+| `team` | none | `launch` (the worker could not be added to its lead's team, or taken out of it); `wait` (the team's mail could not be read on the wait's last look, so a worker's question may not have been said) |
 | `pane`, `worktree`, `terminal` | `pane` or `path` | `cleanup` (what runs in a pane, a worktree's git state, or, in herdr-core, whether a terminal runs in a worktree, could not be read) |
 
 `command_shadowed` means a user command named usage replaces the harness's own, so routr will not run it
@@ -697,8 +698,8 @@ A launch into an existing pane, including adoption, passes none of them and leav
 what runs there keeps the three its shell was started with, or has none.
 
 `team` is `{ participant }`, the worker's address in a local team, or null. A launch that recorded a worker
-adds it to the team of the Claude Code lead whose shell ran the launch ("Claude Code team endpoints"), the
-same way on every backend and for any harness, and adds a `do` step to `next` saying so. It is added as soon
+adds it to the team of the Claude Code or Codex lead whose shell ran the launch (the team endpoints
+below), the same way on every backend and for any harness, and adds a `do` step to `next` saying so. It is added as soon
 as its record is written: before a terminal opens or a headless worker's harness starts, and for a pane once
 the launch has left the pane. A team store busy with another command can take about a second of the launch's
 time then. `team` is null with `--isolated`, on a dry run, when no worker was started, when the start
@@ -1337,10 +1338,13 @@ for each question, while the worker goes on with its turn: `state` is what the w
 (`running` while the asker waits inside its turn, `finished` when a turn also ended, `idle` when the asker's
 turn had already ended and been reported), `questions` lists `{ name, question }` (the worker and the message
 id, never its text), the headline says `<name> asks you a question`, and `next` has a `do` step naming the
-team tools that read and answer it. wait looks for questions once a second, only from a Claude Code lead's
+team tools that read and answer it. wait looks for questions once a second, only from a team lead's
 shell, once for each project the watched workers' folders are in. It keeps the ids it reported beside the
 turn it reported, in the worker's run folder, for as long as each question is open: a question is said once
-to one wait at a time, and two waits on the same worker run at the same moment can both say it.
+to one wait at a time, and two waits on the same worker run at the same moment can both say it. When its last
+look could not read the team's mail (the team store was busy, or a sandbox around the command keeps it from
+routr's state folder), `unavailable` has `{ part: "team", code: "unreachable", why }`: a question may be open
+that the wait did not say, and the lead's tool `requests` lists it.
 
 Own fields: `where` ("What every answer says"), `state`, `elsewhere` (list of worker names, always present; above), `questions` (list, always present; above), `workers` (each as `workers` prints it, plus `gen`, the holder generation, and `turns` holding
 only the turns reported now: `{ turn, outcome, report, delivered }`; `outcome` is `finished`, `failed`, `no_finish`
@@ -2145,14 +2149,21 @@ size and queue limits, argument errors, MCP protocol version and ten-second appr
   The startup response reports a count of other leads. A `UserPromptSubmit` can signal changes to
   the roster or waiting mail. Neither hook includes descriptions or message text.
   `PreToolUse` records one approval without changing the input. `SessionEnd` retires the session.
-- `routr team codex-mcp` offers `roster`, `describe`, `message`, `inbox`, `read`, `ack`, `requests`,
-  `reply`, `status` and `cancel` as described below. A project can list these tools before startup.
+- `routr team codex-mcp` offers the tools in the table below, the same ones a Claude Code lead has, with one
+  difference: its `wait` returns at once. The tool lists no `timeout_ms` there, and a value above 0 is refused. Several Codex sessions can share this
+  server, which answers one call at a time, so a wait held open there would use up the ten seconds the
+  other sessions' approved calls have. A project can list these tools before startup.
   Listing grants no access. Calls require a matching hook event for the same session, thread, turn,
   tool, arguments and call. Codex supplies metadata. The arguments must omit `callId`. An expired
-  permission prompt requires a fresh call. A Codex lead sends notices and questions to one lead's
-  address or to `project`, and answers questions put to it. A call cannot open another session's
-  inbox or control a worker, and a Codex lead's launch adds no team worker. Nothing wakes an idle Codex session:
-  it hears of mail at its next prompt.
+  permission prompt requires a fresh call. A call cannot open another session's inbox or reach another
+  lead's workers. Nothing wakes an idle Codex session: it hears of mail at its next prompt.
+- A Codex lead's `routr launch` and `routr wait` find it by the session Codex names in the shell that runs
+  them (`CODEX_THREAD_ID`), as a Claude Code lead's do: its launch adds a [team worker](#team-workers) and
+  its wait returns for that worker's question. A thread Codex started for a subagent names itself there, not
+  the lead's session, so a launch from it adds no one. `SessionEnd` retires the lead and its workers. A
+  Codex session that goes away without one has no connection routr could see close: the lead stays with
+  its workers, listed as stale once it has not been seen for two minutes, until its project is excluded or
+  Codex participation is turned off.
 
 ## Claude Code team endpoints
 
@@ -2201,7 +2212,7 @@ Bad arguments exit 2 with fixed usage on standard error. A hook event or MCP lin
 |---|---|---|
 | `peers` | Worker participant addresses `left`, `right` and boolean `allow` | Returns `allowed`. Allows or revokes notes in both directions for this pair. |
 | `peer_history` | Optional `message_id` | Without an ID, lists `message_id`, `sender`, `to` and `created` for retained notes between your workers. With an ID, returns `message_id`, `sender`, `to` and `correspondence`. |
-| `wait` | Optional `timeout_ms` and `roster_key` | Newly presented `messages` metadata for this lead and, when asked, the other `leads`. |
+| `wait` | Optional `roster_key`, and for a Claude Code lead `timeout_ms` | Newly presented `messages` metadata for this lead and, when asked, the other `leads`. |
 | `roster` | None | Your `participant`, visible `members` and one new message `key`. |
 | `describe` | `description` | Publishes one line up to 200 UTF-8 bytes, empty to clear. Returns `described: true`. |
 | `message` | `key`, `to`, `text`, boolean `request` | Returns `message_id` and `recipients`. Use an address, `project` for other leads, or `team` for your workers. |
@@ -2241,7 +2252,7 @@ Use `roster_key: null` to see the other local leads. Pass the returned key on la
 `leads` only when that view changes. Each entry has `participant`, `description`, `presence` and `delivery`.
 Descriptions are correspondence. Only `wait` returns `roster_key`, in `selection`. Use the separate `key`
 from `roster` to send a message.
-Set `timeout_ms` to a whole number from 0 to 5000 for a short wait. Each poll rechecks that the session still
+A Claude Code lead can set `timeout_ms` to a whole number from 0 to 5000 for a short wait. Each poll rechecks that the session still
 qualifies. Brief lock retries can take additional time. Each poll must finish within the original
 ten-second approval lifetime. If a permission prompt used most of it, a wait can expire without a result.
 Use fresh approval and the same selection to check again. The call returns early on new mail or a requested
@@ -2261,9 +2272,10 @@ pane worker the id its pane's shell was given), that its folder is in the projec
 the team of a lead whose membership has not ended. Otherwise `ok` is false, `state` is `failed` and `error`
 says the worker has no team lead and to go on with the task. A record or folder that cannot be read just now
 is not that: `error` says to run the command again once and, if it says so again, to go on with the task. A new question, an answer to the lead and a note to a
-teammate also need the lead connected: while it is not (during a `/clear`, or after its session went away
-without ending), they are refused with their own `error`, and listing, reading and acknowledging mail, and
-waiting again for an answer, still work. A worker whose launch is under half a minute old is given up to three seconds for
+teammate also need the lead connected: while it is not (during a Claude Code `/clear`, or after a Claude Code
+session went away without ending), they are refused with their own `error`, and listing, reading and acknowledging mail, and
+waiting again for an answer, still work. A Codex lead whose session went away without ending still counts as
+connected: a question to it is taken and waits unanswered, and the worker's wait ends at its timeout. A worker whose launch is under half a minute old is given up to three seconds for
 launch to finish adding it. Text files hold nonblank text of at most 4096 UTF-8 bytes.
 
 **`routr ask`** asks the lead a question and waits for the answer.
