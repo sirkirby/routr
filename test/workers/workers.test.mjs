@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { ADAPTERS, codexReader, readEvent } from "../../src/workers/backends/headless.ts";
+import { ADAPTERS, codexReader, readEvent } from "../../src/workers/backends/headless-adapters.ts";
 import { EventEmitter } from "node:events";
 import { Writable } from "node:stream";
 import { isLaunchId } from "../../src/launch/launch-identity.ts";

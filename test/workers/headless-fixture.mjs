@@ -238,7 +238,8 @@ function world(over = {}) {
     import { harnessEnv } from ${JSON.stringify(new URL("../../src/platform/worker-env.ts", import.meta.url).href)};
     import { fileURLToPath } from "node:url";
     if (process.argv.includes("--hold")) {
-      const { hold, ADAPTERS } = await import(${JSON.stringify(new URL("../../src/workers/backends/headless.ts", import.meta.url).href)});
+      const { hold } = await import(${JSON.stringify(new URL("../../src/workers/backends/headless.ts", import.meta.url).href)});
+      const { ADAPTERS } = await import(${JSON.stringify(new URL("../../src/workers/backends/headless-adapters.ts", import.meta.url).href)});
       if (process.env.FAKE_NO_WRITE) {
         const connect = ADAPTERS.claude.connect;
         ADAPTERS.claude.connect = (c, o) => ({ ...connect(c, o), begin: async () => false });

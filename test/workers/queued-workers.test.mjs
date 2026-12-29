@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { agyReader, grokReader, kiroReader, readEvent } from "../../src/workers/backends/headless.ts";
+import { agyReader, grokReader, kiroReader, readEvent } from "../../src/workers/backends/headless-adapters.ts";
 import { until, BRIEF, SENT, written, world, removedOnce, noBriefInFiles, rpcs, repo } from "./headless-fixture.mjs";
 
 test("a headless Antigravity worker: its stream-json mode, a message queued as its next turn, a follow-up that continues its conversation", async () => {
