@@ -14,7 +14,8 @@ team, with `--isolated` (pass it for a blind review, whose worker should hear fr
 whose folder is outside your Git project, and for a pane of your own given with `--pane`. A second
 launch into the pane routr opened for a worker decides again: without `--isolated` the worker is in your team,
 so repeat `--isolated` for a reviewer you are keeping out. If routr could not add
-the worker, `unavailable` names `team` and says why: the worker runs all the same, without team mail.
+the worker, `unavailable` names `team` and says why: the worker runs all the same, without team mail. It names
+`team` too when it could not take a worker out, which may then still be in your team: look at `roster`.
 
 A team worker can ask you a question from its own shell and wait for your answer inside its turn.
 `routr wait` on it returns once for each new question, with `questions` naming the worker and the message.

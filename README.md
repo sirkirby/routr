@@ -128,14 +128,15 @@ Sizing subagents needs neither Herdr tool.
 
 The agents working in one Git project on your machine can write to each other.
 
-- **A worker can ask its lead.** Every worker a Claude Code or Codex lead launches joins that lead's team, on any
+- **A worker can ask its lead.** A worker a Claude Code or Codex lead launches joins that lead's team, on any
   harness and wherever it runs. It asks with `routr ask` instead of guessing, and the lead's `routr wait` returns
   when it does.
 - **Leads see each other.** Claude Code and Codex sessions you start in the same project, across its worktrees, list
   each other and exchange notes and questions, so two sessions do not land colliding changes without knowing.
   Nothing wakes an idle lead: it is told at its next prompt.
 - **A message approves nothing.** Each lead still follows its own person. There is no mail service: routr keeps the
-  messages as files in its state folder on your machine, a notice for seven days and a question for thirty at most.
+  messages as files in its state folder on your machine, where a notice expires after seven days and a question
+  after thirty at most.
 
 `routr team disable` turns teams off, for both harnesses or the one you name, `routr team exclude` keeps one project
 out, and `routr launch --isolated` starts a worker that sees no team mail. [Guarantees](docs/guarantees.md#local-team-connections) says what is
@@ -162,8 +163,8 @@ keeps your beta until a stable release passes it; `routr update --force` switche
 
 ### Removing it
 
-Run `routr team disable` first if local teams are on, while each harness is still signed in, then
-`routr uninstall`. It shows what it will remove and asks first. Your config, key, and ledger stay
+Run `routr team disable` first, while each harness is still signed in: uninstall refuses while a team
+registration is recorded. Then run `routr uninstall`. It shows what it will remove and asks first. Your config, key, and ledger stay
 for a later reinstall unless you choose `--purge`; team messages and project exclusions go either way.
 Finish each worker with `routr cleanup --worker <name>` first.
 Uninstall refuses while a worker's run folder remains under your home folder; it does not look in a folder
