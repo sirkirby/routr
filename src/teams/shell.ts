@@ -3,35 +3,31 @@
 // tool call: both act for the lead only on workers its own launch recorded.
 import { ownRoot } from "../platform/state-files.ts";
 import { envOn, shellHarnesses } from "../platform/worker-env.ts";
+import { leadHarness, leadTool } from "./leads.ts";
 import { inbox } from "./mail.ts";
 import { end, enrol, sessionKey, workerOf, type Member, type Run } from "./participants.ts";
+import { chosen } from "./participation.ts";
 import { recorded, retireGone } from "./run.ts";
-import { sessionId } from "./session-event.ts";
 import { installationStatus, projectIfAny, retryBusy, TeamError, type Project, type State } from "./store.ts";
 
 // A routr command run in a shell a lead's harness started finds the session named there. That is how a
 // lead's own launch and wait find it: a hint to which member is asked for, checked against the open leads
 // of the project, and no proof that a tool call may be made. Not a worker's shell, and not one where two
-// harnesses name a session: a harness started from another's shell is not that lead. Claude Code's own
-// child marker says nothing here: it is set in a lead's own shell too. Codex names the thread and the
-// session it began as: they differ in a thread Codex started for a subagent, which is no lead.
-type Origin = { harness: "claude" | "codex"; session: string };
+// harnesses name a session: a harness started from another's shell is not that lead. Which session a
+// harness's shell names, and when that is no lead's (a subagent's thread), is its entry's in the lead table.
+type Origin = { harness: string; session: string };
 export function leadShell(env: NodeJS.ProcessEnv): Origin | undefined {
   const named = shellHarnesses(env);
   if (envOn(env, "ROUTR_WORKER") === "1" || named.length !== 1) return;
-  if (named[0] === "claude") {
-    const session = envOn(env, "CLAUDE_CODE_SESSION_ID");
-    return sessionId(session) ? { harness: "claude", session } : undefined;
-  }
-  if (named[0] === "codex") {
-    const thread = envOn(env, "CODEX_THREAD_ID")?.toLowerCase(), root = envOn(env, "CODEX_SESSION_ID")?.toLowerCase();
-    return sessionId(thread) && (!root || root === thread) ? { harness: "codex", session: thread } : undefined;
-  }
+  const harness = named[0]!, session = leadHarness(harness)?.session(env);
+  return session ? { harness, session } : undefined;
 }
-// The open lead this shell's session is: after a Claude Code /clear, the session that followed it.
+// One of the lead's team tools, by the name the harness of this shell's lead gives it.
+export const shellTool = (env: NodeJS.ProcessEnv) => { const harness = leadShell(env)?.harness; return (name: string) => leadTool(harness, name); };
+// The open lead this shell's session is: after a /clear that kept its address, the session that followed it.
 const lead = (s: State, origin: Origin): Member | undefined => {
-  const key = sessionKey(origin), codex = origin.harness === "codex";
-  return (codex ? s.codex : s.participation) ? s.members.find((m) => !m.worker && !!m.harness === codex && m.status === "open" && !!m.route && (m.cleared ?? m.session) === key) : undefined;
+  const key = sessionKey(origin);
+  return chosen(s, origin.harness) ? s.members.find((m) => !m.worker && m.harness === origin.harness && m.status === "open" && !!m.route && (m.cleared ?? m.session) === key) : undefined;
 };
 // A shell with no team lead in it costs no look at the project: teams are off for its harness, or no session
 // is named. A folder in no Git project has no team either.

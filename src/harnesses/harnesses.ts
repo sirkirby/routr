@@ -1,6 +1,7 @@
 // Everything routr knows about each harness, in one place: adding a harness is one entry here (and its row in
 // docs/harnesses.md). Launch flags are measured; see docs/harnesses.md. Every field below that the rest of
 // routr reads is checked on every entry by a test (FIELDS in test/harnesses/harnesses.test.mjs), so a new harness missing one fails.
+// A harness whose sessions can lead a local team has an entry in the lead table too (teams/leads.ts), under the same key.
 //   label, executable: how it is named to a person, and the command that starts it. installAs: how the install hint
 //     names it ("Grok Build (grok)": the command, where the name does not already say it). shortLabel: its name in a
 //     sentence that names several, or names it again ("Claude", where the label is "Claude Code").

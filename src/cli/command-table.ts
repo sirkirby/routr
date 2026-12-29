@@ -29,6 +29,7 @@
 // text on stderr and exit 2. `indent` is how the entry's JSON answer is printed.
 import { HARDEST, list, RESERVE } from "./wording.ts";
 import { accountSkillFolders, HARNESSES, KINDS, TAKES_EFFORT } from "../harnesses/harnesses.ts";
+import { leadHarness, leadHarnesses, loadLead } from "../teams/leads.ts";
 import { NAME_RULE } from "../workers/worker-record.ts";
 import { LEVELS } from "../advice/questions.ts";
 // What help says of the harnesses comes from the registry: which ones have a property, and what it says of itself.
@@ -39,7 +40,9 @@ type Help = { label: string; shortLabel: string; skills?: unknown; openList?: un
 const registry: Record<string, Help> = HARNESSES;
 const having = (test: (h: Help) => unknown) => KINDS.filter((n) => test(registry[n]));
 const labels = (kinds: string[], key: "label" | "shortLabel" = "label") => kinds.map((n) => registry[n][key]);
-const teamUsage = "status|enable|disable [codex]|exclude|include|claude-hook|claude-mcp|codex-hook|codex-mcp";
+// The team command, for the lead harnesses of the lead table. A setting with no harness named is Claude Code's.
+const TEAM_DEFAULT = "claude";
+const teamUsage = `status|enable|disable [${leadHarnesses().filter((h) => h !== TEAM_DEFAULT).join("|")}]|exclude|include|${leadHarnesses().flatMap((h) => [h + "-hook", h + "-mcp"]).join("|")}`;
 const FRESH = having((h) => h.usage.check);
 // The harnesses with a skills folder of their own, in the order help has always named them (a test holds it to the registry).
 export const OWN_SKILL_FOLDERS = "Claude Code, Kiro, Antigravity";
@@ -303,25 +306,27 @@ export const COMMANDS = {
     flags: [],
     reach: "first", exit: "own", trace: NOT_TRACED, autoUpdate: false, decisionModel: null, advice: false,
     run: async ({ args }: First) => {
-      const codex = args.length === 2 && args[1] === "codex" && ["status", "enable", "disable"].includes(args[0]!);
-      if (codex || args.length === 1 && ["status", "enable", "disable", "exclude", "include"].includes(args[0]!)) {
-        const configure = codex ? (await import("../setup/codex-install.ts")).configureCodex : (await import("../setup/team-install.ts")).configureTeam;
+      const named = args.length === 2 && args[1] !== TEAM_DEFAULT && leadHarness(args[1]) && ["status", "enable", "disable"].includes(args[0]!);
+      if (named || args.length === 1 && ["status", "enable", "disable", "exclude", "include"].includes(args[0]!)) {
+        const configure = await leadHarness(named ? args[1] : TEAM_DEFAULT)!.installer();
         const result = await configure(args[0]!);
         if (result.ok) console.log(result.text);
         else console.error(result.text);
         return result.ok ? 0 : 1;
       }
-      const operation = args[0];
-      if (args.length !== 1 || (operation !== "claude-hook" && operation !== "claude-mcp" &&
-        operation !== "codex-hook" && operation !== "codex-mcp")) {
+      // An endpoint a harness's own settings name: `<harness>-hook`, one hook event, or `<harness>-mcp`, its tool server.
+      const [, harness, endpoint] = args.length === 1 ? /^(.+)-(hook|mcp)$/.exec(args[0]!) ?? [] : [];
+      // Loaded before standard input is touched.
+      const lead = harness ? await loadLead(harness) : undefined;
+      if (!lead) {
         console.error("usage: routr team " + teamUsage);
         return 2;
       }
-      const { claudeHook, claudeStdio, codexHook, codexStdio } = await import("../teams/stdio.ts");
-      const serve = { "claude-hook": claudeHook, "claude-mcp": claudeStdio, "codex-hook": codexHook, "codex-mcp": codexStdio }[operation];
+      const { teamHook, teamServer } = await import("../teams/stdio.ts");
+      const serve = endpoint === "hook" ? teamHook : teamServer;
       const stop = () => { process.stdin.destroy(); };
       process.stdout.once("error", stop);
-      await serve(process.cwd(), process.stdin, (line, signal) => new Promise<void>((resolve, reject) => {
+      await serve(lead, process.cwd(), process.stdin, (line, signal) => new Promise<void>((resolve, reject) => {
         const close = () => { process.stdout.destroy(); };
         signal?.addEventListener("abort", close, { once: true });
         process.stdout.write(line, error => {

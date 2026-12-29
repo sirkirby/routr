@@ -6,7 +6,8 @@ import { realPath } from "../platform/state-files.ts";
 
 // What a lead is told wherever a hook says there may be mail, on every harness: the inbox lists mail without its
 // text, and a fresh lead that was only told to check it listed one note and went no further (walk, 2026-12-28).
-export const readMail = "The inbox lists mail without its text: read each message with mcp__routr__read and tell your person what affects their work.";
+// `read`: the read tool, as that lead's harness names it.
+export const readMail = (read: string) => `The inbox lists mail without its text: read each message with ${read} and tell your person what affects their work.`;
 
 export const sessionId = (id: unknown): id is string => typeof id === "string" && /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id);
 const subordinate = ["agent_id", "agent_type", "parent_thread_id", "forked_from_id", "parent_session_id", "team_name"];

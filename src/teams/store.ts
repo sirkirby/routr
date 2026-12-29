@@ -7,13 +7,15 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { fields } from "../platform/fields.ts";
 import { localProject, outsideGit, stillInProject } from "../platform/git-checkout.ts";
 import { folderId, ownRoot, realPath, STATE_DIR, underGuard, writeJsonAtomic } from "../platform/state-files.ts";
-import { followInstallation, validParticipation, validStart, withdraw, type Participation } from "./participation.ts";
+import { leadHarness, leadHarnesses } from "./leads.ts";
+import { chosen, followInstallation, validLeads, validStart, withdraw, type Participation } from "./participation.ts";
 import { activePermits, permitReserve, validPermits, type Permit } from "./permits.ts";
 import { validPairs, type Pair } from "./peers.ts";
 import { expire, mailReserve, validMail, type Message } from "./mail.ts";
 import { digest, exact, expirePaused, identifier, newId, memberReserve, takeRetired, timestamp, validMembers, type Archived, type Member } from "./participants.ts";
 
-export type State = { format: 1; excluded?: true; codex?: string; participation?: Participation; archive?: string; prunedThrough?: number; project: string; members: Member[]; messages: Message[]; pairs: Pair[]; permits?: Permit[] };
+// leads: the project's choice to take part, for each lead harness whose teams are on, by its key in the lead table.
+export type State = { format: 1; excluded?: true; leads?: Record<string, Participation>; archive?: string; prunedThrough?: number; project: string; members: Member[]; messages: Message[]; pairs: Pair[]; permits?: Permit[] };
 const limit = 8 * 1024 * 1024;
 const stat = (path: string) => lstatSync(path, { throwIfNoEntry: false });
 export class TeamError extends Error {}
@@ -56,23 +58,21 @@ function valid(value: unknown, project: string): value is State {
     keys.push("prunedThrough");
   }
   if (Object.hasOwn(s, "excluded")) {
-    if (s.excluded !== true || Object.hasOwn(s, "participation")) return false;
+    if (s.excluded !== true || Object.hasOwn(s, "leads")) return false;
     keys.push("excluded");
   }
-  if (Object.hasOwn(s, "codex")) {
-    if (!identifier(s.codex) || s.excluded) return false;
-    keys.push("codex");
-  }
-  if (Object.hasOwn(s, "participation")) {
-    if (!validParticipation(s.participation)) return false;
-    keys.push("participation");
+  let leads: State["leads"];
+  if (Object.hasOwn(s, "leads")) {
+    if (!validLeads(s.leads)) return false;
+    leads = s.leads;
+    keys.push("leads");
   }
   if (Object.hasOwn(s, "permits")) {
     if (!validPermits(s.permits)) return false;
     keys.push("permits");
   }
   return exact(s, keys) && s.format === 1 && s.project === project && validMembers(s.members) &&
-    !s.members.some(m => m.route && !(m.harness ? s.codex : s.participation)) &&
+    !s.members.some(m => m.route && !chosen({ leads }, m.harness)) &&
     validPairs(s.pairs, s.members) && validMail(s.messages, s.members, s.pairs);
 }
 // The snapshot points at immutable batches of replay digests. Write the
@@ -126,23 +126,28 @@ function installation(file: string) {
 // Global installation changes never enumerate projects. The only shared
 // critical section with mail is the final check and atomic publication.
 export const teamDirectory = () => directory(ownRoot(), STATE_DIR());
+// Each lead harness has a switch of its own: whether its teams are on, on this machine. Every change of one,
+// and every publication that depends on one, takes the same guard.
+function setting(dir: string, harness: string) {
+  if (!leadHarness(harness)) throw new Error("no lead harness");
+  return join(dir, harness + "-automatic.json");
+}
+const switches = (dir: string) => join(dir, "automatic");
 // A read-only installation check, including for uninstall before it
 // creates a state folder. Use the same validation as delivery.
-type Harness = "claude" | "codex";
-const setting = (dir: string, harness: Harness) => join(dir, harness === "codex" ? "codex-automatic.json" : "automatic.json");
-export function installationStatus(root = ownRoot(), harness: Harness = "claude") {
+export function installationStatus(root: string, harness: string) {
   const dir = join(STATE_DIR(root), "teams"), file = setting(dir, harness);
   if (!stat(dir)) return { dir, recorded: false, enabled: false };
   const checked = directory(root, STATE_DIR(root));
   return { dir: checked, recorded: !!stat(file), enabled: !!installation(file) };
 }
-export function automatic(enable?: boolean, harness: Harness = "claude") {
+export function automatic(enable: boolean | undefined, harness: string) {
   try {
     if (enable === undefined) return installationStatus(ownRoot(), harness).enabled;
     const dir = teamDirectory(), file = setting(dir, harness);
     let generation: string | null = null;
     if (typeof enable !== "boolean") throw new Error();
-    if (!underGuard(setting(dir, "claude"), () => {
+    if (!underGuard(switches(dir), () => {
       generation = installation(file);
       if (!!generation === enable) return true;
       generation = enable ? newId() : null;
@@ -159,9 +164,9 @@ export function automatic(enable?: boolean, harness: Harness = "claude") {
 
 // Keep a disabled switch as evidence of an unfinished removal until the
 // installer has confirmed that the harness no longer refers to this binary.
-export function finishTeamRemoval(harness: Harness) {
+export function finishTeamRemoval(harness: string) {
   const dir = teamDirectory(), file = setting(dir, harness);
-  if (!underGuard(setting(dir, "claude"), () => {
+  if (!underGuard(switches(dir), () => {
     if (installation(file)) throw new TeamError("unavailable");
     if (stat(file)) unlinkSync(file);
     return true;
@@ -181,32 +186,34 @@ export function excludeProject(cwd: string, exclude: boolean, clock = Date.now) 
 
 export type Project = ReturnType<typeof projectStore>;
 class NoProject extends Error {}
-export function projectStore(cwd: string, clock = Date.now, harness: Harness | "project") {
+// `harness`: the lead harness the caller is, whose damaged switch stops it; "project" for a caller that is none.
+export function projectStore(cwd: string, clock = Date.now, harness: string) {
   try { return openProject(cwd, clock, harness); } catch (error) {
     if (error instanceof TeamError) throw error;
     throw new TeamError("unavailable", error instanceof NoProject ? { cause: error } : undefined);
   }
 }
 // The same, for a caller to whom a folder in no local Git project is no failure: there is no team there.
-export function projectIfAny(cwd: string, clock = Date.now, harness: Harness | "project") {
+export function projectIfAny(cwd: string, clock = Date.now, harness: string) {
   try { return projectStore(cwd, clock, harness); } catch (error) { if (error instanceof TeamError && error.cause instanceof NoProject) return null; throw error; }
 }
-function openProject(cwd: string, clock: () => number, harness: Harness | "project") {
+function openProject(cwd: string, clock: () => number, harness: string) {
   const home = ownRoot(), root = STATE_DIR(), path = realPath(cwd), found = localProject(path);
   // No project where the folder is in no checkout at all. A checkout Git could not describe just now is a failure.
   if (!found) throw outsideGit(path) ? new NoProject("no project") : new Error("project unavailable");
   const project = found, dir = directory(home, root), identity = folderId(dir, { link: true }), file = join(dir, project + ".json");
   // Both choices serialize with project publication under the original guard.
-  const control = setting(dir, "claude");
+  const control = switches(dir);
   // A damaged switch blocks its own harness. Other participants treat it as
   // off and retire that route. Excluding the whole project remains possible.
-  function permission(key: Harness) {
+  function permission(key: string) {
     try { return installation(setting(dir, key)); }
     catch (error) {
       if (key === harness) throw error;
       return null;
     }
   }
+  const permissions = () => Object.fromEntries(leadHarnesses().map(key => [key, permission(key)]));
   function verify() {
     if (!identity || root !== STATE_DIR() || directory(home, root) !== dir || identity !== folderId(dir, { link: true }) ||
       !stillInProject(path, project)) throw new Error("project changed");
@@ -221,7 +228,7 @@ function openProject(cwd: string, clock: () => number, harness: Harness | "proje
         const state: unknown = present ? JSON.parse(readFileSync(file, "utf8")) : { format: 1, project, members: [], messages: [], pairs: [] };
         const now = clock();
         if (!valid(state, project) || !timestamp(now)) throw new Error("invalid team state");
-        const before = JSON.stringify(state), generation = permission("claude"), codex = permission("codex");
+        const before = JSON.stringify(state), allowed = permissions();
         // The first approval and /clear added reservations at different
         // times. An older full mailbox can use the slots it already had.
         // Any shortfall in a newer reservation may shrink but never grow.
@@ -232,10 +239,10 @@ function openProject(cwd: string, clock: () => number, harness: Harness | "proje
           return { base, approval: base + slot, total: bytes + slot + memberReserve(state.members, state.archive) };
         };
         const prior = usage(before);
-        followInstallation(state, generation, codex);
+        followInstallation(state, allowed, harness);
         expirePaused(state.members, now);
         expire(state, now);
-        if (state.participation) state.participation.starts = state.participation.starts.filter(s => validStart(s, now));
+        for (const choice of Object.values(state.leads ?? {})) choice.starts = choice.starts.filter(s => validStart(s, now));
         if (state.permits) state.permits = activePermits(state.permits, now);
         result = fn(state, now, retired(dir, project, state.archive));
         if (result instanceof Promise || !valid(state, project)) throw new Error("invalid team change");
@@ -276,11 +283,11 @@ function openProject(cwd: string, clock: () => number, harness: Harness | "proje
           }
         }
         const publish = () => {
-          if (permission("claude") !== generation || permission("codex") !== codex) throw new Error("installation changed");
+          if (JSON.stringify(permissions()) !== JSON.stringify(allowed)) throw new Error("installation changed");
           if (before !== after) writeJsonAtomic(file, state, { mkdir: false, preserveOnError: true, mode: 0o600 });
           return true;
         };
-        return (generation || codex) && before !== after ? underGuard(control, publish) : publish();
+        return Object.values(allowed).some(Boolean) && before !== after ? underGuard(control, publish) : publish();
       })) throw new TeamError("busy");
     } catch (error) {
       // Never include a path, JSON fragment or a caller-supplied value in a failure.

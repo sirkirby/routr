@@ -9,7 +9,7 @@ import { signedIn } from "../harnesses/signin.ts";
 import { fields } from "../platform/fields.ts";
 import { run, standalone } from "../platform/processes.ts";
 import { compareVersions, isVersion } from "../platform/version.ts";
-import { home, lockIsStale, lockOwned, lockToken, releaseFileLock, routrHomeSet, takeLock, UNINSTALL_LOCK, writeJsonAtomic } from "../platform/state-files.ts";
+import { home, lockIsStale, lockOwned, lockToken, ownRoot, releaseFileLock, routrHomeSet, takeLock, UNINSTALL_LOCK, writeJsonAtomic } from "../platform/state-files.ts";
 import { automatic, checkTeamAccess, excludeProject, finishTeamRemoval, installationStatus, retryBusy, teamDirectory, TeamFolderError } from "../teams/store.ts";
 import { checkSettingsSize, requireSafe, snapshot, stat, teamServer } from "./team-files.ts";
 import { codexUninstallBlock } from "./codex-install.ts";
@@ -26,7 +26,7 @@ export function teamUninstallBlock(root: string) {
     return "routr uninstall removed nothing. Check Codex team settings with routr team status codex. Repair the local registration before removing the binary.";
   }
   try {
-    const { dir, enabled, recorded } = installationStatus(root);
+    const { dir, enabled, recorded } = installationStatus(root, "claude");
     if (!enabled && !stat(join(dir, receipt)) && !stat(join(dir, changing))) {
       if (!recorded) return;
       const current = files(root, true, standalone() ? process.execPath : "");
@@ -62,7 +62,7 @@ export async function configureTeam(action: string, { fromSetup = false, binary 
     if (routrHomeSet() || !project && process.env.CLAUDE_CONFIG_DIR !== undefined)
       return { ok: false, text: "Team setup needs the default home. Unset ROUTR_HOME and CLAUDE_CONFIG_DIR." };
     if (action === "status") {
-      const { enabled: on, recorded, dir } = installationStatus(), proof = snapshot(join(dir, receipt), true);
+      const { enabled: on, recorded, dir } = installationStatus(ownRoot(), "claude"), proof = snapshot(join(dir, receipt), true);
       if (!on && !proof.raw && recorded) {
         const current = read(true);
         requireSafe(!referencesTeam(current.settings, current.server));
@@ -89,7 +89,7 @@ export async function configureTeam(action: string, { fromSetup = false, binary 
       if (fromSetup && !registrationDue("claude")) return { ok: false, text: "Kept your existing claude team choice." };
       const enable = action === "enable";
       if (!enable) {
-        await retryBusy(() => { owned(); automatic(false); });
+        await retryBusy(() => { owned(); automatic(false, "claude"); });
         withdrawn = true;
         rememberDisable(dir, "claude");
       }
@@ -123,7 +123,7 @@ export async function configureTeam(action: string, { fromSetup = false, binary 
       if (saved.raw && prior.stage === "ready" && enable) {
         requireSafe(prior.plan && Object.keys(prior).length === 2);
         teamSettings({ binary, ...read(), receipt: prior.plan, enabled: true });
-        requireSafe(automatic());
+        requireSafe(automatic(undefined, "claude"));
         return { ok: true, text: "Team participation already enabled." };
       }
       if (enable) {
@@ -133,7 +133,7 @@ export async function configureTeam(action: string, { fromSetup = false, binary 
           return { ok: false, text: `Team hooks require Claude Code ${minimumClaude} or newer. Check claude --version, update if needed and retry routr team enable.` };
         owned();
         const before = read();
-        requireSafe(!saved.raw && !automatic());
+        requireSafe(!saved.raw && !automatic(undefined, "claude"));
         const next = teamSettings({ binary, ...before, enabled: true });
         checkSettingsSize(next.settings);
         save("adding", next.receipt);
@@ -147,7 +147,7 @@ export async function configureTeam(action: string, { fromSetup = false, binary 
         writeHooks(after, next.settings);
         teamSettings({ binary, ...read(), receipt: next.receipt, enabled: true });
         save("ready", next.receipt);
-        await retryBusy(() => { owned(); automatic(true); });
+        await retryBusy(() => { owned(); automatic(true, "claude"); });
         return { ok: true, text: "Registered team hooks and the user MCP server. Start a new Claude Code session to join." };
       }
       const before = files(root, true, binary, original);

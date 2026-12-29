@@ -1,9 +1,11 @@
 import { readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { PassThrough, Readable } from "node:stream";
-import { claudeHook, claudeStdio } from "../../src/teams/stdio.ts";
+import { teamHook, teamServer } from "../../src/teams/stdio.ts";
+import { loadLead } from "../../src/teams/leads.ts";
 import { expect } from "bun:test";
-import { hookResponse, claudeProtocol } from "../../src/teams/protocol.ts";
-import { claudeSession, participate } from "../../src/teams/claude-session.ts";
+import { protocol as toolProtocol } from "../../src/teams/protocol.ts";
+import { claudeSession, endpoints } from "../../src/teams/claude-session.ts";
+import { automatic } from "../../src/teams/store.ts";
 import { messageKey } from "../../src/teams/mail.ts";
 import { ROUTR_VERSION } from "../../src/platform/version.ts";
 import { alpha, atNextCheck, fixture, test } from "./fixture.mjs";
@@ -16,7 +18,7 @@ const ready = { jsonrpc: "2.0", method: "notifications/initialized" };
 const request = (name, args) => ({ ...list, id: 1, method: "tools/call", params: { name, arguments: args } });
 
 test("MCP negotiates once, ignores notifications and refuses unavailable calls without reflecting input", async () => {
-  const protocol = claudeProtocol(undefined), { respond } = protocol;
+  const protocol = toolProtocol(undefined, false), { respond } = protocol;
   expect(await respond(ready)).toBeUndefined();
   expect(await respond(list)).toHaveProperty("error");
   for (const bad of [null, [], { ...start, id: null }, { ...start, params: {} }, { ...start, id: {} }])
@@ -46,10 +48,10 @@ async function setup(initialize = true) {
   const session = crypto.randomUUID();
   const env = { CLAUDE_CODE_SESSION_ID: session, CLAUDE_CODE_ENTRYPOINT: "cli" };
   api.join(alpha);
-  participate(cwd, true, clock);
+  automatic(true, "claude");
   const open = () => claudeSession(cwd, { env, clock });
-  const hook = async data => hookResponse(await open(), { session_id: session, cwd, ...data });
-  const server = claudeProtocol(await open());
+  const hook = async data => { let out; await endpoints.hook(cwd, { session_id: session, cwd: cwd, ...data }, async r => { out = r; }, { env, clock }); return out; };
+  const server = toolProtocol(await open(), false);
   if (initialize) {
     await server.respond(start);
     await server.respond(ready);
@@ -58,7 +60,7 @@ async function setup(initialize = true) {
 }
 
 test("server first, exact hook permission, metadata only, repeated call and revocation", async () => {
-  const { cwd, clock, hook, server, api } = await setup();
+  const { clock, hook, server, api } = await setup();
   const pending = server.respond(list);
   const hint = await hook({ hook_event_name: "SessionStart", source: "startup" });
   for (const name of ["roster", "inbox", "read", "reply"])
@@ -83,7 +85,7 @@ test("server first, exact hook permission, metadata only, repeated call and revo
   expect(missing.content[0].text).toContain("Omit callId");
   expect(JSON.stringify(missing)).not.toContain(message_id);
   const reply = request("reply", await approve("reply", { reply_to: message_id, text: "held" }));
-  participate(cwd, false, clock);
+  automatic(false, "claude");
   const denied = (await server.respond(reply)).result;
   expect(denied.isError).toBe(true);
   expect(denied.content[0].text).toContain("fresh approval");
@@ -97,7 +99,7 @@ test("server first, exact hook permission, metadata only, repeated call and revo
 test("stdio recovers at a line boundary and never emits rejected content", async () => {
   const pipe = new PassThrough(), rows = [], received = Promise.withResolvers();
   const { cwd, clock } = fixture();
-  const running = claudeStdio(cwd, pipe, async line => {
+  const running = teamServer(await loadLead("claude"), cwd, pipe, async line => {
     rows.push(line);
     if (rows.length === 5) received.resolve();
   }, { env: {} });
@@ -121,18 +123,18 @@ test("stdio recovers at a line boundary and never emits rejected content", async
   expect(rows.join("")).not.toMatch(/private|secret|unclosed/);
   const out = async line => rows.push(line);
   for (const data of ["{malformed", "a".repeat(65537), "null", JSON.stringify({ hook_event_name: "SessionStart" })])
-    await claudeHook(cwd, Readable.from([Buffer.from(data)]), out, { env: {} });
+    await teamHook(await loadLead("claude"), cwd, Readable.from([Buffer.from(data)]), out, { env: {} });
   expect(rows).toHaveLength(5);
 
   // Both events are valid JSON. Only the byte limit rules out the first startup.
-  participate(cwd, true, clock);
+  automatic(true, "claude");
   const session_id = crypto.randomUUID();
   const env = { CLAUDE_CODE_SESSION_ID: session_id, CLAUDE_CODE_ENTRYPOINT: "cli" };
   const event = JSON.stringify({ cwd, session_id, hook_event_name: "SessionStart", source: "startup", prompt: "private é" });
   const exact = Buffer.from(event + " ".repeat(65536 - Buffer.byteLength(event)));
-  await claudeHook(cwd, Readable.from([exact, Buffer.from(" ")]), out, { env, clock });
+  await teamHook(await loadLead("claude"), cwd, Readable.from([exact, Buffer.from(" ")]), out, { env, clock });
   expect(rows).toHaveLength(5);
-  await claudeHook(cwd, Readable.from([exact]), out, { env, clock });
+  await teamHook(await loadLead("claude"), cwd, Readable.from([exact]), out, { env, clock });
   expect(JSON.parse(rows[5]).hookSpecificOutput.hookEventName).toBe("SessionStart");
   expect(rows[5]).not.toContain("private");
 });
@@ -145,7 +147,7 @@ test("closing stdio retires that connection before a fresh server reattaches", a
   const id = lead().participant;
   await Promise.all([server.close(), server.close()]);
   expect(lead().delivery).toBe("unavailable");
-  const replacement = claudeProtocol(await open());
+  const replacement = toolProtocol(await open(), false);
   await replacement.respond(start);
   await replacement.respond(ready);
   expect((await replacement.respond(list)).result.tools).toHaveLength(13);
@@ -159,7 +161,7 @@ const frame = value => JSON.stringify(value) + "\n";
 test("actual stream EOF cancels a pending startup even with an unanswered list", async () => {
   const { cwd, env, clock, run, hook, api } = await setup(false);
   const pipe = new PassThrough(), initialized = Promise.withResolvers(), rows = [];
-  const done = claudeStdio(cwd, pipe, async line => {
+  const done = teamServer(await loadLead("claude"), cwd, pipe, async line => {
     rows.push(line);
     initialized.resolve();
   }, { env, clock, run });
@@ -178,7 +180,7 @@ test("EOF with a call in flight cancels the read and all queued responses", asyn
   const { cwd, env, clock, hook, api, file } = await setup(false);
   const pipe = new PassThrough(), listed = Promise.withResolvers(), rows = [];
   await hook({ hook_event_name: "SessionStart", source: "startup" });
-  const done = claudeStdio(cwd, pipe, async line => {
+  const done = teamServer(await loadLead("claude"), cwd, pipe, async line => {
     rows.push(line);
     if (rows.length === 2) listed.resolve();
   }, { env, clock });
@@ -209,7 +211,7 @@ test("a broken input or an overfull queue closes the pipe without echoing reject
   const { cwd } = fixture();
   for (const fail of ["error", "count", "bytes"]) {
     const pipe = new PassThrough(), rows = [];
-    const done = claudeStdio(cwd, pipe, async line => { rows.push(line); }, { env: {} });
+    const done = teamServer(await loadLead("claude"), cwd, pipe, async line => { rows.push(line); }, { env: {} });
     if (fail === "error") pipe.destroy(new Error("private"));
     else pipe.write(fail === "count" ? "private\n".repeat(65) : ("x".repeat(65536) + "\n").repeat(5));
     await done;
@@ -232,7 +234,7 @@ test("a closed connection abandons a busy spend and its old proof cannot follow 
   unlinkSync(guard);
   await close;
   expect(await response).toBeUndefined();
-  const replacement = claudeProtocol(await open());
+  const replacement = toolProtocol(await open(), false);
   await replacement.respond(start);
   await replacement.respond(ready);
   expect((await replacement.respond(call)).result.isError).toBe(true);

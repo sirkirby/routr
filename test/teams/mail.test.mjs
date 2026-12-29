@@ -1,9 +1,9 @@
 import { expect } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
-import { claudeSession, participate } from "../../src/teams/claude-session.ts";
+import { claudeSession } from "../../src/teams/claude-session.ts";
 import { permitLifetime, permitReserve } from "../../src/teams/permits.ts";
 import { memberReserve } from "../../src/teams/participants.ts";
-import { projectStore } from "../../src/teams/store.ts";
+import { automatic, projectStore } from "../../src/teams/store.ts";
 import { messageKey, submit } from "../../src/teams/mail.ts";
 import { test, alpha, beta, fixture, lead, spec } from "./fixture.mjs";
 
@@ -186,7 +186,7 @@ async function routedMailbox() {
   const mailbox = capacity(), { cwd, clock } = mailbox;
   const session = crypto.randomUUID();
   const env = { CLAUDE_CODE_SESSION_ID: session, CLAUDE_CODE_ENTRYPOINT: "cli" };
-  participate(cwd, true, clock);
+  automatic(true, "claude");
   const open = () => claudeSession(cwd, { clock, env });
   const hook = async event => (await open()).hook({ cwd, session_id: session, ...event });
   await hook({ hook_event_name: "SessionStart", source: "startup" });
@@ -214,6 +214,8 @@ test("a full mailbox still allows a direct hook to approve reading and cancellin
   fill(0);
   expect(occupied(file)).toBe(8 * 1024 * 1024);
   expect(() => project.edit(s => { s.messages[0].text += "x"; })).toThrow("unavailable");
+  // Another harness turned on meanwhile takes none of this lead's room.
+  automatic(true, "codex");
   expect(await use("read", { message_id: incoming.message_id })).toMatchObject({ correspondence: text });
   expect((await use("cancel", { message_id: outgoing.message_id })).recipients[0].withdrawn).toBe(true);
   const approval = await hook({ hook_event_name: "PreToolUse", tool_name: "mcp__routr__inbox", tool_input: {} });

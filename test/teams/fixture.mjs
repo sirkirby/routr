@@ -33,7 +33,7 @@ export function atNextCheck(env, file, act) {
     return value;
   } });
 }
-export const lead = (session) => ({ role: "lead", harness: "fixture", session, instance: session + "-live" });
+export const lead = (session) => ({ role: "lead", harness: "claude", session, instance: session + "-live" });
 export const alpha = lead("alpha"), beta = lead("beta");
 // A worker as launch records it: its name and its record's id.
 export const spec = (name, digit) => ({ name, run: digit.repeat(32) });

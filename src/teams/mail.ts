@@ -4,6 +4,7 @@
 import { createHash } from "node:crypto";
 import { pair, peers, type Pair } from "./peers.ts";
 import { fields } from "../platform/fields.ts";
+import { callProven, leadTool } from "./leads.ts";
 import { digest, exact, identifier, newId, projectLeads, reachable, timestamp, type Member } from "./participants.ts";
 import { readMail } from "./session-event.ts";
 
@@ -191,7 +192,7 @@ export function submit(s: State, me: Member, now: number, action: Outgoing, elig
     });
     // A shared client can go away before a session ends. Its full inbox
     // must not prevent delivery to every other project lead.
-    if (p.harness && outstanding.length >= 256) return false;
+    if (callProven(p) && outstanding.length >= 256) return false;
     if (peer && outstanding.filter(m => m.sender !== me.worker?.owner).length >= 32) throw new Error("peer inbox full");
     if (outstanding.length >= 256) throw new Error("inbox full");
     return true;
@@ -232,8 +233,8 @@ export function promptNotice(s: State, me: Member, now: number) {
   const changed = me.roster !== roster_key, mail = inbox(s, me, "pending").map(item => item.message_id);
   if (!changed && !mail.length) return;
   return { roster_key, mail, text: [
-    ...(changed ? ["Local leads changed. Check mcp__routr__roster."] : []),
-    ...(mail.length ? ["Team mail is waiting. Check mcp__routr__inbox. " + readMail] : []),
+    ...(changed ? [`Local leads changed. Check ${leadTool(me.harness, "roster")}.`] : []),
+    ...(mail.length ? [`Team mail is waiting. Check ${leadTool(me.harness, "inbox")}. ` + readMail(leadTool(me.harness, "read"))] : []),
   ].join(" ") };
 }
 export function noticed(s: State, me: Member, now: number, notice: { roster_key: string; mail: string[] }) {

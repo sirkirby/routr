@@ -55,7 +55,7 @@ scenario("one versioned batch adds the Codex entries and leaves trust and the ot
   expect((await f.run("status")).text).toContain("off");
   expect((await f.run("enable")).text).toContain("/hooks");
   expect(f.on()).toBe(true);
-  expect(automatic()).toBe(false);
+  expect(automatic(undefined, "claude")).toBe(false);
   expect(teamUninstallBlock(f.root)).toContain("disable codex");
   expect(f.config.mcp_servers.routr).toEqual({ command: f.binary, args: ["team", "codex-mcp"], env_vars: ["ROUTR_WORKER"] });
   expect(f.config.hooks.SessionStart[0]).toEqual(f.original.hooks.SessionStart[0]);

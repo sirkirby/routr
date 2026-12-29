@@ -30,7 +30,7 @@ function scenario(title, body) {
       write(registry, { mcpServers: neighbor });
       const calls = [], mcp = async args => {
         calls.push(args);
-        expect(automatic()).toBe(false);
+        expect(automatic(undefined, "claude")).toBe(false);
         const doc = read(registry);
         if (args[0] === "add") {
           expect(args).toEqual(["add", "--scope", "user", "--transport", "stdio", "routr", "--", binary, "team", "claude-mcp"]);
@@ -70,7 +70,7 @@ scenario("enable twice, preserve neighbors added later, disable twice and remove
   expect(await act("status")).toBe(true);
   expect(await act("enable")).toBe(true);
   expect(read(settings)).toEqual(first);
-  expect(automatic()).toBe(true);
+  expect(automatic(undefined, "claude")).toBe(true);
   const remove = () => uninstall(["--yes", "--json"], { home: root, binary: null, accounts: [], senderStatus: () => false });
   expect((await remove()).error).toContain("team disable");
   first.hooks.SessionEnd.push({ hooks: [{ type: "prompt", prompt: "new" }] });
@@ -80,7 +80,7 @@ scenario("enable twice, preserve neighbors added later, disable twice and remove
   expect(read(settings)).toEqual({ ...original, hooks: { ...original.hooks, SessionEnd: [first.hooks.SessionEnd[1]] } });
   expect(read(registry).mcpServers).toEqual(neighbor);
   expect(existsSync(proof)).toBe(false);
-  expect(automatic()).toBe(false);
+  expect(automatic(undefined, "claude")).toBe(false);
   expect(calls).toHaveLength(2);
   expect((await remove()).ok).toBe(true);
   expect(read(settings).private).toBe("personal-setting");
@@ -101,7 +101,7 @@ scenario("foreign, malformed, duplicate, linked and lossy input or no sign-in ca
   write(registry, { mcpServers: { routr: neighbor.other } });
   expect(await act("enable")).toBe(false);
   expect(calls).toHaveLength(0);
-  expect(automatic()).toBe(false);
+  expect(automatic(undefined, "claude")).toBe(false);
 });
 
 scenario("an edited registration stops removal after revocation, then can be repaired", async ({ act, settings, calls }) => {
@@ -111,7 +111,7 @@ scenario("an edited registration stops removal after revocation, then can be rep
   expect(await act("status")).toBe(false);
   expect(await act("disable")).toBe(false);
   expect(read(settings).hooks.SessionEnd).toEqual([]);
-  expect(automatic()).toBe(false);
+  expect(automatic(undefined, "claude")).toBe(false);
   expect(calls).toHaveLength(1);
   write(settings, doc);
   expect(await act("disable")).toBe(true);
@@ -124,7 +124,7 @@ scenario("a concurrent edit after registration survives interruption and manual 
     write(settings, { ...original, changed: true });
     return mcp(args);
   } })).toBe(false);
-  expect(automatic()).toBe(false);
+  expect(automatic(undefined, "claude")).toBe(false);
   expect(await act("disable", { mcp: async () => false })).toBe(false);
   expect(await act("disable")).toBe(false);
   write(registry, { mcpServers: neighbor });
@@ -140,7 +140,7 @@ scenario("a lost registration result cannot authorize removal of an identical se
   expect(read(registry).mcpServers.routr).toBeDefined();
   write(registry, { mcpServers: neighbor });
   expect(await act("disable")).toBe(true);
-  expect(automatic()).toBe(false);
+  expect(automatic(undefined, "claude")).toBe(false);
 });
 
 scenario("disabling after manual removal or sign-out can retire an empty receipt", async ({ act, settings, registry, calls, proof }) => {
@@ -150,7 +150,7 @@ scenario("disabling after manual removal or sign-out can retire an empty receipt
   expect(await act("disable", { check: async () => false })).toBe(true);
   expect(calls).toHaveLength(1);
   expect(existsSync(proof)).toBe(false);
-  expect(automatic()).toBe(false);
+  expect(automatic(undefined, "claude")).toBe(false);
 });
 
 scenario("an empty Claude account override cannot direct registration into the wrong folder", async ({ act, calls }) => {
@@ -164,7 +164,7 @@ scenario("a lost receipt cannot leave a false clean disable or let uninstall str
   expect(await act("enable")).toBe(true);
   unlinkSync(proof);
   expect(await act("disable")).toBe(false);
-  expect(automatic()).toBe(false);
+  expect(automatic(undefined, "claude")).toBe(false);
   expect(await act("status")).toBe(false);
   expect((await dry()).ok).toBe(false);
   write(settings, original);
@@ -174,7 +174,7 @@ scenario("a lost receipt cannot leave a false clean disable or let uninstall str
   write(registry, { mcpServers: neighbor });
   expect(await act("disable")).toBe(true);
   expect((await dry()).ok).toBe(true);
-  write(join(dirname(proof), "automatic.json"), { generation: null, unknown: true });
+  write(join(dirname(proof), "claude-automatic.json"), { generation: null, unknown: true });
   expect((await dry()).ok).toBe(false);
 });
 
@@ -226,7 +226,7 @@ scenario("a renamed Claude server blocks removal even after hooks and receipt di
   write(f.registry, renamed);
   write(f.settings, original);
   expect(await f.act("disable")).toBe(false);
-  expect(automatic()).toBe(false);
+  expect(automatic(undefined, "claude")).toBe(false);
   expect(existsSync(f.proof)).toBe(true);
   unlinkSync(f.proof);
   expect(await f.act("disable")).toBe(false);

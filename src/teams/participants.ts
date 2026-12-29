@@ -4,18 +4,18 @@
 // puts in the worker's environment and every worker command checks against the record.
 import { createHash, randomUUID } from "node:crypto";
 import { fields } from "../platform/fields.ts";
-import { sessionId } from "./session-event.ts";
+import { callProven, held, leadHarness } from "./leads.ts";
 import { WORKER_NAME } from "../workers/worker-record.ts";
 
 type Origin = { harness: string; session: string };
 export type Caller = Origin & { instance: string; role: "lead" };
 export type Run = { run: string; name: string };
 type Worker = Run & { owner: string };
-// harness marks a lead whose calls are proven one by one (Codex). A Claude
-// Code session, bound by its process, has none. cleared is the session a
-// Claude lead's shell names after /clear, which its member does not take.
-// A worker has no session of its own here: its key is its run.
-export type Member = { id: string; route?: string; hook?: string; pause?: string; harness?: "codex"; roster?: string; cleared?: string; session: string; instance: string | null; retired: string[]; seen: number;
+// harness is a lead's, by its key in the lead table, which says how its calls are proven: a lead whose
+// session holds its own tool server (held) can keep its address through a /clear, by a second hook route
+// and a pause, and cleared is the session its shell names after one, which its member does not take.
+// A worker has no session of its own here, and no harness: its key is its run.
+export type Member = { id: string; route?: string; hook?: string; pause?: string; harness?: string; roster?: string; cleared?: string; session: string; instance: string | null; retired: string[]; seen: number;
   description: string; status: "open" | "detached" | "conflict" | "ended"; worker: Worker | null };
 export const identifier = (v: unknown): v is string => typeof v === "string" && /^[a-f0-9]{32}$/.test(v);
 export const newId = () => randomUUID().replaceAll("-", "");
@@ -29,8 +29,7 @@ const fingerprint = (...parts: string[]) => createHash("sha256").update(JSON.str
 const validOrigin = (who: Origin) => text(who.harness) && text(who.session);
 export const sessionKey = (who: Origin) => {
   if (!validOrigin(who)) throw new Error("invalid caller");
-  const id = who.harness === "codex" && sessionId(who.session) ? who.session.toLowerCase() : who.session;
-  return fingerprint(who.harness, id);
+  return fingerprint(who.harness, leadHarness(who.harness)?.spell?.(who.session) ?? who.session);
 };
 export const sameSession = (member: Member, origin: Origin) => validOrigin(origin) && member.session === sessionKey(origin);
 const instance = (value: string) => {
@@ -45,17 +44,17 @@ function validMember(value: unknown): value is Member {
     exact(w, ["run", "name", "owner"]) && identifier(m.id) && identifier(w.run) && name(w.name) && identifier(w.owner) &&
     m.session === runKey(w.run) && m.instance === null && Array.isArray(m.retired) && !m.retired.length &&
     timestamp(m.seen) && m.description === "" && (m.status === "open" || m.status === "ended");
-  if (Object.hasOwn(m, "route") && (!digest(m.route) || m.status === "ended")) return false;
-  // A Claude lead keeps its server route. After /clear only the current
-  // hook route can approve a call. A paused address never accepts calls.
-  const lead = !m.harness && digest(m.route) && (m.status === "open" || m.status === "detached");
+  if (!leadHarness(m.harness) || Object.hasOwn(m, "route") && (!digest(m.route) || m.status === "ended")) return false;
+  // A lead that holds its server keeps its server route. After /clear only the
+  // current hook route can approve a call. A paused address never accepts calls.
+  const lead = held(m) && digest(m.route) && (m.status === "open" || m.status === "detached");
   if (Object.hasOwn(m, "hook") && (!lead || !digest(m.hook) || m.hook === m.route)) return false;
   if (Object.hasOwn(m, "cleared") && (!m.hook || !digest(m.cleared) || m.cleared === m.session)) return false;
   if (Object.hasOwn(m, "pause") && (!lead || m.status !== "detached" || !digest(m.pause))) return false;
   if (Object.hasOwn(m, "roster") && !digest(m.roster)) return false;
-  // The marker stays after retirement: it says how that lead's calls were proven.
-  if (Object.hasOwn(m, "harness") && (m.harness !== "codex" || !m.route && m.status !== "ended")) return false;
-  return exact(m, ["id", ...(m.hook ? ["hook"] : []), ...(m.cleared ? ["cleared"] : []), ...(m.pause ? ["pause"] : []), ...(m.route ? ["route"] : []), ...(m.harness ? ["harness"] : []), ...(m.roster ? ["roster"] : []), "session", "instance", "retired", "seen", "description", "status", "worker"]) &&
+  // A lead whose calls are proven one by one is in the team only by its route.
+  if (callProven(m) && !m.route && m.status !== "ended") return false;
+  return exact(m, ["id", "harness", ...(m.hook ? ["hook"] : []), ...(m.cleared ? ["cleared"] : []), ...(m.pause ? ["pause"] : []), ...(m.route ? ["route"] : []), ...(m.roster ? ["roster"] : []), "session", "instance", "retired", "seen", "description", "status", "worker"]) &&
     identifier(m.id) && digest(m.session) && digest(m.instance) &&
     Array.isArray(m.retired) && m.retired.every(digest) && unique(m.retired) && !m.retired.includes(m.instance) &&
     timestamp(m.seen) && description(m.description) && (m.status === "open" || m.status === "detached" && digest(m.route) || m.status === "conflict" || m.status === "ended");
@@ -69,7 +68,7 @@ export function validMembers(value: unknown): value is Member[] {
 }
 
 // A member's later changes have to be publishable into a full snapshot: a
-// longer status, a later time, and for a Claude lead the routes a /clear adds.
+// longer status, a later time, and for a lead that holds its server the routes a /clear adds.
 const digits = String(Number.MAX_SAFE_INTEGER).length;
 // Even the first verified replacement may need to archive its predecessor
 // immediately. Later batches replace that fixed-size pointer in place.
@@ -79,7 +78,7 @@ export function memberReserve(members: Member[], archive?: string, { clear = tru
   for (const m of members) {
     if (m.status === "ended") continue;
     bytes += "conflict".length - m.status.length + digits - String(m.seen).length;
-    if (clear && m.route && !m.worker && !m.harness) {
+    if (clear && m.route && !m.worker && held(m)) {
       if (!m.hook) bytes += ',"hook":""'.length + 64;
       if (!m.cleared) bytes += ',"cleared":""'.length + 64;
       bytes += m.pause ? 64 - m.pause.length : ',"pause":""'.length + 64;
@@ -94,8 +93,8 @@ function find(members: Member[], who: Caller) {
   if (m?.worker) throw new Error("unverified role");
   return m;
 }
-const fresh = (key: string, worker: Worker | null): Member => ({
-  id: newId(), session: key, instance: null, retired: [], seen: 0, description: "", status: "open", worker,
+const fresh = (key: string, worker: Worker | null, harness?: string): Member => ({
+  id: newId(), ...(harness !== undefined && { harness }), session: key, instance: null, retired: [], seen: 0, description: "", status: "open", worker,
 });
 export type Archived = (...keys: string[]) => boolean;
 export const retiredSession = (origin: Origin, archived: Archived) => archived(sessionKey(origin));
@@ -134,14 +133,14 @@ export function endRoute(members: Member[], origin: Origin, route: string, archi
   if (prior) {
     if (prior.route === route) end(members, prior);
   } else if (!archived(key)) {
-    members.push({ ...fresh(key, null), status: "ended", instance: instance(newId()) });
+    members.push({ ...fresh(key, null, origin.harness), status: "ended", instance: instance(newId()) });
   }
 }
 
 // Only a verified replacement on the original route may reopen the inbox.
 // Retire the old instance so its in-flight calls and grants cannot follow.
 export function reconnect(m: Member, route: string, who: Caller, now: number, archived: Archived) {
-  if (m.harness || m.pause || m.status !== "detached" || m.route !== route || !sameSession(m, who) || who.role !== "lead" ||
+  if (!held(m) || m.pause || m.status !== "detached" || m.route !== route || !sameSession(m, who) || who.role !== "lead" ||
     !m.instance || now < m.seen) return false;
   const next = instance(who.instance);
   if (m.instance === next || m.retired.includes(next) || archived(retiredInstance(m, next))) return false;
@@ -155,12 +154,12 @@ export function reconnect(m: Member, route: string, who: Caller, now: number, ar
 export function join(members: Member[], who: Caller, now: number, previous: string | undefined, archived: Archived) {
   const next = instance(who.instance);
   let m = find(members, who);
-  // A Codex route admits fresh sessions only. A generic join has no
-  // proof of succession and must leave the current recipient reachable.
-  if (m?.harness) throw new Error("codex session");
+  // A route whose calls are proven one by one admits fresh sessions only. A generic
+  // join has no proof of succession and must leave the current recipient reachable.
+  if (m && callProven(m)) throw new Error("shared session");
   if (!m) {
     if (previous !== undefined || retiredSession(who, archived)) throw new Error("unknown session");
-    m = fresh(sessionKey(who), null);
+    m = fresh(sessionKey(who), null, who.harness);
     members.push(m);
   }
   if (m.status === "ended" || m.retired.includes(next) || m.instance !== null && next !== m.instance && archived(retiredInstance(m, next))) throw new Error("retired");
@@ -182,7 +181,7 @@ export function join(members: Member[], who: Caller, now: number, previous: stri
   return { state: "joined" as const, participant: m.id };
 }
 
-// Claude's server keeps its original route when /clear replaces the hook.
+// A held server keeps its original route when /clear replaces the hook.
 export const approvalRoute = (m: Member) => m.hook ?? m.route;
 
 export function active(members: Member[], who: Caller, now: number) {
@@ -200,7 +199,7 @@ export function describe(me: Member, value: string) {
   if (!description(value)) throw new Error("invalid description");
   me.description = value;
 }
-// A /clear pauses a Claude lead's address until its next session starts in
+// A /clear pauses a held lead's address until its next session starts in
 // the same process. One that has not come within this time never will.
 export const clearGrace = 10_000;
 export function expirePaused(members: Member[], now: number) {

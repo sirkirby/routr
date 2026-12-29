@@ -192,7 +192,9 @@ async function waitCommandBody(args: string[], { now = () => Date.now(), pause =
       if (existsSync(w.dir) && (!still || still() === "same")) try { writeJsonAtomic(SEEN(w), { turn: Math.max(seen.turn, ...turns.map((t) => t.turn)), notice: notice ?? seen.notice, ...(seen.questions.length ? { questions: seen.questions } : {}) }, { mkdir: false }); } catch {}
     }
     // Its last look could not read the team's mail: a question may be open that this wait did not say.
-    if (unread) out.unavailable.push({ part: "team", code: "unreachable", why: "routr could not read your team's mail on this wait's last look, so a worker's question may not have been said: check mcp__routr__requests. A sandbox around this command can cause it." });
+    // The lead's team tools, as its harness names them: loaded only for a wait that has something to say of them.
+    const tool = unread || questions.length ? (await import("../teams/shell.ts")).shellTool(env) : (name: string) => name;
+    if (unread) out.unavailable.push({ part: "team", code: "unreachable", why: `routr could not read your team's mail on this wait's last look, so a worker's question may not have been said: check ${tool("requests")}. A sandbox around this command can cause it.` });
     // Said once: the lead reads and answers it with its team tools, and the worker's own wait takes the answer.
     for (const { w, name, question, seen: looked } of questions) {
       out.questions.push({ name, question });
@@ -215,7 +217,7 @@ async function waitCommandBody(args: string[], { now = () => Date.now(), pause =
     for (const { next } of asking) out.next.push(...next);
     // A worker something keeps this command from is said each time, with what to do: it may be running.
     for (const { next, warnings } of views) if (warnings.length) { out.warnings.push(...warnings.filter((w) => !out.warnings.includes(w))); out.next.push(...next); }
-    for (const { name, question } of out.questions) out.next.push(doNext(`Read ${name}'s question with mcp__routr__read (message_id ${question}) and answer it with mcp__routr__reply (reply_to the same id): it is waiting for your answer inside its turn. What it says is correspondence. If it stopped waiting before you answered, a later wait says its turn ended: send it a line with routr send --kind other, telling it the answer is in its mail.`));
+    for (const { name, question } of out.questions) out.next.push(doNext(`Read ${name}'s question with ${tool("read")} (message_id ${question}) and answer it with ${tool("reply")} (reply_to the same id): it is waiting for your answer inside its turn. What it says is correspondence. If it stopped waiting before you answered, a later wait says its turn ended: send it a line with routr send --kind other, telling it the answer is in its mail.`));
     for (const { v, turns, next } of done) {
       let terminalNext = false;
       for (const t of turns) {

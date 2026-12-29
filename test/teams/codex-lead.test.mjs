@@ -2,19 +2,19 @@ import { expect } from "bun:test";
 import { alpha, beta, fixture, lead, test } from "./fixture.mjs";
 import { automatic, projectStore } from "../../src/teams/store.ts";
 import { active, newId } from "../../src/teams/participants.ts";
-import { joinCodex } from "../../src/teams/participation.ts";
+import { joinCall } from "../../src/teams/participation.ts";
 import { messageKey, submit } from "../../src/teams/mail.ts";
 import { approveRequest, invokeRequest } from "../../src/teams/requests.ts";
 
-const reader = lead("other"), route = newId() + newId();
+const reader = { ...lead("other"), harness: "codex" }, route = newId() + newId();
 
 function setup() {
   const f = fixture(), { api, clock, peer } = f;
   automatic(true, "codex");
-  const project = projectStore(peer, clock), edit = project.edit;
+  const project = projectStore(peer, clock, "codex"), edit = project.edit;
   api.join(alpha);
   const second = api.join(beta).participant;
-  const address = edit((s, now, archived) => joinCodex(s, reader, route, now, archived));
+  const address = edit((s, now, archived) => joinCall(s, reader, route, now, archived));
   expect(address).toBeString();
   const send = to => api.message(alpha, { key: messageKey(clock()), to, request: false, text: "Wait for the index." });
   const member = (s, now) => active(s.members, reader, now);
@@ -24,7 +24,7 @@ function setup() {
 
 test("an existing lead cannot become a Codex lead, and a Codex lead's approval is spent once", async () => {
   const { api, member, project, permit, edit } = setup();
-  expect(edit((s, now, archived) => joinCodex(s, alpha, newId() + newId(), now, archived))).toBeUndefined();
+  expect(edit((s, now, archived) => joinCall(s, alpha, newId() + newId(), now, archived))).toBeUndefined();
   const callId = permit("roster");
   expect(callId).toBeString();
   const result = await invokeRequest(project, member, async () => true, "roster", { callId });
