@@ -25,7 +25,7 @@ import { start, stop } from "../../platform/processes.ts";
 import { readJsonFile, writeJsonAtomic } from "../../platform/state-files.ts";
 import type { agyCount } from "../../ledger/used.ts";
 
-// What the holder wrote last (this module is its only writer and reader), as readJsonFile reads it: { value }, { absent: true }
+// What the holder wrote last (this module is its only writer), as readJsonFile reads it: { value }, { absent: true }
 // before a holder has written one, or { unreadable }.
 export const stateOf = (name: string) => readJsonFile(join(runDir(name), "state.json"));
 export const reportPath = (name: string, turn: number) => join(runDir(name), "reports", `turn-${turn}.md`);

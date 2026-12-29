@@ -1,3 +1,5 @@
+// How each harness runs headless, under the holder (headless.ts): its arguments, its protocol on standard input and
+// output, and the reader of its stream. One adapter each, in ADAPTERS below; what was measured of each:
 // Claude, measured as prototypes p34 (2026-10-21) and p36 (2026-10-22,
 // Claude Code 2.1.307), routr-lab:
 //   - `claude -p --input-format stream-json --output-format stream-json` takes the brief on stdin and a message the
