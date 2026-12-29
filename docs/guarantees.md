@@ -665,9 +665,24 @@ instead (next section). What a headless worker means on your machine:
   Windows loses its workers when that session ends (sshd's job object closes every process in the session;
   measured). On Linux, a worker outlived an SSH logout with Ubuntu's defaults; with logind's `KillUserProcesses=yes`
   it would not (not measured).
-- **Sandboxes.** A lead's sandbox carries over to what it starts. launch refuses when it can see one (Claude Code's
-  Bash sandbox, Codex's), and so does a send that must start a new holder; a send to a running worker goes over its
-  channel as usual. `wait`, `workers` and `stop` say when they run inside one, since it may hide a worker's channel.
+- **Sandboxes.** A lead's sandbox carries over to what it starts. launch refuses when it can see one, and so does
+  a send that must start a new holder; a send to a running worker goes over its channel as usual. routr sees a
+  sandbox that names itself in the environment (Claude Code's Bash sandbox, Codex's on macOS). One that names
+  itself nowhere (Codex's on Linux) shows in what it does: launch says it runs inside a sandbox or cannot write
+  routr's state folder, and `wait`, `workers` and `stop` warn when a worker's channel refuses them while its
+  process is there or out of their sight. On macOS and Linux a refusing channel reads as `lost` only when the
+  worker's own process is gone: it was started in another start of the machine, by the identity the system gives
+  each one, or no process has its id, as seen from the process namespace it started in. Otherwise the worker is
+  `unreachable` and may be running. What that leaves:
+  - a worker that died without saying so and whose process id another program has taken since, with no restart
+    of the machine, stays `unreachable` until that program ends; one started in another process namespace (a
+    container) that is gone stays `unreachable`;
+  - whichever of the two, the start of the machine or the process namespace, the system did not give is left out
+    of the judgement, so on Linux a worker whose namespace could not be read still reads as `lost` from inside
+    Codex's sandbox;
+  - a worker started by a routr from before this guarantee reads as before on macOS and Linux, `lost` whenever
+    its channel refuses, until it ends;
+  - on Windows, where no such sandbox was measured, a refusing channel reads as `lost`.
 - **Sign-in.** launch and a send that starts a new holder check the harness's sign-in first, as every launch does.
 
 ## Workers in a herdr pane

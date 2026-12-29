@@ -1371,6 +1371,45 @@ finished turn. With the wait of this change run under `codex sandbox`, `unavaila
 Not run: a Codex session that ends without `SessionEnd`, a launch from a thread Codex started for a
 subagent, workers in a pane or a tab under a Codex lead, Codex leads with workers on macOS and Windows.
 
+### Codex's sandbox on Linux
+
+On 2026-12-28 on Ubuntu 24.04 arm64, Codex CLI 0.177.4, commands run with `codex sandbox --` (its Linux
+sandbox, default settings) beside the same commands outside it. One machine.
+
+- Inside, a connection to a Unix socket was refused by the sandbox whatever the path: to a live listener, to a
+  socket file nobody listened on and to a name that did not exist. Node 22 reported each as `EPERM`. Bun 1.4.5
+  reported each as `ECONNREFUSED`, the code of a socket nobody listens on. Outside, both reported `ECONNREFUSED`
+  for the unused socket and `ENOENT` for the missing name.
+- Inside, a process started outside was not visible: a signal 0 to its id answered `ESRCH`.
+- Inside, routr's state folder was read-only: `access` for writing answered `EROFS`.
+
+- Inside, the system temporary folder was read-only too, and `/proc/self/ns/pid` named another process
+  namespace than outside.
+
+The same day on macOS 27.4 with Bun 1.4.3, under `sandbox-exec` with a profile that allowed everything but
+network: a connection to a live Unix listener was refused by the profile (Node: `EPERM`, Bun: `ECONNREFUSED`),
+a connection to a name that did not exist still answered `ENOENT`, and a signal 0 to a process outside still
+answered that it was there.
+
+routr before this record read a working headless worker as `lost` from inside Codex's Linux sandbox: its channel
+was "refused", which it took for a holder that was gone. On macOS and Linux it now takes a refusal for a gone
+holder only when the holder's own process is gone: its claim was made in another start of the machine (Linux's
+boot id, macOS's boot session, both readable inside the sandboxes above), or no process has its id, both as seen
+from the process namespace recorded in its claim. A claim an earlier routr wrote records neither and reads as
+before, on both systems. With that build:
+
+- Linux, inside the sandbox: a working worker was `unreachable` with the warning and the step to run outside the
+  sandbox in `workers`, `wait` and `stop`; send refused with the same step; cleanup said it could not take the
+  worker's lock and may not be able to write the state folder; launch said it runs inside a sandbox or a folder
+  it cannot write. Outside, the worker was `working` throughout.
+- macOS, a real channel holder probed under a profile that denies network, and the same with the boot time
+  hidden, the boot session hidden, and `sysctl` forbidden: `unreachable` each time, `alive` outside. After the
+  holder was killed: `dead` inside and outside the profile. With the holder gone and its claim rewritten to the
+  id of a running program: `unreachable`, and `dead` once the claim named another start of the machine.
+
+Not measured: Codex's own sandbox on macOS and Windows, Claude Code's Bash sandbox, other Codex sandbox settings
+(a writable state folder, network allowed). On Windows routr takes a refusal as before.
+
 ### Claude Code auto mode and the approval a hook adds
 
 On 2026-12-28, Claude Code 2.1.346 on Ubuntu in auto mode refused each team tool call once: routr's

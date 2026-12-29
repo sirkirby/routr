@@ -5,6 +5,7 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
+- Stop reading a running worker as lost from inside Codex's sandbox on Linux: `wait`, `workers` and `stop` now read it as unreachable, warn that it may be running and say to run the command outside the sandbox, and `send`, `cleanup` and `launch` there refuse with what to do. (#359)
 - Let a Codex lead's workers join its team as a Claude Code lead's do: a worker a Codex lead launches asks it with `routr ask`, the lead's `routr wait` returns when it asks, and the Codex lead has the same team tools (`wait`, which checks without staying open there, `peers` and `peer_history` are new for it). (#358)
 - Make every worker a Claude Code lead launches a team worker, in a pane, a tab or headless and on any harness: it asks its lead with `routr ask` and reads its mail with `routr mail`, and the lead's `routr wait` returns when it asks. This replaces the separate `launch_worker` tool, which started headless Claude Code workers only, and with it the worker reminders and the `progress` tool (now `wait`, for mail and leads). `--isolated` keeps a worker out of the team. (#357)
 - Stop waiting out a time limit for a command that ended before routr was handed it, seen on a busy Mac: a git read, a sign-in check or a model list is started once more, where a launch with a worktree could be refused after twenty seconds. (#355)

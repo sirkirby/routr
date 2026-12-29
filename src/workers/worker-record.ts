@@ -177,6 +177,10 @@ export function recordStore(root = STATE_DIR()) {
       const file = join(dir, `${name}.lock`);
       let took = false;
       for (let i = 0; i < 50 && !(took = takeLock(file, lockIsStale)); i++) await sleep(100);
+      // No lock there and still none to be had: this command cannot write the folder (inside Codex's sandbox on Linux
+      // routr's state is read-only). Said as that, not as another command holding the lock.
+      if (!took && !lstatSync(file, { throwIfNoEntry: false }) && !(took = takeLock(file, lockIsStale)) && !lstatSync(file, { throwIfNoEntry: false }))
+        throw new Error("routr could not take the worker lock, and no other command holds it: it may not be able to write its state folder, as inside a sandbox; run this outside the sandbox");
       const token = lockToken(file);
       const assertOwned = () => { if (!took || !lockOwned(file, token)) throw new Error(`the worker lock for ${name} is held by another routr command; run it again in a moment`); };
       try { assertOwned(); return await fn(assertOwned); } finally { if (took) releaseFileLock(file, token); }

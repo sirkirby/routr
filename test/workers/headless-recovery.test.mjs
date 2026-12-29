@@ -2,7 +2,7 @@ import { afterAll, expect, test } from "bun:test";
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import net from "node:net";
 import { dirname, join } from "node:path";
-import { claim, connect, endpointFor, generations, ownEndpoint, probe, serve, SOCKET_DIR, writeSecret } from "../../src/workers/channel.ts";
+import { claim, connect, endpointFor, generations, machineStart, markReady, ownEndpoint, probe, serve, SOCKET_DIR, writeSecret } from "../../src/workers/channel.ts";
 import { watchCommand } from "../../src/workers/watch.ts";
 import { workers } from "../../src/workers/worker.ts";
 import { sendCommand } from "../../src/workers/workers.ts";
@@ -205,6 +205,17 @@ test("the channel: one claimant per generation, and nothing for a peer that has 
     const again = await connect(dir, 1, endpoint);
     expect((await again.request("ping")).code).toBe("ok");
     again.close(); server.close();
+    // A holder that said it was ready and whose channel now refuses: that alone does not say it is gone, since a
+    // sandbox around a command refuses for a live holder too. Its process is this test, still here: unreachable.
+    // It is gone when its claim was made in another start of the machine (its id is another program's now), nothing
+    // is said of one whose claim names another process namespace, and an earlier routr's claim reads as it did.
+    markReady(dir, 1, { endpoint });
+    const file = join(dir, "gen-1.claim"), own = JSON.parse(readFileSync(file, "utf8"));
+    const read = async (c) => { writeFileSync(file, JSON.stringify({ ...own, ...c })); return (await probe(dir)).state; };
+    for (let i = 0; i < 100 && await read({}) === "alive"; i++) await Bun.sleep(50);
+    const earlier = async () => { writeFileSync(file, JSON.stringify({ pid: own.pid, at: own.at })); return (await probe(dir)).state; };
+    expect([await read({}), await read({ boot: "00000000-0000-0000-0000-000000000000" }), await read({ ns: "pid:[1]" }), await earlier()])
+      .toEqual(POSIX ? ["unreachable", machineStart() ? "dead" : "unreachable", "unreachable", "dead"] : ["dead", "dead", "dead", "dead"]); // where the system names no start of the machine, nothing is concluded from one
   } finally { [process.env.HOME, process.env.USERPROFILE] = saved; }
 });
 

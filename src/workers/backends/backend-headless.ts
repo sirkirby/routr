@@ -32,7 +32,11 @@ import { HOLDER_ENDS, holderRecord, stateAt } from "./headless-state.ts";
 
 type Here = Worker & { record: NonNullable<Worker["record"]> & { carriers?: unknown } };
 type Launch = Required<Pick<Options, "env" | "ready" | "settings" | "spawn">> & { id: string; prompt: string | null; checkListed(): Promise<void>; recorded(shell: string | null): Promise<void> };
-type Probe = { state: string; ping?: unknown; snapshot?: object; gen?: number; unreadable?: {file: string; code: string}; why?: string; ready?: unknown; released?: unknown };
+type Probe = { state: string; ping?: unknown; snapshot?: object; gen?: number; unreadable?: {file: string; code: string}; why?: string; ready?: unknown; released?: unknown; blocked?: boolean };
+// A worker whose channel refused this command while its process is there, or out of this command's sight: a sandbox
+// around the command does that (Codex's on Linux names itself nowhere routr reads). Said with what to do.
+const blockedWarning = (name: string) => warning("sandbox", `${name}'s channel refuses this command while its process is there or out of this command's sight, as a sandbox around the command does: ${name} may be running`);
+const blockedStep = (name: string) => doNext(`Run this command again outside any sandbox before you decide anything about ${name}: from here routr cannot tell whether it runs.`);
 type Reply = Record<string, unknown>;
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 const TOO_BIG = `the message is over ${MESSAGE_MAX / 1024 / 1024} MB, more than a worker's channel takes; shorten it or point the worker at a file`;
@@ -207,7 +211,7 @@ async function startWorker(o: LaunchArgs, out: LaunchResult, { id, prompt, env, 
 // what a holder that answered said to being asked to stop.
 export function stoppedAs(me: Worker, { p, read, pgid, left, reply }: {p: Probe; read: {unreadable?: string}; pgid?: number | null; left: boolean; reply?: Reply}): Stop {
   const { name } = me, warnings: string[] = [], next: Step[] = [];
-  if (read.unreadable) return ({ state: "unknown", ok: false, said: skippedStop(name, me.unreadable ? "worker.json" : "state.json", read.unreadable), warnings, next: me.damaged(read.unreadable) });
+  if (read.unreadable) return ({ state: "unknown", ok: false, blocked: p.blocked === true, said: skippedStop(name, me.unreadable ? "worker.json" : "state.json", read.unreadable), warnings: p.blocked ? [blockedWarning(name)] : warnings, next: [...me.damaged(read.unreadable), ...(p.blocked ? [blockedStep(name)] : [])] });
   if (p.state === "alive") {
     const code = reply?.code, ok = code === "stopped";
     if (!ok) next.push(runNext("Look again in a moment.", ["routr", "workers", "--name", name]));
@@ -218,6 +222,7 @@ export function stoppedAs(me: Worker, { p, read, pgid, left, reply }: {p: Probe;
   }
   if (["released", "none", "abandoned"].includes(p.state) && !left) return ({ state: "absent", ok: true, said: `${name} is not running`, warnings, next });
   if (p.unreadable) next.push(...me.damaged(p.unreadable?.code));
+  if (p.blocked) return ({ state: "unreachable", ok: false, blocked: true, said: `${name}'s process does not answer`, warnings: [blockedWarning(name)], next: [blockedStep(name)] });
   const said = p.unreadable ? skippedStop(name, p.unreadable.file, p.unreadable.code) : p.state === "unreachable" ? `${name}'s process does not answer`
     : `${name}'s process is gone${left ? `, and its harness may still be running (process group ${pgid})` : ""}`;
   warnings.push(warning("process_unseen", "routr stops a worker only through its own process, never by a saved process id: it cannot see whether the harness is still running"));
@@ -255,13 +260,13 @@ export const headless = {
     // The channel says something about the state only when both are of one generation: read again when they are not (a
     // holder ended and the next began in between), and when they never agree, take neither as lost or unreachable.
     // A state it could not read is shown as `unreadable`, never as one not written yet (`starting`).
-    let channel = null, unread: string | undefined;
+    let channel = null, blocked = false, unread: string | undefined;
     const load = () => { const r = stateAt(dir); unread = r.unreadable; return r.value ?? {}; };
     let st = load();
     for (let i = 0; i < 3 && check; i++) {
       const p: Probe = await probe(dir);
       st = load();
-      if (p.gen === (st.gen ?? 0)) { channel = p.state; break; }
+      if (p.gen === (st.gen ?? 0)) { channel = p.state; blocked = p.blocked === true; break; }
     }
     let state = unread ? "unreadable" : st.state ?? "starting";
     if (RUNNING.has(state) && ["dead", "abandoned"].includes(channel ?? "")) state = "lost";
@@ -269,9 +274,10 @@ export const headless = {
     const reported = (st.turns ?? []).filter((t) => t.report).at(-1);
     // The carriers the holder withheld from its harness (its worker.json changed since launch), by name only.
     const withheld = Array.isArray(st.carriers_withheld) ? CARRIERS.filter((n) => st.carriers_withheld!.includes(n)) : [];
-    return { malformed: unread === "invalid", next: unread === "invalid" ? me.damaged(unread) : [], view: { name, kind: w.kind, model: w.model, effort: w.effort ?? null, cwd: w.cwd, state, gen: st.gen ?? 0, turn: st.turn ?? 0,
+    // A process group still there says nothing against a worker this command is kept from: it may be working.
+    return { malformed: unread === "invalid", next: unread === "invalid" ? me.damaged(unread) : blocked ? [blockedStep(name)] : [], warnings: blocked ? [blockedWarning(name)] : [], view: { name, kind: w.kind, model: w.model, effort: w.effort ?? null, cwd: w.cwd, state, gen: st.gen ?? 0, turn: st.turn ?? 0,
       seconds_since_event: ago(st.last_event_at ?? st.updated_at), last_tool: st.last_tool ?? null, tasks: st.tasks ?? 0, queued: st.queued ?? 0,
-      session: st.session_id ?? null, report: reported?.report ?? null, ...(withheld.length ? { carriers_withheld: withheld } : {}), ...(!RUNNING.has(state) && groupAlive(st.harness_pgid) ? { harness_group: st.harness_pgid } : {}),
+      session: st.session_id ?? null, report: reported?.report ?? null, ...(withheld.length ? { carriers_withheld: withheld } : {}), ...(!RUNNING.has(state) && !blocked && groupAlive(st.harness_pgid) ? { harness_group: st.harness_pgid } : {}),
       turns: (st.turns ?? []).map((t) => ({ turn: t.turn, outcome: t.outcome ?? "running", report: t.report ?? null, delivered: t.delivered ?? 0 })) } };
   },
   // Whether a wait with no names watches it: running, or with a finished turn past `reported`. One whose state cannot be
@@ -302,7 +308,7 @@ export const headless = {
     if (p.state !== "alive" || (r?.code === "refused" && r.why === "ended")) {
       // A new holder: everything a launch checks before it starts one.
       if (p.unreadable) throw refusal(markerWhy(name, p), me.damaged(p.unreadable?.code));
-      if (["unreachable", "starting"].includes(p.state)) throw refusal(`${name}'s process does not answer; run routr workers, and wait or stop it before sending`);
+      if (["unreachable", "starting"].includes(p.state)) throw refusal(`${name}'s process does not answer; run routr workers, and wait or stop it before sending`, p.blocked ? [blockedStep(name)] : []);
       // Its session and process group come from its state: one that cannot be read is neither "no session" nor "no group".
       const read = stateAt(dir);
       if (read.unreadable) throw refusal(unreadableWhy(name, "state.json", read.unreadable), me.damaged(read.unreadable));
@@ -352,7 +358,7 @@ export const headless = {
     const p: Probe = await probe(dir);
     if (["alive", "starting"].includes(p.state)) return held(`${name} is still running`, [runNext("Wait for it to finish.", ["routr", "wait", "--name", name]), runNext("Or stop it first.", ["routr", "stop", "--name", name])]);
     if (p.unreadable) return held(markerWhy(name, p), me.damaged(p.unreadable?.code));
-    if (p.state === "unreachable") return held(`${name}'s process does not answer, so whether it runs is not known`, runNext("Look at it.", ["routr", "workers", "--name", name]));
+    if (p.state === "unreachable") return held(`${name}'s process does not answer, so whether it runs is not known`, p.blocked ? blockedStep(name) : runNext("Look at it.", ["routr", "workers", "--name", name]));
     const read = stateAt(dir);
     if (read.unreadable) return held(unreadableWhy(name, "state.json", read.unreadable), me.damaged(read.unreadable));
     const pg = read.value?.harness_pgid;

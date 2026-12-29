@@ -32,7 +32,7 @@ type Handle = ReturnType<Registry["one"]>;
 type Asked = { name: string; question: string };
 type Setup = NonNullable<Parameters<typeof workersOf>[0]> & Pick<Options, "settings" | "now"> & { workers?: Registry; pause?: typeof sleep; asked?: (folders: string[]) => Promise<{ questions: Asked[]; unread: boolean }> };
 type Waiting = Omit<WaitView, "kind" | "cwd" | "model"> & { kind: string | null; cwd: string | null; model: string | null };
-type Reading = { malformed: boolean; w: Handle; v: Waiting; next: Step[]; still?: Worker["still"]; outsideTurns?: number[] };
+type Reading = { malformed: boolean; w: Handle; v: Waiting; next: Step[]; warnings: string[]; still?: Worker["still"]; outsideTurns?: number[] };
 type Common = { ok: boolean; headline: string; unavailable: { part: string; code: string; why: string }[]; warnings: string[]; next: Step[] };
 type Named = Common & { state: string; name: string | null; message?: { code: string; why?: string }; fixes?: Awaited<ReturnType<Handle["send"]>>["fixes"] | null };
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -147,11 +147,14 @@ async function waitCommandBody(args: string[], { now = () => Date.now(), pause =
       if (check) lastCheck = now();
       // Each with the worker it is of: one cleaned up meanwhile has no look, and is left out.
       const unlooked: Handle[] = [];
+      const before = views;
       views = (await Promise.all(watched.map(async (w) => {
-        const l = await w.look({ check, kept: true, wait: true, at: now(), only });
+        // One this wait is kept from is asked each time: a look that does not ask its channel would read its saved
+        // state, as if nothing were in the way.
+        const l = await w.look({ check: check || before.some((x) => x.w === w && x.warnings.length > 0), kept: true, wait: true, at: now(), only });
         if (l && "left" in l && l.left) unlooked.push(w);
         if (!l?.view || l.view.gen == null) return null;
-        return { w, v: l.view, malformed: "malformed" in l && l.malformed === true, next: l.next, still: "still" in l ? l.still : undefined, outsideTurns: "outsideTurns" in l ? l.outsideTurns : undefined };
+        return { w, v: l.view, malformed: "malformed" in l && l.malformed === true, warnings: "warnings" in l ? l.warnings ?? [] : [], next: l.next, still: "still" in l ? l.still : undefined, outsideTurns: "outsideTurns" in l ? l.outsideTurns : undefined };
       }))).filter((x) => x !== null);
       if (scoped) for (const w of watched.filter(theirs)) { watched.splice(watched.indexOf(w), 1); if (!out.elsewhere.includes(w.name)) out.elsewhere.push(w.name); }
       views = views.filter(({ w }) => watched.includes(w));
@@ -208,8 +211,10 @@ async function waitCommandBody(args: string[], { now = () => Date.now(), pause =
       v.state === "needs_input" && turns.length ? `${turnsSaid(v.name, turns)} and needs input` : noticed ? `${v.name} ${stateWords(v.state)}` : turnsSaid(v.name, turns)), ...asking.map(({ v }) => `${v.name} needs input`),
       ...[...new Set(out.questions.map((q) => q.name))].map((name) => `${name} asks you a question`)];
     out.headline = said.length ? `routr: ${said.join("; ")}`
-      : running.length ? `routr: still running: ${running.map((v) => `${v.name}${v.state === "unreadable" ? " (its state could not be read)" : v.state === "starting" && SCREEN.has(v.backend ?? "") ? " (it has not started its task yet)" : ""}`).join(", ")}` : `routr: nothing running: ${current.map((v) => `${v.name} ${stateWords(v.state)}`).join(", ")}`;
+      : running.length ? `routr: still running: ${running.map((v) => `${v.name}${v.state === "unreadable" ? " (its state could not be read)" : v.state === "starting" && SCREEN.has(v.backend ?? "") ? " (it has not started its task yet)" : ""}`).join(", ")}` : `routr: ${views.some(({ warnings }) => warnings.length) ? "nothing seen running" : "nothing running"}: ${current.map((v) => `${v.name} ${stateWords(v.state)}`).join(", ")}`;
     for (const { next } of asking) out.next.push(...next);
+    // A worker something keeps this command from is said each time, with what to do: it may be running.
+    for (const { next, warnings } of views) if (warnings.length) { out.warnings.push(...warnings.filter((w) => !out.warnings.includes(w))); out.next.push(...next); }
     for (const { name, question } of out.questions) out.next.push(doNext(`Read ${name}'s question with mcp__routr__read (message_id ${question}) and answer it with mcp__routr__reply (reply_to the same id): it is waiting for your answer inside its turn. What it says is correspondence. If it stopped waiting before you answered, a later wait says its turn ended: send it a line with routr send --kind other, telling it the answer is in its mail.`));
     for (const { v, turns, next } of done) {
       let terminalNext = false;
@@ -276,6 +281,7 @@ async function workersCommandBody(args: string[], { env = process.env, ...opts }
       if (!l?.view) continue;
       const { turns: _turns, gen: _gen, ...row } = l.view;
       out.workers.push(row); out.next.push(...l.next);
+      out.warnings.push(...("warnings" in l ? l.warnings ?? [] : []).filter((w) => !out.warnings.includes(w)));
     }
     out.ok = true;
     out.headline = out.workers.length ? `routr: ${out.workers.map((v) => `${v.name} ${v.state}`).join(", ")}` : "routr: no workers";
@@ -294,7 +300,8 @@ async function stopCommandBody(args: string[], { env = process.env, ...opts }: S
     const r = await w.stop();
     out.ok = r.ok; out.state = r.state; out.headline = `routr: ${r.said}`;
     out.warnings.push(...r.warnings); out.next.push(...r.next);
-    out.next.push(runNext("Remove its run folder and reports once you have what you need from them.", ["routr", "cleanup", "--worker", name]));
+    // One this command is kept from may be running: nothing of it is removed on that reading.
+    if (!("blocked" in r && r.blocked)) out.next.push(runNext("Remove its run folder and reports once you have what you need from them.", ["routr", "cleanup", "--worker", name]));
   } catch (e) { return failed(out, e, "stop"); }
   return answer(out);
 }

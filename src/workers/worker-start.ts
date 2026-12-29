@@ -85,7 +85,7 @@ export async function takeRun(o: LaunchArgs, out: LaunchResult, plannedTree: Par
   try { ({ dir, token } = reserve(o.name)); }
   catch (e) {
     if (fields(e).code === "EEXIST") throw new Error(TAKEN(o.name));
-    if (fields(e).code === "EPERM" || fields(e).code === "EACCES") throw new Error(SANDBOXED("a sandbox, or a folder routr cannot write"));
+    if (["EPERM", "EACCES", "EROFS"].includes(String(fields(e).code))) throw new Error(SANDBOXED("a sandbox, or a folder routr cannot write"));
     throw e;
   }
   let wt: ReturnType<typeof newWorktree> | null = null;

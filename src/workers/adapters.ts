@@ -32,7 +32,8 @@ type BaseView = { name: string; kind: string; model: string; effort?: string | n
 export type WaitView = BaseView & { tasks: number; queued: number; last_tool: string | null; seconds_since_event: number | null; report: string | null; gen: number; turn: number; turns: { turn: number; outcome: string; report: string | null; delivered: number }[] };
 export type ScreenView = BaseView & { gen?: never; turns?: never };
 type Action = { ok: boolean; said: string; next: readonly Step[] };
-export type Stop = Action & { state: "stopped" | "absent" | "lost" | "unknown" | "unreachable" | "still_exiting"; warnings: readonly string[] };
+// `blocked`: something keeps this command from the worker's process, which may be running: nothing of it is removed.
+export type Stop = Action & { state: "stopped" | "absent" | "lost" | "unknown" | "unreachable" | "still_exiting"; warnings: readonly string[]; blocked?: boolean };
 type Session = { session: string } | { missing: string } | null;
 import type { Step } from "../cli/next.ts";
 // What launch hands the backend it starts a worker in: one set for every backend, and each takes what it needs.
@@ -55,7 +56,7 @@ type Adapter<View> = {
   keptTurns?(worker: Worker): unknown[];
   observedTurns?(dir: string): { at: string; by: string }[] | undefined;
   follows(worker: Worker, operation: string): { why: string; shown?: string; next: Step[] } | null;
-  look(worker: Worker, options: Look, context: Context): Promise<{ view: View; next: Step[]; outsideTurns?: number[] }>;
+  look(worker: Worker, options: Look, context: Context): Promise<{ view: View; next: Step[]; outsideTurns?: number[]; warnings?: string[] }>;
   pending(worker: Worker, reported: number, context: Context): boolean;
   send(worker: Worker, text: string, context: Context): Promise<import("./replies.ts").Sent>;
   stop(worker: Worker, context: Context): Promise<Stop>;

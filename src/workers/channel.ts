@@ -12,11 +12,13 @@
 //     owner-only folder (the socket file itself takes the umask), its path refused when over sun_path's limit.
 // Requests are framed (one JSON line each, bounded), versioned, and answered by id with a fixed code.
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { linkSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { linkSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { fields } from "../platform/fields.ts";
 import net from "node:net";
 import { channelId } from "./worker-record.ts";
 import { basename, dirname, join } from "node:path";
+import { startSync } from "../platform/processes.ts";
+import { harnessEnv } from "../platform/worker-env.ts";
 import { readJsonFile, STATE_DIR, writeJsonAtomic } from "../platform/state-files.ts";
 
 type Frame = Record<string, unknown>;
@@ -33,6 +35,35 @@ const WIN = () => process.platform === "win32";
 const hmac = (key: string, s: string) => createHmac("sha256", key).update(s).digest("hex");
 const same = (a: unknown, b: unknown) => typeof a === "string" && typeof b === "string" && HEX64.test(a) && HEX64.test(b) && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 const alivePid = (pid: number) => { try { process.kill(pid, 0); return true; } catch (e) { return fields(e).code === "EPERM"; } };
+// The process namespace this process is in, where the system has them (Linux): one in another namespace is not seen
+// from here, alive or not. Null where there is none to read.
+const processSpace = () => { try { return process.platform === "linux" ? readlinkSync("/proc/self/ns/pid") : null; } catch { return null; } };
+// Which start of the machine this is, by the identity the system gives each one (Linux's boot id, macOS's boot
+// session). Compared for equality only, never as a time: a clock is set and a virtual machine resumed without the
+// machine starting again. Null where the system does not say, and then nothing is concluded from it.
+let machine: string | null | undefined;
+export function machineStart() {
+  if (machine !== undefined) return machine;
+  let id = "";
+  try {
+    if (process.platform === "linux") id = readFileSync("/proc/sys/kernel/random/boot_id", "utf8");
+    else if (process.platform === "darwin") id = String(startSync("/usr/sbin/sysctl", ["-n", "kern.bootsessionuuid"], { env: harnessEnv(), encoding: "utf8", timeout: 2000, maxBuffer: 4096, stdio: ["ignore", "pipe", "ignore"] }).stdout ?? "");
+  } catch {}
+  return machine = /^[0-9a-f-]{36}$/i.test(id.trim()) ? id.trim().toLowerCase() : null;
+}
+// The process that claimed a generation, as far as this one can tell. Null for a claim with no readable pid.
+//   unseen: its claim names a process namespace that is not this one's, so nothing here says anything about it,
+//           the start of the machine included: a container can be given an identity of its own.
+//   gone:   the claim was made in another start of the machine, so its process ended with that one; or no process
+//           has its id.
+//   there:  a process has its id. Ids come round, so it may be another program by now: that errs toward "it may run".
+// Whichever of the two the system did not give, to the claim or to this process, is left out of the judgement.
+function claimant(c: Frame) {
+  if (typeof c.pid !== "number" || !Number.isInteger(c.pid)) return null;
+  if (typeof c.ns === "string" && c.ns !== processSpace()) return "unseen";
+  if (typeof c.boot === "string" && machineStart() && c.boot !== machineStart()) return "gone";
+  return alivePid(c.pid) ? "there" : "gone";
+}
 const fail = (code: string, message = code) => Object.assign(new Error(message), { code });
 
 // A folder only this user can use: made 0700, and refused when it is a link, someone else's, or open to others
@@ -75,7 +106,7 @@ export const generations = (dir: string) => { try { return readdirSync(dir).map(
 // half written.
 export function claim(dir: string, n: number) {
   const tmp = join(dir, `.claim-${n}-${process.pid}-${randomBytes(4).toString("hex")}`);
-  writeFileSync(tmp, JSON.stringify({ pid: process.pid, at: Date.now() }), { mode: 0o600 });
+  writeFileSync(tmp, JSON.stringify({ pid: process.pid, at: Date.now(), boot: machineStart(), ns: processSpace() }), { mode: 0o600 });
   try { linkSync(tmp, genFile(dir, n, "claim")); return true; }
   catch (e) { if (fields(e).code === "EEXIST") return false; throw e; }
   finally { rmSync(tmp, { force: true }); }
@@ -85,13 +116,19 @@ export const markReleased = (dir: string, n: number, info: Frame) => writeJsonAt
 
 // What the highest generation is: none, released (it ended and said so), starting (claimed, not bound yet, its claimant
 // alive), abandoned (claimed, never bound, claimant gone: it never started a harness), alive (answered and proved the
-// secret), dead (a definite no-listener), unreachable (anything else). A claimant's live pid may be a reused one,
+// secret), dead (its channel refuses and it is gone: below), unreachable (anything else). A claimant's live pid may be a reused one,
 // which only errs toward "starting", the safe side. A claim is never seen half written (claim, below); one with no
 // readable pid was not written by routr, and is unreachable: nothing is assumed about it. So is a released marker that
 // is there and cannot be read (readJsonFile), which says neither that the holder ended nor that it did not, and a
 // ready marker (or, before it, a claim) that cannot be read when no release was recorded: a readable release is still
 // the holder's word. Such
 // an answer carries `unreadable: { file, code }`, so a command can name the file.
+// A refusal alone does not say the holder is gone: a sandbox around this command can refuse for it, and the runtime
+// reports a forbidden connection as ECONNREFUSED, the code of a socket nobody listens on (Codex's sandbox on Linux,
+// a macOS profile that denies network: measured, docs/harnesses.md). The holder is gone when its channel refuses and
+// its process is gone (claimant, above). Otherwise it is unreachable, with `blocked`: something keeps this command
+// from it, and it may be running. Taken as before, for a gone holder: on Windows, where no such sandbox was measured,
+// and for a claim that says nothing of where its process is (an earlier routr's holder, until it ends).
 export async function probe(dir: string, { timeout = HANDSHAKE_MS } = {}) {
   const n = generations(dir).at(-1);
   if (!n) return { state: "none", gen: 0 };
@@ -105,7 +142,9 @@ export async function probe(dir: string, { timeout = HANDSHAKE_MS } = {}) {
     const claimRead = readJsonFile(genFile(dir, n, "claim"));
     if (claimRead.unreadable) return unreadable("claim", claimRead.unreadable);
     const c = fields(claimRead.value);
-    if (typeof c.pid === "number" && Number.isInteger(c.pid)) return { state: alivePid(c.pid) ? "starting" : "abandoned", gen: n };
+    const who = claimant(c);
+    if (who === "unseen") return { state: "unreachable", gen: n, blocked: true };
+    if (who) return { state: who === "there" ? "starting" : "abandoned", gen: n };
     return { state: "unreachable", gen: n };
   }
   try {
@@ -119,7 +158,13 @@ export async function probe(dir: string, { timeout = HANDSHAKE_MS } = {}) {
     const late = readJsonFile(genFile(dir, n, "released"));
     if (late.unreadable) return { ...unreadable("released", late.unreadable), ready };
     if (late.value) return { state: "released", gen: n, ready, released: late.value };
-    return { state: (fields(e).code === "ENOENT" || fields(e).code === "ECONNREFUSED") ? "dead" : "unreachable", gen: n, ready };
+    if (fields(e).code !== "ENOENT" && fields(e).code !== "ECONNREFUSED") return { state: "unreachable", gen: n, ready };
+    if (WIN()) return { state: "dead", gen: n, ready };
+    const claimRead = readJsonFile(genFile(dir, n, "claim"));
+    if (claimRead.unreadable) return unreadable("claim", claimRead.unreadable);
+    const c = fields(claimRead.value);
+    if (!("ns" in c) || claimant(c) === "gone") return { state: "dead", gen: n, ready };
+    return { state: "unreachable", gen: n, ready, blocked: true };
   }
 }
 

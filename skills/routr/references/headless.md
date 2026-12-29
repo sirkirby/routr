@@ -24,7 +24,7 @@ model and effort choice, `check` and `record` are as in herdr. What differs:
   state, so launch refuses inside one it can see (Claude Code's or Codex's), and so does a send that has to start
   the worker again; run those as commands outside the sandbox. A send to a worker that is running goes over its channel as usual. `wait`, `workers` and `stop` still
   run there and warn that the sandbox may hide a worker's channel: `unreachable` then means the channel did not answer,
-  and the worker may still be running.
+  and the worker may still be running: run the same command outside the sandbox before you decide anything about it.
 - **Wait with routr.** `routr wait --name <name>` returns when the worker finishes a turn, fails, stops, is lost or
   does not answer (`unreachable`), when a team worker asks you a question (`questions`: answer it before you
   wait again, since it is said once), or at
