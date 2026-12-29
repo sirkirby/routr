@@ -25,7 +25,7 @@ export const gitBranch = (cwd: string) => read(cwd, ["symbolic-ref", "--quiet", 
 // one attempt at its first project lookup, and a read stopped then leaves it without team tools while it runs. With
 // the one-second limit, two of these reads were stopped on a 4-core Windows 11 VM running two test suites side
 // by side, where they took up to 1.1 s (2026-12-28). Two seconds fits twice inside the five seconds a harness
-// gives a hook (an enrolled worker's hook reads twice), once inside the three-second ones, and inside the three
+// gives a hook, once inside the three-second ones, and inside the three
 // seconds a status probe waits for a worker's holder, which this read blocks.
 const PROJECT_READ_MS = 2000;
 

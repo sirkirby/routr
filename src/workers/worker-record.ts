@@ -149,8 +149,6 @@ export function recordStore(root = STATE_DIR()) {
     readAt: readRecordAt,
     // Whole, owner-only, into a folder that exists: a reader never sees it half written. Only what newRecord or amend built.
     write: (folder: string, record: BuiltRecord) => writeJsonAtomic(join(folder, "worker.json"), built(record), { mkdir: false, mode: 0o600 }),
-    // Only the process holding the launch lock can bind a worker before its first hook.
-    reserved: (name: string) => WORKER_NAME.test(name) && lockOwned(join(dir, name + ".lock")) ? readRecordAt(runDir(name)) : null,
     // A short synchronous observation. Never wait behind a launch while holding a project
     // guard. Use the same name lock as cleanup and replacement, and never look up another name.
     tryRead: <T>(name: string, fn: (dir: string, record: Stored | null, removed: boolean) => T): T | null => {

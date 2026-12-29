@@ -1,71 +1,62 @@
 import { expect } from "bun:test";
-import { messageKey } from "../../src/teams/mail.ts";
-import { test, alpha, beta, fixture, spec, worker } from "./fixture.mjs";
+import { test, alpha, beta, fixture, spec } from "./fixture.mjs";
 
 function pair() {
-  const { api, start, clock } = fixture();
+  const f = fixture(), { api, start, shell } = f;
   api.join(alpha);
   api.join(beta);
-  const a = spec("left", "a"), b = spec("right", "b"), one = worker(a), two = worker(b);
-  const left = start(alpha, a), right = start(alpha, b);
-  const send = (who, to, request = false) => api.message(who, { key: messageKey(clock()), text: "shared fact", to, request });
-  return { api, left, right, one, two, start, send };
+  const a = spec("left", "a"), b = spec("right", "b");
+  const left = start(alpha, a), right = start(alpha, b), one = shell(a), two = shell(b);
+  const note = (from, to, text = "shared fact") => from.mail("--to", to, "--text-file", from.text(text));
+  return { ...f, left, right, one, two, note };
 }
 
-test("only an owner can grant a pair of its own direct non-isolated runs quiet contact", () => {
-  const { api, left, right, one, two, start, send } = pair();
-  const blind = start(alpha, spec("blind", "c", true)), foreign = start(beta, spec("foreign", "d"));
-  expect(() => send(one, right)).toThrow();
-  expect(api.roster(one)).toHaveLength(2);
-  for (const actor of [beta, one, two]) expect(() => api.peers(actor, left, right, true)).toThrow();
-  for (const other of [left, blind, foreign]) expect(() => api.peers(alpha, left, other, true)).toThrow();
+test("only the lead that launched both workers lets them write to each other, and it alone reads what they said", async () => {
+  const { api, start, left, right, one, two, note } = pair();
+  const foreign = start(beta, spec("foreign", "d"));
+  expect((await note(one, "right")).ok).toBe(false);
+  expect(() => api.peers(beta, left, right, true)).toThrow();
+  for (const other of [left, foreign]) expect(() => api.peers(alpha, left, other, true)).toThrow();
   api.peers(alpha, left, right, true);
   api.peers(alpha, right, left, true);
-  expect(api.roster(one).map((p) => p.participant)).toContain(right);
-  expect(api.roster(two)).toHaveLength(3);
-  expect(() => send(two, left, true)).toThrow();
-  expect(() => send(two, foreign)).toThrow();
-  expect(() => send(one, blind)).toThrow();
-  expect(() => send(one, "team")).toThrow();
-  const id = send(one, right).message_id;
+  expect((await note(one, "foreign")).ok).toBe(false);
+  const id = (await note(one, "right")).message.message_id;
   expect(api.inbox(alpha)).toEqual([]);
   expect(api.peerHistory(beta)).toEqual([]);
   expect(() => api.peerHistory(beta, id)).toThrow();
-  expect(() => api.peerHistory(two)).toThrow();
   expect(api.peerHistory(alpha)).toHaveLength(1);
   expect(JSON.stringify(api.peerHistory(alpha))).not.toContain("shared fact");
   expect(api.peerHistory(alpha, id).text).toBe("shared fact");
-  expect(() => api.ack(alpha, id)).toThrow();
   expect(() => api.read(alpha, id)).toThrow();
-  expect(api.status(one, id).recipients[0]).toMatchObject({ read: false, acknowledged: false });
-  expect(api.read(two, id).text).toBe("shared fact");
-  expect(send(two, left).recipients[0].participant).toBe(left);
+  expect((await two.mail("--read", id)).correspondence).toBe("shared fact");
+  expect((await note(two, "left", "noted")).ok).toBe(true);
   expect(api.peerHistory(alpha)).toHaveLength(2);
 });
 
-test("revocation closes access without losing the owner's history or enabling a replacement", () => {
-  const { api, left, right, one, two, start, send } = pair();
+test("taking the permission back closes the notes to both workers and keeps them for their lead", async () => {
+  const { api, start, cleanup, left, right, one, two, note } = pair();
   api.peers(alpha, left, right, true);
-  const id = send(one, right).message_id;
+  const id = (await note(one, "right")).message.message_id;
   api.peers(alpha, right, left, false);
-  expect(api.roster(one)).toHaveLength(2);
-  expect(api.inbox(two)).toEqual([]);
-  expect(() => api.read(two, id)).toThrow();
-  expect(() => send(two, left)).toThrow();
+  expect((await two.mail()).messages).toEqual([]);
+  expect((await two.mail("--read", id)).ok).toBe(false);
+  expect((await note(two, "left")).ok).toBe(false);
   api.peers(alpha, left, right, true);
-  expect(() => api.read(two, id)).toThrow();
-  api.retire(alpha, two.run);
+  expect((await two.mail("--read", id)).ok).toBe(false);
+  // A new worker under the same name is not the one the permission was for.
+  cleanup(spec("right", "b"));
   const next = start(alpha, spec("right", "c"));
   expect(next).not.toBe(right);
-  expect(() => send(one, next)).toThrow();
+  expect((await note(one, "right")).ok).toBe(false);
   expect(() => api.peers(alpha, left, right, true)).toThrow();
   expect(api.peerHistory(alpha, id).text).toBe("shared fact");
 });
 
-test("peer traffic leaves room for an owner question", () => {
-  const { api, left, right, one, send } = pair();
+test("notes between workers leave room for their lead's question", async () => {
+  const { api, clock, left, right, one, note } = pair();
   api.peers(alpha, left, right, true);
-  for (let i = 0; i < 32; i++) send(one, right);
-  expect(() => send(one, right)).toThrow();
-  expect(send(alpha, right, true).recipients).toHaveLength(1);
+  for (let i = 0; i < 32; i++) expect((await note(one, "right", "fact " + i)).ok).toBe(true);
+  expect((await note(one, "right", "one more")).ok).toBe(false);
+  const { messageKey } = await import("../../src/teams/mail.ts");
+  expect(api.message(alpha, { key: messageKey(clock()), text: "Done?", to: right, request: true }).recipients).toHaveLength(1);
 });

@@ -10,7 +10,6 @@ import { leadPlace } from "../../launch/backends.ts";
 import { handingOver, launchCarriers, currentLaunch, inputNeeded, SESSION_WAIT_MS, tracing } from "../../observability/traces.ts";
 import { assignSession, sessionSource, workerSession } from "../worker-session.ts";
 import { leadSession, sessionId } from "../../observability/trace-context.ts";
-import { randomUUID } from "node:crypto";
 import { constants } from "node:os";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -23,7 +22,7 @@ import { displayCommand, doNext, runNext, sendTemplate, templateCommand } from "
 import { launchFailed, STARTUP_INPUT } from "../../launch/launch-answer.ts";
 import { actHc, client, getTerminal, isAddress, isFinished, statusKind, statusWord, turnOf } from "../../platform/hc.ts";
 import { leadTerminal, openTerminal, placedWith } from "../../platform/core-tab.ts";
-import { WORKER_MARKER, accountShownEnv, configLocations, FORWARDED, launchCarrierWarnings, savedOwnFoldersUnusable, terminalEnv } from "../../platform/worker-env.ts";
+import { workerMarker, accountShownEnv, configLocations, FORWARDED, launchCarrierWarnings, savedOwnFoldersUnusable, terminalEnv } from "../../platform/worker-env.ts";
 import { processAlive, readJsonFile, writeJsonAtomic } from "../../platform/state-files.ts";
 import { start } from "../../platform/processes.ts";
 
@@ -36,7 +35,7 @@ import { textOf } from "../../platform/process-boundary.ts";
 
 type Here = NonNullable<Worker["record"]>;
 type Clock = Pick<Options, "sleep" | "now">;
-type Launch = Clock & Required<Pick<Options, "ready" | "settings" | "self" | "env">> & { prompt: string | null; hc?: typeof client; checkListed(): Promise<void> };
+type Launch = Clock & Required<Pick<Options, "ready" | "settings" | "self" | "env">> & { id: string; prompt: string | null; hc?: typeof client; checkListed(): Promise<void> };
 type Runner = { env?: NodeJS.ProcessEnv; begin?: typeof start; say?(s: string): void; on?(sig: NodeJS.Signals, fn: () => void): void; now?(): string };
 export const RUN_FILE = "run.json", SESSION_FILE = "session.json";
 // The prompt file is named for the launch's record id, so the first message that points at it is this launch's alone,
@@ -150,7 +149,7 @@ export async function sessionNow(w: Pick<Here, 'name' | 'kind' | 'id'>, dir: str
   if (got.session && !sessionSource(w.kind)?.assign && readRecordAt(dir)?.id === w.id) try { writeJsonAtomic(join(dir, SESSION_FILE), { id: w.id, session: got.session }, { mkdir: false, mode: 0o600 }); } catch {}
   return got;
 }
-async function startTerminal(o: LaunchArgs, out: LaunchResult, { prompt, env, settings, ready, checkListed, hc = client, self, sleep = pausing, now = () => Date.now() }: Launch, seen: {opened: boolean}) {
+async function startTerminal(o: LaunchArgs, out: LaunchResult, { id, prompt, env, settings, ready, checkListed, hc = client, self, sleep = pausing, now = () => Date.now() }: Launch, seen: {opened: boolean}) {
   const step = (s: string, ok: boolean, detail: string) => out.steps.push({ step: s, ok, detail });
   const h = HARNESSES[o.kind];
   // Every refusal comes before anything is written, hc's too: without the lead's terminal there is nowhere to open a tab.
@@ -176,7 +175,7 @@ async function startTerminal(o: LaunchArgs, out: LaunchResult, { prompt, env, se
     out.next.push(runNext("Check that this is your lead before launching more workers. Use its verified HC_TERMINAL_ID for launch and unnamed wait.", ["hc", "get", lead.address]));
   }
   // The run folder by its path, and the record's id to check there: the terminal's HOME is the core's, which may not be this one.
-  const id = randomUUID().replace(/-/g, ""), program = self(["workers", "--run", runDir(o.name), "--id", id]);
+  const program = self(["workers", "--run", runDir(o.name), "--id", id]);
   if (!program) throw new Error("routr cannot find its own program to run in the worker's terminal");
   const { dir, wt, unreserve } = await takeRun(o, out, plannedTree);
   let w: BuiltRecord;
@@ -190,7 +189,7 @@ async function startTerminal(o: LaunchArgs, out: LaunchResult, { prompt, env, se
     // An id its runner assigns as the harness starts (worker-session.ts) shows as a placeholder.
     shown = terminalPlan({ ...planOf({ kind: o.kind, model: o.model, effort: o.effort ?? null, cwd: out.cwd, subagent_model: o["subagent-model"], subagent_effort: o["subagent-effort"] }),
       session: sessionSource(o.kind)?.assign ? "<session id>" : undefined }, firstMessage(file));
-    out.start = { executable: h.executable, argv: shown.argv, env: { ...WORKER_MARKER, ...shown.env, ...Object.fromEntries([...Object.keys(found.carriers), ...Object.keys(locations)].map((k) => [k, FORWARDED])), ...accountShownEnv(o.account?.env) } };
+    out.start = { executable: h.executable, argv: shown.argv, env: { ...workerMarker({ name: o.name, id }), ...shown.env, ...Object.fromEntries([...Object.keys(found.carriers), ...Object.keys(locations)].map((k) => [k, FORWARDED])), ...accountShownEnv(o.account?.env) } };
     out.ran.push(displayCommand([h.executable, ...shown.argv]));
     out.prompt_chars = prompt.length;
     writeFileSync(file, prompt, { flag: "wx", mode: 0o600 });
@@ -294,7 +293,7 @@ export async function runWorker(dir: string, id: string, { env = process.env, be
     const p = terminalPlan({ ...planned, session: given?.session }, first);
     // The terminal is the harness's: on Windows a hidden start would take its console from it.
     // Its extra account, as launch saved it: its folder, whatever the caller's or the core's is.
-    child = begin(p.executable, p.argv, { stdio: "inherit", cwd: w.cwd, env: terminalEnv({ carriers: w.carriers, config: w.config, fallbacks: p.env, account }, env), visible: true });
+    child = begin(p.executable, p.argv, { stdio: "inherit", cwd: w.cwd, env: terminalEnv({ worker: { name, id }, carriers: w.carriers, config: w.config, fallbacks: p.env, account }, env), visible: true });
   } catch (e) { return notStarted(typeof fields(e).code === "string" ? fields(e).code : "start_failed"); }
   if (Number.isInteger(child.pid)) { began.harness_pid = child.pid; record({}); }
   // `hc kill` is hangup, then terminate, then kill: this process stays until the harness has had each. An interrupt

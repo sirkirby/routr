@@ -22,6 +22,9 @@ export type LaunchResult = {
     herdr?: { state: string; rule?: string; rules?: string; explained?: string } };
   headline?: string; worker?: null | { name: string; run: string; backend: "pane" | "headless" | "terminal"; pane?: string; terminal?: string | null; session?: string | null; session_missing?: string };
   worktree?: { branch: string; path: string; workspace?: string | null; base?: string };
+  // The worker's address in the team of the lead that launched it, or null: no team lead ran this launch, the worker
+  // was kept apart, or nothing was started.
+  team: { participant: string } | null;
 };
 
 // A launch that failed, said the one way in launch's answer: `submitted` when its prompt had been tried by then.

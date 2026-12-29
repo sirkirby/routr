@@ -12,7 +12,7 @@ import { closeRun, note, rowLink } from "../../src/ledger/observed.ts";
 import { isLaunchId } from "../../src/launch/launch-identity.ts";
 import { displayCommand, templateCommand } from "../../src/cli/next.ts";
 import { EventEmitter } from "node:events";
-import { herdrError, herdrOK, SCRATCH, scratch, SCRIPT, shellInfo } from "../helpers.mjs";
+import { herdrError, herdrOK, mark, markArgs, runOf, SCRATCH, scratch, SCRIPT, shellInfo } from "../helpers.mjs";
 import { warningCode } from "../../src/cli/warnings.ts";
 // Every task launch keeps testing its original behavior, with advice on exactly the task it sends.
 function matchingAdvice(args) {
@@ -281,8 +281,8 @@ test("pane launches apply the registry defaults and dry runs show them", async (
       const model = flags.includes("--subagent-model"), effort = flags.includes("--subagent-effort");
       if (kind === "claude") {
         // BAGGAGE, which names every worker a launch splits a pane for, is shown by name only (below, carriers).
-        expect(r.start.env).toEqual({ ...(model ? { CLAUDE_CODE_SUBAGENT_MODEL: "child" } : {}), ...(effort ? { CLAUDE_CODE_SUBAGENT_EFFORT: "low" } : {}), BAGGAGE: "<forwarded>", ROUTR_WORKER: "1" });
-        for (const [k, v] of Object.entries(r.start.env).filter(([k]) => k !== "BAGGAGE")) {
+        expect(r.start.env).toEqual({ ...(model ? { CLAUDE_CODE_SUBAGENT_MODEL: "child" } : {}), ...(effort ? { CLAUDE_CODE_SUBAGENT_EFFORT: "low" } : {}), BAGGAGE: "<forwarded>", ...mark("worker") });
+        for (const [k, v] of Object.entries(r.start.env).filter(([k]) => k !== "BAGGAGE" && k !== "ROUTR_WORKER_RUN")) { // a dry run names no record yet
           const split = f.calls.find((a) => a[1] === "split");
           expect(split).toContain(`${k}=${v}`);
           expect(dry.would_run.find((a) => a.includes("pane split"))).toContain(`${k}=${v}`);
@@ -405,7 +405,7 @@ test("worktree fallbacks enter the worker split, with carriers still redacted, a
   expect(split[2]).toBe("w5:p1"); expect(split).toContain("CLAUDE_CODE_SUBAGENT_MODEL=child % ! \n");
   expect(split).toContain("CLAUDE_CODE_SUBAGENT_EFFORT=low");
   for (const out of [r, dry]) {
-    expect(out.start.env).toEqual({ CLAUDE_CODE_SUBAGENT_MODEL: "child % ! \n", CLAUDE_CODE_SUBAGENT_EFFORT: "low", TRACEPARENT: "<forwarded>", TRACESTATE: "<forwarded>", BAGGAGE: "<forwarded>", ROUTR_WORKER: "1" });
+    expect(out.start.env).toEqual({ CLAUDE_CODE_SUBAGENT_MODEL: "child % ! \n", CLAUDE_CODE_SUBAGENT_EFFORT: "low", TRACEPARENT: "<forwarded>", TRACESTATE: "<forwarded>", BAGGAGE: "<forwarded>", ...mark("worker") });
     noCarrierValue(out);
   }
   expect(dry.would_run.find((a) => a.includes("pane split"))).toContain("CLAUDE_CODE_SUBAGENT_EFFORT=low");
@@ -1436,10 +1436,10 @@ test("a pane launch splits passes each present carrier with --env on that split,
   expect(r).toMatchObject({ ok: true, state: "prompted", pane: "w1:p2" });
   const split = f.calls.find((a) => a[1] === "split");
   // The real argv carries the values, as it must; one --env per carrier, after herdr's own options.
-  expect(split.slice(split.indexOf("--no-focus") + 1)).toEqual(["--env", `TRACEPARENT=${CARRIED.TRACEPARENT}`, "--env", `TRACESTATE=${CARRIED.TRACESTATE}`, "--env", `BAGGAGE=${baggageOf(CARRIED.BAGGAGE)}`, "--env", "ROUTR_WORKER=1"]);
+  expect(split.slice(split.indexOf("--no-focus") + 1)).toEqual(["--env", `TRACEPARENT=${CARRIED.TRACEPARENT}`, "--env", `TRACESTATE=${CARRIED.TRACESTATE}`, "--env", `BAGGAGE=${baggageOf(CARRIED.BAGGAGE)}`, ...markArgs("worker")]);
   expect(r.ran.find((c) => c.includes("pane split"))).toBe(displayCommand(["herdr", ...split.slice(0, split.indexOf("--no-focus") + 1),
-    "--env", "TRACEPARENT=<forwarded>", "--env", "TRACESTATE=<forwarded>", "--env", "BAGGAGE=<forwarded>", "--env", "ROUTR_WORKER=1"]));
-  expect(r.start.env).toEqual({ TRACEPARENT: "<forwarded>", TRACESTATE: "<forwarded>", BAGGAGE: "<forwarded>", ROUTR_WORKER: "1" });
+    "--env", "TRACEPARENT=<forwarded>", "--env", "TRACESTATE=<forwarded>", "--env", "BAGGAGE=<forwarded>", ...markArgs("worker", runOf(split))]));
+  expect(r.start.env).toEqual({ TRACEPARENT: "<forwarded>", TRACESTATE: "<forwarded>", BAGGAGE: "<forwarded>", ...mark("worker") });
   expect(r.warnings.filter((w) => /TRACE|BAGGAGE|carrier/.test(w))).toEqual([]);
   noCarrierValue(r);
   for (const m of ["CARRIER_MARK", "TRACEPARENT", "BAGGAGE"]) expect(typed(f.calls)).not.toContain(m);
@@ -1449,9 +1449,9 @@ test("a pane launch splits passes each present carrier with --env on that split,
   const g = fakeHerdr();
   const s = await launch(launchArgs, { ...g.deps, env: { HERDR_ENV: "1", TRACEPARENT: CARRIED.TRACEPARENT, TRACESTATE: "a=\x1b[2J", BAGGAGE: "a=\x1b[2J" } });
   const gs = g.calls.find((a) => a[1] === "split");
-  expect(gs.slice(gs.indexOf("--no-focus") + 1)).toEqual(["--env", `TRACEPARENT=${CARRIED.TRACEPARENT}`, "--env", "TRACESTATE=", "--env", `BAGGAGE=${baggageOf()}`, "--env", "ROUTR_WORKER=1"]);
-  expect(s.ran.find((c) => c.includes("pane split"))).toContain(displayCommand(["--env", "TRACEPARENT=<forwarded>", "--env", "TRACESTATE=", "--env", "BAGGAGE=<forwarded>", "--env", "ROUTR_WORKER=1"]));
-  expect(s.start.env).toEqual({ TRACEPARENT: "<forwarded>", BAGGAGE: "<forwarded>", ROUTR_WORKER: "1" });
+  expect(gs.slice(gs.indexOf("--no-focus") + 1)).toEqual(["--env", `TRACEPARENT=${CARRIED.TRACEPARENT}`, "--env", "TRACESTATE=", "--env", `BAGGAGE=${baggageOf()}`, ...markArgs("worker")]);
+  expect(s.ran.find((c) => c.includes("pane split"))).toContain(displayCommand(["--env", "TRACEPARENT=<forwarded>", "--env", "TRACESTATE=", "--env", "BAGGAGE=<forwarded>", ...markArgs("worker", runOf(gs))]));
+  expect(s.start.env).toEqual({ TRACEPARENT: "<forwarded>", BAGGAGE: "<forwarded>", ...mark("worker") });
   expect(s.warnings.filter((w) => /TRACE|BAGGAGE/.test(w)).map(warningCode)).toEqual(["carrier_withheld", "baggage_replaced"]);
   expect(s.warnings[0]).toBe("TRACESTATE was not passed to the worker: routr passes it only when it is at most 512 bytes of printable ASCII or tabs");
   expect(JSON.stringify(s)).not.toContain("\x1b[2J");
@@ -1460,21 +1460,21 @@ test("a pane launch splits passes each present carrier with --env on that split,
   const h = fakeHerdr();
   const none = await launch(launchArgs, { ...h.deps, env: { HERDR_ENV: "1" } });
   const hs = h.calls.find((a) => a[1] === "split");
-  expect(hs.slice(hs.indexOf("--no-focus") + 1)).toEqual(["--env", "TRACEPARENT=", "--env", "TRACESTATE=", "--env", `BAGGAGE=${baggageOf()}`, "--env", "ROUTR_WORKER=1"]);
-  expect([none.start.env, none.warnings.filter((w) => /TRACE|BAGGAGE|carrier/.test(w))]).toEqual([{ BAGGAGE: "<forwarded>", ROUTR_WORKER: "1" }, []]);
+  expect(hs.slice(hs.indexOf("--no-focus") + 1)).toEqual(["--env", "TRACEPARENT=", "--env", "TRACESTATE=", "--env", `BAGGAGE=${baggageOf()}`, ...markArgs("worker")]);
+  expect([none.start.env, none.warnings.filter((w) => /TRACE|BAGGAGE|carrier/.test(w))]).toEqual([{ BAGGAGE: "<forwarded>", ...mark("worker") }, []]);
 });
 
 test("a dry run shows the fixed worker marker and hides the split's carrier values", async () => {
   const r = await launch([...launchArgs, "--direction", "down", "--dry-run"], { run: () => { throw new Error("Dry run called Herdr"); }, env: { ...CARRIED } });
   expect(r.would_run.find((c) => c.includes("pane split"))).toBe(displayCommand(["herdr", "pane", "split", "--current", "--direction", "down", "--cwd", process.cwd(), "--no-focus",
-    "--env", "TRACEPARENT=<forwarded>", "--env", "TRACESTATE=<forwarded>", "--env", "BAGGAGE=<forwarded>", "--env", "ROUTR_WORKER=1"]));
-  expect(r.start.env).toEqual({ TRACEPARENT: "<forwarded>", TRACESTATE: "<forwarded>", BAGGAGE: "<forwarded>", ROUTR_WORKER: "1" });
+    "--env", "TRACEPARENT=<forwarded>", "--env", "TRACESTATE=<forwarded>", "--env", "BAGGAGE=<forwarded>", ...markArgs("worker", "<record id>")]));
+  expect(r.start.env).toEqual({ TRACEPARENT: "<forwarded>", TRACESTATE: "<forwarded>", BAGGAGE: "<forwarded>", ...mark("worker") });
   noCarrierValue(r);
   // A worktree's pane is split from its root pane, with the same carriers; an existing pane gets none, and is told so.
   const w = await launch([...launchArgs, "--worktree", "b", "--dry-run"], { run: () => { throw new Error("Dry run called Herdr"); }, env: { TRACEPARENT: CARRIED.TRACEPARENT } });
   expect(w.would_run.find((c) => c.includes("pane split"))).toBe(displayCommand(["herdr", "pane", "split", "<root-pane>", "--direction", "right", "--cwd", "<worktree-path>", "--no-focus",
-    "--env", "TRACEPARENT=<forwarded>", "--env", "TRACESTATE=", "--env", "BAGGAGE=<forwarded>", "--env", "ROUTR_WORKER=1"]));
-  expect([w.start.env, w.warnings.some((x) => x.includes("passed none"))]).toEqual([{ TRACEPARENT: "<forwarded>", BAGGAGE: "<forwarded>", ROUTR_WORKER: "1" }, false]);
+    "--env", "TRACEPARENT=<forwarded>", "--env", "TRACESTATE=", "--env", "BAGGAGE=<forwarded>", ...markArgs("worker", "<record id>")]));
+  expect([w.start.env, w.warnings.some((x) => x.includes("passed none"))]).toEqual([{ TRACEPARENT: "<forwarded>", BAGGAGE: "<forwarded>", ...mark("worker") }, false]);
   noCarrierValue(w);
   const p = await launch([...launchArgs, "--pane", "w1:p9", "--dry-run"], { run: () => { throw new Error("Dry run called Herdr"); }, env: { ...CARRIED } });
   expect(p.would_run.join("\n")).not.toContain("--env");
@@ -1559,7 +1559,7 @@ test("a worktree launch opens the worker's pane itself: split of the root pane i
   const at = (pred) => f.calls.findIndex(pred);
   const split = f.calls[at((a) => a[1] === "split")];
   expect(split).toEqual(["pane", "split", "w5:p1", "--direction", "right", "--cwd", path, "--no-focus",
-    "--env", `TRACEPARENT=${CARRIED.TRACEPARENT}`, "--env", "TRACESTATE=", "--env", `BAGGAGE=${baggageOf(CARRIED.BAGGAGE)}`, "--env", "ROUTR_WORKER=1"]);
+    "--env", `TRACEPARENT=${CARRIED.TRACEPARENT}`, "--env", "TRACESTATE=", "--env", `BAGGAGE=${baggageOf(CARRIED.BAGGAGE)}`, ...markArgs("worker")]);
   expect(copiedBeforeSplit).toBe(true);
   expect(at((a) => a[0] === "worktree")).toBe(0);
   expect(at((a) => a[1] === "split")).toBe(1);
@@ -1569,9 +1569,9 @@ test("a worktree launch opens the worker's pane itself: split of the root pane i
   // Nothing after the close goes to the root pane: the agent never starts there.
   expect(f.calls.slice(3).filter((a) => a.includes("w5:p1"))).toEqual([]);
   expect(r.ran.slice(0, 3)).toEqual([displayCommand(["herdr", "worktree", "create", "--cwd", repo, "--branch", "b", "--no-focus"]),
-    displayCommand(["herdr", "pane", "split", "w5:p1", "--direction", "right", "--cwd", path, "--no-focus", "--env", "TRACEPARENT=<forwarded>", "--env", "TRACESTATE=", "--env", "BAGGAGE=<forwarded>", "--env", "ROUTR_WORKER=1"]),
+    displayCommand(["herdr", "pane", "split", "w5:p1", "--direction", "right", "--cwd", path, "--no-focus", "--env", "TRACEPARENT=<forwarded>", "--env", "TRACESTATE=", "--env", "BAGGAGE=<forwarded>", ...markArgs("worker", runOf(split))]),
     displayCommand(["herdr", "pane", "close", "w5:p1"])]);
-  expect(r.start.env).toEqual({ TRACEPARENT: "<forwarded>", BAGGAGE: "<forwarded>", ROUTR_WORKER: "1" });
+  expect(r.start.env).toEqual({ TRACEPARENT: "<forwarded>", BAGGAGE: "<forwarded>", ...mark("worker") });
   expect(r.warnings.filter((w) => /passed none|TRACE|BAGGAGE/.test(w))).toEqual([]);
   expect(cleanupStep(r)?.argv).toEqual(["routr", "cleanup", "--worker", "worker"]);
   noCarrierValue(r);
@@ -1631,7 +1631,7 @@ test("a worktree launch whose agent never becomes ready fails without a carrier 
 test("a worktree dry run plans the same steps, with no values and no pane ids", async () => {
   const r = await launch([...launchArgs, "--worktree", "b", "--dry-run"], { run: () => { throw new Error("Dry run called Herdr"); }, env: { ...CARRIED } });
   expect(r.would_run.slice(0, 3)).toEqual([displayCommand(["herdr", "worktree", "create", "--cwd", process.cwd(), "--branch", "b", "--no-focus"]),
-    displayCommand(["herdr", "pane", "split", "<root-pane>", "--direction", "right", "--cwd", "<worktree-path>", "--no-focus", "--env", "TRACEPARENT=<forwarded>", "--env", "TRACESTATE=<forwarded>", "--env", "BAGGAGE=<forwarded>", "--env", "ROUTR_WORKER=1"]),
+    displayCommand(["herdr", "pane", "split", "<root-pane>", "--direction", "right", "--cwd", "<worktree-path>", "--no-focus", "--env", "TRACEPARENT=<forwarded>", "--env", "TRACESTATE=<forwarded>", "--env", "BAGGAGE=<forwarded>", ...markArgs("worker", "<record id>")]),
     displayCommand(["herdr", "pane", "close", "<root-pane>"])]);
   expect(r.would_run.find((c) => c.includes("agent start"))).toContain(displayCommand(["--pane", "<new-pane>"]));
   expect(r.would_run.join("\n")).not.toContain("pane current");

@@ -105,8 +105,7 @@ function compact(s: State, minimum = 256) {
     links.add(m.sender + m.to);
   }
   const live = new Set(s.members.filter(m => m.status !== "ended").map(m => m.id));
-  // Even before the first note, a revocation fences an allow call
-  // already in flight. Keep that generation until either worker ends.
+  // A pair outlives a revocation while its workers or its notes remain.
   s.pairs = s.pairs.filter(p => live.has(p.left) && live.has(p.right) ||
     links.has(p.left + p.right) || links.has(p.right + p.left));
   const keys = takeRetired(s, referenced, minimum);
@@ -287,8 +286,8 @@ function openProject(cwd: string, clock: () => number, harness: Harness | "proje
   return { edit, root, project, path };
 }
 
-// A worker can open its inbox while its holder records the write. Retry only a
-// synchronous transaction refused before publication, never a channel operation.
+// A worker's command and its lead's tool can meet at the guard. Retry only a
+// synchronous transaction refused before publication.
 // No lock survives the delay. Repeat all caller and address checks on each attempt.
 export async function retryBusy<T>(transaction: () => T, retries: 4 | 8 | "mail" | { until: number; signal: AbortSignal } = 4,
   verify?: () => Promise<boolean>, signal?: AbortSignal) {

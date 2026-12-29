@@ -112,8 +112,8 @@ export const COMMANDS = {
   },
   launch: {
     name: "launch",
-    contract: { fields: ["state", "kind", "subscription", "name", "pane", "cwd", "model", "effort", "start", "steps", "ran", "would_run", "prompt_chars", "advice", "worktree", "needs_input", "screen", "launch_id", "run_id", "takes_over", "account", "worker", "where", "lead_terminal"] },
-    description: `start a worker with matching task advice: in a herdr pane; in a herdr-core terminal (the Herdr app), the harness in its own terminal under HC_TERMINAL_ID (lead_terminal names the expected parent and space, and a placement warning gives a check before more launches), followed with hc; or anywhere else a headless ${list(labels(KINDS), "or")} worker; new pane shells, terminal workers and headless workers get ROUTR_WORKER=1; \`routr wait\` follows a worker wherever it runs; unavailable carries the saved decision-model entries and recovery action (older advice names no attempted model); follow next for recovery, recording and cleanup`,
+    contract: { fields: ["state", "kind", "subscription", "name", "pane", "cwd", "model", "effort", "start", "steps", "ran", "would_run", "prompt_chars", "advice", "worktree", "needs_input", "screen", "launch_id", "run_id", "takes_over", "account", "worker", "where", "lead_terminal", "team"] },
+    description: `start a worker with matching task advice: in a herdr pane; in a herdr-core terminal (the Herdr app), the harness in its own terminal under HC_TERMINAL_ID (lead_terminal names the expected parent and space, and a placement warning gives a check before more launches), followed with hc; or anywhere else a headless ${list(labels(KINDS), "or")} worker; new pane shells, terminal workers and headless workers get ROUTR_WORKER=1, their name (ROUTR_WORKER_NAME) and their record's id (ROUTR_WORKER_RUN); run by the lead of a local team, the worker joins that team (the answer's team) unless --isolated or --pane is given; \`routr wait\` follows a worker wherever it runs; unavailable carries the saved decision-model entries and recovery action (older advice names no attempted model); follow next for recovery, recording and cleanup`,
     flags: [
       { name: "--lead-session", arg: "<id>", description: "your known session id when routr cannot read it from the harness environment; UUIDv4, UUIDv7 or 16–64 lowercase hex characters; malformed values are ignored with a fixed warning; never invent one", required: false },
       { name: "--harness", arg: "<name>", description: `the harness the model runs on (${KINDS.join(", ")}); launch takes its account from the advice: that harness's first with room, by use (first, then normal, then fallback). Needs a task`, required: "required unless --subscription is given" },
@@ -130,6 +130,7 @@ export const COMMANDS = {
       { name: "--ledger", arg: "<file>", description: "write this run's row to the given ledger; later worker commands follow it through the run folder", required: false, default: "~/.local/share/routr/ledger.jsonl" },
       { name: "--takes-over", arg: "<launch_id>", description: "the launch whose work this worker takes over: the count of fixes sent to that work goes on from there (routr send). Refused when routr has no such launch", required: false },
       { name: "--pane", arg: "<id>", description: "existing herdr pane to run in: at a shell prompt, or with an idle agent of the subscription's harness already running in --cwd (it is adopted, keeps its model and effort, and is sent the task; one not idle yet is never waited on: run the launch again once it is)", required: false },
+      { name: "--isolated", arg: null, description: "keep this worker out of your local team, when you lead one: it gets no team mail, cannot ask you a question through routr and is not on your roster. For a review that must not see the team's correspondence", required: false, default: false },
       { name: "--continue", arg: null, description: "routr's own, in the rerun `next` gives for a pane this launch split on an account it holds to its folder; refused without --pane", required: false },
       { name: "--worktree", arg: "<branch>", description: "give the worker its own git worktree on a new branch (the rule for workers): in herdr, opened as a workspace nested under the repo; outside herdr, in the Herdr app too, made by routr under ~/.local/share/routr/worktrees", required: false },
       { name: "--base", arg: "<ref>", description: "the commit the worktree's new branch starts from: a branch, tag, or commit id (stacked work, a reviewer of one commit; with --worktree)", required: false, default: "the checkout's HEAD" },
@@ -161,8 +162,8 @@ export const COMMANDS = {
   },
   wait: {
     name: "wait",
-    contract: { fields: ["state", "workers", "elsewhere", "where"] },
-    description: "wait for workers, wherever they run: headless ones, pane workers in herdr, and terminal workers; returns when one finishes a turn, fails, stops or is lost, when a pane or terminal worker waits at a question (needs input), or at the timeout with the ones still running; a headless turn has its report's path, while a pane turn says to read its pane with herdr and a terminal turn its tab with hc",
+    contract: { fields: ["state", "workers", "questions", "elsewhere", "where"] },
+    description: "wait for workers, wherever they run: headless ones, pane workers in herdr, and terminal workers; returns when one finishes a turn, fails, stops or is lost, when a pane or terminal worker waits at a question (needs input), when a worker of your local team asks you a question (once for each, by its message id, never its text), or at the timeout with the ones still running; a headless turn has its report's path, while a pane turn says to read its pane with herdr and a terminal turn its tab with hc",
     flags: [
       { name: "--name", arg: "<name>", description: "a worker to wait on (repeatable)", required: false, default: "every worker still running or with a turn not yet reported; run in a herdr pane or Herdr app terminal, of those launched from it and any whose launch place is not known", repeatable: true },
       { name: "--timeout", arg: "<duration>", description: "how long to wait: a whole number with its unit, ms, s, m or h (90s, 50m); a number without a unit is refused, except 0, which looks once and returns; in a foreground call, keep it under your own shell tool's command limit (Claude Code's default is 2 minutes)", required: false, default: "90s" },
@@ -184,6 +185,32 @@ export const COMMANDS = {
     ],
     reach: "first", exit: "ok", trace: { state: true, lead: true, links: true }, autoUpdate: false, decisionModel: null, advice: false,
     run: async ({ args, settings }: First) => (await import("../workers/workers.ts")).sendCommand(args, settings),
+  },
+  ask: {
+    name: "ask",
+    contract: { fields: ["state", "question", "correspondence"] },
+    description: "for a worker a team lead launched: ask your lead a question and wait for its answer inside your turn. The answer is your lead's own text (correspondence), printed to you alone. With no answer in time it says so and gives the command that waits again. A worker with no team lead is told so and goes on",
+    flags: [
+      { name: "--question-file", arg: "<path>", description: "file with your question: text of at most 4096 bytes. The same question asked again the same day is the same question, never a second one", required: "required unless --question is given" },
+      { name: "--question", arg: "<id>", description: "wait again for the answer to a question you asked, by the id ask gave it", required: false },
+      { name: "--timeout", arg: "<duration>", description: "how long to wait for the answer: a whole number with its unit, ms, s, m or h; 0 looks once and returns; keep it under your own shell tool's command limit", required: false, default: "90s" },
+    ],
+    reach: "first", exit: "ok", trace: NOT_TRACED, autoUpdate: false, decisionModel: null, advice: false,
+    run: async ({ args }: First) => (await import("../teams/worker-mail.ts")).askCommand(args),
+  },
+  mail: {
+    name: "mail",
+    contract: { fields: ["state", "messages", "peers", "message", "correspondence"] },
+    description: "for a worker a team lead launched: your team mail. With no flag it lists what waits for you, from your lead or a worker your lead lets you write to, without its text, and names those workers. A message's text (correspondence) is printed only by --read, to you alone",
+    flags: [
+      { name: "--read", arg: "<id>", description: "read one message", required: false },
+      { name: "--ack", arg: "<id>", description: "put a message away without reading it", required: false },
+      { name: "--answer", arg: "<id>", description: "answer a question your lead asked you, once you have read it (with --text-file)", required: false },
+      { name: "--to", arg: "<worker>", description: "send a note to a worker your lead lets you write to, by its name; your lead can read it (with --text-file)", required: false },
+      { name: "--text-file", arg: "<path>", description: "file with your answer or note: text of at most 4096 bytes", required: "required with --answer and --to" },
+    ],
+    reach: "first", exit: "ok", trace: NOT_TRACED, autoUpdate: false, decisionModel: null, advice: false,
+    run: async ({ args }: First) => (await import("../teams/worker-mail.ts")).mailCommand(args),
   },
   workers: {
     name: "workers",

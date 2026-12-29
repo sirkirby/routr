@@ -9,7 +9,7 @@ type Plan = ReturnType<typeof plan>;
 type Shell = keyof typeof SHELLS;
 type Preview = { env: NodeJS.ProcessEnv; p: Plan; prompt: string | null; shell?: Shell };
 type Launch = Preview & Required<Pick<Options, "run" | "now" | "sleep" | "ready" | "settings">> & {
-  planFor(cwd: string): Plan; checkListed(): Promise<void>; claim(): Promise<void>;
+  id: string; planFor(cwd: string): Plan; checkListed(): Promise<void>; claim(): Promise<void>;
   paned(pane: string, terminal: string | null, adopted: boolean): Promise<void>;
 };
 type Explanation = { reads?: string; rule?: string; rules?: string };
@@ -49,7 +49,7 @@ const accountLine = (shell: Shell, fish: boolean, name: string, dir: string | nu
 // A new pane gets the checked carriers, BAGGAGE naming the worker and its lead among them, and the plan's environment:
 // subagent fallbacks, and an effort the harness takes there (launch gives no such effort to a pane that already exists,
 // and plans none). An existing pane gets no carrier, so launch names only those it inherited when it says so.
-export const paneEnvOf = (o: LaunchArgs, out: LaunchResult, env: NodeJS.ProcessEnv, p: Plan) => paneEnv({ pane: o.pane, found: launchCarriers(env, o.pane ? undefined : o), plan: p.env, env }, out);
+export const paneEnvOf = (o: LaunchArgs, out: LaunchResult, env: NodeJS.ProcessEnv, p: Plan, id: string) => paneEnv({ worker: { name: o.name, id }, pane: o.pane, found: launchCarriers(env, o.pane ? undefined : o), plan: p.env, env }, out);
 export const paneStartArgs = (o: LaunchArgs, p: Plan, pane: string, timeout: number) => ["agent", "start", o.name, "--kind", o.kind, "--pane", pane, "--timeout", String(timeout), "--", ...p.argv];
 export const panePromptArgs = (prompt: string, pane: string, timeout: number) => ["agent", "prompt", pane, prompt, "--wait", "--until", "working",
   "--until", "idle", "--until", "done", "--until", "blocked", "--timeout", String(timeout)];
@@ -58,7 +58,7 @@ export const panePromptArgs = (prompt: string, pane: string, timeout: number) =>
 export function paneDryRunPlan(o: LaunchArgs, out: LaunchResult, { env, p, prompt, shell = usualShell() }: Preview) {
   const startArgs = (pane: string, timeout: number) => paneStartArgs(o, p, pane, timeout);
   const promptArgs = (pane: string, timeout: number) => panePromptArgs(prompt!, pane, timeout);
-  const pane = o.pane ?? "<new-pane>", { carried, extraEnv } = paneEnvOf(o, out, env, p);
+  const pane = o.pane ?? "<new-pane>", { carried, extraEnv } = paneEnvOf(o, out, env, p, "<record id>");
   return [
     ...(o.worktree ? [command(worktreeArgs(out.cwd, o.worktree, o.base)), command(splitArgs("right", "<worktree-path>", carried, { pane: "<root-pane>", shown: true, env: extraEnv })), command(["pane", "close", "<root-pane>"])] : []),
     ...(!o.pane && !o.worktree ? [...(!o.direction ? [command(["pane", "current", "--current"]), command(["pane", "layout", "--current"])] : []), command(splitArgs(o.direction ?? "<right-if-wide-else-down>", out.cwd, carried, { shown: true, env: extraEnv }))] : []),
@@ -79,7 +79,7 @@ export function paneDryRunPlan(o: LaunchArgs, out: LaunchResult, { env, p, promp
 // Fills `out`, launch's answer, in place; its failures end here. Answers what launch needs to say next: `attempted` (a start
 // or a prompt was tried), `started` (the start command was typed), `submitted` (the prompt was), `adopted` (an agent already in the pane took it) and `cleanup` (how
 // this worker is finished, when anything of it is left).
-export async function launchPane(args: string[], o: LaunchArgs, out: LaunchResult, { run, sleep, now, env, ready, settings, prompt, p, planFor, checkListed, claim, paned }: Launch): Promise<Outcome> {
+export async function launchPane(args: string[], o: LaunchArgs, out: LaunchResult, { id, run, sleep, now, env, ready, settings, prompt, p, planFor, checkListed, claim, paned }: Launch): Promise<Outcome> {
   const safeRun = async (args: string[], ms: number) => processSteps(out, await callHerdr(run, args, ms));
   const step = (step: string, ok: boolean, detail: string) => out.steps.push({ step, ok, detail });
   // Every screen launch returns goes through here: a shell's startup line can print the trace-context carriers
@@ -133,7 +133,7 @@ export async function launchPane(args: string[], o: LaunchArgs, out: LaunchResul
     let shell: Shell = usualShell(), fish = false, shellName: string | null = null;
     const startArgs = (pane: string, timeout: number) => paneStartArgs(o, p, pane, timeout);
     const promptArgs = (pane: string, timeout: number) => panePromptArgs(prompt!, pane, timeout);
-    const { carried, extraEnv, fallbacks: fallbackEnv } = paneEnvOf(o, out, env, p);
+    const { carried, extraEnv, fallbacks: fallbackEnv } = paneEnvOf(o, out, env, p, id);
     // The user turned this subscription off: it gets no work, launched by hand or not.
     const loaded = settings(), config = configOf(loaded);
     out.warnings.push(...("notes" in loaded ? loaded.notes : []));

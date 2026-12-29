@@ -8,7 +8,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { fields } from "../platform/fields.ts";
 import { envOn } from "../platform/worker-env.ts";
 import { direct, directTool } from "./claude.ts";
-import { active, approvalRoute, end, endRoute, join, newId, projectLeads, reconnect, retiredSession, sameSession, type Caller } from "./participants.ts";
+import { active, approvalRoute, clearGrace, end, endRoute, join, newId, projectLeads, reconnect, retiredSession, sameSession, sessionKey, type Caller } from "./participants.ts";
 import { startLimit, validStart, withdraw } from "./participation.ts";
 import { noticed, promptNotice } from "./mail.ts";
 import { approveRequest, invokeRequest } from "./requests.ts";
@@ -89,13 +89,14 @@ export async function claudeSession(cwd: string, { env = process.env, clock = Da
               return;
             }
             if (me.pause) return;
-            const clear = event.reason === "clear" && me.status === "open";
-            if (!clear && !s.members.some(m => m.worker?.owner === me.id && m.status !== "ended")) {
+            // A lead that quits takes its workers out of the team. Only a
+            // clear keeps the address, for the session that follows it here.
+            if (event.reason !== "clear" || me.status !== "open") {
               end(s.members, me);
               return;
             }
             me.status = "detached";
-            me.pause = clear ? terminal : "exit";
+            me.pause = terminal;
             me.seen = now;
           }, s => {
             // A full snapshot from before pause reservations may only
@@ -111,13 +112,15 @@ export async function claudeSession(cwd: string, { env = process.env, clock = Da
             if (!chosen(s)) return;
             const waiting = s.members.filter(m => m.pause === terminal);
             const me = waiting[0];
-            if (!me || waiting.length !== 1 || now - me.seen >= 10_000 ||
+            if (!me || waiting.length !== 1 || now - me.seen >= clearGrace ||
               s.members.some(m => m.route === route || m.hook === route || sameSession(m, origin)) ||
               retiredSession(origin, archived)) return;
             // This session is a hook alias only. Burn its independent join
             // and replay identity, even after another clear or compaction.
             endRoute(s.members, origin, route, archived);
             me.hook = route;
+            // What this lead's shell names from now on: its launches and waits find it by this.
+            me.cleared = sessionKey(origin);
             delete me.pause;
             me.status = "open";
             me.seen = now;
@@ -251,8 +254,9 @@ export async function claudeSession(cwd: string, { env = process.env, clock = Da
             try {
               await retryBusy(() => project.edit((s, now) => {
                 if (!chosen(s)) return;
+                // A server that closes during a clear has quit: no session follows.
                 const pending = s.members.find(m => m.id === joined.participant && m.pause === terminal);
-                if (pending) { pending.pause = "exit"; return; }
+                if (pending) { end(s.members, pending); return; }
                 const me = active(s.members, who, now);
                 if (me.route === route) me.status = "detached";
               }), "mail");
@@ -269,11 +273,7 @@ export async function claudeSession(cwd: string, { env = process.env, clock = Da
                 const hook = approvalRoute(me);
                 approved ??= hook;
                 if (approved === hook) return me;
-              }, connected, name, input, {
-                signal,
-                start: async (args, current) => approved
-                  ? (await import("./start-worker.ts")).startWorker(path, who, args, current, approved) : undefined,
-              });
+              }, connected, name, input, { signal });
             } catch { return; }
           },
         };

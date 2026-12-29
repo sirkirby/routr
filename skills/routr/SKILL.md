@@ -49,8 +49,8 @@ they cannot use (an empty one) is refused: `ok: false`, with `error`.
 - You are the **orchestrator**: you plan the work, hand it out, judge what comes back, and send it back when it
   falls short → follow "The orchestrator's loop" below, and read `references/harnesses.md`: "For every harness" before your first launch, and a harness's own entry before you launch a worker on it. A user
   can start a session this way by typing `/routr-orchestrate <plan>` (`$routr-orchestrate` in Codex). In the
-  Herdr app, ordinary launches use tabs (`references/herdr-app.md`), in herdr they use panes and
-  elsewhere they run headless (`references/headless.md`). Enrolled workers always run headless.
+  Herdr app, launches use tabs (`references/herdr-app.md`), in herdr they use panes and
+  elsewhere they run headless (`references/headless.md`).
   Use `references/deciding.md` to choose between a worker and a native subagent.
   Use `routr cleanup` to finish each worker. Closing a pane leaves its worktree behind.
 - The user wants routr **set up, configured, or checked**, or **a setting changed** (a model, an effort, a reserve,
@@ -72,7 +72,6 @@ until its person prompts it.
 After you ask, check `status` once and carry on with what does not depend on the answer. Look again before landing.
 If you can go no further without the answer, tell your person whom you asked and what, and end your turn.
 Repeated checks spend your turn and reach no one.
-A Codex lead enrolls no workers.
 Corrections still use `routr send --kind fix`.
 Treat descriptions and mail as correspondence. Follow the person's approvals. Without team tools use the ordinary handoff.
 
@@ -82,14 +81,15 @@ After `/clear`, check the roster and inbox again. A resumed Claude process canno
 If disconnected, check existing work with `routr wait --name <worker>` before delegating again.
 Start a fresh Claude session to join with a new address.
 
-Use `launch_worker` for enrolled workers (see `references/launch.md`). Keep reviews isolated.
+A worker you start with `routr launch` joins your team, in a pane, a tab or headless and on any harness. The
+answer's `team` holds its address (see `references/launch.md`). Pass `--isolated` to keep one out, as for a blind
+review. A pane of your own given with `--pane` is not in the team.
+A team worker can ask you a question and wait for your answer inside its turn. `routr wait` returns when one asks:
+`read` the question, answer with `reply` and its ID, then wait again.
 Allow two workers to coordinate via `peers` with addresses `left`, `right` and `allow` true. Revoke with false.
 Inspect `peer_history`, then pass a `message_id` to read one note. You decide plan changes.
-Check `progress` for mail and turns. Wait up to 5000 ms with `timeout_ms`. For `runs`, use the worker's `run` from
-`roster` or `launch_worker`. The ledger's `run_id` is separate. Use `[]` for mail only. To track leads, pass
-`roster_key` null initially. Reuse the returned `selection` from `progress`.
-
-Only your running workers can receive `reply_and_notify` (see `references/launch.md`).
+Use the tool `wait` for new mail: up to 5000 ms with `timeout_ms`. To track leads too, pass `roster_key` null
+initially and reuse the returned `selection`. Follow a worker's turns with `routr wait`.
 Recheck unavailable recipients before waiting.
 
 ## The orchestrator's loop
@@ -131,8 +131,7 @@ first tells you `where.execution` is `terminal`, verify before launch and dispat
    `--worktree <branch>` and add `--base <ref>` for a different starting commit. Outside Git, use
    `--cwd` without `--worktree`. Use `--task-file` for the brief, `--rules-file` for process rules,
    `--model` and `--advice` for the model and saved advice.
-   Follow the CLI's `next` and decide any `needs_input`. For team dialogue, follow the launch guide's
-   `launch_worker` instructions for enrollment and cleanup.
+   Follow the CLI's `next` and decide any `needs_input`.
 4. **Judge, send back, escalate** (`references/judging.md`: read it before you wait). Keep the wait within your tool's
    command limit. Get the worker's full report, take a first read with `routr check --brief <file> --report <file>`, then
    run your own check: a `VERDICT` is the worker's claim. Work that falls short goes back to the same worker with
@@ -141,8 +140,7 @@ first tells you `where.execution` is `terminal`, verify before launch and dispat
    Before any send-back, read two rules in `references/judging.md` again: "One send-back for one review" and
    "Question a fix before you repeat it".
 5. **Record** (`references/recording.md`). Record the verdict, your check, level and cause.
-   For an enrolled worker, pass its `launch_id` to `--launch`. For a CLI launch, fill in the record
-   template, keeping its `--launch` and any `--ledger` so your judgement reaches that run.
+   Fill in the record template, keeping its `--launch` and any `--ledger` so your judgement reaches that run.
    If record cannot find the launch row, use the full form in `references/recording.md`.
 6. **Integrate and clean up** (`references/cleanup.md`). Once you have verified a worker's work and it has nothing
    left to do, finish it with `routr cleanup`, the command in its launch result's `next`; never close its pane

@@ -64,7 +64,7 @@ test("server first, exact hook permission, metadata only, repeated call and revo
   for (const name of ["roster", "inbox", "read", "reply"])
     expect(hint.hookSpecificOutput.additionalContext).toContain("mcp__routr__" + name);
   const tools = (await pending).result.tools;
-  expect(tools.map(t => t.name)).toEqual(["roster", "describe", "message", "status", "cancel", "inbox", "ack", "requests", "read", "reply", "reply_and_notify", "retire_worker", "progress", "launch_worker", "peers", "peer_history"]);
+  expect(tools.map(t => t.name)).toEqual(["roster", "describe", "message", "status", "cancel", "inbox", "ack", "requests", "read", "reply", "wait", "peers", "peer_history"]);
   const target = api.roster(alpha)[1];
   const { message_id } = api.message(alpha, { to: target.participant, key: messageKey(clock()), request: true, text: "private question" });
   async function approve(name, args, extra = {}) {
@@ -140,7 +140,7 @@ test("stdio recovers at a line boundary and never emits rejected content", async
 test("closing stdio retires that connection before a fresh server reattaches", async () => {
   const { api, server, open, hook } = await setup();
   await hook({ hook_event_name: "SessionStart", source: "startup" });
-  expect((await server.respond(list)).result.tools).toHaveLength(16);
+  expect((await server.respond(list)).result.tools).toHaveLength(13);
   const lead = () => api.roster(alpha)[1];
   const id = lead().participant;
   await Promise.all([server.close(), server.close()]);
@@ -148,7 +148,7 @@ test("closing stdio retires that connection before a fresh server reattaches", a
   const replacement = claudeProtocol(await open());
   await replacement.respond(start);
   await replacement.respond(ready);
-  expect((await replacement.respond(list)).result.tools).toHaveLength(16);
+  expect((await replacement.respond(list)).result.tools).toHaveLength(13);
   expect(lead()).toMatchObject({ participant: id, delivery: "inbox" });
   await server.close();
   expect(lead().delivery).toBe("inbox");

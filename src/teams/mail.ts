@@ -1,5 +1,6 @@
 // One operation owns the original audience. A request has one resolution per recipient,
-// independent of retry keys. No operation in this module starts or resumes a harness.
+// independent of retry keys. Nothing here starts, resumes or writes to a harness: a
+// worker reads its mail with a command it runs, and a lead with its tools.
 import { createHash } from "node:crypto";
 import { pair, peers, type Pair } from "./peers.ts";
 import { fields } from "../platform/fields.ts";
@@ -13,20 +14,8 @@ export const validKey = (key: unknown): key is string => typeof key === "string"
 export const messageKey = (now = Date.now()) => new Date(now).toISOString().slice(0, 10) + "." + newId();
 // False is available. True means a wait or a prompt has already shown it.
 type Receipt = { participant: string; presented: boolean; read: boolean; acknowledged: boolean; withdrawn: boolean; answer: string | null };
-const phases = ["pending", "cancelled", "refused", "uncertain", "orphaned", "written"] as const;
-type Continuation = { send_recorded?: false; attempt: string; owner: string; worker: string; gen: number; phase: typeof phases[number] };
-function validContinuation(v: unknown) {
-  const c = fields(v);
-  const keys = ["attempt", "owner", "worker", "gen", "phase"];
-  if (Object.hasOwn(c, "send_recorded")) {
-    if (c.send_recorded !== false || c.phase !== "written") return false;
-    keys.push("send_recorded");
-  }
-  return exact(c, keys) && identifier(c.attempt) && digest(c.owner) && digest(c.worker) &&
-    timestamp(c.gen) && c.gen > 0 && phases.some((phase) => phase === c.phase);
-}
 export type Message = { id: string; sender: string; keys: string[]; to: string; request: boolean; reply_to: string | null;
-  created: number; expires: number; text: string | null; retryDigest?: string; continuation: Continuation | null; recipients: Receipt[] };
+  created: number; expires: number; text: string | null; retryDigest?: string; recipients: Receipt[] };
 type Outgoing = { key: string; text: string } & ({ to: string; request: boolean } | { reply_to: string });
 type State = { prunedThrough?: number; members: Member[]; messages: Message[]; pairs: Pair[] };
 export const validBody = (v: unknown): v is string => typeof v === "string" && !!v.trim() && !v.includes("\0") && Buffer.byteLength(v) <= 4096;
@@ -39,13 +28,12 @@ const validReceipt = (value: unknown): value is Receipt => {
 };
 function validMessage(value: unknown): value is Message {
   const m = fields(value);
-  const keys = ["id", "sender", "keys", "to", "request", "reply_to", "created", "expires", "text", "recipients", "continuation"];
+  const keys = ["id", "sender", "keys", "to", "request", "reply_to", "created", "expires", "text", "recipients"];
   if (Object.hasOwn(m, "retryDigest")) {
     if (m.text !== null || !digest(m.retryDigest)) return false;
     keys.push("retryDigest");
   }
   return exact(m, keys) &&
-    (m.continuation === null || identifier(m.reply_to) && validContinuation(m.continuation)) &&
     identifier(m.id) && identifier(m.sender) && Array.isArray(m.keys) && m.keys.length > 0 && m.keys.every(validKey) && audience(m.to) &&
     typeof m.request === "boolean" && (m.reply_to === null || identifier(m.reply_to) && !m.request && identifier(m.to)) &&
     timestamp(m.created) && timestamp(m.expires) && m.expires > m.created && m.expires - m.created <= (m.request ? 30 : 7) * day &&
@@ -54,14 +42,14 @@ function validMessage(value: unknown): value is Message {
 function permitted(me: Member, other: Member, to: string) {
   if (me.id === other.id) return false;
   if (to === "project") return !me.worker && !other.worker;
-  if (to === "team") return !me.worker && other.worker?.owner === me.id && !other.worker.isolated;
+  if (to === "team") return !me.worker && other.worker?.owner === me.id;
   return to === other.id && (me.worker ? me.worker.owner === other.id : !other.worker || other.worker.owner === me.id);
 }
 const receipt = (m: Message, id: string) => m.recipients.find((r) => r.participant === id);
 export function validMail(value: unknown, members: Member[], pairs: Pair[]): value is Message[] {
   if (!Array.isArray(value) || !value.every(validMessage)) return false;
   const byId = new Map(value.map((m) => [m.id, m])), people = new Map(members.map((p) => [p.id, p]));
-  const keys = new Set<string>(), attempts = new Set<string>();
+  const keys = new Set<string>();
   return byId.size === value.length && value.every((m) => {
     const from = people.get(m.sender);
     if (!from || new Set(m.recipients.map((r) => r.participant)).size !== m.recipients.length) return false;
@@ -69,10 +57,6 @@ export function validMail(value: unknown, members: Member[], pairs: Pair[]): val
       const scoped = m.sender + key;
       if (keys.has(scoped)) return false;
       keys.add(scoped);
-    }
-    if (m.continuation) {
-      if (people.get(m.to)?.worker?.owner !== from.id || attempts.has(m.continuation.attempt)) return false;
-      attempts.add(m.continuation.attempt);
     }
     if (m.reply_to) {
       const parent = byId.get(m.reply_to);
@@ -91,8 +75,7 @@ export function validMail(value: unknown, members: Member[], pairs: Pair[]): val
 const retryDigest = (id: string, text: string) => createHash("sha256").update(JSON.stringify([id, text])).digest("hex");
 
 // Expiration must be publishable even when the inbox is full. For a short
-// body the retained retry proof can be larger than the original JSON. Also
-// reserve the largest remaining notice outcome.
+// body the retained retry proof can be larger than the original JSON.
 const proofSize = Buffer.byteLength(JSON.stringify({ text: null, retryDigest: "0".repeat(64) }));
 export function mailReserve(messages: Message[]) {
   let bytes = 0;
@@ -100,9 +83,6 @@ export function mailReserve(messages: Message[]) {
     // Resolving a request can shorten its lifetime from thirty days to seven.
     if (m.text !== null && m.text.length < proofSize && (m.request || m.keys.some((k) => keyDay(k) + 8 * day > m.expires)))
       bytes += Math.max(0, proofSize - Buffer.byteLength(JSON.stringify({ text: m.text })));
-    const phase = m.continuation?.phase;
-    if (phase === "refused") bytes += "cancelled".length - phase.length;
-    if (phase === "pending" || phase === "uncertain") bytes += Buffer.byteLength(',"send_recorded":false') + "uncertain".length - phase.length;
   }
   return bytes;
 }
@@ -121,16 +101,11 @@ export function expire(s: State, now: number) {
     }
     if (!retryable) {
       delete m.retryDigest;
-      // An unsettled handoff can keep expired references alive. Keep the
-      // original key and fence later retries against a clock rollback.
+      // Keep the original key and fence later retries against a clock rollback.
       if (m.text === null && m.keys.length > 1)
         for (const key of m.keys.splice(1)) s.prunedThrough = Math.max(s.prunedThrough ?? 0, keyDay(key));
     }
-    // Expired content cannot cause a late dispatch. Keep the resolution
-    // until the holder or sender settles a potentially lost handoff.
-    const phase = m.continuation?.phase;
-    if (phase === "pending" || phase === "uncertain" || m.text !== null || retryable)
-      keep.add(m.reply_to ?? m.id);
+    if (m.text !== null || retryable) keep.add(m.reply_to ?? m.id);
   }
   // The next sender may have an older clock than the participant pruning the
   // snapshot. Never reopen a UTC key day whose operations we can no longer identify.
@@ -142,11 +117,6 @@ export function expire(s: State, now: number) {
 }
 // A permanent departure closes the obligation, without withdrawing the text
 // from the recipient. Stale presence alone says nothing about a future reply.
-// A reminder can only point at an answer the worker still sees in its inbox.
-export function awaitingReminder(answer: Message) {
-  const r = answer.recipients[0];
-  return !!answer.text && !!r && !r.withdrawn && !r.read && !r.acknowledged;
-}
 const open = (s: State, m: Message, r: Receipt) => !r.withdrawn && (m.request
   ? !r.answer && !s.members.some((p) => p.id === m.sender && p.status === "ended")
   : !r.read && !r.acknowledged);
@@ -154,8 +124,6 @@ const summary = (m: Message, r: Receipt) => ({
   message_id: m.id, sender: m.sender, request: m.request, reply_to: m.reply_to, created: m.created, expires: m.expires,
   read: r.read, acknowledged: r.acknowledged, answered: !!r.answer, withdrawn: r.withdrawn, expired: m.text === null,
 });
-// A retired claim frees a slot, but still cannot prove whether input arrived.
-const visiblePhase = (c: Continuation) => c.phase === "orphaned" ? "uncertain" : c.phase;
 type Available = (member: Member) => boolean;
 export function status(s: State, m: Message, available: Available = () => true) {
   const live = new Map(s.members.filter(reachable).map(p => [p.id, p]));
@@ -163,14 +131,19 @@ export function status(s: State, m: Message, available: Available = () => true) 
     const recipient = live.get(id);
     return recipient && available(recipient);
   };
-  return { message_id: m.id, ...(m.continuation && { continuation: visiblePhase(m.continuation) }),
-    ...(m.continuation?.send_recorded === false && { send_recorded: false }), recipients: m.recipients.map((r) => ({
+  return { message_id: m.id, recipients: m.recipients.map((r) => ({
     participant: r.participant, read: r.read, acknowledged: r.acknowledged, answer: r.answer, withdrawn: r.withdrawn,
     expired: m.text === null, delivery: delivers(r.participant) ? "inbox" as const : "unavailable" as const,
   })) };
 }
 function resolved(m: Message, now: number) {
   if (m.recipients.every((r) => r.withdrawn || r.answer)) m.expires = Math.min(m.expires, now + 7 * day);
+}
+// The answer a participant's own question got, while its text is kept.
+export function answerTo(s: State, me: Member, question: string) {
+  const asked = s.messages.find((m) => m.id === question && m.request && m.sender === me.id);
+  if (!asked) throw new Error("unknown question");
+  return s.messages.find((m) => m.reply_to === question && m.to === me.id && m.text);
 }
 // A lost reply receipt may be requested again with identical text. This
 // lookup never adds a retry key or exposes another recipient's answer.
@@ -227,26 +200,15 @@ export function submit(s: State, me: Member, now: number, action: Outgoing, elig
   }));
   if (!recipients.length) throw new Error("no recipients");
   const m: Message = { id: newId(), keys: [key], sender: me.id, to: target, request, text, reply_to: parent?.id ?? null,
-    continuation: null, created: now, expires: now + (request ? 30 : 7) * day, recipients };
+    created: now, expires: now + (request ? 30 : 7) * day, recipients };
   if (responding && parent) { responding.answer = m.id; resolved(parent, now); }
   s.messages.push(m);
   return status(s, m);
 }
-function cancelNotice(m: Message) {
-  const c = m.continuation;
-  if (c && (c.phase === "pending" || c.phase === "refused")) c.phase = "cancelled";
-  return { continuation: c && visiblePhase(c), recall: c?.phase === "cancelled" ? "cancelled" : "too_late" };
-}
 export function sent(s: State, me: Member, now: number, id: string, cancel: boolean, available: Available) {
   const m = s.messages.find((m) => m.sender === me.id && m.id === id);
   if (!m) throw new Error("unknown message");
-  if (cancel && m.reply_to && !m.continuation) throw new Error("already answered");
-  // Either party can withdraw a pending notice. The answer itself stays published.
-  if (cancel && m.continuation) return { ...status(s, m, available), ...cancelNotice(m) };
-  if (cancel && m.request && m.recipients.length === 1) {
-    const answer = s.messages.find((a) => a.id === m.recipients[0]?.answer);
-    if (answer?.continuation) return { ...status(s, m, available), ...cancelNotice(answer) };
-  }
+  if (cancel && m.reply_to) throw new Error("already answered");
   if (cancel && m.text) {
     for (const r of m.recipients) if (!r.answer) r.withdrawn = true;
     resolved(m, now);
@@ -287,18 +249,10 @@ export function receive(s: State, me: Member, id: string, action: "read" | "ack"
 }
 
 
-// Revocation closes outstanding deliveries and unspent grants in the same
-// edit. Reallowing the pair cannot revive previously approved notes.
-export const pairSubject = (a: string, b: string) =>
-  createHash("sha256").update(JSON.stringify(["peers", ...[a, b].sort()])).digest("hex").slice(0, 32);
-
-export function setPeers(s: State & { permits?: { request: string }[] }, me: Member, left: string, right: string,
-  allow: boolean, check: (m: Member) => void) {
-  const prior = pair(s.pairs, left, right)?.grant;
+// Revocation closes outstanding deliveries in the same edit.
+export function setPeers(s: State, me: Member, left: string, right: string, allow: boolean, check: (m: Member) => void) {
   peers(s, me, left, right, allow, check);
   if (allow) return;
-  const subject = pairSubject(left, right);
-  if (s.permits) s.permits = s.permits.filter(p => p.request !== subject && p.request !== prior);
   for (const m of s.messages) {
     if (m.sender === left && m.to === right || m.sender === right && m.to === left)
       for (const r of m.recipients) r.withdrawn = true;

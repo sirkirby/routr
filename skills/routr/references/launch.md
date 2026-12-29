@@ -6,33 +6,23 @@ Read this when you launch a worker, and when a launch comes back `needs_input` o
 Contents: every worker gets its own worktree; the launch command and its flags; reading its answer; `needs_input`;
 the sequence launch performs.
 
-**Optional team dialogue.** For a task that needs two-way clarification, a lead with `launch_worker`
-can use it for the default Claude account when dispatch selects that account and `CLAUDE_CONFIG_DIR`
-is unset. It runs headless even in a Core terminal. Use ordinary launch for blind reviews, other accounts,
-other harnesses, untracked inputs, `--takes-over`, `--ledger` or a required `--subscription` override.
-Give the tool the same `name`, `worktree` branch, `base`, `model` and `effort` you chose. Pass absolute
-`task_file` and `advice` paths and, when needed, `rules_file`, `subagent_model` and `subagent_effort`.
-Use the verified session's current checkout. Do not pass a lead ID.
+**A worker joins your team.** When you are a Claude Code lead with the routr team tools, a worker that
+`routr launch` starts is in your team, in a pane, a tab or headless and on any harness. The answer's `team`
+holds its participant address, the one `roster` lists and `peers` takes. `team` is null when you have no
+team, with `--isolated` (pass it for a blind review, whose worker should hear from no one) and for a pane
+of your own given with `--pane`. If routr could not add the worker, `unavailable` names `team` and says
+why: the worker runs all the same, without team mail.
 
-Keep the `launch_id` for recording. After `prompted`, check `roster` for delivery and use `progress`
-for new mail and completed turns. Use named wait for reports. A named wait does not return for a
-worker's question, and a worker left without an answer finishes without it. While an enrolled worker
-runs, keep each wait short and check `requests` between waits. If the tool failed, returned `inspect`
-or lost its response, inspect `routr workers --name <name>` before retrying. Check `stage` for where
-launch stopped. Check `warnings` for a leftover worktree or branch and uncertain prompt delivery.
-If enrollment is unconfirmed, inspect the original worker and finish normal cleanup first. Use
-`retire_worker` only if `roster` still lists that `run` and enrollment remains unresolved. A refusal
-already releases the reservation.
-Enrollment does not guarantee a connected inbox. Only the original running worker can read it. Once it finishes, use
-ordinary follow-up for further work. A worker without tools follows the ordinary report workflow.
-
-Use plain `reply` for a quiet answer. To alert a running worker, read the question first and use
-`reply_and_notify` with its ID in `reply_to`, the worker's `run`, your `text` and a fresh `key` from
-`roster`. This may use another turn and subscription capacity. The worker receives a fixed reminder to check its inbox.
-If the response is lost, repeat exactly with the same key. Check `status` on the answer. If the reminder is `refused` or still
-`pending` after interruption and the answer is still in the inbox, retry with `retry` true, a new key and
-identical content. Never retry an uncertain handoff. Keep corrections on `routr send --kind fix`.
-A worker that finished its turn without your answer still needs it: send it with `routr send --kind other`.
+A team worker can ask you a question from its own shell and wait for your answer inside its turn.
+`routr wait` on it returns once for each new question, with `questions` naming the worker and the message.
+Use `read` on it, answer with `reply` and the question ID, then wait again. An answer that arrives while
+the worker waits starts no turn. A worker that stopped waiting says in its report what it asked: your
+answer stays in its mail, so tell it with `routr send --name <worker> --kind other` that the answer is
+there. That starts a turn and uses subscription capacity, as any send does.
+To ask a worker something, use `message` with its address and `request: true`, then tell it with
+`routr send --kind other` to read its mail: mail interrupts no turn. Keep corrections on
+`routr send --kind fix`. Cleaning a worker up, or ending your own session, takes it out of the team: its
+commands then say it has no team lead, and it finishes by its report.
 
 **Every worker in a git repository gets its own worktree.** Pass `--worktree <branch>` to `routr launch`, even
 for read-only work. In herdr, the worktree opens as a workspace under the repository. For terminal and headless
@@ -178,7 +168,7 @@ worker still holds. Finish that worker first (`routr cleanup --worker <name>`), 
   prompt would arrive without them.
 
 `harnesses.md` says what to do with each harness. Read its entry when a launch surprises you or when you
-are choosing a model. Both `routr launch` and `launch_worker` check the task against its own advice.
+are choosing a model. `routr launch` checks the task against its own advice.
 The sequence below explains what launch performs; it is not a route around the advice check:
 
 1. `herdr worktree create --cwd <repo> --branch <name> [--base <ref>] --no-focus`; split the root pane it returns

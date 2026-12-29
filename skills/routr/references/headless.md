@@ -38,9 +38,9 @@ model and effort choice, `check` and `record` are as in herdr. What differs:
   A turn's `report` is a path to the text routr kept from the harness, up to 1 MiB, or null when it has none.
   Kiro keeps text only after the last tool call. Read the file and run `routr check --brief <task file> --report <path>`.
   If the full report is missing or cut short, ask for it with `routr send` before accepting the work.
-- **Check for questions.** An enrolled worker can use the local inbox during a turn. Check `requests`,
-  read the question and reply by ID. A reply alone starts no turn. A question left in a final report ends
-  the turn. Answer within scope
+- **Check for questions.** A team worker can ask you during a turn: `routr wait` returns when it does,
+  with `questions`. Read the question and reply by ID while it waits. A reply alone starts no turn. A
+  question left in a final report ends the turn. Answer within scope
   with `routr send`, ask the user what is theirs to answer, then send that. A question the harness itself raises
   (Codex asking its client) is declined, and the turn goes on.
 - **Send back with `routr send`.** `routr send --name <name> --kind fix --task-file <file>` sends a correction into the turn

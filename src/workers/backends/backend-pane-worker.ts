@@ -175,14 +175,14 @@ async function inWorktreeWorkspace(w: PaneRecord, pane: string, ctx: Options) {
 // anything is opened or sent, the terminal in its pane read before anything is started there, and the record written
 // once the launch left a pane, a harness or a task behind. With its record, finishing it is the same one command
 // everywhere. A launch that leaves none gives the name back.
-async function startPane(o: LaunchArgs, out: LaunchResult, { args, ledger, assigned, run, sleep, now, env, ready, settings, prompt, p, planFor, checkListed }: Start): Promise<Outcome> {
+async function startPane(o: LaunchArgs, out: LaunchResult, { id, args, ledger, assigned, run, sleep, now, env, ready, settings, prompt, p, planFor, checkListed }: Start): Promise<Outcome> {
   let outcome: Outcome = { attempted: false, submitted: false, adopted: false, cleanup: null };
   let claimed: Awaited<ReturnType<typeof claimPaneName>> | null = null, terminal: string | null = null;
   // A failure is reported here, as launch reported it, so what the start had done until then still reaches the answer.
   try {
     try {
       const retryArgs = ledger ? args.map((arg, i) => (args[i - 1] === "--ledger" ? ledger! : arg)) : args;
-      outcome = await launchPane(retryArgs, o, out, { run, sleep, now, env, ready, settings, prompt, p, planFor, checkListed,
+      outcome = await launchPane(retryArgs, o, out, { id, run, sleep, now, env, ready, settings, prompt, p, planFor, checkListed,
         claim: async () => { claimed = await claimPaneName(o, { run, env, ran: out.ran, cwd: out.cwd }); },
         paned: async (pane: string, adoptedTerminal: string | null, adopted: boolean) => {
           terminal = await paneTerminal(pane, { run, ran: out.ran });
@@ -196,7 +196,7 @@ async function startPane(o: LaunchArgs, out: LaunchResult, { args, ledger, assig
       // Written for a pane this launch opened and left, sent a task to, or started a harness in: not for a pane the
       // lead named where the start failed, which is as the lead had it.
       if (out.pane && (outcome.created || outcome.submitted || (outcome.attempted && out.state !== "failed"))) {
-        await recordPaneWorker(o, out, outcome, { run, env, claimed, terminal, repo: out.worktree ? resolve(o.cwd ?? ".") : null, session: outcome.started ? assigned : null });
+        await recordPaneWorker(o, out, outcome, { id, run, env, claimed, terminal, repo: out.worktree ? resolve(o.cwd ?? ".") : null, session: outcome.started ? assigned : null });
         if (out.worker) outcome = { ...outcome, cleanup: ["routr", "cleanup", "--worker", o.name] };
       }
     } finally { if (!out.worker) releasePaneName(claimed); }
@@ -450,7 +450,7 @@ export async function sharePaneSession(terminal: string | null, { keep = null }:
 // adopted). A launch that adopts the agent its own earlier launch started, where that one handed over no task
 // (`claimed.unstarted`), keeps the id that one started it under: one run, one session. No other launch keeps an
 // earlier id: a session that held an earlier run's turns is not this run's alone.
-export async function recordPaneWorker(o: LaunchArgs, out: LaunchResult, outcome: Outcome, { run, env = process.env, claimed = null, terminal = null, repo = null, session = null }: Read & { claimed?: Claim | null; terminal?: string | null; repo?: string | null; session?: string | null }) {
+export async function recordPaneWorker(o: LaunchArgs, out: LaunchResult, outcome: Outcome, { id, run, env = process.env, claimed = null, terminal = null, repo = null, session = null }: Read & { id?: string; claimed?: Claim | null; terminal?: string | null; repo?: string | null; session?: string | null }) {
   if (!out.pane || !o.model) throw new Error('Missing pane launch details');
   const byPane = (why: string) => { releasePaneName(claimed); out.next.push(doNext(`${why}, so routr's wait and send do not reach ${o.name}: follow it by its pane, ${out.pane}, with herdr.`)); };
   try {
@@ -490,7 +490,8 @@ export async function recordPaneWorker(o: LaunchArgs, out: LaunchResult, outcome
       if (!noteTurns(dir, { turns: 0, owed, sent: submitted, seq, ...(startup ? { startup: true } : {}), ...(submitted && !took ? { uncertain: true } : {}) })) throw new Error("turn count not written");
       const started = sessionId(session) ?? (outcome.adopted && claimed?.unstarted ? sessionId(earlier?.pane_session) : null) ?? null;
       // Its account as every backend keeps one, so that what cleanup asks its harness is asked where the worker ran.
-      store.write(dir, newRecord({ name: o.name, kind: o.kind, model: o.model, effort: o.effort, cwd: out.cwd, ...savedAccount(o.account), ...(worktree ? { worktree } : {}), lead: leadPlace(env) },
+      // Under the id its shell was given at the split, where this launch made one.
+      store.write(dir, newRecord({ id: o.pane ? undefined : id, name: o.name, kind: o.kind, model: o.model, effort: o.effort, cwd: out.cwd, ...savedAccount(o.account), ...(worktree ? { worktree } : {}), lead: leadPlace(env) },
         { backend: "pane", pane: out.pane, pane_terminal: terminal, pane_opened: opened, ...(env.HERDR_SOCKET_PATH ? { herdr_socket: env.HERDR_SOCKET_PATH } : {}), ...(started ? { pane_session: started } : {}) }));
     } catch { try { rmSync(dir, { recursive: true, force: true }); } catch {} return byPane("routr could not write its worker record"); }
     if (claimed?.left && claimed.left !== out.pane) out.next.push(doNext(`Pane ${claimed.left}, where the earlier launch of ${o.name} stopped, is left as it is: close it once nothing in it is needed.`, templateCommand(["herdr", "pane", "close", claimed.left])));

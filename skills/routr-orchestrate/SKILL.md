@@ -29,14 +29,14 @@ there is none, ask for it and stop.
    tell the user what it says about the routr skill, and stop here until it is fixed.
 2. Run `routr doctor`. If it reports no key or no config, tell the user and follow the routr skill's
    `../routr/references/setup.md` first. Until it is set up, routr's advice may be a fallback, with no `worker` suggestion.
-3. `routr doctor` says where you are ("you are in …", or, in a herdr-core terminal without `hc` on PATH, that no worker can start there until it is), and so does `where` in every dispatch and launch answer: you do not test for it. For ordinary launches in herdr, each worker runs in a pane. In the Herdr app, each runs its real harness in a tab of its own: follow the routr skill's `../routr/references/herdr-app.md` where it differs from below. Anywhere else, workers run headless (Claude Code,
+3. `routr doctor` says where you are ("you are in …", or, in a herdr-core terminal without `hc` on PATH, that no worker can start there until it is), and so does `where` in every dispatch and launch answer: you do not test for it. In herdr, each worker runs in a pane. In the Herdr app, each runs its real harness in a tab of its own: follow the routr skill's `../routr/references/herdr-app.md` where it differs from below. Anywhere else, workers run headless (Claude Code,
    Codex, Grok Build, Antigravity and Kiro): follow the routr skill's `../routr/references/headless.md`.
 
 ## For the rest of this session
 
-- Every piece that goes to a routr worker goes through `routr dispatch` on its brief. Use `routr launch --advice <that worker’s saved advice>`
-  for ordinary launches. For team dialogue, eligible leads can use `launch_worker` with the saved advice
-  as described in `../routr/references/launch.md`. It starts a headless worker even in the Herdr app.
+- Every piece that goes to a routr worker goes through `routr dispatch` on its brief. Use `routr launch --advice <that worker’s saved advice>`.
+  A worker a Claude Code lead with the team tools launches joins its team and can ask it questions, as
+  `../routr/references/launch.md` says.
   Research, exploration and reviews can be such pieces, read-only ones included. Do not skip routr for a piece that looks small: its `worker` field
   advises when to do it yourself.
 - Your harness's own subagents (Claude Code's Agent tool and teams, Codex's or Grok Build's subagents) are the other
@@ -58,8 +58,7 @@ there is none, ask for it and stop.
 - One line to the user per launch and one per result, as "Keep the user able to follow" in `../routr/references/judging.md`
   says.
 - Read each result’s `next`. Verify any `check` flags before sending work back or changing the assignment.
-  For `launch_worker`, use `routr record --launch <launch_id>` with the judgement below, then
-  `routr cleanup --worker <name>`. For CLI launches fill the record template, keeping its launch id and any
+  Fill the record template, keeping its launch id and any
   ledger path. Give the worker's verdict, your check, level, cause, note and report, and a cause detail for extra
   work. Revise with the same launch id and ledger. If you need the full form, use the advice saved for that exact
   task. See `../routr/references/recording.md` in the routr skill.

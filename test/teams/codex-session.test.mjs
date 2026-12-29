@@ -195,7 +195,7 @@ test("one MCP stream discovers project tools before startup and serves separate 
     const result = (await rpc("tools/call", params)).result;
     expect(JSON.parse(result.content[0].text).members).toHaveLength(3);
     expect((await rpc("tools/call", params)).result.isError).toBe(true);
-    expect((await rpc("tools/call", { ...params, name: "launch_worker" })).error.code).toBe(-32602);
+    expect((await rpc("tools/call", { ...params, name: "peers" })).error.code).toBe(-32602);
     excludeProject(f.cwd, true, f.clock);
     expect((await rpc("tools/list")).result.tools).toEqual([]);
   } finally {
@@ -218,13 +218,9 @@ test("explicit child markers and conflicting thread IDs cannot authorize a call"
   }
 });
 
-test("a Codex UUID has one identity across reservations, starts and ends", async () => {
+test("a Codex UUID has one identity across starts and ends", async () => {
   const f = fixture(), a = client(f);
   automatic(true, "codex");
-  f.api.join(alpha);
-  const session = "ace00000-0011-4433-8888-123456789abc";
-  f.reserve(alpha, { name: "assigned", run: "6".repeat(32), harness: "codex", session, isolated: true });
-  expect(await client(f, session.toUpperCase()).start()).toBeUndefined();
   await a.start();
   const call = a.prepare("roster");
   await call.approve();

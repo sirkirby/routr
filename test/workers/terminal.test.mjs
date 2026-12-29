@@ -144,6 +144,20 @@ test("off the app there are no app labels to give and no tab to name; it still c
   expect(f.hc.calls.filter((c) => c.cmd === "herdr-app")).toEqual([]);
 });
 
+test("a launched worker joins its lead's team by its name and record id; kept apart or with the team out of reach it starts all the same", async () => {
+  const joined = [], address = "c".repeat(32), team = async (_cwd, worker) => { joined.push(worker); return { participant: address }; };
+  const r = await fixture("claude", { team }).go();
+  expect([r.state, r.team, joined]).toEqual(["prompted", { participant: address }, [{ name: "w1", run: recordOf().id }]]);
+  expect(noted(r)).toContain("w1 is in your team");
+  // Kept apart, as a blind review is: nothing is asked of the team.
+  const apart = await fixture("claude", { name: "w2", hc: fakeHc({ name: "w2" }), extra: ["--isolated"], team }).go();
+  expect([apart.state, apart.team, joined.length, noted(apart).includes("in your team")]).toEqual(["prompted", null, 1, false]);
+  // A team that cannot be reached is said, in routr's own words, and the worker runs.
+  const lost = await fixture("claude", { name: "w3", hc: fakeHc({ name: "w3" }), team: async () => { throw new Error(SECRET); } }).go();
+  expect([lost.ok, lost.state, lost.team, lost.unavailable.filter((u) => u.part === "team").map((u) => u.code)]).toEqual([true, "prompted", null, ["unreachable"]]);
+  expect(JSON.stringify(lost)).not.toContain(SECRET);
+});
+
 test("an agent inheriting another shell gets a warning, and a scoped lead controls parent, tab and unnamed wait", async () => {
   const space = "lab.host/sp0123456789abcdef0123456789abcdef";
   const other = { ...LEAD, address: "t4", labels: { "herdr.space": space }, foreground: { name: "zsh", cwd: "/elsewhere", argv: [SECRET] } };
@@ -654,6 +668,14 @@ test("wait returns at a terminal question as needs input, with steps to read and
   rmSync(join(runDir("w1"), "seen.json"), { force: true });
   const first = await waitCommand(["--name", "w1", "--timeout", "0"], { settings: () => cfg(), env: {}, hc: fakeHc({ sees: [{ status: { state: "blocked" }, turn: 1 }] }).run });
   expect([first.state, first.headline]).toEqual(["finished", "routr: w1 finished a turn and needs input"]);
+  // A team worker that asks its lead a question goes on running: the question is the news, once, by its id, and
+  // the lead is told how to read and answer it. Asked of two folders of one project, it is still one question.
+  const question = "a".repeat(32), asked = async () => [{ name: "w1", question }, { name: "w1", question }, { name: "other", question: "b".repeat(32) }];
+  const working = () => ({ settings: () => cfg(), env: {}, hc: fakeHc({ sees: [{ status: { state: "working" }, turn: 1 }] }).run, asked });
+  const q = await waitCommand(["--name", "w1", "--timeout", "60000ms"], working());
+  expect([q.ok, q.state, q.headline, q.questions]).toEqual([true, "running", "routr: w1 asks you a question", [{ name: "w1", question }]]);
+  expect(q.next.map((n) => n.argv ?? n.why.slice(0, 44))).toEqual(["Read w1's question with mcp__routr__read (me", ["routr", "wait", "--name", "w1"]]);
+  expect((await waitCommand(["--name", "w1", "--timeout", "0"], working())).questions).toEqual([]);
   const gone = fakeHc({ over: { get: { code: 1, out: "", err: "no terminal t9" }, read: { code: 0, out: SECRET } } });
   const g = await waitCommand(["--name", "w1", "--timeout", "0"], { settings: () => cfg(), env: {}, hc: gone.run });
   expect([g.ok, g.state, g.workers[0].state, g.headline]).toEqual([true, "finished", "lost", "routr: w1 lost"]);

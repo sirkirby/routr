@@ -28,7 +28,7 @@ import { client } from "../platform/hc.ts";
 import { home } from "../platform/state-files.ts";
 import { NAME_RULE, WORKER_NAME } from "../workers/worker-record.ts";
 import { selfCommand, spawnSelf } from "../platform/processes.ts";
-import { accountShownEnv, envOn } from "../platform/worker-env.ts";
+import { accountShownEnv } from "../platform/worker-env.ts";
 import { warning } from "../cli/warnings.ts";
 
 // The worker guide a launch prompt points at. From source it sits beside this file; a compiled binary has no files
@@ -50,7 +50,7 @@ export function composePrompt(task: string, guide = WORKER_GUIDE(), rules: strin
 // `pick(o)` answers the account: the one the task's advice gives for it.
 const values = ["subscription", "harness", "account-why", "name", "cwd", "model", "effort", "subagent-model", "subagent-effort", "pane", "worktree", "base", "direction", "task", "task-file", "rules-file", "timeout", "advice", "ledger", "takes-over"] as const;
 type Account = NonNullable<ReturnType<typeof launchAccount>> & { own?: boolean; named?: boolean };
-type Flags = Partial<Record<typeof values[number], string>> & { timeout: string; dryRun: boolean; copy?: string[]; continue?: boolean;
+type Flags = Partial<Record<typeof values[number], string>> & { timeout: string; dryRun: boolean; isolated?: boolean; copy?: string[]; continue?: boolean;
   "lead-session"?: string; leadWarnings?: string[] };
 export type LaunchArgs = Omit<Flags, "timeout"> & { timeout: number; subscription: string; kind: string; name: string; account?: Account };
 export function parseLaunchArgs(args: string[], account: (name: string) => Account | null = () => null,
@@ -67,7 +67,7 @@ export function parseLaunchArgs(args: string[], account: (name: string) => Accou
   for (let i = 0; i < args.length; i++) {
     const key = args[i].replace(/^--/, "");
     if (args[i] === "--continue" && args.includes("--pane") && continues(args[args.indexOf("--subscription") + 1])) { o.continue = true; continue; } // routr's own, on the --pane rerun of an account held to its folder
-    if (!args[i].startsWith("--") || (!values.some((v) => v === key) && key !== "dry-run" && key !== "copy")) throw new Error(`Unknown launch option: ${optionSaid(args[i])}`);
+    if (!args[i].startsWith("--") || (!values.some((v) => v === key) && key !== "dry-run" && key !== "isolated" && key !== "copy")) throw new Error(`Unknown launch option: ${optionSaid(args[i])}`);
     if (key === "copy") {
       if (!args[i + 1]?.trim() || /^-\S/.test(args[i + 1])) throw new Error("--copy requires a path");
       (o.copy ??= []).push(args[++i]); continue;
@@ -75,6 +75,7 @@ export function parseLaunchArgs(args: string[], account: (name: string) => Accou
     if (seen.has(key)) throw new Error(`Repeated launch option: --${key}`);
     seen.add(key);
     if (key === "dry-run") { o.dryRun = true; continue; }
+    if (key === "isolated") { o.isolated = true; continue; }
     if (!args[i + 1]?.trim() || /^-\S/.test(args[i + 1])) throw new Error(`--${key} requires a value`);
     if (args[i + 1].includes("\0")) throw new Error(`--${key} must not contain NUL`);
     if (choices.includes(key) && /['"\u2018-\u201e]/.test(args[i + 1])) throw new Error(`--${key} must not contain quote characters recognized by PowerShell (ASCII quotes or U+2018–U+201E)`);
@@ -122,12 +123,9 @@ export function parseLaunchArgs(args: string[], account: (name: string) => Accou
 type Advice = ReturnType<typeof readAdvice>;
 type Given = { task?: string; advice: Advice | null; problem: string | null };
 type Ranked = { subscription: string; usable: number | null; use: string; metered?: boolean; room_at?: string; due?: boolean; invalid?: boolean };
-// Internal only. Supplied by a verified integration, never inferred from --lead-session
-// or an environment variable. The reservation runs before the holder is started.
-export type Enrollment = (worker: { name: string; run: string; session: string; harness: string }) =>
-  Promise<(result: "refused" | "uncertain" | "accepted") => Promise<"refused" | "uncertain" | "accepted">>;
-export type LaunchStage = "inputs" | "route" | "environment" | "name" | "channel" | "worktree" | "account" | "start";
-export type Options = { enroll?: Enrollment; stage?: (step: LaunchStage) => void; run?: typeof runHerdr; sleep?: (ms: number) => Promise<void>; now?: () => number; env?: NodeJS.ProcessEnv;
+// `team`: joins the worker a launch left a record of to the team of the lead that ran it (teams' shell entry), or
+// answers nothing where no team lead did. A test passes its own.
+export type Options = { team?: (cwd: string, worker: { name: string; run: string }, o: { env: NodeJS.ProcessEnv }) => Promise<{ participant: string } | undefined>; run?: typeof runHerdr; sleep?: (ms: number) => Promise<void>; now?: () => number; env?: NodeJS.ProcessEnv;
   ready?: typeof notReady; settings?: () => Config | ReturnType<typeof loadConfig>; models?(kind: string): Promise<string[] | null>;
   spawn?: typeof spawnSelf; hc?: typeof client; self?: typeof selfCommand };
 function checkAccount(o: LaunchArgs, rows: Ranked[], { named, config, env, out, stale, again }:
@@ -159,13 +157,13 @@ function checkAccount(o: LaunchArgs, rows: Ranked[], { named, config, env, out, 
 
 // Inject transport and time for tests; no test needs a live pane.
 // `ready(kind)`: null when the harness is signed in, or why not (harnesses.ts). `settings()`: the user's config.
-async function launchBody(args: string[], { enroll, stage, run = runHerdr, sleep = delay, now = () => performance.now(), env = process.env, ready = notReady, settings = () => loadConfig(),
+async function launchBody(args: string[], { team, run = runHerdr, sleep = delay, now = () => performance.now(), env = process.env, ready = notReady, settings = () => loadConfig(),
   models = (kind) => HARNESSES[kind].models?.(), spawn = spawnSelf, hc = client, self = selfCommand }: Options = {}) {
   const out: LaunchResult = { ok: false, state: "failed", kind: null, subscription: null, name: null, pane: null, cwd: resolve("."), model: null, effort: null,
-    ran: [], next: [], start: { executable: null, argv: [], env: {} }, steps: [], warnings: [], prompt_chars: null, unavailable: [] };
+    ran: [], next: [], start: { executable: null, argv: [], env: {} }, steps: [], warnings: [], prompt_chars: null, unavailable: [], team: null };
   const step = (step: string, ok: boolean, detail: string) => out.steps.push({ step, ok, detail });
   // Where this launch runs (backends.ts): what the trace says, whatever becomes of the launch, a refusal of its arguments too.
-  const backend = executionFor(env, !!enroll);
+  const backend = executionFor(env);
   let outcome: Outcome = { attempted: false, submitted: false, adopted: false, cleanup: null }, recordOptions: Parameters<typeof launchNext>[1]["record"] = null, planned = false, advised: Advice | null = null, subscription: string | null = null;
   // `next` is built once the launch has its identity (launch, below): its record template carries it.
   // `row`: whether the launch's ledger row was written. Without one, record needs the full form (next.ts).
@@ -322,12 +320,24 @@ async function launchBody(args: string[], { enroll, stage, run = runHerdr, sleep
     // instead of reading a pane. Kiro's ACP mode takes an id it does not list too (session/new reports it as its model;
     // p40): checked once the subscription is on and signed in (asking a signed-out harness anything can open its sign-in),
     // before anything is written.
-    stage?.("route");
-    if (enroll && (envOn(env, "CLAUDE_CONFIG_DIR") !== undefined || backend !== "headless" || o.kind !== "claude" || o.subscription !== "claude")) throw new Error("This launch cannot bind a local worker on that route.");
     // One start for every backend (adapters.ts): where the worker runs was decided once, above, and nothing here
-    // knows what starting one takes there.
+    // knows what starting one takes there. `id`: the id of the record that start writes, which the worker's own
+    // shell is given beside its name.
+    const id = randomUUID().replace(/-/g, "");
     outcome = await (await import("../workers/adapters.ts")).ADAPTERS[backend].start(o, out,
-      { args, ledger, assigned, enroll, stage, prompt, env, settings, ready, spawn, checkListed, hc, self, sleep, now, run, p, planFor });
+      { id, args, ledger, assigned, prompt, env, settings, ready, spawn, checkListed, hc, self, sleep, now, run, p, planFor });
+    // One launch, whoever runs it: a worker a team lead launched is in that lead's team, wherever it runs and on
+    // any harness, once its record is there. Not one the lead keeps apart (--isolated: a review that must not see
+    // the team's mail), and not one in a pane the lead named, whose shell was not given the worker's name and id.
+    // Never a reason for the launch to fail: the worker runs either way, and the answer says which.
+    if (out.worker && !o.isolated && !o.pane) {
+      try {
+        out.team = await (team ?? (await import("../teams/shell.ts")).joinTeam)(out.cwd, { name: o.name, run: id }, { env }) ?? null;
+        if (out.team) out.next.push(doNext(`${o.name} is in your team: it can ask you a question with a command and wait for your answer inside its turn. A wait on it returns when it asks; answer with mcp__routr__reply.`));
+      } catch {
+        out.unavailable.push({ part: "team", code: "unreachable", why: `${o.name} was started outside your team: the team's mail could not be reached just now. It works as any worker does, and cannot ask you a question through routr.` });
+      }
+    }
   } catch (e) {
     launchFailed(out, e, false);
   } finally {
@@ -339,7 +349,7 @@ async function launchBody(args: string[], { enroll, stage, run = runHerdr, sleep
       : `routr: launch failed: ${out.error}`;
     if (out.account && !out.error) out.headline += `; on ${out.account.chosen}, where the advice gives ${out.account.advised}`;
     // Return paths share this finally block: put the envelope first even for early refusals and planned launches.
-    out.where = whereOf(env, !!enroll);
+    out.where = whereOf(env);
     const { error, ...rest } = out;
     const ordered = error === undefined ? answer(rest) : answer({ ...rest, ok: false, error }); for (const key of Object.keys(out)) Reflect.deleteProperty(out, key); Object.assign(out, ordered);
   }

@@ -41,7 +41,9 @@ import { HARNESSES } from "../src/harnesses/harnesses.ts";
 import { worktreesFromGit } from "../src/workers/cleanup.ts";
 import { displayCommand } from "../src/cli/next.ts";
 import { processError } from "../src/platform/process-boundary.ts";
-import { CARRIERS, carriersFrom, WORKER_MARKER } from "../src/platform/worker-env.ts";
+import { CARRIERS, carriersFrom, workerMarker } from "../src/platform/worker-env.ts";
+// What launch sets beside the carriers on every worker it starts: the marker, the worker's name and its record's id.
+const WORKER_MARKER = workerMarker({ name: "routr-smoke-carriers", id: "0".repeat(32) });
 import { installedAt, probe } from "../src/platform/processes.ts";
 import { realOr } from "../src/platform/state-files.ts";
 
@@ -117,7 +119,7 @@ export async function smokeCarriers({ herdr = runHerdr, git = gitIn, env = proce
   // The panes whose shell is fish, which has its own word for unset (the herdr module's SHELLS).
   const fishPanes = new Set();
   let failed = 0;
-  const say = (what, missing) => { if (missing.length) failed++; log(`${what}: ${missing.length ? `FAILED (${missing.join(", ")} did not arrive exactly)` : `ok (${CARRIERS.join(", ")} and ROUTR_WORKER arrived exactly)`}`); };
+  const say = (what, missing) => { if (missing.length) failed++; log(`${what}: ${missing.length ? `FAILED (${missing.join(", ")} did not arrive exactly)` : `ok (${CARRIERS.join(", ")} and the worker marker, name and record id arrived exactly)`}`); };
   // `pane`'s shell at a prompt in `cwd`: its family.
   const shellOf = async (pane, cwd, what = "the pane's shell") => {
     let shell = "posix";
