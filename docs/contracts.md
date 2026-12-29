@@ -36,9 +36,11 @@ default. After a run given `--config <path>`, add the same flag to a `setup`, `d
 One refusal comes before any of this: with `ROUTR_HOME` set to anything but a full path, every command prints "routr:
 ROUTR_HOME is set and is not a full path to a folder, so routr did nothing: set it to a full path with no `..` in it
 (on Windows, one that starts at a drive or a share), or unset it" on stderr, prints nothing on stdout and exits 2,
-having read and written nothing. An empty value is an unset one. `--help` still prints; `routr statusline` and the
-detached OpenTelemetry sender exit 0 having read, printed and written nothing; and a terminal worker's own program
-(`workers --run`) runs, as it uses none of routr's folders. What the setting does is in docs/guarantees.md.
+having read and written nothing. An empty value is an unset one. `--help` still prints; `routr statusline`, the
+detached OpenTelemetry sender and the two forms a lead harness runs itself (`routr team <harness>-hook` and
+`routr team <harness>-mcp`) exit 0 having read, printed and written nothing, since a harness reads a hook's exit
+of 2 as a refusal of your prompt; and a terminal worker's own program (`workers --run`) runs, as it uses none of
+routr's folders. What the setting does is in docs/guarantees.md.
 
 Names that mean one thing everywhere:
 

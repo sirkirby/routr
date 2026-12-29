@@ -5,6 +5,7 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
+- Keep a Claude Code or Codex session working when `ROUTR_HOME` is set to a value routr cannot use and local teams are on: the team hook and tool server now do nothing and say nothing there, where the hook's refusal blocked every prompt. (#362)
 - Make `routr team status`, `enable` and `disable` cover every lead harness at once, with a line for each: add `claude` or `codex` to act on one. With no harness named, enable registers the ones found installed and signed in and says which it left. Before, the bare commands meant Claude Code alone. (#361)
 - Stop reading a running worker as lost from inside Codex's sandbox on Linux: `wait`, `workers` and `stop` now read it as unreachable, warn that it may be running and say to run the command outside the sandbox, and `send`, `cleanup` and `launch` there refuse with what to do. (#359)
 - Let a Codex lead's workers join its team as a Claude Code lead's do: a worker a Codex lead launches asks it with `routr ask`, the lead's `routr wait` returns when it asks, and the Codex lead has the same team tools (`wait`, which checks without staying open there, `peers` and `peer_history` are new for it). (#358)

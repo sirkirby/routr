@@ -93,7 +93,7 @@ test("with ROUTR_HOME set, commands read and write routr's folders there and lea
   expect([plainAssess.includes("own-project"), plainAssess.includes("home-project")]).toEqual([false, true]);
 }, 120_000);
 
-test("a ROUTR_HOME that is not a full path stops every command before it reads or writes anything; help still prints, and the statusline says nothing", () => {
+test("a ROUTR_HOME that is not a full path stops every command before it reads or writes anything; help still prints, and the statusline and a harness's team endpoints say nothing", () => {
   const home = scratch("home-bad"), work = scratch("work-bad"), env = cliEnv(home, { PATH: join(home, "bin"), ROUTR_HOME: "routr-test", HERDR_ENV: "", HC_TERMINAL_ID: "" });
   for (const name of Object.keys(COMMANDS).filter((n) => n !== "statusline")) {
     const r = run([name], env, work);
@@ -117,6 +117,8 @@ test("a ROUTR_HOME that is not a full path stops every command before it reads o
   for (const args of [["workers", "--run"], ["workers", "--version", "--run"], ["workers", "--hold", "probe", "--run"], ["workers", "--run", "x"], ["workers", "--run", "x", "--id"], ["workers", "--name", "w", "--run", "x", "--id", "y"], ["wait", "--run", "x", "--id", "y"],
     ["workers", "--run", "x", "--id", "--version"], ["workers", "--run", "--version", "--id", "0".repeat(32)], ["workers", "--run", "x", "--id", "0".repeat(32), "--version"], ["workers", "--run", "x", "--id", "0".repeat(32), "--json"]])
     expect([args.join(" "), run(args, env, work)]).toEqual([args.join(" "), { code: 2, out: "", err: `routr: ${ROUTR_HOME_PROBLEM}\n` }]);
+  // What a harness runs itself: an exit of 2 from a hook would block the person's prompt there.
+  for (const args of [["team", "claude-hook"], ["team", "codex-hook"], ["team", "claude-mcp"]]) expect([args[1], run(args, env, work)]).toEqual([args[1], { code: 0, out: "", err: "" }]);
   expect(run(["--help"], env, work)).toMatchObject({ code: 0, out: expect.stringContaining("routr") });
   expect(run(["dispatch", "--help"], env, work)).toMatchObject({ code: 0, out: expect.stringContaining("dispatch") });
   // Given a Claude Code turn's usage, which it would otherwise print as a line and write as a snapshot.

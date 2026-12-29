@@ -22,7 +22,7 @@ if (argv[0] === "--otel-sender") {
 const asksHelp = (args: string[]) => args.includes("--help") || args.includes("-h");
 if (argv[0] === "statusline" && !asksHelp(argv)) { if (!homeProblem) (await import("./views/statusline.ts")).statusline(); process.exit(0); }
 
-const { COMMANDS, runnerLine } = await import("./cli/command-table.ts");
+const { COMMANDS, endpointLine, runnerLine } = await import("./cli/command-table.ts");
 const { guardRefusal, route } = await import("./cli/command-line.ts");
 // Where this line goes, read once: the command runs there, and its trace is that command's.
 const routed = route(argv, COMMANDS);
@@ -32,6 +32,9 @@ if (routed.to === "help") {
   process.exit(0);
 }
 const way = routed;
+// A harness runs its team hook itself at every prompt, and reads an exit of 2 as "block this prompt": as the
+// statusline does, a harness's endpoint does nothing and says nothing.
+if (homeProblem && endpointLine(argv)) process.exit(0);
 if (homeProblem && !runnerLine(argv)) { console.error(`routr: ${homeProblem}`); process.exit(2); }
 
 let traceOutput: (result: unknown) => void = () => {};
