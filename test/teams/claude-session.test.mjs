@@ -1,11 +1,8 @@
 import { expect } from "bun:test";
 import { readFileSync } from "node:fs";
-import { underGuard } from "../../src/platform/state-files.ts";
-import { recordStore } from "../../src/workers/worker-record.ts";
 import { claudeSession } from "../../src/teams/claude-session.ts";
-import { projectStore } from "../../src/teams/store.ts";
 import { messageKey } from "../../src/teams/mail.ts";
-import { alpha, spec, test } from "./fixture.mjs";
+import { alpha, test } from "./fixture.mjs";
 import { setup } from "./session-fixture.mjs";
 
 test("a session needs both endpoints and a single fresh startup", async () => {
@@ -41,15 +38,11 @@ test("a session needs both endpoints and a single fresh startup", async () => {
   expect(await (await open()).connect()).toBeUndefined();
 });
 
-test("an expired start and a worker reservation cannot admit a lead", async () => {
-  const { open, hook, start, api, advance, reserve, session } = await setup();
+test("an expired start cannot admit a lead", async () => {
+  const { open, hook, start, advance } = await setup();
   await hook(start);
   advance(10_000);
   expect(await (await open()).connect()).toBeUndefined();
-  await hook(start);
-  reserve(alpha, { ...spec("writer", "b"), session });
-  expect(await (await open()).connect()).toBeUndefined();
-  expect(api.roster(alpha).map(m => m.role)).toEqual(["lead", "lead", "worker"]);
 });
 
 test("a startup and approval in separate processes reach exactly one server and end with the harness", async () => {
@@ -151,52 +144,6 @@ test("a detached lead reconnects in its own session with its inbox and fresh per
   expect(delivery()).toBe("inbox");
   expect(await next.invoke("read", grant)).toBeUndefined();
   expect((await next.invoke("read", await approve("read", args))).correspondence).toBe("kept");
-});
-
-test("a clear between reservation attempts rejects the old launch but accepts a fresh one", async () => {
-  const { api, file, prepare, cwd, clock, owner } = await setup();
-  const project = projectStore(cwd, clock), worker = spec("writer", "a");
-  const route = "1".repeat(64), next = "2".repeat(64);
-  const lead = s => s.members.find(m => m.id === owner);
-  project.edit(s => { lead(s).route = route; });
-  prepare(worker);
-  await recordStore().lock(worker.name, async () => {
-    let pending;
-    expect(underGuard(file, () => {
-      pending = api.enrollment(alpha, false, { hook: route })(worker);
-      return true;
-    })).toBe(true);
-    // The same participant, session and server now answer to a new hook.
-    project.edit(s => { lead(s).hook = next; });
-    await expect(pending).rejects.toThrow("unavailable");
-    const lost = api.enrollment(alpha, false, { hook: next, current: async () => false });
-    await expect(lost(worker)).rejects.toThrow("unavailable");
-    expect(project.edit(s => s.members.some(m => m.worker))).toBe(false);
-    const fresh = api.enrollment(alpha, false, { hook: next, current: async () => true });
-    expect(typeof await fresh(worker)).toBe("function");
-  });
-});
-
-test("settlement during clear records only the original reservation and does not renew its owner", async () => {
-  const { api, prepare, confirm, cwd, clock, advance, owner } = await setup();
-  const project = projectStore(cwd, clock), store = recordStore(), route = "1".repeat(64);
-  const lead = s => s.members.find(m => m.id === owner);
-  project.edit(s => { lead(s).route = route; });
-  const first = spec("writer", "a"), second = spec("reader", "b");
-  const enroll = api.enrollment(alpha, false, { hook: route, current: async () => true });
-  prepare(first);
-  prepare(second);
-  const settle = await store.lock(first.name, () => enroll(first));
-  confirm(alpha, first);
-  const seen = clock();
-  project.edit(s => { Object.assign(lead(s), { status: "detached", pause: "2".repeat(64), seen }); });
-  advance(500);
-  await expect(store.lock(second.name, () => enroll(second))).rejects.toThrow("unavailable");
-  expect(await settle("accepted")).toBe("accepted");
-  expect(project.edit(s => lead(s))).toMatchObject({ status: "detached", seen });
-  expect(project.edit(s => s.members.filter(m => m.worker).map(m => m.worker.launch))).toEqual(["accepted"]);
-  project.edit(s => { lead(s).instance = "3".repeat(64); });
-  await expect(settle("accepted")).rejects.toThrow("unavailable");
 });
 
 test("clear carries the inbox across new hook identities on the surviving server only", async () => {

@@ -3,7 +3,7 @@ import { expect } from "bun:test";
 import { chmodSync, linkSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { projectStore } from "../../src/teams/store.ts";
-import { test, alpha, beta, fixture, lead, spec, worker } from "./fixture.mjs";
+import { test, alpha, beta, fixture, lead } from "./fixture.mjs";
 
 test("a planning lead joins immediately across worktrees, with only its shareable description", () => {
   const { api, peer, open, file, advance } = fixture(), second = open(peer);
@@ -46,45 +46,6 @@ test("two claimants suspend delivery until a verified resume, a late previous in
   expect(() => open().join(lead("fork"), next.instance)).toThrow();
 });
 
-test("reservation precedes first hook and survives uncertain submission without promotion or name reuse", () => {
-  const { api, open, reserve, confirm } = fixture(), a = spec("writer", "a"), w = worker(a);
-  const owner = api.join(alpha).participant;
-  api.join(beta);
-  const id = reserve(alpha, a);
-  expect(() => api.reserve(alpha, a)).toThrow();
-  expect(reserve(alpha, a)).toBe(id);
-  expect(api.join(w)).toEqual({ participant: id, state: "pending" });
-  expect(() => api.join({ ...lead(w.session), harness: w.harness })).toThrow();
-  expect(() => api.join({ ...w, run: "b".repeat(32) })).toThrow();
-  expect(() => api.reserve(beta, a)).toThrow();
-  expect(() => api.launch(beta, a.run, "accepted")).toThrow();
-  api.launch(alpha, a.run, "blocked");
-  expect(() => api.roster(w)).toThrow();
-  api.launch(alpha, a.run, "uncertain");
-  expect(() => open().launch(alpha, a.run, "accepted")).toThrow();
-  expect(() => api.reserve(alpha, spec("writer", "c"))).toThrow();
-  expect(open().join(w).state).toBe("pending");
-  confirm(alpha, a);
-  api.launch(alpha, a.run, "accepted", true);
-  expect(api.roster(w).map((m) => m.participant)).toEqual([owner, id]);
-  expect(api.roster(beta).map((m) => m.role)).toEqual(["lead", "lead"]);
-  expect(() => api.reserve(w, spec("nested", "c"))).toThrow();
-  api.leave(alpha);
-  expect(() => api.roster(w)).toThrow();
-});
-
-test("a confirmed refusal leaves a tombstone for a delayed hook and frees just the name", () => {
-  const { api, start, reserve } = fixture(), a = spec("reader", "a"), b = spec("reader", "b");
-  api.join(alpha);
-  const id = reserve(alpha, a);
-  api.launch(alpha, a.run, "refused");
-  expect(start(alpha, b)).not.toBe(id);
-  expect(() => api.join(worker(a))).toThrow();
-  expect(() => api.join({ ...lead(a.session), harness: a.harness })).toThrow();
-  expect(() => api.launch(alpha, a.run, "accepted", true)).toThrow();
-  expect(api.roster(alpha)[1].run).toBe(b.run);
-});
-
 test("replaced Git metadata, foreign files, links and malformed state are preserved and never adopted", () => {
   const { api, file, cwd } = fixture();
   api.join(alpha);
@@ -105,21 +66,6 @@ test("replaced Git metadata, foreign files, links and malformed state are preser
   expect(readFileSync(file, "utf8")).toBe(original);
   renameSync(cwd, cwd + "-old");
   expect(() => api.roster(alpha)).toThrow();
-});
-
-test("a verified replacement retires the old accepted name but never an unresolved launch", () => {
-  const { api, start, reserve } = fixture(), first = spec("writer", "a"), next = spec("writer", "b");
-  api.join(alpha);
-  api.join(beta);
-  start(alpha, first);
-  start(beta, next);
-  expect(api.roster(alpha).some(m => m.run === first.run)).toBe(false);
-  expect(() => api.join(worker(first))).toThrow();
-  expect(api.roster(worker(next)).map(m => m.role)).toEqual(["lead", "worker"]);
-  const waiting = spec("reader", "c");
-  reserve(alpha, waiting);
-  api.launch(alpha, waiting.run, "uncertain");
-  expect(() => reserve(beta, spec("reader", "d"))).toThrow();
 });
 
 test("unsafe state ancestors are diagnosed without modifying their permissions", () => {

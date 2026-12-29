@@ -1,14 +1,12 @@
 import { expect } from "bun:test";
 import { alpha, beta, fixture, lead, spec, test } from "./fixture.mjs";
 import { automatic, projectStore } from "../../src/teams/store.ts";
-import { active, newId } from "../../src/teams/participants.ts";
+import { active, enrol, newId } from "../../src/teams/participants.ts";
 import { joinCodex } from "../../src/teams/participation.ts";
 import { messageKey, submit } from "../../src/teams/mail.ts";
 import { approveRequest, invokeRequest } from "../../src/teams/requests.ts";
 
 const reader = lead("other"), route = newId() + newId();
-const launchArgs = path => ({ name: "mistake", model: "fixture", effort: "medium", worktree: "topic", base: "main",
-  task_file: path, advice: path });
 
 function setup() {
   const f = fixture(), { api, clock, peer } = f;
@@ -25,14 +23,12 @@ function setup() {
 }
 
 test("a Codex lead cannot run worker operations, and an existing lead cannot become one", async () => {
-  const { api, clock, member, project, permit, edit, reserve } = setup();
+  const { api, member, project, permit, edit, prepare } = setup();
   expect(edit((s, now, archived) => joinCodex(s, alpha, newId() + newId(), now, archived))).toBeUndefined();
-  const id = newId(), key = messageKey(clock());
-  for (const [name, input] of [["peer_history", {}], ["progress", {}], ["retire_worker", { run: id }], ["peers", { left: id, right: newId(), allow: true }],
-    ["reply_and_notify", { key, run: id, reply_to: newId(), text: "answer" }]]) expect(permit(name, input)).toBeUndefined();
-  const launch = launchArgs(project.path);
-  expect(permit("launch_worker", launch)).toBeUndefined();
-  expect(() => reserve(reader, spec("mistake", "1"))).toThrow();
+  for (const [name, input] of [["peer_history", {}], ["wait", {}], ["peers", { left: newId(), right: newId(), allow: true }]]) expect(permit(name, input)).toBeUndefined();
+  // Nor own a worker: a launch from its shell starts one outside any team.
+  prepare(spec("mistake", "1"));
+  expect(() => edit((s, now, archived) => enrol(s.members, member(s, now), spec("mistake", "1"), now, archived))).toThrow();
   const callId = permit("roster");
   expect(callId).toBeString();
   const result = await invokeRequest(project, member, async () => true, "roster", { callId });

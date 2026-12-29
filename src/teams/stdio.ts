@@ -2,7 +2,6 @@
 // write diagnostics or unrelated CLI output to either protocol's stdout.
 import type { Readable } from "node:stream";
 import { envOn } from "../platform/worker-env.ts";
-import { workerEndpoint } from "./claude-worker.ts";
 import { claudeSession } from "./claude-session.ts";
 import { codexSession } from "./codex-session.ts";
 import { claudeProtocol, codexProtocol, hookResponse } from "./protocol.ts";
@@ -12,8 +11,10 @@ const decode = (raw: Uint8Array): unknown => JSON.parse(new TextDecoder("utf-8",
 type Write = (line: string, signal?: AbortSignal) => Promise<void>;
 type Options = Parameters<typeof claudeSession>[1];
 
-function endpoint(cwd: string, options?: Options, signal?: AbortSignal) {
-  if (envOn(options?.env ?? process.env, "ROUTR_WORKER") === "1") return workerEndpoint(cwd, options);
+// A worker's harness has the same hooks and server registered as its lead's. They answer nothing
+// there: a worker reads and sends its mail with commands in its own shell.
+async function endpoint(cwd: string, options?: Options, signal?: AbortSignal) {
+  if (envOn(options?.env ?? process.env, "ROUTR_WORKER") === "1") return;
   return claudeSession(cwd, options, signal);
 }
 

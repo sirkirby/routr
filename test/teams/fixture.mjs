@@ -1,11 +1,13 @@
-import { messageKey, submit } from "../../src/teams/mail.ts";
+import { inbox, messageKey, peerHistory, receive, sent, setPeers, submit } from "../../src/teams/mail.ts";
 import { projectStore } from "../../src/teams/store.ts";
-import { expect, test as run } from "bun:test";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { current, describe, end, enrol, join, roster } from "../../src/teams/participants.ts";
+import { available, retireGone } from "../../src/teams/run.ts";
+import { askCommand, mailCommand } from "../../src/teams/worker-mail.ts";
+import { test as run } from "bun:test";
+import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { join as path } from "node:path";
 import { fixtureGit, scratch } from "../helpers.mjs";
 import { recordStore, newRecord } from "../../src/workers/worker-record.ts";
-import { team } from "../../src/teams/team.ts";
 import { STATE_DIR } from "../../src/platform/state-files.ts";
 import { localProject } from "../../src/platform/git-checkout.ts";
 
@@ -33,10 +35,31 @@ export function atNextCheck(env, file, act) {
 }
 export const lead = (session) => ({ role: "lead", harness: "fixture", session, instance: session + "-live" });
 export const alpha = lead("alpha"), beta = lead("beta");
-export const spec = (name, digit, isolated = false) => ({ name, run: digit.repeat(32), isolated, session: name + "-" + digit, harness: "claude" });
-export const worker = (s) => ({ ...lead(s.session), harness: s.harness, role: "worker", run: s.run });
+// A worker as launch records it: its name and its record's id.
+export const spec = (name, digit) => ({ name, run: digit.repeat(32) });
+// What a lead's team tools do, without a harness session around them: the tests of mail and membership say who calls.
+function team(cwd, { clock, lease }) {
+  const project = projectStore(cwd, clock, "claude");
+  const there = (m) => available(project, m), strict = (m) => available(project, m, { strict: true });
+  const as = (who, fn) => project.edit((s, now, archived) => { const me = current(s.members, who, now); retireGone(project, s.members, me); return fn(s, me, now, archived); });
+  return {
+    join: (who, previous) => project.edit((s, now, archived) => join(s.members, who, now, previous, archived)),
+    leave: (who) => project.edit((s, now) => end(s.members, current(s.members, who, now))),
+    roster: (who) => as(who, (s, me, now) => roster(s.members, me, now, lease, there)),
+    describe: (who, text) => as(who, (_s, me) => describe(me, text)),
+    enrol: (who, worker) => as(who, (s, me, now, archived) => enrol(s.members, me, worker, now, archived)),
+    peers: (who, left, right, allow) => as(who, (s, me) => setPeers(s, me, left, right, allow, () => {})),
+    peerHistory: (who, id) => as(who, (s, me) => peerHistory(s, me, id)),
+    message: (who, action) => as(who, (s, me, now) => submit(s, me, now, action, strict, there)),
+    status: (who, id) => as(who, (s, me, now) => sent(s, me, now, id, false, there)),
+    cancel: (who, id) => as(who, (s, me, now) => sent(s, me, now, id, true, there)),
+    inbox: (who, open = false) => as(who, (s, me) => inbox(s, me, open ? "open" : "unread")),
+    read: (who, id) => as(who, (s, me) => receive(s, me, id, "read")),
+    ack: (who, id) => as(who, (s, me) => receive(s, me, id, "ack")),
+  };
+}
 export function fixture() {
-  const home = scratch("team"), cwd = join(home, "project"), peer = join(home, "peer");
+  const home = scratch("team"), cwd = path(home, "project"), peer = path(home, "peer");
   process.env.ROUTR_HOME = home;
   mkdirSync(cwd);
   const git = (...args) => fixtureGit(cwd, ...args);
@@ -45,30 +68,35 @@ export function fixture() {
   git("worktree", "add", "-q", "-b", "peer", peer);
   let time = Date.UTC(2026, 1, 10, 12);
   const clock = () => time, open = (dir = cwd) => team(dir, { clock, lease: 1000 });
-  const file = join(STATE_DIR(), "teams", localProject(cwd) + ".json");
+  const file = path(STATE_DIR(), "teams", localProject(cwd) + ".json");
   const api = open();
-  function prepare(s) {
+  // The record a launch leaves of a worker, in the peer worktree.
+  function prepare(s, kind = "codex", where = { backend: "headless" }) {
     const store = recordStore(), folder = store.runDir(s.name);
     mkdirSync(folder, { recursive: true });
-    store.write(folder, newRecord({ id: s.run, name: s.name, kind: s.harness, cwd: peer, model: "fixture" }, { backend: "headless" }));
+    store.write(folder, newRecord({ id: s.run, name: s.name, kind, cwd: peer, model: "fixture" }, where));
   }
-  function reserve(owner, s, hook) {
-    prepare(s);
-    return recordStore().tryRead(s.name, () => api.reserve(owner, s, hook));
+  // A worker its lead launched: recorded, then in the team.
+  function start(owner, s, kind) {
+    prepare(s, kind);
+    return api.enrol(owner, s);
   }
-  function confirm(owner, s) {
-    writeFileSync(join(recordStore().runDir(s.name), "state.json"), JSON.stringify({
-      format: 1, state: "working", session_id: s.session, gen: 1, turn: 1, turns: [{ turn: 1 }],
-    }));
+  // What cleanup leaves of it: nothing.
+  const cleanup = (s) => rmSync(recordStore().runDir(s.name), { recursive: true, force: true });
+  // The worker's own shell: its routr commands, with what launch put in its environment.
+  function shell(s, over = {}) {
+    const env = { ROUTR_HOME: home, ROUTR_WORKER: "1", ROUTR_WORKER_NAME: s.name, ROUTR_WORKER_RUN: s.run, ...over };
+    let n = 0;
+    const text = (body) => { const file = path(home, `text-${s.name}-${++n}.md`); writeFileSync(file, body); return file; };
+    const setup = { env, clock, pause: async () => {} };
+    return {
+      env, text,
+      ask: (body, timeout = "0s") => askCommand(["--question-file", text(body), "--timeout", timeout], setup),
+      again: (question, timeout = "0s") => askCommand(["--question", question, "--timeout", timeout], setup),
+      mail: (...args) => mailCommand(args, setup),
+    };
   }
-  function start(owner, s) {
-    const id = reserve(owner, s);
-    confirm(owner, s);
-    api.launch(owner, s.run, "accepted");
-    expect(api.join(worker(s))).toEqual({ participant: id, state: "joined" });
-    return id;
-  }
-  return { home, cwd, peer, file, api, open, start, prepare, reserve, confirm, clock, advance(ms) { time += ms; } };
+  return { home, cwd, peer, file, api, open, start, prepare, cleanup, shell, clock, advance(ms) { time += ms; } };
 }
 
 export function fill(cwd, clock, owner) {

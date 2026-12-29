@@ -43,7 +43,7 @@ type Base = { name: string; kind: string; model: string; cwd: string; id?: strin
   launch?: Data | null; worktree?: { branch: string; path: string; source: string; start?: string; base?: string | null; folder?: string | null };
   lead?: { in: string; id: string; session?: string } | null };
 type Location = { backend: "headless" } | { backend: "terminal"; terminal_name: string; config: Record<string, string>; terminal?: string }
-  | { backend: "pane"; pane: string; pane_terminal: string; pane_opened: boolean; herdr_socket?: string; pane_session?: string };
+  | { backend: "pane"; pane: string; pane_terminal: string; pane_opened: boolean; herdr_socket?: string; pane_session?: string; shell_run?: string };
 export type BuiltRecord = Base & Location & { id: string; format: typeof FORMAT; created_at: string; effort: string | null; carriers: Record<string, string> };
 export type Stored = Data & { format: typeof FORMAT; name: string; backend: unknown };
 const str = (v: unknown): v is string => typeof v === "string" && v !== "";
@@ -56,6 +56,7 @@ const SHAPE: Record<string, (value: unknown) => boolean> = {
   subagent_model: str, subagent_effort: str, launch: plain, subscription: str, config_dir: str, default_folder: (v) => typeof v === "boolean",
   worktree: (v) => plain(v) && ["branch", "path", "source"].every((k) => str(v[k])),
   pane: str, pane_terminal: str, pane_opened: (v) => typeof v === "boolean", herdr_socket: str, pane_session: str,
+  shell_run: (v) => typeof v === "string" && /^[0-9a-f]{32}$/.test(v),
   terminal: str, terminal_name: str, config: (v) => plain(v) && Object.values(v).every((x) => typeof x === "string"),
   lead: (v) => plain(v) && (v.in === "pane" || v.in === "terminal") && str(v.id) && (!Object.hasOwn(v, "session") || str(v.session) && /^[0-9a-f]{12}$/.test(v.session)) && Object.keys(v).every((k) => ["in", "id", "session"].includes(k)),
 };
@@ -64,7 +65,11 @@ REQUIRED.terminal = [...REQUIRED.headless, "terminal_name", "config"];
 const ONLY: Record<string, Set<string>> = { headless: new Set([...REQUIRED.headless, "subagent_model", "subagent_effort", "launch", "worktree", "subscription", "config_dir", "default_folder"]) };
 ONLY.terminal = new Set([...ONLY.headless, "terminal_name", "config", "terminal", "lead"]);
 REQUIRED.pane = [...REQUIRED.headless, "pane", "pane_terminal", "pane_opened"];
-ONLY.pane = new Set([...ONLY.headless, "pane", "pane_terminal", "pane_opened", "herdr_socket", "pane_session", "lead"]);
+ONLY.pane = new Set([...ONLY.headless, "pane", "pane_terminal", "pane_opened", "herdr_socket", "pane_session", "shell_run", "lead"]);
+// The id a worker's shell was given when routr started it, which its team commands go by. Its record's own, but for
+// a pane worker whose record a later launch into the same pane wrote (one that finished a launch stopped at a
+// question, or gave the worker its next task): that pane's shell still has the id of its split, kept as `shell_run`.
+export const shellRun = (w: Data): string | null => { const run = Object.hasOwn(w, "shell_run") ? w.shell_run : w.id; return SHAPE.id(run) ? String(run) : null; };
 // Strict: a field missing, of the wrong kind, or not of this backend is a mistake in routr, never the user's input.
 const built = (r: Data): BuiltRecord => {
   const backend = typeof r.backend === "string" && RECORD_BACKENDS.includes(r.backend) ? r.backend : null;
@@ -149,8 +154,6 @@ export function recordStore(root = STATE_DIR()) {
     readAt: readRecordAt,
     // Whole, owner-only, into a folder that exists: a reader never sees it half written. Only what newRecord or amend built.
     write: (folder: string, record: BuiltRecord) => writeJsonAtomic(join(folder, "worker.json"), built(record), { mkdir: false, mode: 0o600 }),
-    // Only the process holding the launch lock can bind a worker before its first hook.
-    reserved: (name: string) => WORKER_NAME.test(name) && lockOwned(join(dir, name + ".lock")) ? readRecordAt(runDir(name)) : null,
     // A short synchronous observation. Never wait behind a launch while holding a project
     // guard. Use the same name lock as cleanup and replacement, and never look up another name.
     tryRead: <T>(name: string, fn: (dir: string, record: Stored | null, removed: boolean) => T): T | null => {

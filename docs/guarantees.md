@@ -30,9 +30,9 @@ reading and its headline names the model that answered; only no answer starts wi
 (null in a fallback ledger row); `unavailable` is output only, never stored in the ledger or sent in telemetry.
 
 `record`, `setup`, `team`, `uninstall`, `key set`, `skill install`, `share`, `dash`, `update`, `telemetry on|off|send`, `feedback`,
-`launch`, `cleanup`, `send`, `stop`, and `usage kiro` act, and each says what it did. Their read-only forms
+`launch`, `cleanup`, `send`, `stop`, `usage kiro`, and a team worker's `ask` and `mail` act, and each says what it did. Their read-only forms
 (`telemetry status`, `team status`, `setup --show`) only read. `workers`, `wait` and `cleanup --dry-run` may
-queue records and start the detached OpenTelemetry sender when export is on; `wait` also records which turns it has reported in the worker's own run folder, and `workers` and `wait` keep there a terminal worker's session id once they find it, with export off too.
+queue records and start the detached OpenTelemetry sender when export is on; `wait` also records which turns and which team questions it has reported in the worker's own run folder, and `workers` and `wait` keep there a terminal worker's session id once they find it, with export off too.
 
 Local file writes normally create parent folders from the file's absolute location, including when only a relative
 filename was given. OpenTelemetry batch and sender-state writes never create folders, so an uninstall cannot be
@@ -512,7 +512,8 @@ ledger or workers, and for a second, separate routr setup on one machine. What t
   routr would refuse, the worker is not started, and its terminal says so. A pane that launch splits is given it in the split. So a routr command a worker runs reads the
   settings and writes the ledger its lead's does. An existing pane (`--pane`) keeps what its shell has, and launch
   warns that it passed none. When your lead does not set it, a pane worker has whatever herdr's server has, and a
-  terminal worker whatever the core has.
+  terminal worker has none, whatever the core has: its routr commands use the default folders, which are your
+  lead's when the core runs with the same home folder.
 - **The folder is not hidden.** `start.env` and the split command launch prints show it as `<forwarded>`, as they show
   a config location. It is no secret, and is printed wherever routr prints a path inside it: a worker's run folder,
   a terminal worker's prompt file, the settings file. A pane's `screen` shows it when the pane printed it.
@@ -822,8 +823,10 @@ Windows is not measured. What that means on your machine:
   `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME`, `XDG_CACHE_HOME` and `ROUTR_HOME` when your lead has them set (the first six choose which
   sign-in a harness uses, and the last where a routr command the worker runs finds routr's folders; each is checked again on load, and shown as `<forwarded>` in `start.env`, never its path there, though a path inside the `ROUTR_HOME` folder, such as the run folder's, is printed as it is); an extra account's folder variable, in place of your lead's ("More than one account of a harness", above); and the subagent defaults. Nothing else of your lead's reaches it, and no
   key or token is saved. Keys and tokens a worker uses come from the core's environment, as a pane's do from herdr's
-  server. A config location the core has and your lead does not set stays the core's, and so does `HOME`: a harness finds
-  its sign-in under the core's `HOME` unless a config location says otherwise.
+  server. A harness config location the core has and your lead does not set stays the core's, and so does `HOME`: a harness finds
+  its sign-in under the core's `HOME` unless a config location says otherwise. `ROUTR_HOME` does not: one your lead does
+  not set is removed, so the worker's routr commands look in the default folders, where your lead's look and the
+  worker's record is when the core has your lead's home folder.
 - **`cleanup --worker`.** It refuses while `hc` says the worker is `working` or `blocked`, when `hc` does not answer, and
   when the terminal at that address does not carry the record's id in its `routr.worker` label: an address and a name can
   be another terminal's on another core, so it ends only its own, and keeps everything. Otherwise it ends the terminal with `hc
@@ -842,8 +845,10 @@ Windows is not measured. What that means on your machine:
 ## Worker marker
 
 routr sets `ROUTR_WORKER=1` on each headless harness start, including a resumed worker, on the harness in
-a herdr-core terminal and on the shell of a pane it splits. The marker contains no name or session ID. It works
-even when the lead ID is unknown or the trace carrier is full. It grants no access and enables no integration.
+a herdr-core terminal and on the shell of a pane it splits. Beside it go the worker's name
+(`ROUTR_WORKER_NAME`) and its record id (`ROUTR_WORKER_RUN`), and no session ID. All three are set
+even when the lead ID is unknown or the trace carrier is full. The marker alone grants no access. The name
+and id are what a worker's team commands go by ([worker participation](#worker-participation)).
 routr starts interactive Codex workers with `--no-daemon` so their hooks run outside the shared server.
 routr leaves existing panes alone. A split shell can keep the marker after the worker exits, and later processes
 can inherit it. A harness may also start hooks from another environment. Neither presence nor absence proves
@@ -1070,16 +1075,20 @@ and for changes to a lead's address during a clear. An older full snapshot that 
 approval keeps that space for reading mail. If a full development snapshot has no room to
 pause a lead on clear or exit, Routr retires that address and its worker addresses immediately.
 
-Quitting ends lead access. An address with workers, or one waiting for a clear to complete, can remain
-visible with unavailable delivery for up to ten minutes. Existing worker connections can still read
-delivered mail during this period. The next project operation after expiry retires those addresses.
+Quitting ends lead access and takes the lead's workers out of the team in the same step. Their team commands
+then find no team lead, and mail they had not read is no longer shown to them. An address waiting for a clear
+to complete stays visible with unavailable delivery for up to ten seconds. The next project operation after
+that retires it and its workers. Claude Code tells routr of a quit as the session ends. A session that goes
+away without doing so (a crash, a kill) leaves its lead disconnected, with its address and its workers, until
+you turn participation off or exclude the project: its workers can still read the mail they have and wait
+again for an answer, and can ask nothing new, answer nothing and send each other nothing.
 A new Claude process cannot inherit the inbox by resuming the conversation. A direct resume event in a
 participating project tells the lead how to check existing work and join afresh.
 Disabling participation or excluding the project still revokes access without waiting for expiry.
 Reading a question or using plain `reply` never starts another turn.
 
 
-A lead chooses the description that other local leads and its own workers can see. The startup reminder
+A lead chooses the description that other local leads can see. A worker sees no roster and no description. The startup reminder
 contains no roster or mail. Nothing wakes an idle lead. At its next prompt, in Claude Code and in Codex, a hook
 tells it that mail is waiting or that the leads listed changed, without a description or a message's text.
 The hook is given the prompt by the harness and uses none of it. A message addresses a participant or an explicit group. The first successful
@@ -1088,34 +1097,45 @@ contents and sending an answer are separate operations. A message grants no perm
 
 ### Worker participation
 
-Only a verified lead's `launch_worker` call requests enrollment. Ordinary CLI launches keep their usual
-backend and enroll no worker. The workers they start carry the worker marker and cannot be leads, except in a pane you
+A worker joins a team in one way: a Claude Code lead in a participating project runs `routr launch`, and
+launch records the worker. The lead is the open lead address of the session Claude Code names in the
+environment of the shell that ran launch, with no worker marker there and no session of another harness
+named there (a harness the lead started that runs `routr launch` itself is not that lead). Launch chooses where the worker runs
+as it always does (a pane, a tab or headless) and takes any harness: the worker joins the same way on each.
+With `--isolated`, from a shell that is not such a lead's, or for a worker whose folder is in another Git
+project than the lead's or in none, no worker joins and the launch is otherwise the same. A launch whose
+start failed leaves no worker in the team, though its record stays for cleanup. A launch into a pane of your
+own named with `--pane` adds no one. One into the pane routr opened for the same worker decides as a first
+launch does: the worker is in the team without `--isolated` and out of it with. An agent given a task under
+another name with `--pane` keeps the team mail of the worker it was started as, whatever that launch says:
+a review that must see none of it needs a worker of its own. A launch that cannot reach the team store still starts its worker and says in `unavailable` that it is
+not in the team. Joining adds nothing to the ledger, telemetry
+or OpenTelemetry.
+
+The workers launch starts carry the worker marker and cannot be leads, except in a pane you
 named with `--pane` or an agent taken over there: routr sets nothing in that pane's environment, so a Claude Code
-session there keeps what the pane already had. Where that is no marker, it can join as a lead of its own, like any session you start yourself. The team tool uses the normal dispatch advice, worktree, sign-in, launch record
-and subscription checks. The launch itself has the same ledger and optional export behavior as ordinary launch.
-Its tool arguments, approval and team correspondence stay out of those records.
-Each reservation attempt checks that the lead still has the hook that approved the launch.
-Clearing the session before reservation requires a fresh launch request.
+session there keeps what the pane already had. Where that is no marker, it can join as a lead of its own, like any session you start yourself.
 
-A worker marker selects a separate path. The initial headless Claude process must match the reserved
-run, project, checkout, harness parent PID and session. Only its direct calls can use the worker inbox.
-Only one connection can serve the worker at a time. Closing that connection withdraws delivery.
-A replacement process cannot inherit delivery or reminders even when its holder stays alive.
-While the lead reconnects, the original connected worker can still retrieve earlier correspondence.
-When progress confirms cleanup or replacement of an accepted run, its open questions close.
-Retained messages remain readable until expiry. A busy or unreadable run does not prove departure.
-A new connection requires fresh approvals. An unresolved reservation can be retired by its owner
-after the worker folder is verifiably gone. That action never deletes files or resubmits work.
-An isolated reviewer gets no worker endpoint. A missing tool, another process generation or an unsupported
-account leaves the ordinary worker workflow available. Ordinary inbox delivery never starts a new turn or counts as a fix.
+A worker's team commands (`routr ask` and `routr mail`) are accepted from a process that carries that
+worker's name and record id in its environment, while the record that stands for that id is in routr's state
+folder and the membership of the lead that launched it has not ended. The id is the one routr gave the
+worker's shell when it started it: a pane worker keeps it when a second launch finishes the first in the same
+pane. A new question and a note to a teammate also need that lead connected. routr gives both to the worker it starts. The worker's
+own subagents, and anything else it starts, inherit them and can read and send that worker's mail. The id
+tells one worker from another. It is no secret from your own account: it is in the worker's record, which
+any process running as you can read. No harness setting, hook or tool server is registered for a worker.
 
-An enrolled worker can send a peer note only to another worker on the same team with its lead's explicit
-permission for that pair. Sending requires the lead to remain connected through publication. The lead can inspect the notes without receiving them. Other leads cannot.
-A replacement worker with the same name needs a new grant. Revocation cannot erase what a worker already saw.
+A worker sees mail when it runs one of those commands. Nothing is typed into a worker for mail and no turn is
+started for it. A lead that wants a finished worker to read an answer sends it a line with `routr send`,
+which starts a turn and can use subscription capacity, as any send does. `routr wait` reports each open
+question of a worker it watches once, by the worker's name and the message's id, never its text.
+Cleaning a worker up, or launching another under its name, takes it out of the team and closes the questions
+it left open, at its lead's next team tool call, next `routr launch` that adds a worker to the team in that
+project or next `routr wait` on a worker in it. Its own team commands are refused from the moment its record is gone, and a teammate's
+`routr mail` no longer lists it. Retained messages remain readable by the lead until expiry. A record or a folder that cannot be
+read just now proves no departure.
 
-A lead may explicitly request a reminder when answering its running worker. The worker receives a fixed
-prompt to check its inbox. The answer stays in the inbox until retrieved or expired. The reminder carries
-no question identifier or message text. Claude may handle it on the existing stream
-as another turn, which can use subscription capacity. Routr never restarts the worker for a reminder.
-A clear before the holder claims a pending reminder invalidates that attempt. The saved answer stays available.
-A refused reminder leaves the answer available. An uncertain handoff is never repeated automatically.
+A worker can send a note only to another worker on the same team with its lead's explicit permission for
+that pair, while the lead is still in the team. The lead can inspect the notes without receiving them.
+Other leads cannot. A replacement worker with the same name needs a new grant. Revocation cannot erase what
+a worker already saw.

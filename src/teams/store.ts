@@ -5,7 +5,7 @@ import { lstatSync, mkdirSync, readFileSync, unlinkSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fields } from "../platform/fields.ts";
-import { localProject, stillInProject } from "../platform/git-checkout.ts";
+import { localProject, outsideGit, stillInProject } from "../platform/git-checkout.ts";
 import { folderId, ownRoot, realPath, STATE_DIR, underGuard, writeJsonAtomic } from "../platform/state-files.ts";
 import { followInstallation, validParticipation, validStart, withdraw, type Participation } from "./participation.ts";
 import { activePermits, permitReserve, validPermits, type Permit } from "./permits.ts";
@@ -105,8 +105,7 @@ function compact(s: State, minimum = 256) {
     links.add(m.sender + m.to);
   }
   const live = new Set(s.members.filter(m => m.status !== "ended").map(m => m.id));
-  // Even before the first note, a revocation fences an allow call
-  // already in flight. Keep that generation until either worker ends.
+  // A pair outlives a revocation while its workers or its notes remain.
   s.pairs = s.pairs.filter(p => live.has(p.left) && live.has(p.right) ||
     links.has(p.left + p.right) || links.has(p.right + p.left));
   const keys = takeRetired(s, referenced, minimum);
@@ -181,15 +180,21 @@ export function excludeProject(cwd: string, exclude: boolean, clock = Date.now) 
 }
 
 export type Project = ReturnType<typeof projectStore>;
+class NoProject extends Error {}
 export function projectStore(cwd: string, clock = Date.now, harness: Harness | "project") {
   try { return openProject(cwd, clock, harness); } catch (error) {
     if (error instanceof TeamError) throw error;
-    throw new TeamError("unavailable");
+    throw new TeamError("unavailable", error instanceof NoProject ? { cause: error } : undefined);
   }
+}
+// The same, for a caller to whom a folder in no local Git project is no failure: there is no team there.
+export function projectIfAny(cwd: string, clock = Date.now, harness: Harness | "project") {
+  try { return projectStore(cwd, clock, harness); } catch (error) { if (error instanceof TeamError && error.cause instanceof NoProject) return null; throw error; }
 }
 function openProject(cwd: string, clock: () => number, harness: Harness | "project") {
   const home = ownRoot(), root = STATE_DIR(), path = realPath(cwd), found = localProject(path);
-  if (!found) throw new Error("project unavailable");
+  // No project where the folder is in no checkout at all. A checkout Git could not describe just now is a failure.
+  if (!found) throw outsideGit(path) ? new NoProject("no project") : new Error("project unavailable");
   const project = found, dir = directory(home, root), identity = folderId(dir, { link: true }), file = join(dir, project + ".json");
   // Both choices serialize with project publication under the original guard.
   const control = setting(dir, "claude");
@@ -287,8 +292,8 @@ function openProject(cwd: string, clock: () => number, harness: Harness | "proje
   return { edit, root, project, path };
 }
 
-// A worker can open its inbox while its holder records the write. Retry only a
-// synchronous transaction refused before publication, never a channel operation.
+// A worker's command and its lead's tool can meet at the guard. Retry only a
+// synchronous transaction refused before publication.
 // No lock survives the delay. Repeat all caller and address checks on each attempt.
 export async function retryBusy<T>(transaction: () => T, retries: 4 | 8 | "mail" | { until: number; signal: AbortSignal } = 4,
   verify?: () => Promise<boolean>, signal?: AbortSignal) {

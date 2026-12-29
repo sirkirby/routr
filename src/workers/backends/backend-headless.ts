@@ -3,7 +3,6 @@
 // Each talks to a worker's holder only through its channel (channel.ts) and reads what the holder wrote; none stops a
 // process by a saved id. Shared worker replies classify send results and channel codes.
 // Answers carry report paths, never worker text.
-import { assignSession } from "../worker-session.ts";
 import { note } from "../../ledger/observed.ts";
 import { warning } from "../../cli/warnings.ts";
 import { launchCarriers, currentLaunch } from "../../observability/traces.ts";
@@ -19,12 +18,12 @@ import { startEnv } from "../../harnesses/start-plan.ts";
 import { HARNESSES, savedAccount, workerAccount } from "../../harnesses/harnesses.ts";
 import { displayCommand, doNext, runNext } from "../../cli/next.ts";
 import { launchFailed } from "../../launch/launch-answer.ts";
-import { WORKER_MARKER, accountShownEnv, CARRIERS, carrierWithheld, FORWARDED, launchCarrierWarnings, savedCarriers } from "../../platform/worker-env.ts";
+import { workerMarker, accountShownEnv, CARRIERS, carrierWithheld, FORWARDED, launchCarrierWarnings, savedCarriers } from "../../platform/worker-env.ts";
 import { count } from "../../cli/wording.ts";
 import { spawnSelf } from "../../platform/processes.ts";
 import { lookAt, RUNNING, sentAs } from "../replies.ts";
 import type { Worker, Context, Stop, Look } from "../adapters.ts";
-import type { Enrollment, LaunchArgs, Options } from "../../launch/launch.ts";
+import type { LaunchArgs, Options } from "../../launch/launch.ts";
 import type { LaunchResult, Outcome } from "../../launch/launch-answer.ts";
 import type { Step } from "../../cli/next.ts";
 import { fields } from "../../platform/fields.ts";
@@ -32,7 +31,7 @@ import { textOf } from "../../platform/process-boundary.ts";
 import { HOLDER_ENDS, holderRecord, stateAt } from "./headless-state.ts";
 
 type Here = Worker & { record: NonNullable<Worker["record"]> & { carriers?: unknown } };
-type Launch = Required<Pick<Options, "env" | "ready" | "settings" | "spawn">> & { enroll?: Enrollment; stage?: Options["stage"]; prompt: string | null; checkListed(): Promise<void> };
+type Launch = Required<Pick<Options, "env" | "ready" | "settings" | "spawn">> & { id: string; prompt: string | null; checkListed(): Promise<void>; recorded(shell: string | null): Promise<void> };
 type Probe = { state: string; ping?: unknown; snapshot?: object; gen?: number; unreadable?: {file: string; code: string}; why?: string; ready?: unknown; released?: unknown };
 type Reply = Record<string, unknown>;
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -46,7 +45,6 @@ const refusal = (message: string, next: Step[] = []) => Object.assign(new Error(
 // Why a holder did not come up, in routr's words (the holder records a fixed code when it cannot open its channel).
 const NOT_STARTED = (p: Probe) => p.state === "unreadable" ? p.why : fields(p.released).why === "path_too_long" ? "the worker's socket path would be longer than this system allows (your home folder's path is too long); headless workers cannot run from this home"
   : fields(p.released).why === "channel_not_bound" ? "the worker's process could not open its channel"
-  : p.state === "enrollment_failed" ? "The local team reservation failed before worker startup."
   : p.state === "starting" ? "the worker's process is still starting and has not answered on its channel yet"
   : p.state === "unreachable" ? "the worker's process does not answer on its channel"
   : `the worker's process did not start (${p.state})`;
@@ -93,10 +91,7 @@ function snapshotProblem(store: Context["store"], name: string, snapshot: object
 }
 
 class HandoffRefused extends Error {}
-type Request = { op: "stop" } |
-  { op: "start_bound"; session: string; text: string; store: Context["store"]; name: string } |
-  { op: "notice"; attempt: string; store: Context["store"]; name: string; snapshot: object } |
-  { op: "start" | "send"; text: string; store: Context["store"]; name: string; snapshot?: object };
+type Request = { op: "stop" } | { op: "start" | "send"; text: string; store: Context["store"]; name: string; snapshot?: object };
 const ask = async (dir: string, p: Probe, request: Request, ms: number) => {
   const endpoint = fields(p.ready).endpoint;
   if (p.gen == null || typeof endpoint !== "string") throw new Error("Worker channel unavailable");
@@ -104,25 +99,15 @@ const ask = async (dir: string, p: Probe, request: Request, ms: number) => {
   try {
     if (request.op === "stop") return await c.request("stop", {}, ms);
     // The task uses a separate connection from the ping. No await between this check and writing the request.
-    const { name, store, op } = request;
-    const snapshot = request.op === "start_bound" ? p.snapshot : request.snapshot ?? p.snapshot;
+    const { name, store, text, op } = request;
+    const snapshot = request.snapshot ?? p.snapshot;
     const problem = snapshot && snapshotProblem(store, name, snapshot, p.snapshot !== undefined);
     // A holder started before an upgrade may omit the digest. Every new holder must supply it.
     const digest = fields(p.ping).recordHash;
-    if (!snapshot || problem || ((op === "notice" || p.snapshot !== undefined || digest !== undefined) && digest !== holderRecordHash(snapshot))) throw new HandoffRefused(problem?.why ?? (op === "start" || op === "start_bound" ? changedDuringStartup(name) : `${name}'s worker record changed; nothing was sent`));
-    if (request.op === "start_bound") return await c.request(op, { text: request.text, session: request.session }, ms);
-    return await c.request(op, request.op === "notice" ? { attempt: request.attempt } : { text: request.text }, ms);
+    if (!snapshot || problem || ((p.snapshot !== undefined || digest !== undefined) && digest !== holderRecordHash(snapshot))) throw new HandoffRefused(problem?.why ?? (op === "start" ? changedDuringStartup(name) : `${name}'s worker record changed; nothing was sent`));
+    return await c.request(op, { text }, ms);
   } finally { c.close(); }
 };
-
-// No launch, restart or ordinary send fallback. A legacy holder refuses this operation.
-export async function notifyRunning(store: Context["store"], notice: { name: string; run: string; gen: number; attempt: string }) {
-  const { name, run, gen, attempt } = notice, snapshot = store.read(name).worker;
-  if (!holderRecord(snapshot) || snapshot.id !== run || snapshot.kind !== "claude") return;
-  const dir = store.runDir(name), p = await probe(dir);
-  if (p.state !== "alive" || p.gen !== gen) return;
-  await ask(dir, p, { op: "notice", attempt, store, name, snapshot }, 5000);
-}
 
 const andList = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}` : xs[0]);
 
@@ -130,53 +115,31 @@ const andList = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")
 // Called by launch once the arguments, task and advice are checked. Every refusal comes before anything is written or
 // started; then it reserves the name, starts the holder and hands it the prompt over the channel, all within --timeout.
 // `out` is launch's answer, filled in place. Its failures end here, as a pane's do, and it answers what the launch did.
-type Binding = { session: string; settle?: Awaited<ReturnType<Enrollment>>; result: "refused" | "uncertain" | "accepted" };
 export async function launchHeadless(o: LaunchArgs, out: LaunchResult, ctx: Launch): Promise<Outcome> {
   const submitted = () => out.steps.some((s) => s.step === "prompt");
-  let binding: Binding | undefined;
-  try {
-    if (ctx.enroll) {
-      const assigned = o.kind === "claude" && await assignSession(o.kind);
-      if (!assigned) throw new Error("This headless worker cannot reserve its session.");
-      binding = { ...assigned, result: "refused" };
-    }
-    await startWorker(o, out, ctx, binding);
-  }
+  try { await startWorker(o, out, ctx); }
   catch (e) { launchFailed(out, e, submitted()); }
-  if (binding?.settle) {
-    // Never turn a submitted launch into a retry merely because enrollment failed.
-    let uncertain = true;
-    try { uncertain = await binding.settle(binding.result) === "uncertain"; } catch { /* remains pending */ }
-    if (uncertain) out.unavailable.push({ part: "worker enrollment", code: "unconfirmed", why: "Local worker identity is unconfirmed. Inspect the original run before retrying." });
-  }
   if (submitted() && out.state !== "prompted") { out.warnings.push(warning("prompt_uncertain", "Prompt may have been submitted")); out.next.push(runNext("Look at the worker before retrying.", ["routr", "workers", "--name", o.name])); }
   return { attempted: out.steps.some((s) => s.step === "holder") || submitted(), submitted: submitted(), adopted: false, cleanup: out.worker ? ["routr", "cleanup", "--worker", o.name] : null };
 }
-async function startWorker(o: LaunchArgs, out: LaunchResult, { prompt, env, settings, ready, spawn, enroll, stage, checkListed = async () => {} }: Launch, binding?: Binding) {
+async function startWorker(o: LaunchArgs, out: LaunchResult, { id, prompt, env, settings, ready, spawn, checkListed = async () => {}, recorded }: Launch) {
   const step = (s: string, ok: boolean, detail: string) => out.steps.push({ step: s, ok, detail });
-  const defaults = { kind: o.kind, initialSession: binding?.session, subagentModel: o["subagent-model"], subagentEffort: o["subagent-effort"] };
+  const defaults = { kind: o.kind, subagentModel: o["subagent-model"], subagentEffort: o["subagent-effort"] };
   if (!HEADLESS_KINDS.includes(o.kind)) throw new Error(`outside herdr, routr launch starts ${andList(HEADLESS_KINDS.map((k) => HARNESSES[k].label))} workers only; run the lead inside herdr for a ${HARNESSES[o.kind].label} worker`);
   refuseInputs(o, prompt, { where: "outside herdr", runs: "runs headless" });
   if (!prompt || !o.model) throw new Error("Missing headless launch details");
   if (size(prompt) > MESSAGE_MAX) throw new Error(TOO_BIG);
-  stage?.("environment");
   refuseSandbox(env);
-  stage?.("name");
   refuseTaken(o.name);
-  stage?.("channel");
   if (!socketPathFits()) throw new Error(PATH_TOO_LONG);
-  stage?.("worktree");
   const plannedTree = o.worktree ? await planWorktree({ ...o, worktree: o.worktree }, out.cwd) : null;
-  stage?.("account");
   const config = await refuseSettings(o, out, { settings, ready, checkListed });
   const until = Date.now() + o.timeout, left = () => Math.max(1000, until - Date.now());
   // Checked now, so a flag the harness would refuse is refused before anything is written; shown once the worker's
   // folder is known (Antigravity's --add-dir names it).
   headlessArgv({ ...defaults, model: o.model, effort: o.effort, cwd: plannedTree?.path ?? out.cwd });
   // What this launch wrote, and nothing started: removed again if launch stops before a holder answers.
-  stage?.("worktree");
   const { dir, wt, unreserve } = await takeRun(o, out, plannedTree);
-  stage?.("start");
   let expected: object;
   try {
     const argv = headlessArgv({ ...defaults, model: o.model, effort: o.effort, cwd: out.cwd });
@@ -185,9 +148,9 @@ async function startWorker(o: LaunchArgs, out: LaunchResult, { prompt, env, sett
     // An extra account is saved with the worker too (savedAccount), and its variable shown: every turn runs on it.
     const found = launchCarriers(env, o), launchTrace = currentLaunch(config, env);
     out.warnings.push(...launchCarrierWarnings(found));
-    out.start = { executable: HARNESSES[o.kind].executable, argv, env: { ...WORKER_MARKER, ...accountShownEnv(o.account?.env), ...startEnv({ ...defaults, effort: o.effort }), ...Object.fromEntries(Object.keys(found.carriers).map((k) => [k, FORWARDED])) } };
+    out.start = { executable: HARNESSES[o.kind].executable, argv, env: { ...workerMarker({ name: o.name, id }), ...accountShownEnv(o.account?.env), ...startEnv({ ...defaults, effort: o.effort }), ...Object.fromEntries(Object.keys(found.carriers).map((k) => [k, FORWARDED])) } };
     out.ran.push(displayCommand([HARNESSES[o.kind].executable, ...argv]));
-    const record = newRecord({ name: o.name, kind: o.kind, model: o.model, effort: o.effort, cwd: out.cwd, carriers: found.carriers, ...savedAccount(o.account),
+    const record = newRecord({ id, name: o.name, kind: o.kind, model: o.model, effort: o.effort, cwd: out.cwd, carriers: found.carriers, ...savedAccount(o.account),
       subagent_model: o["subagent-model"] || undefined, subagent_effort: o["subagent-effort"] || undefined, launch: launchTrace, worktree: worktreeRecord(wt).worktree }, { backend: "headless" });
     // Compare the persisted shape after waiting for the lock, including any nested fields JSON omits.
     expected = JSON.parse(JSON.stringify(record));
@@ -195,16 +158,9 @@ async function startWorker(o: LaunchArgs, out: LaunchResult, { prompt, env, sett
     writeSecret(dir);
   } catch (e) { await unreserve(); throw e; }
   out.worker = { name: o.name, backend: "headless", run: dir, session: null };
+  await recorded(id);
   step("reserve", true, `Made ${dir} for ${o.name}`);
-  const store = recordStore(), p: Probe = await store.lock(o.name, async (assertOwned) => {
-    if (enroll && binding) {
-      const record = store.reserved(o.name);
-      if (!holderRecord(record) || !isDeepStrictEqual(record, expected)) return { state: "replaced_before_start" };
-      try { binding.settle = await enroll({ name: o.name, run: record.id, session: binding.session, harness: o.kind }); }
-      catch { return { state: "enrollment_failed" }; }
-    }
-    return becomeHolder(store, o.name, expected, { spawn, timeoutMs: Math.min(15000, left()), assertOwned });
-  });
+  const store = recordStore(), p: Probe = await store.lock(o.name, (assertOwned) => becomeHolder(store, o.name, expected, { spawn, timeoutMs: Math.min(15000, left()), assertOwned }));
   if (p.state !== "alive") {
     if (p.state === "replaced" || p.state === "replaced_before_start") {
       out.worker = null;
@@ -219,28 +175,14 @@ async function startWorker(o: LaunchArgs, out: LaunchResult, { prompt, env, sett
   step("holder", true, `The worker's process answers on its channel (generation ${p.gen})`);
   let r;
   // Never less than the holder's own 30 seconds for Claude to name its session, whatever --timeout leaves.
-  if (binding) binding.result = "uncertain";
-  try {
-    const request: Request = binding
-      ? { op: "start_bound", session: binding.session, text: prompt, name: o.name, store }
-      : { op: "start", text: prompt, name: o.name, store };
-    r = await ask(dir, p, request, Math.max(35000, Math.min(45000, left())));
-  }
+  try { r = await ask(dir, p, { op: "start", text: prompt, name: o.name, store }, Math.max(35000, Math.min(45000, left()))); }
   catch (e) {
     if (e instanceof HandoffRefused) {
-      if (binding) binding.result = "refused";
       out.worker = null;
       out.next.push(inspectCurrent(o.name));
       throw e;
     }
     r = { code: "unknown", why: textOf(fields(e).code) ?? "no_answer" };
-  }
-  if (binding) {
-    if (r.code === "prompted" && r.session === binding.session) binding.result = "accepted";
-    // Only an explicit pre-submission failure releases the reservation.
-    // The harness ending, a timeout or a missing reply cannot prove that.
-    else if (r.code === "refused" || r.code === "failed" &&
-      (r.why === "harness_not_started" || r.why === "task_not_written" || r.why === "state_not_written")) binding.result = "refused";
   }
   out.prompt_chars = prompt.length;
   if (r.code === "prompted") {

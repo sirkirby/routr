@@ -1199,7 +1199,7 @@ build in an ssh console. On each, an interactive session joined, which that buil
 startup hook and its server have the same parent process and session ID and both see
 `CLAUDE_CODE_ENTRYPOINT` as `cli`. Two leads in a checkout and a linked
 worktree joined, asked and answered each other, and a lead in a separate clone saw neither. After `/clear`
-one lead kept its address, enrolled a headless worker and answered its question. A `claude -p` run with the
+one lead kept its address, started a headless worker through the team tool that build had and answered its question. A `claude -p` run with the
 same hooks and server joined nothing and listed no team tool. On macOS a startup hook of a `claude -p` run
 saw the entrypoint as `sdk-cli`; the value was not read on Linux or Windows. It is the only difference
 routr can see between the two kinds of run. A session started with the worker marker joined nothing. After quit and `--continue` the old
@@ -1237,7 +1237,7 @@ A diagnostic hook alongside routr recorded these transitions on that build.
   in a new terminal in the same worktree sent SessionStart with source `resume` and the old session ID.
   The Claude process and terminal had changed. The resumed lead had no team tools.
 
-Neither case had an enrolled worker. These observations describe the tested build before changes to
+Neither case had a team worker. These observations describe the tested build before changes to
 session handling.
 
 On Windows 11 with Claude Code 2.1.351 and a binary path containing a space, the server connected,
@@ -1263,25 +1263,50 @@ On 2026-12-27 on macOS, a clean local build of `aef66a38` ran with Claude Code 2
 participant before and after `/clear`. The connection kept its server instance. After `/exit` and
 `claude --continue` in another terminal, the model received the recovery guidance. Its list still
 included the roster tool, but calling it returned an error and the old address stayed closed.
-No enrolled worker or provider account was used for this check.
+No team worker or provider account was used for this check.
 
 In a separate signed-in trial with the same macOS build and versions, a lead read and answered a
 question sent before `/clear`. The sender read the answer. The participant kept its address through
 a second clear. After exit, a separate `--continue` session received the guidance and had no team
 tools. Whether the harness lists a tool does not by itself establish access.
 
-### Team inbox and running worker reminder
+### Team workers in a pane, a tab and headless
 
-On 2026-12-25 on macOS with Claude Code 2.1.358, one interactive session in a parentless herdr-core
-terminal joined before the first prompt, left a message unread and retired on exit. A separate trial used
-a scripted lead and a restricted headless Claude Code worker in a temporary worktree. The worker transcript
-showed one question and one lookup of its answer. These trials used earlier development builds with
-temporary settings. The worker trial replaced the usual child arguments and limited the available tools.
+On 2026-12-28 on macOS arm64, a local build in which every worker a lead launches joins its team ran with a
+temporary routr state folder, with hooks and the server given to each lead invocation and nothing registered
+for a worker. The task could only be finished with a word the lead knew.
 
-A separate compiled build with scripted clients exercised a reminder on a running worker's input stream.
-The worker received the fixed prompt and retrieved the answer from the inbox. This checks what routr wrote.
-It does not establish when Claude Code would process the reminder, how often a worker will check its
-inbox, or whether an idle lead will wake. Routr registers no end-of-turn listener.
+- **Headless.** A Claude Code 2.1.358 lead in tmux, with no herdr or herdr-core variable, launched workers on
+  Codex 0.180.0, Grok Build 2.0.25, Antigravity 1.6.4 and Claude Code. Each launch answer had `team` with the
+  worker's address. Each worker asked with `routr ask`, the lead's `routr wait` returned naming the question,
+  the lead read and answered it with the team tools, and the worker's command printed the answer inside its
+  first turn. A fifth worker, launched with `--isolated`, had `team` null, was told it had no team lead and
+  reported the word missing.
+- **Lead to worker.** The lead asked the Grok Build worker a question with `message` and sent it a line with
+  `routr send`. The worker read the question with `routr mail` and answered it, and the lead read the answer.
+- **Pane and tab.** A lead in a private herdr 0.9.5 session launched a Claude Code worker in a split pane,
+  and a lead in a herdr-core 0.1.23 terminal launched a Codex worker in a tab. Both joined, asked and were
+  answered the same way.
+- **Leaving.** After `routr cleanup` of one worker and `/exit` of the lead, every worker's membership was
+  ended, and a worker's `routr mail` and `routr ask` said it had no team lead.
+- **Linux.** On Ubuntu 24.04 arm64 with Claude Code 2.1.346 in tmux, the same build's lead launched two
+  headless Claude Code workers in two folders of one project. Both joined, asked and were answered, and the
+  lead's wait named each question once.
+- **A second launch into the worker's pane.** With a later build of the same day, a lead in a private herdr
+  0.9.5 session started a Claude Code worker in a split pane with no task, then gave it its task with a
+  second launch naming that pane. Both launch answers had the same `team` address. The worker asked after
+  the second launch, the lead's wait named the question and the worker finished with the answer.
+
+Each case ran once, read from the lead's session file, the workers' reports and the team's stored state.
+Three things went wrong on the way, none in a later build. With workers in several folders of one project,
+the first build's wait named each question once per folder; the Linux run used the build that names it once.
+In the pane run, the first worker's shell found an installed routr without `ask` ahead of the trial build, and
+the worker reported that it could not ask; the rerun named the trial build by its path. On Linux the trial's
+first hook settings gave the hook as one command line, which Claude Code there runs through a shell: the hook
+and the server then had different parents and the lead joined nothing. Given as a command with separate
+arguments, as routr registers it, the lead joined. Not exercised: Kiro, Windows, a worker's own subagent
+using its mail, a note between two workers, an answer that came after the worker stopped waiting, and a
+lead's `/clear` while its workers ran.
 
 ## Project announcements in Codex
 

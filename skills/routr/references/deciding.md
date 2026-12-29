@@ -19,7 +19,9 @@ level; what to state before launch.
   a subagent" in `worker.md`, with `routr subagent "<its brief>"`): a spawn that names no model gets what your harness chooses, often your own
   model, so name the model and effort you mean on each spawn, where the spawn takes them.
 
-A review that must not share your reading of the work is a routr worker too, whatever its size: `do it yourself` in
+A review that must not share your reading of the work is a routr worker too, whatever its size (launched with
+`--isolated` when you have a team, so no team mail reaches it, and started new: an agent reused with `--pane`
+keeps what it has read): `do it yourself` in
 dispatch's `worker` field reads the size of the work, not who may check it. `settle it with the user first` still comes first.
 
 routr does not stop either route. Everything from here to the
@@ -67,7 +69,7 @@ reading, and excluded accounts remain in `excluded`. These are separate from a f
 process rules for the worker (what it may and may not do, how to report, git steps) out of that file: they go in `--rules-file`, which launch passes
 to the worker and routr does not judge.
 
-First, the brief: if `states_check` or `standalone` reads `no`, fix the brief and ask again. Make the brief self-contained even if the worker's inbox never connects. Even when neither reads `no`, the brief may still be incomplete: check it against part 2 of "Write the task" (`task.md`).
+First, the brief: if `states_check` or `standalone` reads `no`, fix the brief and ask again. Make the brief self-contained: a worker with no team cannot ask you anything. Even when neither reads `no`, the brief may still be incomplete: check it against part 2 of "Write the task" (`task.md`).
 
 Follow "Deciding" in `../SKILL.md`, settling the work level first.
 Use `facts`, `notes`, `subscriptions` and relevant repository or verified outcome evidence. Start from

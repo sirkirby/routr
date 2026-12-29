@@ -36,10 +36,14 @@ export type Stop = Action & { state: "stopped" | "absent" | "lost" | "unknown" |
 type Session = { session: string } | { missing: string } | null;
 import type { Step } from "../cli/next.ts";
 // What launch hands the backend it starts a worker in: one set for every backend, and each takes what it needs.
+// `id`: the id of the record this start writes, which the worker's own shell is given to say who it is.
 // `args`: the launch's own arguments, for a command that repeats it. `assigned`: the session id launch gave the harness.
 type Plan = ReturnType<typeof plan>;
-export type Start = Required<Pick<Options, "env" | "ready" | "settings" | "spawn" | "run" | "sleep" | "now" | "self">> & Pick<Options, "enroll" | "stage" | "hc"> &
-  { args: string[]; ledger: string | null; assigned: string | null; prompt: string | null; p: Plan; planFor(cwd: string): Plan; checkListed(): Promise<void> };
+export type Start = Required<Pick<Options, "env" | "ready" | "settings" | "spawn" | "run" | "sleep" | "now" | "self">> & Pick<Options, "hc"> &
+  { id: string; args: string[]; ledger: string | null; assigned: string | null; prompt: string | null; p: Plan; planFor(cwd: string): Plan; checkListed(): Promise<void>;
+    // Called once the worker's record stands, with the id its shell has (null for a pane of the lead's own, whose
+    // shell routr gave none): the moment the worker can be known to anything else. Never throws.
+    recorded(shell: string | null): Promise<void> };
 type Adapter<View> = {
   // Start a worker here. The launch's answer is filled in as it goes; a failure is reported in it, not thrown past
   // what the start had already done.

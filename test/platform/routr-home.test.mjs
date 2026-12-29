@@ -9,7 +9,7 @@ import { savedOwnFoldersUnusable, configLocations, FORWARDED, harnessEnv, paneEn
 import { splitArgs } from "../../src/platform/herdr.ts";
 import { warningCode } from "../../src/cli/warnings.ts";
 import { uninstall } from "../../src/setup/uninstall.ts";
-import { cliEnv, row, scratch, SCRIPT } from "../helpers.mjs";
+import { cliEnv, mark, markArgs, row, scratch, SCRIPT } from "../helpers.mjs";
 
 const run = (args, env, cwd) => { const r = Bun.spawnSync([process.execPath, SCRIPT, ...args], { env, cwd }); return { code: r.exitCode, out: r.stdout.toString(), err: r.stderr.toString() }; };
 // Every file under a folder, as paths from it.
@@ -152,41 +152,43 @@ test("uninstall removes nothing while ROUTR_HOME is set, and says to run it with
   expect([files(own), files(home)]).toEqual([[join(".config/routr", "config.json")], [join(".config/routr", "config.json")]]);
 }, 60_000);
 
+// A worker as its shell is told it is one: the marker, its name and its record's id.
+const W = { name: "w1", id: "1".repeat(32) }, MARK = mark(W.name, W.id);
 test("a worker routr starts gets its lead's ROUTR_HOME: a headless worker inherits it, a terminal worker's record holds it, and a pane this launch splits is given it", () => {
   const own = resolve(scratch("routr own")), lead = { PATH: "/bin", ROUTR_HOME: own, HERDR_ENV: "1", HC_TERMINAL_ID: "t1" };
   // Headless: the harness environment keeps it.
   expect(harnessEnv(lead).ROUTR_HOME).toBe(own);
-  expect(workerEnv({}, {}, lead).ROUTR_HOME).toBe(own);
+  expect(workerEnv(W, {}, {}, lead).ROUTR_HOME).toBe(own);
   // Terminal: saved with the worker's config locations, checked again on load, and over the core's own.
   expect(configLocations(lead)).toEqual({ ROUTR_HOME: own });
   expect(configLocations({ PATH: "/bin", ROUTR_HOME: "" })).toEqual({});
   expect(savedConfigLocations({ ROUTR_HOME: own, HOME: "/x" })).toEqual({ ROUTR_HOME: own });
   expect(savedConfigLocations({ ROUTR_HOME: "/a\nb" })).toEqual({});
   // A record changed since launch to a value routr itself would refuse hands the worker none.
-  for (const bad of ["relative", "~/x", "/a/../b"]) expect([savedConfigLocations({ ROUTR_HOME: bad, CODEX_HOME: "relative" }), terminalEnv({ carriers: {}, config: { ROUTR_HOME: bad } }, { PATH: "/bin" }).ROUTR_HOME, savedOwnFoldersUnusable({ ROUTR_HOME: bad })]).toEqual([{ CODEX_HOME: "relative" }, undefined, true]);
+  for (const bad of ["relative", "~/x", "/a/../b"]) expect([savedConfigLocations({ ROUTR_HOME: bad, CODEX_HOME: "relative" }), terminalEnv({ worker: W, carriers: {}, config: { ROUTR_HOME: bad } }, { PATH: "/bin" }).ROUTR_HOME, savedOwnFoldersUnusable({ ROUTR_HOME: bad })]).toEqual([{ CODEX_HOME: "relative" }, undefined, true]);
   expect([savedOwnFoldersUnusable({ ROUTR_HOME: own }), savedOwnFoldersUnusable({ CODEX_HOME: "x" }), savedOwnFoldersUnusable(undefined)]).toEqual([false, false, false]);
   // The platform asked about decides both how the name is found and what a full path is.
-  expect([configLocations({ Routr_Home: "C:\\routr" }, { platform: "win32" }), configLocations({ ROUTR_HOME: "\\routr" }, { platform: "win32" }), savedConfigLocations({ ROUTR_HOME: "C:\\routr" }, { platform: "win32" }), savedOwnFoldersUnusable({ ROUTR_HOME: "/routr" }, { platform: "win32" }), terminalEnv({ carriers: {}, config: { ROUTR_HOME: "C:\\routr" } }, { PATH: "x" }, { platform: "win32" }).ROUTR_HOME])
+  expect([configLocations({ Routr_Home: "C:\\routr" }, { platform: "win32" }), configLocations({ ROUTR_HOME: "\\routr" }, { platform: "win32" }), savedConfigLocations({ ROUTR_HOME: "C:\\routr" }, { platform: "win32" }), savedOwnFoldersUnusable({ ROUTR_HOME: "/routr" }, { platform: "win32" }), terminalEnv({ worker: W, carriers: {}, config: { ROUTR_HOME: "C:\\routr" } }, { PATH: "x" }, { platform: "win32" }).ROUTR_HOME])
     .toEqual([{ ROUTR_HOME: "C:\\routr" }, {}, { ROUTR_HOME: "C:\\routr" }, true, "C:\\routr"]);
-  expect(terminalEnv({ carriers: {}, config: { ROUTR_HOME: own } }, { PATH: "/bin", ROUTR_HOME: "/core" }).ROUTR_HOME).toBe(own);
-  // One the lead did not set stays the core's.
-  expect(terminalEnv({ carriers: {}, config: {} }, { PATH: "/bin", ROUTR_HOME: "/core" }).ROUTR_HOME).toBe("/core");
+  expect(terminalEnv({ worker: W, carriers: {}, config: { ROUTR_HOME: own } }, { PATH: "/bin", ROUTR_HOME: "/core" }).ROUTR_HOME).toBe(own);
+  // One the lead did not set is not the core's either: the worker's routr looks where its lead's does.
+  expect(terminalEnv({ worker: W, carriers: {}, config: {} }, { PATH: "/bin", ROUTR_HOME: "/core" }).ROUTR_HOME).toBeUndefined();
 
   // Pane: the split that makes the pane carries it, shown as forwarded, never as its path.
   const answer = () => ({ warnings: [], start: { env: {} } }), found = { carriers: {}, withheld: [] };
-  const split = answer(), got = paneEnv({ pane: undefined, found, plan: { A: "1" }, env: lead }, split);
-  expect(got.extraEnv).toEqual({ A: "1", ROUTR_HOME: own, ROUTR_WORKER: "1" });
-  expect([split.start.env, split.warnings]).toEqual([{ ROUTR_HOME: FORWARDED, ROUTR_WORKER: "1" }, []]);
-  expect(splitArgs("right", "/w", {}, { env: got.extraEnv }).slice(-6)).toEqual(["--env", "A=1", "--env", `ROUTR_HOME=${own}`, "--env", "ROUTR_WORKER=1"]);
-  expect(splitArgs("right", "/w", {}, { env: got.extraEnv, shown: true }).slice(-6)).toEqual(["--env", "A=1", "--env", `ROUTR_HOME=${FORWARDED}`, "--env", "ROUTR_WORKER=1"]);
+  const split = answer(), got = paneEnv({ worker: W, pane: undefined, found, plan: { A: "1" }, env: lead }, split);
+  expect(got.extraEnv).toEqual({ A: "1", ROUTR_HOME: own, ...MARK });
+  expect([split.start.env, split.warnings]).toEqual([{ ROUTR_HOME: FORWARDED, ...MARK }, []]);
+  expect(splitArgs("right", "/w", {}, { env: got.extraEnv }).slice(-10)).toEqual(["--env", "A=1", "--env", `ROUTR_HOME=${own}`, ...markArgs(W.name, W.id)]);
+  expect(splitArgs("right", "/w", {}, { env: got.extraEnv, shown: true }).slice(-10)).toEqual(["--env", "A=1", "--env", `ROUTR_HOME=${FORWARDED}`, ...markArgs(W.name, W.id)]);
   // An existing pane keeps its shell's: nothing is passed, and the launch says so once.
-  const kept = answer(), existing = paneEnv({ pane: "w1:p2", found, plan: {}, env: lead }, kept);
+  const kept = answer(), existing = paneEnv({ worker: W, pane: "w1:p2", found, plan: {}, env: lead }, kept);
   expect([existing.extraEnv, kept.start.env, kept.warnings.map(warningCode)]).toEqual([{}, {}, ["routr_home_not_passed"]]);
   expect(JSON.stringify(kept)).not.toContain(own);
   // No ROUTR_HOME to pass or warn about. Only a fresh split gets the marker.
   for (const pane of [undefined, "w1:p2"]) {
-    const none = answer(), marker = pane ? {} : { ROUTR_WORKER: "1" };
-    expect(paneEnv({ pane, found, plan: {}, env: { PATH: "/bin" } }, none).extraEnv).toEqual(marker);
+    const none = answer(), marker = pane ? {} : MARK;
+    expect(paneEnv({ worker: W, pane, found, plan: {}, env: { PATH: "/bin" } }, none).extraEnv).toEqual(marker);
     expect(none).toEqual({ warnings: [], start: { env: marker } });
   }
 });

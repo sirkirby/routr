@@ -2,6 +2,7 @@
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { DEFAULTS } from "../src/setup/config.ts";
+import { expect } from "bun:test";
 // Made by test/setup.mjs, which bunfig.toml preloads for every test file.
 export const SCRATCH = process.env.ROUTR_TEST_SCRATCH;
 if (!SCRATCH) throw new Error("test/setup.mjs did not run: run the tests from the repository root with `bun test`, so bunfig.toml preloads it");
@@ -101,3 +102,10 @@ export function legacySkill(dir, version = "0.4.2") {
     writeFileSync(join(dir, f), f === "SKILL.md" ? `---\nname: routr\nmetadata:\n  version: "${version}"\n---\n` : `# ${f}, as an old routr wrote it\n`);
   }
 }
+
+// What a worker routr starts finds in its shell beside the carriers: that it is one, its name and the id of its
+// record (a dry run names no record yet). `mark`: as launch's answer shows it. `markArgs`: as the split is given it;
+// `run` is the id where the whole command is compared as text, and `runOf` reads it from the split that was made.
+export const mark = (name, run = expect.stringMatching(/^([0-9a-f]{32}|<record id>)$/)) => ({ ROUTR_WORKER: "1", ROUTR_WORKER_NAME: name, ROUTR_WORKER_RUN: run });
+export const markArgs = (name, run) => ["--env", "ROUTR_WORKER=1", "--env", `ROUTR_WORKER_NAME=${name}`, "--env", run ? `ROUTR_WORKER_RUN=${run}` : expect.stringMatching(/^ROUTR_WORKER_RUN=[0-9a-f]{32}$/)];
+export const runOf = (split) => String(split.at(-1)).replace(/^ROUTR_WORKER_RUN=/, "");

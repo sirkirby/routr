@@ -1,13 +1,11 @@
 import { expect } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
 import { claudeSession, participate } from "../../src/teams/claude-session.ts";
-import { recordStore } from "../../src/workers/worker-record.ts";
 import { permitLifetime, permitReserve } from "../../src/teams/permits.ts";
 import { memberReserve } from "../../src/teams/participants.ts";
 import { projectStore } from "../../src/teams/store.ts";
 import { messageKey, submit } from "../../src/teams/mail.ts";
-import { test, alpha, beta, fixture, lead, spec, worker } from "./fixture.mjs";
+import { test, alpha, beta, fixture, lead, spec } from "./fixture.mjs";
 
 const text = "Private question fixture", day = 86400000;
 function setup() {
@@ -50,24 +48,17 @@ test("one resolution survives a verified resume and fresh retry keys without lea
   expect(api.read(alpha, sent.message_id).text).toBe(reply.text);
 });
 
-test("workers only reach their own lead and an isolated reviewer receives no team broadcast", () => {
-  const { api, start, a, b, ask, key } = setup(), s = spec("writer", "1"), blind = spec("review", "2", true), w = worker(s);
+test("a team notice reaches the lead's own workers, a project notice only leads, and no lead writes to another's worker", () => {
+  const { api, start, cleanup, a, ask, key } = setup(), s = spec("writer", "1");
   const id = start(alpha, s);
-  start(alpha, blind);
-  const send = (who, to) => api.message(who, { ...ask, key: key(), to });
-  for (const to of [b, "project", "team", id]) expect(() => send(w, to)).toThrow();
+  const send = (who, to) => api.message(who, { ...ask, request: false, key: key(), to });
   expect(() => send(beta, id)).toThrow();
   expect(send(alpha, "team").recipients.map((r) => r.participant)).toEqual([id]);
-  expect(api.inbox(worker(blind))).toHaveLength(0);
-  const question = send(w, a);
-  expect(api.inbox(alpha)[0].message_id).toBe(question.message_id);
-  api.leave(w);
-  const replacement = spec("writer", "3");
-  start(alpha, replacement);
-  expect(api.inbox(worker(replacement))).toHaveLength(0);
-  api.read(alpha, question.message_id);
-  expect(() => api.message(alpha, { key: key(), reply_to: question.message_id, text: "answer" })).toThrow();
-  expect(send(beta, "project").recipients.map((r) => r.participant)).toEqual([a]); // leads only: not alpha's worker
+  expect(send(beta, "project").recipients.map((r) => r.participant)).toEqual([a]);
+  // A worker that was cleaned up is no one to write to.
+  cleanup(s);
+  expect(() => send(alpha, id)).toThrow();
+  expect(api.roster(alpha).map((m) => m.role)).toEqual(["lead", "lead"]);
 });
 
 test("bad input and an occupied temporary path leave the prior snapshot untouched", () => {
@@ -258,14 +249,3 @@ test("receipt recovery survives the new-key cutoff while the question remains op
   expect(api.cancel(alpha, saved.message_id).recipients[0].withdrawn).toBe(true);
 });
 
-test("a lost worker run is unavailable in the roster, sender receipts and exact retries", () => {
-  const { api, ask, start } = setup(), s = spec("writer", "1");
-  const to = start(alpha, s), action = { ...ask, to };
-  const saved = api.message(alpha, action);
-  expect(saved.recipients[0].delivery).toBe("inbox");
-  writeFileSync(join(recordStore().runDir(s.name), "state.json"), "{}");
-  expect(api.roster(alpha).find(m => m.participant === to).delivery).toBe("unavailable");
-  expect(api.status(alpha, saved.message_id).recipients[0].delivery).toBe("unavailable");
-  expect(api.message(alpha, action).recipients[0].delivery).toBe("unavailable");
-  expect(api.cancel(alpha, saved.message_id).recipients[0].delivery).toBe("unavailable");
-});

@@ -42,9 +42,10 @@ text; only follow-up steps go in `next`.
 
 ## Worker marker
 
-routr sets `ROUTR_WORKER=1` on headless and terminal workers and on new pane shells. Existing panes keep
-their environment. Descendants can inherit the marker, including later commands in a reused shell. Never
-use it to identify a lead or decide who can read a message.
+routr sets `ROUTR_WORKER=1`, with the worker's name in `ROUTR_WORKER_NAME` and its record id in
+`ROUTR_WORKER_RUN`, on headless and terminal workers and on new pane shells. Existing panes keep their
+environment. Descendants can inherit all three, including a worker's own subagents and later commands in a
+reused shell: they reach that worker's team mail as it does. Never use the marker to identify a lead.
 
 ## Trace context
 
@@ -58,9 +59,6 @@ passed (for `BAGGAGE`, what routr sets goes alone). A warning says each. With
 export on, a sampled launch passes its launch span as the parent; an invalid inherited parent starts a new trace
 and drops inherited tracestate. Existing panes keep their own environment; launch says it passed none. Every pane
 routr opens sets all three names, empty for a carrier it does not pass, excluding herdr's stale server context.
-
-After Claude Code `/clear`, `launch_worker` still passes the original server's lead session ID for tracing.
-Use the roster and the worker run to confirm ownership.
 
 On `dispatch`, `subagent` and `launch`, pass `--lead-session <your session id>` when routr cannot read your id from
 the harness environment and you know it. Never invent an id. This joins the lead to its launches in the person's

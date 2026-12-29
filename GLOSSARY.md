@@ -14,7 +14,8 @@ _Avoid_: main agent
 
 **Local team**:
 Sessions working in the same Git project on one host for one user. A participant has a project address for
-correspondence. The address identifies a recipient. Access also requires a verified session.
+correspondence. The address identifies a recipient. Access also requires a verified session for a lead, and for
+a worker the name and record id its launch gave its shell.
 
 **Project announcement**
 A notice addressed to other leads in the local project. It requests no reply.
@@ -25,29 +26,28 @@ it. Launch usually starts it; in a pane it can instead take over an idle agent a
 _Avoid_: agent, subagent (a subagent is what a worker or a lead spawns inside its own harness: it runs on that
 session's subscription and has no ledger row)
 
-**Enrolled worker**:
-A headless worker bound to its lead's local team for one launch run. A verified session is also required
-to read or send team messages.
-
-**Worker reminder**
-A fixed prompt that asks a running enrolled worker to check its inbox when its lead answers a question.
-The answer stays in the inbox. The reminder can take another turn.
+**Team worker**:
+A worker in its lead's local team: one a Claude Code lead's launch started and recorded, in a pane, a tab or
+headless, on any harness. It asks its lead and reads its mail with routr commands, under the name and record
+id launch gave it, until it is cleaned up or its lead quits.
+_Avoid_: enrolled worker
 
 **Peer note**
-A short message between two enrolled workers whose lead has allowed them to contact each other.
+A short message between two team workers whose lead has allowed them to contact each other.
 Their lead can inspect the exchange. Questions that need a decision still go to the lead.
 
 **Worker marker**
 The fixed environment variable `ROUTR_WORKER=1` that tells other tools a process may descend from a worker.
-It identifies no particular worker or lead.
+Beside it, `ROUTR_WORKER_NAME` and `ROUTR_WORKER_RUN` hold the worker's name and record id, which a
+[team worker](#local-team)'s commands go by. None of them identifies a lead.
 
 **Local project**
 A Git checkout and the linked worktrees sharing its common Git directory, under one user's routr state folder.
 A separate clone is a different project even when it has the same origin.
 
 **Participant**
-A lead or direct worker in a local project. Its address belongs to one logical session. A worker's address also
-belongs to one lead and one run. A harness's own subagents stay inside that harness.
+A lead or direct worker in a local project. A lead's address belongs to one logical session. A worker's address
+belongs to one lead and one run, and to no session. A harness's own subagents stay inside that harness.
 
 **Instance**
 The current connection of a participant. A verified resume can replace a lost connection while keeping the address.

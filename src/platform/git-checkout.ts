@@ -25,8 +25,7 @@ export const gitBranch = (cwd: string) => read(cwd, ["symbolic-ref", "--quiet", 
 // one attempt at its first project lookup, and a read stopped then leaves it without team tools while it runs. With
 // the one-second limit, two of these reads were stopped on a 4-core Windows 11 VM running two test suites side
 // by side, where they took up to 1.1 s (2026-12-28). Two seconds fits twice inside the five seconds a harness
-// gives a hook (an enrolled worker's hook reads twice), once inside the three-second ones, and inside the three
-// seconds a status probe waits for a worker's holder, which this read blocks.
+// gives a hook and once inside the three-second ones.
 const PROJECT_READ_MS = 2000;
 
 // A local address must follow the checkout on disk even inside a Git hook. Trace metadata still
@@ -62,10 +61,23 @@ function pointer(file: string, prefix: string) {
   if (realPath(path) !== path) throw new Error("redirected checkout link");
   return path;
 }
-export function stillInProject(cwd: string, project: string) {
+export const stillInProject = (cwd: string, project: string) => placeOf(cwd, project) === "in";
+// Whether a folder is certainly in no Git checkout: nothing above it is one, read from the folders alone. A
+// folder that cannot be read, or that has a checkout above it Git could not describe just now, is not that.
+export function outsideGit(cwd: string) {
+  try {
+    for (let root = realPath(cwd); ; root = dirname(root)) {
+      if (lstatSync(join(root, ".git"), { throwIfNoEntry: false })) return false;
+      if (dirname(root) === root) return true;
+    }
+  } catch { return false; }
+}
+// in: the folder is in that project's checkout. out: it is in another project's, or in none. unknown: it could
+// not be read just now (a folder gone, a checkout half written), which proves neither.
+export function placeOf(cwd: string, project: string): "in" | "out" | "unknown" {
   try {
     let root = realPath(cwd);
-    if (!lstatSync(root).isDirectory()) return false;
+    if (!lstatSync(root).isDirectory()) return "unknown";
     while (true) {
       const marker = join(root, ".git");
       const st = lstatSync(marker, { throwIfNoEntry: false });
@@ -73,12 +85,14 @@ export function stillInProject(cwd: string, project: string) {
         const dir = st.isDirectory() ? marker : pointer(marker, "gitdir: ");
         const link = join(dir, "commondir");
         const common = lstatSync(link, { throwIfNoEntry: false }) ? pointer(link, "") : dir;
-        return projectId(common) === project && lstatSync(join(dir, "HEAD")).isFile() &&
-          lstatSync(join(common, "objects")).isDirectory() && lstatSync(join(common, "refs")).isDirectory();
+        const id = projectId(common);
+        if (!id) return "unknown";
+        if (id !== project) return "out";
+        return lstatSync(join(dir, "HEAD")).isFile() && lstatSync(join(common, "objects")).isDirectory() && lstatSync(join(common, "refs")).isDirectory() ? "in" : "unknown";
       }
       const parent = dirname(root);
-      if (parent === root) return false;
+      if (parent === root) return "out";
       root = parent;
     }
-  } catch { return false; }
+  } catch { return "unknown"; }
 }

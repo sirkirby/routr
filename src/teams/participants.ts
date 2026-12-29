@@ -1,18 +1,21 @@
-// A harness adapter must verify a direct caller at each operation. Neither a roster id nor
-// inherited environment variables are evidence. Only the adapter can attest to a resume.
+// A lead's harness adapter must verify a direct caller at each operation: neither a roster id nor an
+// inherited environment variable is evidence of a lead. Only the adapter can attest to a resume.
+// A worker is the run launch recorded for its lead: its name and that record's id, which launch
+// puts in the worker's environment and every worker command checks against the record.
 import { createHash, randomUUID } from "node:crypto";
 import { fields } from "../platform/fields.ts";
 import { sessionId } from "./session-event.ts";
 import { WORKER_NAME } from "../workers/worker-record.ts";
 
 type Origin = { harness: string; session: string };
-export type Caller = Origin & { instance: string } & ({ role: "lead" } | { role: "worker"; run: string });
-export type Reservation = Origin & { run: string; name: string; isolated: boolean };
-type Launch = "reserved" | "blocked" | "uncertain" | "accepted" | "refused";
-type Worker = { run: string; name: string; owner: string; isolated: boolean; launch: Launch; turn: number; stale?: true; drained?: true; notice: string | null };
+export type Caller = Origin & { instance: string; role: "lead" };
+export type Run = { run: string; name: string };
+type Worker = Run & { owner: string };
 // harness marks a lead whose calls are proven one by one (Codex). A Claude
-// Code session, bound by its process, has none.
-export type Member = { id: string; route?: string; hook?: string; pause?: string; harness?: "codex"; roster?: string; session: string; instance: string | null; retired: string[]; seen: number;
+// Code session, bound by its process, has none. cleared is the session a
+// Claude lead's shell names after /clear, which its member does not take.
+// A worker has no session of its own here: its key is its run.
+export type Member = { id: string; route?: string; hook?: string; pause?: string; harness?: "codex"; roster?: string; cleared?: string; session: string; instance: string | null; retired: string[]; seen: number;
   description: string; status: "open" | "detached" | "conflict" | "ended"; worker: Worker | null };
 export const identifier = (v: unknown): v is string => typeof v === "string" && /^[a-f0-9]{32}$/.test(v);
 export const newId = () => randomUUID().replaceAll("-", "");
@@ -24,110 +27,89 @@ const name = (v: unknown): v is string => typeof v === "string" && WORKER_NAME.t
 const text = (v: unknown): v is string => typeof v === "string" && !!v.trim() && !/[\x00-\x1f\x7f]/.test(v) && Buffer.byteLength(v) <= 512;
 const fingerprint = (...parts: string[]) => createHash("sha256").update(JSON.stringify(parts)).digest("hex");
 const validOrigin = (who: Origin) => text(who.harness) && text(who.session);
-const session = (who: Origin) => {
+export const sessionKey = (who: Origin) => {
   if (!validOrigin(who)) throw new Error("invalid caller");
   const id = who.harness === "codex" && sessionId(who.session) ? who.session.toLowerCase() : who.session;
   return fingerprint(who.harness, id);
 };
-export const sameSession = (member: Member, origin: Origin) => validOrigin(origin) && member.session === session(origin);
+export const sameSession = (member: Member, origin: Origin) => validOrigin(origin) && member.session === sessionKey(origin);
 const instance = (value: string) => {
   if (!text(value)) throw new Error("invalid instance");
   return fingerprint(value);
 };
-// A holder can replace a harness between turns without changing its own
-// generation. The startup hook and both delivery checks use the same proof.
-export function workerInstance(project: string, generation: string, run: string, session: string, pid: number) {
-  return createHash("sha256").update(JSON.stringify([project, generation, run, session, pid])).digest("hex");
-}
-export function matchesWorker(m: Member, project: string, generation: string | undefined, session: string, pid: number | null | undefined) {
-  return !!m.route && !!m.worker && !!generation && pid != null && Number.isSafeInteger(pid) && pid > 1 &&
-    m.instance === instance(workerInstance(project, generation, m.worker.run, session, pid));
-}
 const unique = (values: string[]) => new Set(values).size === values.length;
+const runKey = (run: string) => fingerprint("run", run);
 function validMember(value: unknown): value is Member {
   const m = fields(value), w = fields(m.worker);
-  if (Object.hasOwn(m, "route") && (!digest(m.route) || m.status === "ended" || m.worker !== null && !m.instance)) return false;
+  if (m.worker !== null) return exact(m, ["id", "session", "instance", "retired", "seen", "description", "status", "worker"]) &&
+    exact(w, ["run", "name", "owner"]) && identifier(m.id) && identifier(w.run) && name(w.name) && identifier(w.owner) &&
+    m.session === runKey(w.run) && m.instance === null && Array.isArray(m.retired) && !m.retired.length &&
+    timestamp(m.seen) && m.description === "" && (m.status === "open" || m.status === "ended");
+  if (Object.hasOwn(m, "route") && (!digest(m.route) || m.status === "ended")) return false;
   // A Claude lead keeps its server route. After /clear only the current
   // hook route can approve a call. A paused address never accepts calls.
-  const lead = m.worker === null && !m.harness && digest(m.route) && (m.status === "open" || m.status === "detached");
+  const lead = !m.harness && digest(m.route) && (m.status === "open" || m.status === "detached");
   if (Object.hasOwn(m, "hook") && (!lead || !digest(m.hook) || m.hook === m.route)) return false;
-  if (Object.hasOwn(m, "pause") && (!lead || m.status !== "detached" || m.pause !== "exit" && !digest(m.pause))) return false;
-  if (Object.hasOwn(m, "roster") && (m.worker !== null || !digest(m.roster))) return false;
+  if (Object.hasOwn(m, "cleared") && (!m.hook || !digest(m.cleared) || m.cleared === m.session)) return false;
+  if (Object.hasOwn(m, "pause") && (!lead || m.status !== "detached" || !digest(m.pause))) return false;
+  if (Object.hasOwn(m, "roster") && !digest(m.roster)) return false;
   // Keep the marker after retirement: a Codex lead never owned a worker.
-  if (Object.hasOwn(m, "harness") && (m.harness !== "codex" || m.worker !== null || !m.route && m.status !== "ended")) return false;
-  return exact(m, ["id", ...(m.hook ? ["hook"] : []), ...(m.pause ? ["pause"] : []), ...(m.route ? ["route"] : []), ...(m.harness ? ["harness"] : []), ...(m.roster ? ["roster"] : []), "session", "instance", "retired", "seen", "description", "status", "worker"]) &&
-    identifier(m.id) && digest(m.session) && (digest(m.instance) || m.instance === null && m.worker !== null) &&
-    Array.isArray(m.retired) && m.retired.every(digest) && unique(m.retired) && (m.instance === null || !m.retired.includes(m.instance)) &&
-    timestamp(m.seen) && description(m.description) && (m.status === "open" || m.status === "detached" && digest(m.route) || m.status === "conflict" || m.status === "ended") &&
-    (m.worker === null || exact(w, ["run", "name", "owner", "isolated", "launch", "turn", "notice",
-      ...(w.stale === true ? ["stale"] : []), ...(w.drained === true && m.status === "ended" ? ["drained"] : [])]) && identifier(w.run) && name(w.name) &&
-      identifier(w.owner) && timestamp(w.turn) && (w.notice === null || typeof w.notice === "string" && /^\d+:(failed|stopped|no_task|lost)$/.test(w.notice)) &&
-      typeof w.isolated === "boolean" && typeof w.launch === "string" &&
-      ["reserved", "blocked", "uncertain", "accepted", "refused"].includes(w.launch) && (w.launch !== "refused" || m.status === "ended"));
+  if (Object.hasOwn(m, "harness") && (m.harness !== "codex" || !m.route && m.status !== "ended")) return false;
+  return exact(m, ["id", ...(m.hook ? ["hook"] : []), ...(m.cleared ? ["cleared"] : []), ...(m.pause ? ["pause"] : []), ...(m.route ? ["route"] : []), ...(m.harness ? ["harness"] : []), ...(m.roster ? ["roster"] : []), "session", "instance", "retired", "seen", "description", "status", "worker"]) &&
+    identifier(m.id) && digest(m.session) && digest(m.instance) &&
+    Array.isArray(m.retired) && m.retired.every(digest) && unique(m.retired) && !m.retired.includes(m.instance) &&
+    timestamp(m.seen) && description(m.description) && (m.status === "open" || m.status === "detached" && digest(m.route) || m.status === "conflict" || m.status === "ended");
 }
 export function validMembers(value: unknown): value is Member[] {
   if (!Array.isArray(value) || !value.every(validMember)) return false;
   const leads = new Set(value.filter((m) => !m.worker && !m.harness).map((m) => m.id));
   return unique(value.flatMap(m => m.route ? m.hook ? [m.route, m.hook] : [m.route] : [])) && unique(value.map((m) => m.session)) && unique(value.map((m) => m.id)) &&
-    unique(value.flatMap((m) => m.worker ? [m.worker.run] : [])) &&
     unique(value.flatMap((m) => m.worker && m.status !== "ended" ? [m.worker.name] : [])) &&
     value.every((m) => !m.worker || leads.has(m.worker.owner));
 }
 
-// Once admitted, a reservation can still join, change launch state and
-// report its final turn. Account for growth relative to the current values
-// so publishing those changes spends the reserved bytes only once.
+// A member's later changes have to be publishable into a full snapshot: a
+// longer status, a later time, and for a Claude lead the routes a /clear adds.
 const digits = String(Number.MAX_SAFE_INTEGER).length;
-const noticeSize = JSON.stringify(Number.MAX_SAFE_INTEGER + ":stopped").length;
 // Even the first verified replacement may need to archive its predecessor
 // immediately. Later batches replace that fixed-size pointer in place.
 const archiveSize = Buffer.byteLength(',"archive":"' + "0".repeat(64) + '"');
 export function memberReserve(members: Member[], archive?: string, { clear = true } = {}) {
   let bytes = archive ? 0 : archiveSize;
   for (const m of members) {
-    if (m.status !== "ended") {
-      bytes += "conflict".length - m.status.length + digits - String(m.seen).length;
-      if (clear && m.route && !m.worker && !m.harness) {
-        if (!m.hook) bytes += ',"hook":""'.length + 64;
-        bytes += m.pause ? 64 - m.pause.length : ',"pause":""'.length + 64;
-      }
-      if (m.worker && !m.route) bytes += ',"route":""'.length + 64;
-      if (m.instance === null) bytes += JSON.stringify("0".repeat(64)).length - "null".length;
+    if (m.status === "ended") continue;
+    bytes += "conflict".length - m.status.length + digits - String(m.seen).length;
+    if (clear && m.route && !m.worker && !m.harness) {
+      if (!m.hook) bytes += ',"hook":""'.length + 64;
+      if (!m.cleared) bytes += ',"cleared":""'.length + 64;
+      bytes += m.pause ? 64 - m.pause.length : ',"pause":""'.length + 64;
     }
-    const w = m.worker;
-    if (!w || w.drained || m.status === "ended" && w.launch !== "accepted") continue;
-    bytes += "uncertain".length - w.launch.length + digits - String(w.turn).length;
-    bytes += Math.max(0, noticeSize - JSON.stringify(w.notice).length);
-    if (!w.stale) bytes += ',"stale":true'.length;
-    bytes += ',"drained":true'.length;
   }
   return bytes;
 }
 
 function find(members: Member[], who: Caller) {
-  if (!exact(fields(who), ["session", "instance", "role", "harness", ...(who.role === "worker" ? ["run"] : [])])) throw new Error("invalid caller");
-  const key = session(who), m = members.find((p) => p.session === key);
-  if (who.role === "lead" ? m?.worker : who.role !== "worker" || !identifier(who.run) || m?.worker?.run !== who.run)
-    throw new Error("unverified role");
+  if (!exact(fields(who), ["session", "instance", "role", "harness"]) || who.role !== "lead") throw new Error("invalid caller");
+  const key = sessionKey(who), m = members.find((p) => p.session === key);
+  if (m?.worker) throw new Error("unverified role");
   return m;
 }
 const fresh = (key: string, worker: Worker | null): Member => ({
   id: newId(), session: key, instance: null, retired: [], seen: 0, description: "", status: "open", worker,
 });
 export type Archived = (...keys: string[]) => boolean;
-export const retiredSession = (origin: Origin, archived: Archived) => archived(session(origin));
+export const retiredSession = (origin: Origin, archived: Archived) => archived(sessionKey(origin));
 const retiredInstance = (m: Member, value: string) => fingerprint("instance", m.session, value);
-const retiredRun = (run: string) => fingerprint("run", run);
 
 // Batch old identities. Never remove an owner still needed by a retained
-// worker, a participant referenced by mail or progress that can still drain.
+// worker, or a participant referenced by mail that can still drain.
 export function takeRetired(s: { members: Member[] }, referenced: Set<string>, minimum: number) {
   const ended = new Set(s.members.filter(m => m.status === "ended").map(m => m.id));
   const remove = new Set<string>();
   for (const m of s.members) {
     const w = m.worker;
     if (!w) continue;
-    if (ended.has(m.id) && !referenced.has(m.id) && (ended.has(w.owner) || w.launch === "refused" || w.drained)) remove.add(m.id);
+    if (ended.has(m.id) && !referenced.has(m.id)) remove.add(m.id);
     else referenced.add(w.owner);
   }
   for (const m of s.members) if (!m.worker && ended.has(m.id) && !referenced.has(m.id)) remove.add(m.id);
@@ -136,7 +118,6 @@ export function takeRetired(s: { members: Member[] }, referenced: Set<string>, m
   s.members = s.members.filter(m => {
     if (remove.has(m.id)) {
       keys.push(m.session);
-      if (m.worker) keys.push(retiredRun(m.worker.run));
       return false;
     }
     for (const id of m.retired) keys.push(retiredInstance(m, id));
@@ -149,7 +130,7 @@ export function takeRetired(s: { members: Member[] }, referenced: Set<string>, m
 // An end may precede both children. Retain that session in the same
 // retirement history as a joined lead, without disturbing another binding.
 export function endRoute(members: Member[], origin: Origin, route: string, archived: Archived) {
-  const key = session(origin), prior = members.find(m => m.session === key);
+  const key = sessionKey(origin), prior = members.find(m => m.session === key);
   if (prior) {
     if (prior.route === route) end(members, prior);
   } else if (!archived(key)) {
@@ -179,7 +160,7 @@ export function join(members: Member[], who: Caller, now: number, previous: stri
   if (m?.harness) throw new Error("codex session");
   if (!m) {
     if (previous !== undefined || retiredSession(who, archived)) throw new Error("unknown session");
-    m = fresh(session(who), null);
+    m = fresh(sessionKey(who), null);
     members.push(m);
   }
   if (m.status === "ended" || m.retired.includes(next) || m.instance !== null && next !== m.instance && archived(retiredInstance(m, next))) throw new Error("retired");
@@ -198,35 +179,16 @@ export function join(members: Member[], who: Caller, now: number, previous: stri
   }
   m.instance = next;
   m.seen = now;
-  return { state: m.worker && m.worker.launch !== "accepted" ? "pending" as const : "joined" as const, participant: m.id };
+  return { state: "joined" as const, participant: m.id };
 }
 
 // Claude's server keeps its original route when /clear replaces the hook.
 export const approvalRoute = (m: Member) => m.hook ?? m.route;
 
-function matchingInstance(members: Member[], who: Caller, now: number) {
-  const m = find(members, who);
-  if (!m || m.instance !== instance(who.instance)) throw new Error("inactive");
-  if (now < m.seen) throw new Error("clock changed");
-  return m;
-}
-export function boundInstance(members: Member[], who: Caller, now: number) {
-  const m = matchingInstance(members, who, now);
-  if (m.status !== "open") throw new Error("inactive");
-  return m;
-}
-// Reporting a launch already reserved by this server grants no new work.
-// Never refresh the deadline of a paused address.
-export function settlementOwner(members: Member[], who: Caller, now: number) {
-  const m = matchingInstance(members, who, now);
-  if (who.role !== "lead") throw new Error("inactive");
-  if (m.status === "open") m.seen = now;
-  else if (m.status !== "detached" || !m.pause) throw new Error("inactive");
-  return m;
-}
 export function active(members: Member[], who: Caller, now: number) {
-  const m = boundInstance(members, who, now);
-  if (m.worker && m.worker.launch !== "accepted") throw new Error("inactive");
+  const m = find(members, who);
+  if (!m || m.instance !== instance(who.instance) || m.status !== "open") throw new Error("inactive");
+  if (now < m.seen) throw new Error("clock changed");
   return m;
 }
 export function current(members: Member[], who: Caller, now: number) {
@@ -238,50 +200,48 @@ export function describe(me: Member, value: string) {
   if (!description(value)) throw new Error("invalid description");
   me.description = value;
 }
-// Keep an existing worker’s inbox usable briefly after a lead exits.
-// Only the original MCP connection may bridge a clear in the same process.
-export const exitGrace = 10 * 60_000;
+// A /clear pauses a Claude lead's address until its next session starts in
+// the same process. One that has not come within this time never will.
+export const clearGrace = 10_000;
 export function expirePaused(members: Member[], now: number) {
-  for (const m of members) if (m.pause && (now < m.seen || now - m.seen >= exitGrace)) end(members, m);
+  for (const m of members) if (m.pause && (now < m.seen || now - m.seen >= clearGrace)) end(members, m);
 }
+// A lead that ends takes its workers out of the team with it.
 export function end(members: Member[], me: Member) {
   for (const m of members) if (m === me || m.worker?.owner === me.id) {
     delete m.route;
     delete m.hook;
+    delete m.cleared;
     delete m.pause;
     delete m.roster;
     m.status = "ended";
     m.description = "";
   }
 }
-export function reserve(members: Member[], me: Member, spec: Reservation, archived: Archived) {
-  if (me.worker || me.harness || !identifier(spec.run) || !name(spec.name) || typeof spec.isolated !== "boolean") throw new Error("invalid reservation");
-  const key = session(spec), prior = members.find((m) => m.worker?.run === spec.run);
-  if (prior?.worker && prior.worker.owner === me.id && prior.session === key && prior.worker.name === spec.name &&
-    prior.worker.isolated === spec.isolated && prior.status === "open" && prior.worker.launch === "reserved") return prior.id;
-  if (archived(key, retiredRun(spec.run))) throw new Error("retired");
-  // The caller has verified this new record under the name lock. Only an
-  // accepted predecessor can be superseded without launch reconciliation.
-  const previous = members.find((m) => m.status !== "ended" && m.worker?.name === spec.name);
-  if (previous?.worker?.launch === "accepted" && previous.worker.run !== spec.run) end(members, previous);
-  if (members.some((m) => m.session === key || m.worker?.run === spec.run || m.status !== "ended" && m.worker?.name === spec.name))
-    throw new Error("already reserved");
-  const m = fresh(key, { owner: me.id, run: spec.run, name: spec.name, isolated: spec.isolated, launch: "reserved", turn: 0, notice: null });
+// The worker a lead's launch left a record of. A name is free again only once the
+// worker that had it is cleaned up, so an open member with this name is of a run that has gone.
+export function enrol(members: Member[], me: Member, spec: Run, now: number, archived: Archived) {
+  if (me.worker || me.harness || me.status !== "open" || !identifier(spec.run) || !name(spec.name)) throw new Error("invalid worker");
+  const key = runKey(spec.run), prior = members.find((m) => m.session === key);
+  if (prior) {
+    if (prior.worker?.owner !== me.id || prior.worker.name !== spec.name) throw new Error("retired");
+    // Ended while its record was away (a second launch into its pane replaces it, and a lead operation in
+    // between sees none): launch enrols only a worker whose record stands, so it is back, under its address.
+    if (prior.status === "ended") {
+      for (const m of members) if (m !== prior && m.status !== "ended" && m.worker?.name === spec.name) end(members, m);
+      prior.status = "open"; prior.seen = now;
+    }
+    return prior.id;
+  }
+  if (archived(key)) throw new Error("retired");
+  for (const m of members) if (m.status !== "ended" && m.worker?.name === spec.name) end(members, m);
+  const m = { ...fresh(key, { owner: me.id, ...spec }), seen: now };
   members.push(m);
   return m.id;
 }
-export function reportLaunch(members: Member[], me: Member, run: string, result: Exclude<Launch, "reserved">, reconciled = false) {
-  const m = members.find((p) => p.worker?.run === run);
-  if (!m?.worker || m.worker.owner !== me.id || me.worker) throw new Error("unknown run");
-  const prior = m.worker.launch;
-  if (!["accepted", "refused", "blocked", "uncertain"].includes(result)) throw new Error("invalid outcome");
-  if (prior === result) return;
-  if (m.status === "ended" || prior === "accepted" || prior === "uncertain" && reconciled !== true || result === "blocked" && prior !== "reserved")
-    throw new Error("launch unresolved");
-  m.worker.launch = result;
-  if (result === "refused") end(members, m);
-}
-export const reachable = (m: Member) => m.status === "open" && !!m.instance && (!m.worker || m.worker.launch === "accepted");
+export const workerOf = (members: Member[], spec: Run) =>
+  members.find((m) => m.status === "open" && m.worker?.run === spec.run && m.worker.name === spec.name);
+export const reachable = (m: Member) => m.status === "open" && (!!m.worker || !!m.instance);
 export const defaultLease = 120_000;
 function contact(m: Member, now: number, lease: number, live: boolean) {
   return {
@@ -300,15 +260,16 @@ export function projectLeads(members: Member[], me: Member, now: number, lease =
   return { leads, roster_key: fingerprint(me.id, JSON.stringify(leads)) };
 }
 
-export function roster(members: Member[], me: Member, now: number, lease: number, available: (m: Member) => boolean, peer: (m: Member) => boolean) {
-  return members.filter((m) => m.status !== "ended" && (m === me || (me.worker ? me.worker.owner === m.id || peer(m) :
-    !m.worker || m.worker.owner === me.id))).map((m) => {
+// What a worker is doing is the worker commands' to say: here only whether its mail can reach it.
+export function roster(members: Member[], me: Member, now: number, lease: number, available: (m: Member) => boolean) {
+  if (me.worker) throw new Error("lead required");
+  return members.filter((m) => m.status !== "ended" && (m === me || !m.worker || m.worker.owner === me.id)).map((m) => {
     const live = reachable(m) && available(m);
     return {
       participant: m.id, role: m.worker ? "worker" : "lead", description: m.description,
-      ...(m.worker ? { run: m.worker.run, name: m.worker.name } : {}),
-      last_seen: m.instance ? m.seen : null,
-      ...contact(m, now, lease, live),
+      ...(m.worker ? { name: m.worker.name } : {}),
+      last_seen: m.worker ? null : m.seen,
+      ...(m.worker ? { presence: "unknown", delivery: live ? "inbox" : "unavailable" } : contact(m, now, lease, live)),
     };
   });
 }

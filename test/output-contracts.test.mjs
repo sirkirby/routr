@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { delimiter, dirname, join } from "node:path";
 import { adviseCommand, checkCommand, cleanup, contract, launch, recordCommand, usageCommand } from "./contract.mjs";
-import { ans, cfg, cliEnv, fakeExecutable, herdrOK, live, scratch, SCRIPT, shellInfo } from "./helpers.mjs";
+import { ans, cfg, cliEnv, fakeExecutable, herdrOK, live, mark, markArgs, scratch, SCRIPT, shellInfo } from "./helpers.mjs";
 import { DASH_PAGE } from "../src/views/dash.ts";
 import { briefSha, read, shareRows } from "../src/ledger/ledger.ts";
 import { telemetryRows } from "../src/observability/telemetry.ts";
@@ -442,13 +442,15 @@ else if (a.join(' ') === 'usage --json') {
   // A pane launch splits: the real split argv carries the carriers, exactly; the output shows only their names.
   // Stop at a shell question immediately after the split.
   const splitLaunch = invoke("launch", [...base, "--cwd", f.dir, "--direction", "right"], "split").r;
-  expect(splitLaunch.start.env).toEqual({ TRACEPARENT: "<forwarded>", TRACESTATE: "<forwarded>", BAGGAGE: "<forwarded>", ROUTR_WORKER: "1" });
+  expect(splitLaunch.start.env).toEqual({ TRACEPARENT: "<forwarded>", TRACESTATE: "<forwarded>", BAGGAGE: "<forwarded>", ...mark("worker") });
   const named = { ...CARRIED, BAGGAGE: `gen_ai.conversation.id=${LEAD},gen_ai.agent.name=worker,${CARRIED.BAGGAGE}` };
-  expect(JSON.parse(readFileSync(split, "utf8")).slice(-8)).toEqual(Object.entries({ ...named, ROUTR_WORKER: "1" }).flatMap(([k, v]) => ["--env", `${k}=${v}`]));
+  expect(JSON.parse(readFileSync(split, "utf8")).slice(-12)).toEqual([...Object.entries(named).flatMap(([k, v]) => ["--env", `${k}=${v}`]), ...markArgs("worker")]);
   const rows = read(f.ledger);
   for (const value of [readFileSync(f.ledger, "utf8"), JSON.stringify(telemetryRows(rows, "local-test"))]) { expect(value).not.toContain(MARK); expect(value).not.toContain(CARRIER_MARK); expect(value).not.toMatch(MEMBER); }
   // The worker commands, with no worker of that name: what they say about one that is not there.
   invoke("workers"); invoke("wait", ["--name", "nobody", "--timeout", "0"]); invoke("send", ["--name", "nobody", "--kind", "other", "--task", MARK]); invoke("stop", ["--name", "nobody"]);
+  // A worker's own mail commands, in a shell that is no team worker's: they say so, with nothing of the question.
+  for (const [command, args] of [["ask", ["--question-file", f.task]], ["mail", []]]) expect(invoke(command, args).r).toMatchObject({ ok: false, state: "failed", error: expect.stringContaining("no team lead") });
   expect([...invoked].sort()).toEqual(Object.keys(COMMANDS).filter((n) => COMMANDS[n].contract).sort());
 }, 60000); // dozens of CLI runs: the Windows CI job takes about 5 s, past bun's default limit
 

@@ -25,7 +25,7 @@ import { fileStore, memoryStore, usageReaders, usageReadings } from "../../src/u
 import { claudeProjectFolders, failedUsage, readClaude, summarize } from "../../src/usage/usage.ts";
 import { launch } from "../contract.mjs";
 import { install } from "../fixtures/otel-signals.mjs";
-import { cliEnv, fakeExecutable, row, scratch, SCRIPT } from "../helpers.mjs";
+import { cliEnv, fakeExecutable, mark, row, scratch, SCRIPT } from "../helpers.mjs";
 
 const T = 1_800_000_000;
 // The accounts' folders, as the config reads them: full paths, which on Windows carry a drive.
@@ -165,11 +165,11 @@ test("two and three accounts under one harness work from entry alone: config, si
   expect(rankSubscriptions("standard", rows, config).ranked.map((r) => [r.subscription, r.usable])).toEqual([["testy-b", 0.7], ["testy-home", 0.35], ["testy", 0.2]]);
   const dryB = await launch(["--subscription", "testy-b", "--name", "tb", ...taskFiles().flags, "--direction", "right", "--dry-run"], { env: { HERDR_ENV: "1" }, settings: () => ({ config }) });
   expect(dryB.ok).toBe(true);
-  expect(dryB.start.env).toEqual({ TESTY_HOME: "<forwarded>", BAGGAGE: "<forwarded>", ROUTR_WORKER: "1" });
+  expect(dryB.start.env).toEqual({ TESTY_HOME: "<forwarded>", BAGGAGE: "<forwarded>", ...mark("tb") });
   expect(dryB.would_run.find((c) => c.includes("pane run"))).toContain("TESTY_HOME=");
   const dryHome = await launch(["--subscription", "testy-home", "--name", "th", ...taskFiles().flags, "--direction", "right", "--dry-run"], { env: { HERDR_ENV: "1" }, settings: () => ({ config }) });
   expect(dryHome.ok).toBe(true);
-  expect(dryHome.start.env).toEqual({ TESTY_HOME: null, BAGGAGE: "<forwarded>", ROUTR_WORKER: "1" });
+  expect(dryHome.start.env).toEqual({ TESTY_HOME: null, BAGGAGE: "<forwarded>", ...mark("th") });
   expect(dryHome.would_run.find((c) => c.includes("pane split"))).not.toContain("TESTY_HOME");
   expect(dryHome.would_run.some((c) => c.includes("pane run") && c.includes(SHELLS[SHELL].unset("TESTY_HOME")))).toBe(true);
 }));
@@ -304,8 +304,8 @@ test("Claude Code and Codex read an account with its folder: its variables, its 
 });
 
 test("a worker account overrides the caller's folder regardless of casing on Windows", () => {
-  const win = (account) => terminalEnv({ carriers: {}, config: {}, account }, { Path: "C:\\bin", Testy_Home: "C:\\caller" }, { platform: "win32" });
-  expect([win({ TESTY_HOME: "C:\\acct\\b" }), win({ TESTY_HOME: null }), win({})]).toEqual([{ ROUTR_WORKER: "1", Path: "C:\\bin", TESTY_HOME: "C:\\acct\\b" }, { ROUTR_WORKER: "1", Path: "C:\\bin" }, { ROUTR_WORKER: "1", Path: "C:\\bin", Testy_Home: "C:\\caller" }]);
+  const win = (account) => terminalEnv({ worker: { name: "w1", id: "1".repeat(32) }, carriers: {}, config: {}, account }, { Path: "C:\\bin", Testy_Home: "C:\\caller" }, { platform: "win32" });
+  expect([win({ TESTY_HOME: "C:\\acct\\b" }), win({ TESTY_HOME: null }), win({})]).toEqual([{ ...mark("w1", "1".repeat(32)), Path: "C:\\bin", TESTY_HOME: "C:\\acct\\b" }, { ...mark("w1", "1".repeat(32)), Path: "C:\\bin" }, { ...mark("w1", "1".repeat(32)), Path: "C:\\bin", Testy_Home: "C:\\caller" }]);
 });
 
 test("launch --subscription takes the account's name: a pane routr splits is given its folder, or has the variable dropped in its shell, and an existing pane is refused", async () => {
@@ -313,12 +313,12 @@ test("launch --subscription takes the account's name: a pane routr splits is giv
   const settings = () => ({ config, notes: [] }), t = taskFiles();
   const go = async (kind, more = [], shellName) => { const f = fakeHerdr(t.dir, "testy", shellName); const r = await launch(["--subscription", kind, "--name", "p1", ...t.flags, ...more], { env: { HERDR_ENV: "1" }, settings, run: f.run, now: f.now, sleep: f.sleep, home: scratch("accounts-history") }); return { r, f }; };
   const b = await go("testy-b", ["--direction", "right"]);
-  expect([b.r.ok, b.r.state, b.r.kind, b.r.start.env, b.r.headline]).toEqual([true, "prompted", "testy", { TESTY_HOME: "<forwarded>", BAGGAGE: "<forwarded>", ROUTR_WORKER: "1" }, "routr: p1 (testy-b) took its task in pane w1:p2"]);
+  expect([b.r.ok, b.r.state, b.r.kind, b.r.start.env, b.r.headline]).toEqual([true, "prompted", "testy", { TESTY_HOME: "<forwarded>", BAGGAGE: "<forwarded>", ...mark("p1") }, "routr: p1 (testy-b) took its task in pane w1:p2"]);
   expect(b.r.next.find((n) => n.template?.startsWith("routr record")).template).toContain(`--launch ${b.r.launch_id}`);
   const tree = await go("testy-b", ["--worktree", "wt-b"]);
   expect([tree.r.state, tree.f.text()]).toEqual(["prompted", expect.arrayContaining([`pane run w1:p2 ${SHELLS[SHELL].set("TESTY_HOME", B)}`])]);
   const homeLaunch = await go("testy-home", ["--direction", "right"]);
-  expect(homeLaunch.r.start.env).toEqual({ TESTY_HOME: null, BAGGAGE: "<forwarded>", ROUTR_WORKER: "1" });
+  expect(homeLaunch.r.start.env).toEqual({ TESTY_HOME: null, BAGGAGE: "<forwarded>", ...mark("p1") });
   expect(homeLaunch.f.calls.find((a) => a[1] === "split")).not.toContain("TESTY_HOME");
   expect(homeLaunch.f.text().some((c) => c.includes("pane run") && c.includes(SHELLS[SHELL].unset("TESTY_HOME")))).toBe(true);
   expect(homeLaunch.r.steps).toContainEqual({ step: "unset_env", ok: true, detail: `Removed TESTY_HOME from the pane's ${SHELL} shell` });
@@ -566,10 +566,10 @@ test("in the Herdr app, the worker's record keeps its account, and its runner st
     const code = await runWorker(dir, w.id, { env: { ...process.env, TESTY_HOME: "/core/testy" }, say: () => {}, on: () => {}, begin: (cmd, args, opts, seams) => start(cmd, ["whoami"], { ...opts, stdio: "ignore" }, seams) });
     seen[name].ran = [code, started().map((s) => s.dir)];
   }
-  expect(seen.tb).toEqual({ start: { TESTY_HOME: "<forwarded>", BAGGAGE: "<forwarded>", ROUTR_WORKER: "1" }, subscription: "testy-b", config_dir: B, default_folder: false, ran: [0, [B]] });
-  expect(seen.th).toEqual({ start: { TESTY_HOME: null, BAGGAGE: "<forwarded>", ROUTR_WORKER: "1" }, subscription: "testy-home", config_dir: join(home(), ".testy"), default_folder: true, ran: [0, [null]] });
+  expect(seen.tb).toEqual({ start: { TESTY_HOME: "<forwarded>", BAGGAGE: "<forwarded>", ...mark("tb") }, subscription: "testy-b", config_dir: B, default_folder: false, ran: [0, [B]] });
+  expect(seen.th).toEqual({ start: { TESTY_HOME: null, BAGGAGE: "<forwarded>", ...mark("th") }, subscription: "testy-home", config_dir: join(home(), ".testy"), default_folder: true, ran: [0, [null]] });
   // A harness's own entry beside extra accounts: the folder the caller's environment named, not the core's.
-  expect(seen.tp).toEqual({ start: { TESTY_HOME: "<forwarded>", BAGGAGE: "<forwarded>", ROUTR_WORKER: "1" }, subscription: "testy", config_dir: resolve("/caller/testy"), default_folder: false, ran: [0, [resolve("/caller/testy")]] }); // on Windows, with its drive
+  expect(seen.tp).toEqual({ start: { TESTY_HOME: "<forwarded>", BAGGAGE: "<forwarded>", ...mark("tp") }, subscription: "testy", config_dir: resolve("/caller/testy"), default_folder: false, ran: [0, [resolve("/caller/testy")]] }); // on Windows, with its drive
   const file = join(at.th[0], "worker.json"), data = readFileSync(file, "utf8");
   writeFileSync(file, JSON.stringify({ ...JSON.parse(data), default_folder: "true" }));
   const failures = [];

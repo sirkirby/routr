@@ -37,7 +37,7 @@ differs:
   answer. Ask the user about Kiro's trust-all-tools warning (`needs_input.note`). Keep following the same worker
   after the answer, since it has its task.
 - **Wait with `routr wait --name <name>`** (its `--timeout` is as `headless.md` says: `110s`, `50m`). It asks hc for status and returns when the worker's status leaves
-  `working`, when hc's turn counter goes up, or when its terminal finishes, disappears or cannot be read. A turn has no
+  `working`, when hc's turn counter goes up, when a team worker asks you a question (`questions`), or when its terminal finishes, disappears or cannot be read. A turn has no
   report file: follow `next` and read it with `hc read <t> --lines 200`. Right after `routr send`, wait keeps waiting
   through an idle reading for the turn that send started. A worker at a question, one hc reports `blocked` or one that
   core confirms has run silently for 20 seconds, comes back as `needs_input`, "needs input":

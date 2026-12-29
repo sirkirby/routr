@@ -53,9 +53,9 @@ test("independent leads can find each other, coordinate a change and privately r
   const sent = await a.use("message", args);
   expect(sent.recipients.map(r => r.participant)).toEqual([to]);
   const id = { message_id: sent.message_id };
-  expect((await b.use("progress")).messages.map(m => m.message_id)).toEqual([id.message_id]);
-  expect(await b.use("progress")).toEqual({ workers: [], messages: [] });
-  expect(await c.use("progress")).toEqual({ workers: [], messages: [] });
+  expect((await b.use("wait")).messages.map(m => m.message_id)).toEqual([id.message_id]);
+  expect(await b.use("wait")).toEqual({ messages: [] });
+  expect(await c.use("wait")).toEqual({ messages: [] });
   expect(await a.use("read", id)).toBeUndefined();
   expect(await c.use("read", id)).toBeUndefined();
   expect(await c.use("ack", id)).toBeUndefined();
@@ -122,42 +122,28 @@ test("senders can distinguish an outstanding question from an unavailable recipi
   expect((await a.use("cancel", { message_id })).recipients[0].withdrawn).toBe(true);
 });
 
-test("a scoped progress check follows a lead joining and addresses mail even without selected workers", async () => {
+test("a wait follows a lead joining and reports new mail once, without its text", async () => {
   const lead = await project(), a = await lead();
-  const first = await a.use("progress", { runs: [], roster_key: null });
+  const first = await a.use("wait", { roster_key: null });
   expect(first.leads).toEqual([]);
-  expect(first.selection.runs).toEqual([]);
   const b = await lead("linked");
   await b.use("describe", { description: "Release coordination" });
-  const changed = await a.use("progress", first.selection);
+  const changed = await a.use("wait", first.selection);
   expect(changed.leads.map(m => m.description)).toEqual(["Release coordination"]);
   expect(changed.selection.roster_key).not.toBe(first.selection.roster_key);
   const { participant } = await a.use("roster");
-  const watching = a.use("progress", { ...changed.selection, timeout_ms: 3000 });
+  const watching = a.use("wait", { ...changed.selection, timeout_ms: 3000 });
   const letter = await b.use("message", { to: participant, request: true, key: (await b.use("roster")).key, text: "Ready?" });
   const next = await watching;
   expect(next.selection).toEqual(changed.selection);
   expect(next.messages.map(m => m.message_id)).toEqual([letter.message_id]);
-  expect(next.workers).toEqual([]);
   expect(next.leads).toBeUndefined();
   expect(JSON.stringify(next)).not.toContain("Ready?");
   expect((await a.use("inbox"))[0].read).toBe(false);
-  expect((await a.use("progress", next.selection)).messages).toEqual([]);
-});
-
-test("scope and wait length are bound to the approval and a missing run stays stale", async () => {
-  const lead = await project(), a = await lead(), run = "1".repeat(32);
-  for (const args of [{ timeout_ms: -1 }, { timeout_ms: 5001 }, { timeout_ms: 0.5 }, { runs: null },
-    { runs: ["name"] }, { runs: [run, run] }, { roster_key: "wrong" }, { owner: run }])
-    expect(await a.approve("progress", args)).toBeUndefined();
-  const args = { runs: [run], timeout_ms: 1, roster_key: null };
-  const approved = await a.approve("progress", args);
-  expect(approved.callId).toBeString();
-  expect(await a.invoke("progress", { ...approved, runs: [] })).toBeUndefined();
-  expect(await a.invoke("progress", approved)).toBeUndefined();
-  const observed = await a.use("progress", args);
-  expect(observed.workers).toEqual([{ run, state: "stale", notice: false, turns: [] }]);
-  expect(observed.selection.runs).toEqual([run]);
+  expect((await a.use("wait", next.selection)).messages).toEqual([]);
+  // What a wait may be asked is fixed: nothing else is approved.
+  for (const args of [{ timeout_ms: -1 }, { timeout_ms: 5001 }, { timeout_ms: 0.5 }, { roster_key: "wrong" }, { runs: [] }])
+    expect(await a.approve("wait", args)).toBeUndefined();
 });
 
 test("a session that stops qualifying during a wait leaves the next presentation for the lead", async () => {
@@ -165,26 +151,26 @@ test("a session that stops qualifying during a wait leaves the next presentation
   const owner = await lead("linked");
   const { participant } = await owner.use("roster");
   const key = (await sender.use("roster")).key;
-  const approved = await owner.approve("progress", { timeout_ms: 3000 });
-  const waiting = owner.invoke("progress", approved);
+  const approved = await owner.approve("wait", { timeout_ms: 3000 });
+  const waiting = owner.invoke("wait", approved);
   await Bun.sleep(100);
   owner.env.CLAUDE_CODE_ENTRYPOINT = "sdk-cli";
   const letter = await sender.use("message", { key, to: participant, request: true, text: "Can I merge?" });
   expect(await waiting).toBeUndefined();
   owner.env.CLAUDE_CODE_ENTRYPOINT = "cli";
-  expect(await owner.invoke("progress", approved)).toBeUndefined();
-  expect((await owner.use("progress")).messages.map(m => m.message_id)).toEqual([letter.message_id]);
+  expect(await owner.invoke("wait", approved)).toBeUndefined();
+  expect((await owner.use("wait")).messages.map(m => m.message_id)).toEqual([letter.message_id]);
 });
 
 test("an idle check reaches its timeout and closing a connection withdraws a pending wait", async () => {
   const lead = await project();
   const owner = await lead("linked");
-  const granted = await owner.approve("progress", { runs: [], timeout_ms: 300 }), began = performance.now();
-  const idle = await owner.invoke("progress", granted);
+  const granted = await owner.approve("wait", { timeout_ms: 300 }), began = performance.now();
+  const idle = await owner.invoke("wait", granted);
   expect(performance.now() - began).toBeGreaterThanOrEqual(300);
-  expect(idle).toEqual({ workers: [], messages: [], missing: [], selection: { runs: [] } });
-  const approved = await owner.approve("progress", { timeout_ms: 4000 });
-  const wait = owner.invoke("progress", approved);
+  expect(idle).toEqual({ messages: [] });
+  const approved = await owner.approve("wait", { timeout_ms: 4000 });
+  const wait = owner.invoke("wait", approved);
   await Bun.sleep(100);
   const closing = performance.now();
   await owner.close();
