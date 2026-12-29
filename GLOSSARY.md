@@ -95,7 +95,7 @@ the user's own choices the rebuild keeps. A first run and `--force` write it wit
 a guided `--force` run starts its questions and its review from it.
 
 **Harness registry**:
-The one place routr knows a harness, apart from what a [lead harness](#lead-harness) adds for local teams: one entry each, with how to start it, read its sign-in and usage and what a finished session used, name it in
+The one place routr knows a harness, apart from what a lead harness adds for local teams: one entry each, with how to start it, read its sign-in and usage and what a finished session used, name it in
 help and doctor, and what sets it apart, as properties named for the reason. Three measured tables beside it name
 the environment variables harnesses set or read, by variable rather than by harness: the lead's session variables a
 worker must not inherit and the config locations it keeps (worker environment), the lead's session ids routr reads
