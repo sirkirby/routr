@@ -1,4 +1,4 @@
-import { ADAPTERS, headlessArgv, readEvent } from "../../src/workers/backends/headless.ts";
+import { ADAPTERS, headlessArgv, readEvent } from "../../src/workers/backends/headless-adapters.ts";
 
 function check(raw: unknown) {
   // @ts-expect-error Unclassified harness data is not a session ID.

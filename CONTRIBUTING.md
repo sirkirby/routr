@@ -195,7 +195,7 @@ The entrypoint dispatches commands and keeps the statusline and detached sender 
 | `launch/` | Backend selection, launch identity, starting work and answering the lead |
 | `workers/` | Worker records, shared lifecycle, messages, waiting and cleanup |
 | `teams/` | Local project membership, team workers and addressed correspondence |
-| `workers/backends/` | Pane, terminal and headless implementations, including the holder |
+| `workers/backends/` | Pane, terminal and headless implementations, including the holder and harness-specific headless adapters |
 | `ledger/` | Run entries, observed work, what a run used, subagent reports and historical assessment |
 | `setup/` | Configuration, guided setup and review, diagnostics, keys, installation and updates |
 | `views/` | Board, terminal display, dashboard and statusline |
