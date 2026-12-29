@@ -33,12 +33,13 @@ type Actions = {
   keep?(name: string, folder: string): void; drop?(name: string): void;
   open?(name: string, folder: string): Promise<unknown>; signIn?(name: string, folder: string): Promise<unknown>;
 };
-type Guide = { teams?: readonly string[]; ui: UI; r: import("./doctor.ts").Report; config: File | null; telemetry?: boolean; decided?: Choice[] | null;
+type TeamChoice = "on" | "off";
+type Guide = { teams?: ReadonlyMap<string, ReturnType<typeof import("./team-choice.ts").teamState>>; unavailable?: string; ui: UI; r: import("./doctor.ts").Report; config: File | null; telemetry?: boolean; decided?: Choice[] | null;
   accounts?: Actions | null; rebuild?: Parameters<typeof rebuildChanges>[0] | null;
   efforts(name: string, model?: string): Promise<string[] | null> | undefined };
 type Change = keyof ReturnType<typeof draftChanges>["writes"];
 type Selections = Record<Change, Row> & Omit<Answers, "otel"> & { byLevel: Record<string, Row>; accounts: Record<string, string>;
-  removeAccounts: string[]; otelEndpoint?: string; deferTeams?: boolean; write: boolean };
+  removeAccounts: string[]; otelEndpoint?: string; teamChoices: Map<string, TeamChoice>; deferTeams?: boolean; write: boolean };
 const word = (v: unknown) => typeof v === "string" ? v : undefined;
 async function walk(questions: (() => Promise<unknown>)[]): Promise<Navigation | "done"> {
   for (let i = 0, step = 1; i >= 0 && i < questions.length; i += step) {
@@ -76,7 +77,7 @@ export async function askDecision(ui: UI, now: Choice | Choice[]): Promise<Navig
 // rebuild baseline, what setup writes when nothing is answered (setup.ts). Every question is walked, as on a first run, and starts from
 // the baseline, every change is a change from it, and the review says first what the rebuild itself changes from the
 // file, then what was answered.
-export async function guided({ ui, r, config, teams = [], efforts, telemetry = false, decided = null, accounts: acct = null, rebuild = null }: Guide): Promise<Selections | typeof CANCEL> {
+export async function guided({ ui, r, config, teams = new Map(), unavailable, efforts, telemetry = false, decided = null, accounts: acct = null, rebuild = null }: Guide): Promise<Selections | typeof CANCEL> {
   const file = config?.subscriptions ?? {};
   // An extra account is a subscription here like any other, named <harness>-<name> and asked the same questions. What
   // it has now is its harness's settings with its own over them, as the config is read, so only a setting the person
@@ -479,7 +480,30 @@ export async function guided({ ui, r, config, teams = [], efforts, telemetry = f
     return draftChanges({ before, now: draft[n], account, added: !current[n], takesEffort: TAKES_EFFORT.includes(n), touched: touched[n], unheldWas }, ui.glyphs.arrow);
   };
   // What would change, one line each: the review, and the count on the menu.
-  const registrations = () => teams.filter(n => draft[n]?.enabled);
+  const teamChoices = new Map<string, TeamChoice>();
+  const leads = [...teams.keys()];
+  const teamChanges = () => leads.filter(n => teamChoices.has(n) || teams.get(n) === "not registered yet" && draft[n]?.enabled);
+  const teamLabel = (n: string) => `${label(n)} ${teamChoices.get(n) ?? teams.get(n)}${teamChoices.has(n) ? " (pending)" : ""}`;
+  const teamSummary = () => unavailable ?? (leads.length ? leads.map(teamLabel).join(" · ")
+    : "No lead harness available. Check setup notes and sign in to a default account.");
+  const askTeams = async () => {
+    if (!leads.length) { ui.note("Local teams", [teamSummary()]); return; }
+    for (;;) {
+      const n = await ui.select<string | typeof BACK>({ message: "Local teams", initial: leads[0], options: [
+        ...leads.map(name => ({ value: name, label: teamLabel(name) })), { value: BACK, label: "Back" }] });
+      if (n === CANCEL || n === BACK) return n;
+      const state = teams.get(n)!;
+      const choice = await ui.select<TeamChoice | "default" | typeof BACK>({ message: `Local teams for ${label(n)}`,
+        initial: teamChoices.get(n) ?? (state === "not registered yet" ? "default" : state), options: [
+          { value: "on", label: "On" }, { value: "off", label: "Off" },
+          ...(state === "not registered yet" ? [{ value: "default" as const, label: "Use setup default", hint: "register if this subscription is enabled" }] : []),
+          { value: BACK, label: "Back" }] });
+      if (choice === CANCEL) return CANCEL;
+      if (choice === BACK) continue;
+      if (choice === "default" || choice === state) teamChoices.delete(n);
+      else teamChoices.set(n, choice);
+    }
+  };
   const changes = () => {
     const out: string[] = [];
     for (const n of candidates) {
@@ -491,9 +515,12 @@ export async function guided({ ui, r, config, teams = [], efforts, telemetry = f
       for (const line of compare(n).lines) out.push(`${label(n)}: ${line}`);
       for (const [level, a, b] of levelChanges(n)) out.push(`${label(n)}: ${level} model ${levelModelLabel(a)} ${ui.glyphs.arrow} ${levelModelLabel(b)}`);
     }
-    for (const n of registrations()) {
+    for (const n of teamChanges()) {
       const review = leadHarness(n)?.review;
-      out.push(`${label(n)} · register user hooks and MCP server for local teams${review ? ` (${review})` : ""}`);
+      const action = teamChoices.get(n) === "off"
+        ? teams.get(n) === "on" ? "off: removes routr's hooks and tool server from its settings" : "off: remembers your choice without registering"
+        : `on: adds routr's hooks and tool server to its settings${review ? ` (${review})` : ""}`;
+      out.push(`${label(n)} · local teams ${action}`);
     }
     for (const n of removed) out.push(`${H(n).label} · ${accountName(n)!.short}: removed from routr (its folder ${removedFolder[n]} is left as it is)`);
     if (answers.telemetry !== undefined) out.push(`telemetry: ${answers.telemetry ? "on" : "off"}`);
@@ -516,7 +543,7 @@ export async function guided({ ui, r, config, teams = [], efforts, telemetry = f
     } else ui.note("Your changes", list);
     return ui.select({ message: "Save your changes?", initial: "write", options: [
       { value: "write", label: "Save and exit", hint: config ? "the old file is kept as config.json.bak" : undefined },
-      ...(registrations().length ? [{ value: "defer", label: "Skip teams this time", hint: "save any other changes and exit" }] : []),
+      ...(teamChanges().length ? [{ value: "defer", label: "Skip teams this time", hint: "save any other changes and exit" }] : []),
       { value: "back", label: "Go back" }, { value: "quit", label: "Exit without saving" }] });
   };
 
@@ -546,9 +573,10 @@ export async function guided({ ui, r, config, teams = [], efforts, telemetry = f
   const menu = async () => {
     const wide = Math.max(12, ...candidates.map((n) => label(n).length));
     ui.note("Your settings", [...candidates.map((n) => `${label(n).padEnd(wide)} ${current[n] ? describe(n, draft[n]) : "detected, not set up yet"}${signedIn(n) ? "" : ` · ${signInOf(n)}`}`),
-      ...waiting.map((n) => `${label(n).padEnd(wide)} ${signInOf(n)}`), `${"Decisions".padEnd(wide)} ${decisionLabel(answers.decision ?? decisionNow)}${answers.decision && decisionLabel(answers.decision) !== decisionLabel(decisionNow) ? " (not saved yet)" : ""}`, `${"Updates".padEnd(wide)} ${channelNow} channel`]);
+      ...waiting.map((n) => `${label(n).padEnd(wide)} ${signInOf(n)}`), `${"Decisions".padEnd(wide)} ${decisionLabel(answers.decision ?? decisionNow)}${answers.decision && decisionLabel(answers.decision) !== decisionLabel(decisionNow) ? " (not saved yet)" : ""}`, `${"Updates".padEnd(wide)} ${channelNow} channel`,
+      `${"Local teams".padEnd(wide)} ${teamSummary()}`]);
     for (;;) {
-      const pending = changes().length, registering = registrations().length;
+      const pending = changes().length, registering = teamChanges().length;
       const v = await ui.select({ message: "What would you like to do?", initial: "one", options: [
         { value: "one", label: "Subscriptions", hint: acct && multi.length ? `change one's settings, or add another ${multi.map((h) => HARNESSES[h].label).join(" or ")} account` : "change a subscription's settings" },
         { value: "choose", label: "Choose which subscriptions routr uses", hint: "turn one on or off" },
@@ -557,6 +585,7 @@ export async function guided({ ui, r, config, teams = [], efforts, telemetry = f
         { value: "decision", label: "Decision model", hint: decisionLabel(answers.decision ?? decisionNow) },
         { value: "all", label: "Walk through everything" },
         { value: "otel", label: "OpenTelemetry export", hint: "send to your own endpoint (routr setup --otel-off stops it)" },
+        { value: "teams", label: "Local teams", hint: `agents in this project can exchange messages · ${teamSummary()}` },
         pending ? { value: "save", label: `${registering ? "Review changes" : "Save and exit"} (${pending} change${pending === 1 ? "" : "s"})` } : { value: "done", label: "Exit" },
         ...(pending ? [pending === registering ? { value: "defer", label: "Exit and skip teams this time" }
           : { value: "quit", label: "Exit without saving" }] : [])] });
@@ -567,6 +596,7 @@ export async function guided({ ui, r, config, teams = [], efforts, telemetry = f
       // Esc with changes not saved: the same way out as at the end of a first run, so nothing is lost by accident.
       if (v === BACK || v === "save") { const w = await finish(); if (w === "write" || w === "defer") return w; if (w === "quit" || w === CANCEL) return CANCEL; continue; }
       if (v === "choose") { const c = await choose(); if (c === CANCEL) return CANCEL; if (Array.isArray(c)) { const added = c.filter((x) => !current[x]); for (const n of added) if (await fields(n, walkFields(n)) === CANCEL) return CANCEL; if (await askShares(added) === CANCEL) return CANCEL; } continue; }
+      if (v === "teams") { if (await askTeams() === CANCEL) return CANCEL; continue; }
       if (v === "extras") { if (await extras() === CANCEL) return CANCEL; continue; }
       if (v === "otel") { if (await askOtel() === CANCEL) return CANCEL; continue; }
       if (v === "channel") { if (await askChannel() === CANCEL) return CANCEL; continue; }
@@ -625,9 +655,9 @@ export async function guided({ ui, r, config, teams = [], efforts, telemetry = f
   // Each setting is sent from the draft as it stands, against what setup writes without it: an answer given and then
   // taken back or cleared is sent as what it ends as, or not at all.
   const { otel, ...given } = answers;
-  const out: Selections = { models: {}, efforts: {}, byLevel: Object.fromEntries(LEVELS.map((level) => [level, {}])), hardest: {}, reserves: {}, switches: {}, uses: {}, shares: {}, accounts: { ...accountsAdded }, removeAccounts: [...removed], ...given,
+  const out: Selections = { teamChoices, models: {}, efforts: {}, byLevel: Object.fromEntries(LEVELS.map((level) => [level, {}])), hardest: {}, reserves: {}, switches: {}, uses: {}, shares: {}, accounts: { ...accountsAdded }, removeAccounts: [...removed], ...given,
     ...(otel?.on ? { otelEndpoint: otel.endpoint } : {}), ...(outcome === "defer" && { deferTeams: true }),
-    write: outcome === "write" || outcome === "defer" && (!config || !!rebuild || changes().length > registrations().length) };
+    write: outcome === "write" || outcome === "defer" && (!config || !!rebuild || changes().length > teamChanges().length) };
   if (out.channel === channelNow) delete out.channel; // as --channel: only a change is applied
   if (out.decision && decisionLabel(out.decision) === decisionLabel(decisionNow) && !repair) delete out.decision; // as --decision
   sync();

@@ -1019,8 +1019,9 @@ printed. These diagnostics never enter the ledger or telemetry.
 
 Full setup registers enabled default accounts found signed in, unless you pass `--no-teams` or skip teams in the review.
 New Claude registrations require a confirmed Claude Code version of at least 2.1.139.
-It leaves existing registrations alone. A disable records your choice in local team state so later setup
-runs leave that harness off. You can still enable it yourself. Uninstall removes the choice.
+Setup leaves existing registrations alone unless you change **Local teams** and save.
+Turning a harness off records your choice in local team state so later setup runs leave it off
+until you turn it back on. Uninstall removes the choice.
 See [local team settings](contracts.md#local-team-settings) for which setup runs participate.
 
 For Claude Code, setup or `routr team enable` registers a user MCP server through Claude Code

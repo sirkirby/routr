@@ -16,7 +16,14 @@ export function rememberDisable(dir: string, name: string) {
 
 // Called before showing the review and again under that harness's installer
 // lock. Existing registrations, including interrupted ones, stay independent.
+export function teamState(name: string) {
+  const { dir, recorded, enabled } = installationStatus(ownRoot(), name);
+  // A later enable leaves the remembered disable in place. The live switch wins.
+  if (enabled) return "on";
+  if (recorded || stat(manual(dir, name))) return "off";
+  return stat(join(dir, name + "-install.json")) ? "on" : "not registered yet";
+}
+
 export function registrationDue(name: string) {
-  const { dir, recorded } = installationStatus(ownRoot(), name);
-  return !recorded && !stat(manual(dir, name)) && !stat(join(dir, name + "-install.json"));
+  return teamState(name) === "not registered yet";
 }
