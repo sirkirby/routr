@@ -30,7 +30,7 @@ test("a team setting covers every lead harness, a name narrows it to one, and en
   expect([one.calls, one.out]).toEqual([["claude enable"], ["Claude Code: enable done", "Codex: left as it is, `codex` was not found on PATH."]]);
   // Named, the same harness is a failure; and disable never asks whether a harness is ready.
   expect(await one.run("enable", "codex")).toBe(1);
-  expect(one.out.at(-1)).toBe("! Codex: not registered, `codex` was not found on PATH.");
+  expect(one.out.at(-1)).toBe("! Codex: left as it is, `codex` was not found on PATH.");
   expect(await one.run("disable")).toBe(0);
   expect(one.calls).toEqual(["claude enable", "claude disable", "codex disable"]);
 

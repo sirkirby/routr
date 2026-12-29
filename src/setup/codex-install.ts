@@ -48,7 +48,8 @@ export async function configureCodex(action: string, { fromSetup = false, binary
   let withdrawn = false;
   try {
     const root = home(), config = join(root, ".codex");
-    requireSafe(!routrHomeSet() && (!process.env.CODEX_HOME || realPath(process.env.CODEX_HOME) === realPath(config)));
+    if (routrHomeSet() || process.env.CODEX_HOME && realPath(process.env.CODEX_HOME) !== realPath(config))
+      return { ok: false, text: "Team setup needs the default home. Unset ROUTR_HOME and CODEX_HOME." };
     const control = installationStatus(root, "codex");
     if (action === "status" && !control.enabled && !stat(join(control.dir, receipt)) && !registered(root))
       return { ok: true, text: "Local teams are off." };
