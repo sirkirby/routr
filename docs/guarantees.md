@@ -667,15 +667,14 @@ instead (next section). What a headless worker means on your machine:
   it would not (not measured).
 - **Sandboxes.** A lead's sandbox carries over to what it starts. launch refuses when it can see one, and so does
   a send that must start a new holder; a send to a running worker goes over its channel as usual. routr sees a
-  sandbox that names itself in the environment (Claude Code's Bash sandbox, Codex's on macOS) and one that keeps
-  the command from opening a connection, whatever it is called (Codex's on Linux names none): on macOS and Linux
-  it listens on a socket of its own in a temporary folder it makes and removes, and connects to it. Where it has
-  no temporary folder to write, it asks for a connection to a name that cannot exist, and anything but "no such
-  file" means connecting is forbidden. A sandbox that does neither is not seen, and on Windows only one that names
-  itself is. `wait`, `workers` and `stop` say when they run inside one, since it may hide a
-  worker's channel. Where connecting is forbidden, a worker whose process does not answer is `unreachable`, never
-  `lost`: a refused connection says nothing about it there. A command that needs a worker's lock and may not
-  write routr's state folder says so, and changes nothing.
+  sandbox that names itself in the environment (Claude Code's Bash sandbox, Codex's on macOS). One that names
+  itself nowhere (Codex's on Linux) is seen by what it does: launch says so when it cannot write routr's state
+  folder, and `wait`, `workers` and `stop` warn when something keeps them from a worker's process. A worker is read
+  as `lost` only when its channel refuses and one of two things holds: its process is gone, as seen from the
+  process namespace it started in, or the command has just shown that it can connect at all, by listening on a
+  socket of its own in a temporary folder it makes and removes. Otherwise it is `unreachable` and may be running.
+  The second proof is tried only on macOS and Linux and only in that case; where it has nowhere to listen, a
+  worker whose process id another program has since taken stays `unreachable` from that command.
 - **Sign-in.** launch and a send that starts a new holder check the harness's sign-in first, as every launch does.
 
 ## Workers in a herdr pane

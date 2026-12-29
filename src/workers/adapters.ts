@@ -55,7 +55,7 @@ type Adapter<View> = {
   keptTurns?(worker: Worker): unknown[];
   observedTurns?(dir: string): { at: string; by: string }[] | undefined;
   follows(worker: Worker, operation: string): { why: string; shown?: string; next: Step[] } | null;
-  look(worker: Worker, options: Look, context: Context): Promise<{ view: View; next: Step[]; outsideTurns?: number[] }>;
+  look(worker: Worker, options: Look, context: Context): Promise<{ view: View; next: Step[]; outsideTurns?: number[]; warnings?: string[] }>;
   pending(worker: Worker, reported: number, context: Context): boolean;
   send(worker: Worker, text: string, context: Context): Promise<import("./replies.ts").Sent>;
   stop(worker: Worker, context: Context): Promise<Stop>;

@@ -3,7 +3,7 @@
 // backend's own state stays with that backend. Imports only node:, the state files, field checks and the former harness ids (which
 // import nothing): help reads NAME_RULE while it loads, and nothing else may come with it.
 import { randomUUID } from "node:crypto";
-import { accessSync, constants, lstatSync, readdirSync } from "node:fs";
+import { lstatSync, readdirSync } from "node:fs";
 import { basename, isAbsolute, join } from "node:path";
 import { validLocations } from "../platform/config-locations.ts";
 import { isAddress, terminalId } from "../platform/herdr-ids.ts";
@@ -175,11 +175,11 @@ export function recordStore(root = STATE_DIR()) {
     // entry is not enough, and every action is fenced with its token.
     lock: async <T>(name: string, fn: (assertOwned: () => void) => T | Promise<T>) => {
       const file = join(dir, `${name}.lock`);
-      // A folder this command may not write gives no lock, however long it waits: said as that, not as another
-      // command holding it (seen inside Codex's sandbox on Linux, where routr's state is read-only).
-      if (lstatSync(dir, { throwIfNoEntry: false })) try { accessSync(dir, constants.W_OK); } catch { throw new Error("routr cannot write its state folder from this command, as inside a sandbox: run it outside the sandbox"); }
       let took = false;
       for (let i = 0; i < 50 && !(took = takeLock(file, lockIsStale)); i++) await sleep(100);
+      // No lock there and none to be had: this command cannot write the folder (inside Codex's sandbox on Linux
+      // routr's state is read-only). Said as that, not as another command holding the lock.
+      if (!took && !lstatSync(file, { throwIfNoEntry: false })) throw new Error("routr could not write its state folder from this command, as inside a sandbox: run it outside the sandbox");
       const token = lockToken(file);
       const assertOwned = () => { if (!took || !lockOwned(file, token)) throw new Error(`the worker lock for ${name} is held by another routr command; run it again in a moment`); };
       try { assertOwned(); return await fn(assertOwned); } finally { if (took) releaseFileLock(file, token); }

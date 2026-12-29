@@ -155,7 +155,7 @@ async function startTerminal(o: LaunchArgs, out: LaunchResult, { id, prompt, env
   // Every refusal comes before anything is written, hc's too: without the lead's terminal there is nowhere to open a tab.
   refuseInputs(o, prompt, WHERE);
   if (!prompt || !o.model) throw new Error("Missing terminal launch details");
-  await refuseSandbox(env);
+  refuseSandbox(env);
   refuseTaken(o.name);
   const plannedTree = o.worktree ? await planWorktree({ ...o, worktree: o.worktree }, out.cwd) : null;
   const config = await refuseSettings(o, out, { settings, ready, checkListed });

@@ -869,7 +869,8 @@ plans the pane launch as before: it does not check the environment.
 - Required, beyond launch's own: a task (`--task-file` or `--task`, at most 3 MB with launch's
   wrapping) with its matching `--advice`. Refused (with `error`, `state: "failed"`), before a run folder is written or a
   holder or worker started: `--pane` or `--direction`; no task; a task too large; a lead's sandbox it can
-  see (`SANDBOX_RUNTIME`, `CODEX_SANDBOX`); a name whose run folder exists; a home whose socket path would be too long;
+  see (`SANDBOX_RUNTIME`, `CODEX_SANDBOX`); a state folder it cannot write, as inside a sandbox that names itself
+  nowhere; a name whose run folder exists; a home whose socket path would be too long;
   with `--worktree`, a `--cwd` git finds no repository at, a branch that exists, a worktree folder that exists, or a
   `--base` that is not a commit git finds; the subscription turned off; the harness not signed in; for Kiro, a
   `--model` its own list (`kiro-cli chat --list-models`) does not have (read only once it is on and signed in).
@@ -1354,9 +1355,9 @@ only the turns reported now: `{ turn, outcome, report, delivered }`; `outcome` i
 turn can end without one. `next`: for each new report a `do` step with the `routr check` template on its path, and
 for a turn without one a `do` step to look at the worker's work yourself; a step for a worker that is `lost` or has a
 process group left; a step saying background commands may start another turn; `routr wait` again (run) for the
-workers still running. Inside a sandbox it can see (one that names itself, or one that keeps this command from
-opening a connection), `warnings` says the sandbox may hide a worker's channel: a worker read as `unreachable` there
-may be running, and the same wait outside the sandbox says.
+workers still running. Inside a sandbox that names itself, `warnings` says the sandbox may hide a worker's channel.
+Where something keeps this wait from a worker's process, named or not, `warnings` says that of the worker, `next`
+says to run the wait outside the sandbox, each time, and the headline never says that nothing runs.
 
 For a worker in a herdr-core terminal, routr asks `hc get <t> --json` on each look. Status
 `working` is pending; after a successful send, an idle reading at or before the turn hc said that send started is
@@ -1513,8 +1514,9 @@ turn, seconds_since_event, last_tool, tasks, queued, session, report, carriers_w
 saved with the worker are now outside routr's limits; present only then, never a value. `state` is `starting`,
 `working`, `waiting` (between turns: background commands running, a message queued, or the harness exiting), `idle`,
 `failed`, `stopped`, `no_task` (its process started and no task came), `lost` (its process ended mid-turn without
-settling), `unreachable` (its channel does not answer, or this command may open no connection at all, as inside a
-sandbox, so that a refusal says nothing about the worker; or a marker its holder writes, `gen-<n>.claim`, `.ready` or `.released`, is
+settling: its channel refuses and its process is gone, or the command has shown it can connect), `unreachable` (its
+channel does not answer, or refuses while its process is there or out of this command's sight, as inside a sandbox:
+it may be running, `warnings` says so and `next` says to run the command outside the sandbox; or a marker its holder writes, `gen-<n>.claim`, `.ready` or `.released`, is
 there and cannot be read; a readable release is still taken as the holder's word. For such a marker, `send`, `stop`
 and `cleanup --worker` name it and say what to do if it stays so, as for an unreadable `state.json`), or
 `unreadable` (its `state.json` is there and cannot be read, never shown as `starting`, which is a worker whose holder
@@ -1588,7 +1590,7 @@ Retry temporary failures.
 For malformed data, follow the inspection and manual recovery steps in `next`), `failed` (refused). `ok`: true for `stopped` and `absent`. For `lost` and `unreachable`,
 `warnings` says routr never stops a process by a saved id and `next` says what to look at; for `still_exiting` and
 `unknown` from a temporary failure, `next` adds `routr workers --name <name>` to look again in a moment. Inside a sandbox it can see,
-`warnings` says so, as for `wait`. Own fields: `state`, `name`. A stop drops messages the holder still keeps
+`warnings` says so, as for `wait`. For a worker something keeps this command from (`unreachable`, as inside a sandbox that names itself nowhere), `warnings` says it may be running and `next` says to run the command outside the sandbox; no `unreachable` answer offers cleanup. Own fields: `state`, `name`. A stop drops messages the holder still keeps
 (`queued`, including Kiro's held messages). When the holder reports a positive count, `warnings` gives the count
 and the run folder gets a `dropped` note with `n` so those sends are taken back from the round count.
 `next`: `routr cleanup --worker <name>` (run).

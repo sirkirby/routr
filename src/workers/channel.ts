@@ -12,7 +12,7 @@
 //     owner-only folder (the socket file itself takes the umask), its path refused when over sun_path's limit.
 // Requests are framed (one JSON line each, bounded), versioned, and answered by id with a fixed code.
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { linkSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { linkSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmdirSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { fields } from "../platform/fields.ts";
 import net from "node:net";
@@ -34,6 +34,16 @@ const WIN = () => process.platform === "win32";
 const hmac = (key: string, s: string) => createHmac("sha256", key).update(s).digest("hex");
 const same = (a: unknown, b: unknown) => typeof a === "string" && typeof b === "string" && HEX64.test(a) && HEX64.test(b) && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 const alivePid = (pid: number) => { try { process.kill(pid, 0); return true; } catch (e) { return fields(e).code === "EPERM"; } };
+// The process namespace this process is in, where the system has them (Linux): one in another namespace is not seen
+// from here, alive or not. Null where there is none to read.
+const processSpace = () => { try { return process.platform === "linux" ? readlinkSync("/proc/self/ns/pid") : null; } catch { return null; } };
+// The process that claimed a generation, as far as this one can tell: there, gone, or unseen (its claim names a
+// process namespace that is not this one's). Null for a claim with no readable pid.
+function claimant(c: Frame) {
+  if (typeof c.pid !== "number" || !Number.isInteger(c.pid)) return null;
+  if (typeof c.ns === "string" && c.ns !== processSpace()) return "unseen";
+  return alivePid(c.pid) ? "there" : "gone";
+}
 const fail = (code: string, message = code) => Object.assign(new Error(message), { code });
 
 // A folder only this user can use: made 0700, and refused when it is a link, someone else's, or open to others
@@ -47,33 +57,38 @@ export function privateDir(dir: string) {
 }
 export const SOCKET_DIR = () => join(STATE_DIR(), "s");
 
-// Whether this process may open a connection at all, asked once, by doing it: routr listens on a socket of its own
-// in a private temporary folder and connects to it. Under a sandbox that forbids connecting (Codex's on Linux, a
-// macOS profile that denies network), the runtime reports every attempt as ECONNREFUSED, also to a live holder
-// (measured, docs/harnesses.md): a refusal says a holder is gone only where this answers true.
-// Where there is no temporary folder to write (Codex's sandbox on Linux again), it asks for a name that cannot
-// exist instead: "no such file" is the answer wherever the attempt gets as far as the name, and that sandbox refuses
-// before it. Where no name is short enough to ask with, nothing is concluded.
+// Proof that this process can connect at all, by doing it: it listens on a socket of its own in a temporary folder
+// it makes and removes, and connects to it. Asked only when a holder's channel refused while its process is there
+// or unseen (probe, below), once a process. Under a sandbox that forbids connecting the runtime reports every
+// attempt as ECONNREFUSED, also to a live holder (Codex's on Linux, a macOS profile that denies network: measured,
+// docs/harnesses.md), so a refusal alone proves nothing. Only a connection made is proof: a place it cannot listen
+// in is passed over, and with none left the answer is no. Not asked on Windows, where no such sandbox was measured.
 let connecting: Promise<boolean> | undefined;
-const answers = (path: string, ok: (e?: unknown) => boolean) => new Promise<boolean>((resolve) => {
-  const sock = net.createConnection(path);
-  const done = (is: boolean) => { clearTimeout(t); sock.destroy(); resolve(is); };
-  const t = setTimeout(() => done(false), HANDSHAKE_MS);
-  sock.once("connect", () => done(ok())); sock.once("error", (e) => done(ok(e)));
-});
 export const canConnect = () => connecting ??= (async () => {
-  if (WIN()) return true; // a pipe has no folder a sandbox could withhold, and none was measured there
-  let dir: string, server: net.Server | undefined;
-  try { dir = mkdtempSync(join(tmpdir(), "routr-")); }
-  catch { return answers(`/routr-none-${randomBytes(6).toString("hex")}`, (e) => fields(e).code === "ENOENT"); }
-  try {
-    const path = join(dir, "s");
-    if (Buffer.byteLength(path) > SUN_MAX()) return true;
-    const listening = server = net.createServer((peer) => peer.destroy());
-    await new Promise<void>((ok, no) => { listening.once("error", no); listening.listen(path, ok); });
-    return await answers(path, (e) => !e);
-  } catch { return false; }
-  finally { server?.close(); rmSync(dir, { recursive: true, force: true }); }
+  if (WIN()) return true;
+  for (const base of new Set([tmpdir(), "/tmp"])) {
+    let dir: string | undefined, server: net.Server | undefined;
+    try {
+      dir = mkdtempSync(join(base, "routr-"));
+      const path = join(dir, "s");
+      if (Buffer.byteLength(path) > SUN_MAX()) continue;
+      const listening = server = net.createServer((peer) => peer.destroy());
+      await new Promise<void>((ok, no) => { listening.once("error", no); listening.listen(path, ok); });
+      const made = await new Promise<boolean>((resolve) => {
+        const sock = net.createConnection(path);
+        const done = (ok: boolean) => { clearTimeout(t); sock.destroy(); resolve(ok); };
+        const t = setTimeout(() => done(false), HANDSHAKE_MS);
+        sock.once("connect", () => done(true)); sock.once("error", () => done(false));
+      });
+      if (made) return true;
+    } catch { /* nowhere to listen here: the next place */ }
+    finally {
+      server?.close();
+      // Its own socket and its own empty folder, never what else may be there.
+      if (dir) { try { unlinkSync(join(dir, "s")); } catch {} try { rmdirSync(dir); } catch {} }
+    }
+  }
+  return false;
 })();
 // The run's secret, written once, owner-only. Never in a process's arguments, never printed.
 export const writeSecret = (dir: string) => writeFileSync(join(dir, "secret"), randomBytes(32).toString("hex"), { mode: 0o600, flag: "wx" });
@@ -105,7 +120,7 @@ export const generations = (dir: string) => { try { return readdirSync(dir).map(
 // half written.
 export function claim(dir: string, n: number) {
   const tmp = join(dir, `.claim-${n}-${process.pid}-${randomBytes(4).toString("hex")}`);
-  writeFileSync(tmp, JSON.stringify({ pid: process.pid, at: Date.now() }), { mode: 0o600 });
+  writeFileSync(tmp, JSON.stringify({ pid: process.pid, at: Date.now(), ns: processSpace() }), { mode: 0o600 });
   try { linkSync(tmp, genFile(dir, n, "claim")); return true; }
   catch (e) { if (fields(e).code === "EEXIST") return false; throw e; }
   finally { rmSync(tmp, { force: true }); }
@@ -115,13 +130,17 @@ export const markReleased = (dir: string, n: number, info: Frame) => writeJsonAt
 
 // What the highest generation is: none, released (it ended and said so), starting (claimed, not bound yet, its claimant
 // alive), abandoned (claimed, never bound, claimant gone: it never started a harness), alive (answered and proved the
-// secret), dead (a definite no-listener, where this process may connect at all: canConnect), unreachable (anything else). A claimant's live pid may be a reused one,
+// secret), dead (its channel refuses and it is gone: below), unreachable (anything else). A claimant's live pid may be a reused one,
 // which only errs toward "starting", the safe side. A claim is never seen half written (claim, below); one with no
 // readable pid was not written by routr, and is unreachable: nothing is assumed about it. So is a released marker that
 // is there and cannot be read (readJsonFile), which says neither that the holder ended nor that it did not, and a
 // ready marker (or, before it, a claim) that cannot be read when no release was recorded: a readable release is still
 // the holder's word. Such
 // an answer carries `unreadable: { file, code }`, so a command can name the file.
+// A refusal alone does not say the holder is gone: a sandbox around this command can refuse for it. It is gone
+// when its process is, seen from its own process namespace, or when this process has just shown that it can
+// connect (the holder's process id may be another program's by now, after a restart of the machine for one).
+// Otherwise it is unreachable, with `blocked`: something keeps this command from it, and it may be running.
 export async function probe(dir: string, { timeout = HANDSHAKE_MS, connects = canConnect } = {}) {
   const n = generations(dir).at(-1);
   if (!n) return { state: "none", gen: 0 };
@@ -135,9 +154,9 @@ export async function probe(dir: string, { timeout = HANDSHAKE_MS, connects = ca
     const claimRead = readJsonFile(genFile(dir, n, "claim"));
     if (claimRead.unreadable) return unreadable("claim", claimRead.unreadable);
     const c = fields(claimRead.value);
-    // A claimant this process cannot see is gone only where it sees other processes: a sandbox that forbids
-    // connecting has, where measured, a process list of its own.
-    if (typeof c.pid === "number" && Number.isInteger(c.pid)) return { state: alivePid(c.pid) ? "starting" : await connects() ? "abandoned" : "unreachable", gen: n };
+    const who = claimant(c);
+    if (who === "unseen") return { state: "unreachable", gen: n, blocked: true };
+    if (who) return { state: who === "there" ? "starting" : "abandoned", gen: n };
     return { state: "unreachable", gen: n };
   }
   try {
@@ -151,7 +170,9 @@ export async function probe(dir: string, { timeout = HANDSHAKE_MS, connects = ca
     const late = readJsonFile(genFile(dir, n, "released"));
     if (late.unreadable) return { ...unreadable("released", late.unreadable), ready };
     if (late.value) return { state: "released", gen: n, ready, released: late.value };
-    return { state: (fields(e).code === "ENOENT" || fields(e).code === "ECONNREFUSED") && await connects() ? "dead" : "unreachable", gen: n, ready };
+    if (fields(e).code !== "ENOENT" && fields(e).code !== "ECONNREFUSED") return { state: "unreachable", gen: n, ready };
+    if (claimant(fields(readJsonFile(genFile(dir, n, "claim")).value)) === "gone" || await connects()) return { state: "dead", gen: n, ready };
+    return { state: "unreachable", gen: n, ready, blocked: true };
   }
 }
 

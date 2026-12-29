@@ -1383,23 +1383,29 @@ sandbox, default settings) beside the same commands outside it. One machine.
 - Inside, a process started outside was not visible: a signal 0 to its id answered `ESRCH`.
 - Inside, routr's state folder was read-only: `access` for writing answered `EROFS`.
 
-- Inside, the system temporary folder was read-only too.
+- Inside, the system temporary folder was read-only too, and `/proc/self/ns/pid` named another process
+  namespace than outside.
 
 The same day on macOS 27.4 with Bun 1.4.3, under `sandbox-exec` with a profile that allowed everything but
 network: a connection to a live Unix listener was refused by the profile (Node: `EPERM`, Bun: `ECONNREFUSED`),
-while a connection to a name that did not exist still answered `ENOENT`. So the missing name tells nothing there.
+a connection to a name that did not exist still answered `ENOENT`, and a signal 0 to a process outside still
+answered that it was there.
 
 routr before this record read a working headless worker as `lost` from inside Codex's Linux sandbox: its channel
-was "refused", which it took for a holder that was gone. It now finds out whether it may connect at all by
-listening on a socket of its own in a temporary folder and connecting to it, and, where it has no temporary
-folder to write, by asking for a name that cannot exist. A refusal is taken for a gone holder only where that
-check passes. With that build, inside Codex's Linux sandbox the same working worker was `unreachable` with the
-sandbox warning in `workers`, `wait` and `stop`, launch was refused with what to do, and outside the sandbox the
-worker was `working` throughout. Under the two macOS profiles the check answered that it may not connect, and
-outside them that it may, in 2 ms.
+was "refused", which it took for a holder that was gone. It now takes a refusal for a gone holder only when the
+holder's process is gone as seen from the process namespace recorded in its claim, or when the command has just
+connected to a listener of its own in a temporary folder. With that build:
 
-Not measured: Codex's own sandbox on macOS and Windows with this check, Claude Code's Bash sandbox with it, other
-Codex sandbox settings (a writable state folder, network allowed). On Windows routr does not run the check.
+- Linux, inside the sandbox: a working worker was `unreachable` with the warning and the step to run outside the
+  sandbox in `workers`, `wait` and `stop`; launch, cleanup and send said they could not write routr's state
+  folder. Outside, the worker was `working` throughout.
+- macOS, a real channel holder probed under the profile with the default temporary folder, a long one, an
+  unwritable one and a missing one: `unreachable` each time, in 3 to 4 ms. Outside: `alive`. After the holder
+  was killed: `dead` inside and outside the profile. With the holder gone and its claim rewritten to the id of a
+  running program: `dead` outside (3 ms), `unreachable` inside the profile.
+
+Not measured: Codex's own sandbox on macOS and Windows, Claude Code's Bash sandbox, other Codex sandbox settings
+(a writable state folder, network allowed). On Windows routr takes a refusal as before.
 
 ### Claude Code auto mode and the approval a hook adds
 
