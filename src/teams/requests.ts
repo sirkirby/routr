@@ -9,11 +9,13 @@ import { waitForMember } from "./wait.ts";
 import { available, retireGone } from "./run.ts";
 import { retryBusy, TeamError, type Project, type State } from "./store.ts";
 
-function operation(name: unknown, args: Record<string, unknown>, server = "routr") {
+// A server several sessions share answers one call at a time, and an approval lasts ten seconds: a wait held
+// there would spend the other sessions' approvals. `held` is the longest a wait may stay open: none there.
+function operation(name: unknown, args: Record<string, unknown>, server = "routr", held = 5000) {
   if (name === "wait") {
     const { roster_key, timeout_ms: timeout = 0 } = args;
     if (Object.keys(args).some(k => !["roster_key", "timeout_ms"].includes(k)) ||
-      typeof timeout !== "number" || !Number.isSafeInteger(timeout) || timeout < 0 || timeout > 5000 ||
+      typeof timeout !== "number" || !Number.isSafeInteger(timeout) || timeout < 0 || timeout > held ||
       roster_key != null && !digest(roster_key)) return;
     const options = { roster_key, timeout };
     return { server, name, text: JSON.stringify(options), options } as const;
@@ -52,7 +54,7 @@ function eligible(s: State, me: Member, call: Operation) {
 
 export function approveRequest(s: State, me: Member, now: number, name: unknown, input: unknown, server = "routr", correlation?: string) {
   if (!input || typeof input !== "object" || Array.isArray(input)) return;
-  const call = operation(name, fields(input), server);
+  const call = operation(name, fields(input), server, correlation ? 0 : undefined);
   if (call && eligible(s, me, call)) return issue(s.permits ??= [], me, subject(me, call), call, now, correlation);
 }
 
@@ -87,7 +89,7 @@ export async function spend(project: Project, member: Verify, callId: string, ca
 
 export async function invokeRequest(project: Project, member: Verify, live: () => Promise<boolean>,
   name: unknown, input: unknown, { signal, server, shared }: { signal?: AbortSignal; server?: string; shared?: boolean } = {}) {
-  const { callId, ...args } = fields(input), call = operation(name, args, server);
+  const { callId, ...args } = fields(input), call = operation(name, args, server, shared ? 0 : undefined);
   if (!identifier(callId) || !call || Array.isArray(input)) return;
   // Closing a shared stream cannot retire the session. Finish spending
   // its approval even after cancellation so another stream cannot reuse it.

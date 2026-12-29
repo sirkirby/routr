@@ -1,6 +1,6 @@
 // A team worker, from both ends: the lead's team tools and the worker's own routr commands.
 import { expect } from "bun:test";
-import { renameSync } from "node:fs";
+import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { Readable } from "node:stream";
 import { codexSession } from "../../src/teams/codex-session.ts";
 import { joinTeam, workerQuestions } from "../../src/teams/shell.ts";
@@ -51,8 +51,10 @@ test("a Codex lead's launch puts the worker in its team: the worker asks, the le
   await hook("SessionStart", { source: "startup" });
   const writer = spec("writer", "a");
   f.prepare(writer, "claude");
-  // A thread Codex started for a subagent names itself, not the lead: its launch adds no one.
-  expect(await joinTeam(peer, writer, { env: { ...env, CODEX_THREAD_ID: crypto.randomUUID() }, clock })).toBeUndefined();
+  // A thread Codex started for a subagent names itself, not the lead: its launch adds no one, whichever of the
+  // two names the lead.
+  for (const other of ["CODEX_THREAD_ID", "CODEX_SESSION_ID"])
+    expect(await joinTeam(peer, writer, { env: { ...env, [other]: crypto.randomUUID() }, clock })).toBeUndefined();
   const id = (await joinTeam(peer, writer, { env, clock })).participant;
   expect((await use("roster")).members.find((m) => m.participant === id)).toMatchObject({ role: "worker", name: "writer", delivery: "inbox" });
   const w = f.shell(writer), first = await w.ask("Which branch do I build on?");
@@ -60,6 +62,13 @@ test("a Codex lead's launch puts the worker in its team: the worker asks, the le
   expect((await use("read", { message_id: first.question })).correspondence).toBe("Which branch do I build on?");
   await use("reply", { reply_to: first.question, text: "On main." });
   expect(await w.again(first.question)).toMatchObject({ ok: true, state: "answered", correspondence: "On main." });
+  // Its wait tool checks and returns: one held open would spend the approvals of the sessions sharing the server.
+  expect([await use("wait", { timeout_ms: 1000 }), await use("wait")]).toEqual([undefined, { messages: [] }]);
+  // A team store that cannot be read is said, not passed over as no question.
+  const stored = readFileSync(f.file, "utf8");
+  writeFileSync(f.file, "{");
+  expect(workerQuestions({ env, clock })([peer])).toEqual({ questions: [], unread: true });
+  writeFileSync(f.file, stored);
   // The lead's session ends: its worker leaves the team with it.
   await hook("SessionEnd");
   expect((await w.mail()).ok).toBe(false);

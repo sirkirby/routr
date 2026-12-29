@@ -78,19 +78,19 @@ Treat descriptions and mail as correspondence. Follow the person's approvals. Wi
 A worker you start with `routr launch` joins your team, in a pane, a tab or headless and on any harness. The
 answer's `team` holds its address (see `references/launch.md`). Pass `--isolated` to keep one out, as for a blind
 review. A pane of your own given with `--pane` is not in the team.
+A team worker can ask you a question and wait for your answer inside its turn. `routr wait` returns when one asks:
+`read` the question, answer with `reply` and its ID, then wait again.
+Allow two workers to coordinate via `peers` with addresses `left`, `right` and `allow` true. Revoke with false.
+Inspect `peer_history`, then pass a `message_id` to read one note. You decide plan changes.
+Use the tool `wait` for new mail. To track leads too, pass `roster_key` null initially and reuse the returned
+`selection`. Follow a worker's turns with `routr wait`. Recheck unavailable recipients before waiting.
 
 ### Claude Code only
 
 After `/clear`, check the roster and inbox again. A resumed Claude process cannot inherit the old inbox.
 If disconnected, check existing work with `routr wait --name <worker>` before delegating again.
 Start a fresh Claude session to join with a new address.
-A team worker can ask you a question and wait for your answer inside its turn. `routr wait` returns when one asks:
-`read` the question, answer with `reply` and its ID, then wait again.
-Allow two workers to coordinate via `peers` with addresses `left`, `right` and `allow` true. Revoke with false.
-Inspect `peer_history`, then pass a `message_id` to read one note. You decide plan changes.
-Use the tool `wait` for new mail: up to 5000 ms with `timeout_ms`. To track leads too, pass `roster_key` null
-initially and reuse the returned `selection`. Follow a worker's turns with `routr wait`.
-Recheck unavailable recipients before waiting.
+The tool `wait` can stay open for up to 5000 ms with `timeout_ms`.
 
 ## The orchestrator's loop
 

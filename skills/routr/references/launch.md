@@ -8,7 +8,8 @@ the sequence launch performs.
 
 **A worker joins your team.** When you are a Claude Code or Codex lead with the routr team tools, a worker that
 `routr launch` starts is in your team, in a pane, a tab or headless and on any harness. The answer's `team`
-holds its participant address, the one `roster` lists and `peers` takes. `team` is null when you have no
+holds its participant address, the one `roster` lists and `peers` takes. Go by `team`, not by having the
+tools: they can be listed before your session has joined. `team` is null when you have no
 team, with `--isolated` (pass it for a blind review, whose worker should hear from no one), for a worker
 whose folder is outside your Git project, and for a pane of your own given with `--pane`. A worker whose
 launch you finish with `--pane` in the pane routr opened for it stays in your team. If routr could not add
@@ -22,7 +23,7 @@ answer stays in its mail, so tell it with `routr send --name <worker> --kind oth
 there. That starts a turn and uses subscription capacity, as any send does.
 To ask a worker something, use `message` with its address and `request: true`, then tell it with
 `routr send --kind other` to read its mail: mail interrupts no turn. Keep corrections on
-`routr send --kind fix`. Cleaning a worker up, or ending your own session, takes it out of the team: its
+`routr send --kind fix`. Cleaning a worker up, or quitting your own session, takes it out of the team: its
 commands then say it has no team lead, and it finishes by its report.
 
 **Every worker in a git repository gets its own worktree.** Pass `--worktree <branch>` to `routr launch`, even
@@ -66,7 +67,7 @@ settings file. If it reports a config mismatch, dispatch again with those settin
 does not stand in for a fresh dispatch. Pass no `--pane` where the settings list more than one
 account of the harness, except in routr's own rerun: an existing pane keeps its own shell's environment, so the worker could
 run on another account (launch refuses it for an extra account, and cannot see it for the harness's own name).
-A Claude Code worker in a `--pane` you name also gets no worker marker from routr: where the pane had none, with
+A Claude Code or Codex worker in a `--pane` you name also gets no worker marker from routr: where the pane had none, with
 local teams on it can join as a lead of its own. Let routr split the pane when the roster should show leads only.
 `--name` is the worker's name for as long as it exists, and what every later command takes: launch refuses a name a
 worker still holds. Finish that worker first (`routr cleanup --worker <name>`), or choose another name.

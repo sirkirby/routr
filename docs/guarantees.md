@@ -1054,7 +1054,8 @@ Missing evidence never authorizes a tool call. Linked worktrees share a project.
 Exclude it again before starting sessions there. Uninstall also clears exclusions, even without `--purge`. A worker marker or a child marker on the server rules out lead
 access. A hook must separately match a direct event. An independent launch needs no special launcher. Each tool call also needs its own direct hook approval.
 
-A Codex lead has the tools a Claude Code lead has and owns the workers its own `routr launch` started.
+A Codex lead has the tools a Claude Code lead has and owns the workers its own `routr launch` started. Its `wait`
+checks and returns without staying open, since one server can answer several Codex sessions, one call at a time.
 Its mail is read only by a call that the hook event of its own session and turn
 approved, also where several Codex sessions share one server. A thread Codex started for a subagent is not the
 lead: its calls are refused and its launch adds no team worker. A read and an acknowledgement are separate actions.
@@ -1079,10 +1080,12 @@ pause a lead on clear or exit, Routr retires that address and its worker address
 Quitting ends lead access and takes the lead's workers out of the team in the same step. Their team commands
 then find no team lead, and mail they had not read is no longer shown to them. An address waiting for a clear
 to complete stays visible with unavailable delivery for up to ten seconds. The next project operation after
-that retires it and its workers. Claude Code tells routr of a quit as the session ends. A session that goes
-away without doing so (a crash, a kill) leaves its lead disconnected, with its address and its workers, until
-you turn participation off or exclude the project: its workers can still read the mail they have and wait
-again for an answer, and can ask nothing new, answer nothing and send each other nothing.
+that retires it and its workers. Claude Code and Codex tell routr of a quit as the session ends. A session that
+goes away without doing so (a crash, a kill) leaves its lead in the team, with its address and its workers, until
+you turn participation off or exclude the project. A Claude Code lead is then disconnected: its workers can still
+read the mail they have and wait again for an answer, and can ask nothing new, answer nothing and send each other
+nothing. A Codex lead has no connection routr could see close, so it still counts as connected and is listed as
+stale after two minutes: a worker's question to it is taken and waits unanswered until the worker's wait ends.
 A new Claude process cannot inherit the inbox by resuming the conversation. A direct resume event in a
 participating project tells the lead how to check existing work and join afresh.
 Disabling participation or excluding the project still revokes access without waiting for expiry.
@@ -1115,7 +1118,7 @@ not in the team. Joining adds nothing to the ledger, telemetry
 or OpenTelemetry.
 
 The workers launch starts carry the worker marker and cannot be leads, except in a pane you
-named with `--pane` or an agent taken over there: routr sets nothing in that pane's environment, so a Claude Code
+named with `--pane` or an agent taken over there: routr sets nothing in that pane's environment, so a Claude Code or Codex
 session there keeps what the pane already had. Where that is no marker, it can join as a lead of its own, like any session you start yourself.
 
 A worker's team commands (`routr ask` and `routr mail`) are accepted from a process that carries that

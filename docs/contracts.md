@@ -2149,8 +2149,10 @@ size and queue limits, argument errors, MCP protocol version and ten-second appr
   The startup response reports a count of other leads. A `UserPromptSubmit` can signal changes to
   the roster or waiting mail. Neither hook includes descriptions or message text.
   `PreToolUse` records one approval without changing the input. `SessionEnd` retires the session.
-- `routr team codex-mcp` offers the tools in the table below, the same ones a Claude Code lead has. A
-  project can list these tools before startup.
+- `routr team codex-mcp` offers the tools in the table below, the same ones a Claude Code lead has, with one
+  difference: its `wait` takes no `timeout_ms` and returns at once. Several Codex sessions can share this
+  server, which answers one call at a time, so a wait held open there would use up the ten seconds the
+  other sessions' approved calls have. A project can list these tools before startup.
   Listing grants no access. Calls require a matching hook event for the same session, thread, turn,
   tool, arguments and call. Codex supplies metadata. The arguments must omit `callId`. An expired
   permission prompt requires a fresh call. A call cannot open another session's inbox or reach another
@@ -2250,7 +2252,7 @@ Use `roster_key: null` to see the other local leads. Pass the returned key on la
 `leads` only when that view changes. Each entry has `participant`, `description`, `presence` and `delivery`.
 Descriptions are correspondence. Only `wait` returns `roster_key`, in `selection`. Use the separate `key`
 from `roster` to send a message.
-Set `timeout_ms` to a whole number from 0 to 5000 for a short wait. Each poll rechecks that the session still
+A Claude Code lead can set `timeout_ms` to a whole number from 0 to 5000 for a short wait. Each poll rechecks that the session still
 qualifies. Brief lock retries can take additional time. Each poll must finish within the original
 ten-second approval lifetime. If a permission prompt used most of it, a wait can expire without a result.
 Use fresh approval and the same selection to check again. The call returns early on new mail or a requested

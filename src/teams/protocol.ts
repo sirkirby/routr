@@ -43,11 +43,14 @@ const tools = [
 ];
 
 // Codex supplies correlation in tool metadata. Never ask the model to
-// provide it. The tools are the same ones otherwise.
+// provide it. The tools are the same ones otherwise, but for a wait that stays open: several Codex sessions
+// can share this server, which answers one call at a time.
 const codexTools = tools.map(t => {
   const properties: Record<string, unknown> = { ...t.inputSchema.properties };
   delete properties.callId;
-  return { ...t, inputSchema: { ...t.inputSchema, properties } };
+  if (t.name !== "wait") return { ...t, inputSchema: { ...t.inputSchema, properties } };
+  delete properties.timeout_ms;
+  return { ...t, description: t.description.replace("For a short wait pass timeout_ms. ", ""), inputSchema: { ...t.inputSchema, properties } };
 });
 
 export async function hookResponse(endpoint: Endpoint, input: unknown) {
