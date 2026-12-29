@@ -2,7 +2,7 @@ import { afterAll, expect, test } from "bun:test";
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import net from "node:net";
 import { dirname, join } from "node:path";
-import { claim, connect, endpointFor, generations, markReady, ownEndpoint, probe, serve, SOCKET_DIR, writeSecret } from "../../src/workers/channel.ts";
+import { claim, connect, endpointFor, generations, machineStart, markReady, ownEndpoint, probe, serve, SOCKET_DIR, writeSecret } from "../../src/workers/channel.ts";
 import { watchCommand } from "../../src/workers/watch.ts";
 import { workers } from "../../src/workers/worker.ts";
 import { sendCommand } from "../../src/workers/workers.ts";
@@ -215,7 +215,7 @@ test("the channel: one claimant per generation, and nothing for a peer that has 
     for (let i = 0; i < 100 && await read({}) === "alive"; i++) await Bun.sleep(50);
     const earlier = async () => { writeFileSync(file, JSON.stringify({ pid: own.pid, at: own.at })); return (await probe(dir)).state; };
     expect([await read({}), await read({ boot: "00000000-0000-0000-0000-000000000000" }), await read({ ns: "pid:[1]" }), await earlier()])
-      .toEqual(POSIX ? ["unreachable", "dead", "unreachable", "dead"] : ["dead", "dead", "dead", "dead"]);
+      .toEqual(POSIX ? ["unreachable", machineStart() ? "dead" : "unreachable", "unreachable", "dead"] : ["dead", "dead", "dead", "dead"]); // where the system names no start of the machine, nothing is concluded from one
   } finally { [process.env.HOME, process.env.USERPROFILE] = saved; }
 });
 

@@ -1394,8 +1394,9 @@ answered that it was there.
 routr before this record read a working headless worker as `lost` from inside Codex's Linux sandbox: its channel
 was "refused", which it took for a holder that was gone. On macOS and Linux it now takes a refusal for a gone
 holder only when the holder's own process is gone: its claim was made in another start of the machine (Linux's
-boot id, macOS's boot session, both readable inside the sandboxes above), or no process has its id as seen from
-the process namespace recorded in its claim. With that build:
+boot id, macOS's boot session, both readable inside the sandboxes above), or no process has its id, both as seen
+from the process namespace recorded in its claim. A claim an earlier routr wrote records neither and reads as
+before, on both systems. With that build:
 
 - Linux, inside the sandbox: a working worker was `unreachable` with the warning and the step to run outside the
   sandbox in `workers`, `wait` and `stop`; send refused with the same step; cleanup said it could not take the

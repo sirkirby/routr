@@ -42,7 +42,7 @@ const processSpace = () => { try { return process.platform === "linux" ? readlin
 // session). Compared for equality only, never as a time: a clock is set and a virtual machine resumed without the
 // machine starting again. Null where the system does not say, and then nothing is concluded from it.
 let machine: string | null | undefined;
-function machineStart() {
+export function machineStart() {
   if (machine !== undefined) return machine;
   let id = "";
   try {
@@ -52,14 +52,16 @@ function machineStart() {
   return machine = /^[0-9a-f-]{36}$/i.test(id.trim()) ? id.trim().toLowerCase() : null;
 }
 // The process that claimed a generation, as far as this one can tell. Null for a claim with no readable pid.
+//   unseen: its claim names a process namespace that is not this one's, so nothing here says anything about it,
+//           the start of the machine included: a container can be given an identity of its own.
 //   gone:   the claim was made in another start of the machine, so its process ended with that one; or no process
 //           has its id.
-//   unseen: its claim names a process namespace that is not this one's, so nothing here says anything about it.
 //   there:  a process has its id. Ids come round, so it may be another program by now: that errs toward "it may run".
+// Where the system gave no namespace or no start of the machine, to the claim or to this process, the id decides.
 function claimant(c: Frame) {
   if (typeof c.pid !== "number" || !Number.isInteger(c.pid)) return null;
-  if (typeof c.boot === "string" && machineStart() && c.boot !== machineStart()) return "gone";
   if (typeof c.ns === "string" && c.ns !== processSpace()) return "unseen";
+  if (typeof c.boot === "string" && machineStart() && c.boot !== machineStart()) return "gone";
   return alivePid(c.pid) ? "there" : "gone";
 }
 const fail = (code: string, message = code) => Object.assign(new Error(message), { code });
