@@ -504,9 +504,10 @@ ledger or workers, and for a second, separate routr setup on one machine. What t
   back to your home folder. Not a full path: a relative path, `~/…`, one with a control character, one with `..` in it
   (routr would drop `x/..` as text where the file system follows a link at `x` first), and on Windows one that does
   not start at a drive or a share (`\routr` is a folder on whichever drive a process is on). `--help` still prints.
-  `routr statusline`, the detached OpenTelemetry sender and the team hook and tool server a lead harness runs itself
-  read, print and write nothing, so a session started with such a value keeps working and is in no team. One form
-  still runs: the
+  `routr statusline`, the detached OpenTelemetry sender and the team hook a lead harness runs itself read, print and
+  write nothing, so a session started with such a value keeps working and joins no team. Its team tool server does
+  the same when the harness hands it the value. Codex starts that server without it, and there its calls are
+  refused as for any session that has not joined. One form still runs: the
   program in a terminal worker's own terminal, which finds its record by the path launch gave it and uses none of
   these folders, since its environment is the core's and not your lead's.
 - **Workers routr starts get it.** A headless worker inherits it. A worker in a herdr-core terminal has it saved in its
