@@ -2102,9 +2102,10 @@ Setup reports successes in `did` and problems in `skipped`. A problem with one r
 eligible. Resolve the problem and run setup again or use the individual commands below.
 
 - `--no-teams` skips registration for this run. It leaves existing connections alone.
-  The guided review offers **Skip teams this time** and saves other changes. With only team changes
-  pending on a repeat run, **Exit and skip teams this time** finishes successfully without saving them.
-  Both choices discard any unsaved team choices.
+  When setup proposes a registration and you chose nothing under **Local teams** in this run, the guided
+  review offers **Skip teams this time** and saves other changes. With only such registrations pending on a
+  repeat run, **Exit and skip teams this time** finishes successfully without saving them. A choice you made
+  under **Local teams** is changed there, or dropped with **Exit without saving**.
 - Reading settings, editing an existing config with setting flags, using `--config` or setting `ROUTR_HOME`
   skips registration. Setup from source and background updates also skip it. The menu explains unavailable
   settings. Without a menu, setup from source reports once in `skipped` when registration would be due.

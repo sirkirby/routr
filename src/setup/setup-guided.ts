@@ -15,7 +15,7 @@ import { LEVEL_MEANING, list, RESERVE } from "../cli/wording.ts";
 import { HOLDS, isShare, levelModels, sameLevelModel, SHARE_MAX, SUB_DEFAULTS, UPDATE_CHANNELS } from "./config.ts";
 import { isProvider, type Provider, decisionSettings, decisionTargets, modelsHere, PROVIDER_NAMES, PROVIDERS } from "../advice/providers.ts";
 import { otelEndpoint } from "../observability/otel.ts";
-import { leadHarness } from "../teams/leads.ts";
+import { leadHarness, leadHarnesses } from "../teams/leads.ts";
 
 const LEAVE = ""; // "leave the model to the lead agent": no default_model
 const SKIP = Symbol("skip"); // a question does not apply
@@ -482,26 +482,29 @@ export async function guided({ ui, r, config, teams = new Map(), unavailable, ef
   // What would change, one line each: the review, and the count on the menu.
   const teamChoices = new Map<string, TeamChoice>();
   const leads = [...teams.keys()];
-  const teamChanges = () => leads.filter(n => teamChoices.has(n) || teams.get(n) === "not registered yet" && draft[n]?.enabled);
-  const teamLabel = (n: string) => `${label(n)} ${teamChoices.get(n) ?? teams.get(n)}${teamChoices.has(n) ? " (pending)" : ""}`;
+  // What saving leaves a harness as: the person's choice here, else on for a registration that is due on an enabled
+  // subscription, else what it is now.
+  const teamOutcome = (n: string) => teamChoices.get(n) ?? (teams.get(n) === "not registered yet" && draft[n]?.enabled ? "on" : teams.get(n)!);
+  const teamChanges = () => leads.filter(n => teamOutcome(n) !== teams.get(n));
+  // Skipping for this run is for registrations setup proposes itself; a choice the person made here they can change.
+  const proposedOnly = () => teamChanges().length > 0 && !teamChoices.size;
+  const teamLabel = (n: string) => `${label(n)} ${teamOutcome(n)}${teamOutcome(n) !== teams.get(n) ? " when you save" : ""}`;
   const teamSummary = () => unavailable ?? (leads.length ? leads.map(teamLabel).join(" · ")
-    : "No lead harness available. Check setup notes and sign in to a default account.");
+    : `not available: needs ${leadHarnesses().map(n => H(n).label).join(" or ")} installed and signed in on its default account`);
   const askTeams = async () => {
     if (!leads.length) { ui.note("Local teams", [teamSummary()]); return; }
     for (;;) {
       const n = await ui.select<string | typeof BACK>({ message: "Local teams", initial: leads[0], options: [
         ...leads.map(name => ({ value: name, label: teamLabel(name) })), { value: BACK, label: "Back" }] });
       if (n === CANCEL || n === BACK) return n;
-      const state = teams.get(n)!;
-      const choice = await ui.select<TeamChoice | "default" | typeof BACK>({ message: `Local teams for ${label(n)}`,
-        initial: teamChoices.get(n) ?? (state === "not registered yet" ? "default" : state), options: [
-          { value: "on", label: "On" }, { value: "off", label: "Off" },
-          ...(state === "not registered yet" ? [{ value: "default" as const, label: "Use setup default", hint: "register if this subscription is enabled" }] : []),
-          { value: BACK, label: "Back" }] });
+      const review = leadHarness(n)?.review;
+      const choice = await ui.select<TeamChoice | typeof BACK>({ message: `Local teams for ${label(n)}`, initial: teamOutcome(n) === "off" ? "off" : "on", options: [
+        { value: "on", label: "On", hint: `routr's hooks and tool server in its settings${review ? ` (${review})` : ""}` },
+        { value: "off", label: "Off", hint: "stays off on later setup runs" }, { value: BACK, label: "Back" }] });
       if (choice === CANCEL) return CANCEL;
       if (choice === BACK) continue;
-      if (choice === "default" || choice === state) teamChoices.delete(n);
-      else teamChoices.set(n, choice);
+      // The state it already has is no change; anything else is the person's own choice, applied when they save.
+      if (choice === teams.get(n)) teamChoices.delete(n); else teamChoices.set(n, choice);
     }
   };
   const changes = () => {
@@ -517,7 +520,7 @@ export async function guided({ ui, r, config, teams = new Map(), unavailable, ef
     }
     for (const n of teamChanges()) {
       const review = leadHarness(n)?.review;
-      const action = teamChoices.get(n) === "off"
+      const action = teamOutcome(n) === "off"
         ? teams.get(n) === "on" ? "off: removes routr's hooks and tool server from its settings" : "off: remembers your choice without registering"
         : `on: adds routr's hooks and tool server to its settings${review ? ` (${review})` : ""}`;
       out.push(`${label(n)} · local teams ${action}`);
@@ -543,7 +546,7 @@ export async function guided({ ui, r, config, teams = new Map(), unavailable, ef
     } else ui.note("Your changes", list);
     return ui.select({ message: "Save your changes?", initial: "write", options: [
       { value: "write", label: "Save and exit", hint: config ? "the old file is kept as config.json.bak" : undefined },
-      ...(teamChanges().length ? [{ value: "defer", label: "Skip teams this time", hint: "save any other changes and exit" }] : []),
+      ...(proposedOnly() ? [{ value: "defer", label: "Skip teams this time", hint: "save any other changes and exit" }] : []),
       { value: "back", label: "Go back" }, { value: "quit", label: "Exit without saving" }] });
   };
 
@@ -585,9 +588,9 @@ export async function guided({ ui, r, config, teams = new Map(), unavailable, ef
         { value: "decision", label: "Decision model", hint: decisionLabel(answers.decision ?? decisionNow) },
         { value: "all", label: "Walk through everything" },
         { value: "otel", label: "OpenTelemetry export", hint: "send to your own endpoint (routr setup --otel-off stops it)" },
-        { value: "teams", label: "Local teams", hint: `agents in this project can exchange messages · ${teamSummary()}` },
+        { value: "teams", label: "Local teams", hint: `leads and workers in one Git project exchange questions · ${teamSummary()}` },
         pending ? { value: "save", label: `${registering ? "Review changes" : "Save and exit"} (${pending} change${pending === 1 ? "" : "s"})` } : { value: "done", label: "Exit" },
-        ...(pending ? [pending === registering ? { value: "defer", label: "Exit and skip teams this time" }
+        ...(pending ? [pending === registering && proposedOnly() ? { value: "defer", label: "Exit and skip teams this time" }
           : { value: "quit", label: "Exit without saving" }] : [])] });
       if (v === "defer") return "defer";
       if (v === CANCEL || v === "quit") return CANCEL;

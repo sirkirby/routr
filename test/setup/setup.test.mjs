@@ -272,12 +272,12 @@ teamSetup("guided setup reviews a team removal alongside a due registration and 
     writeFileSync(join(dir, "claude-automatic.json"), JSON.stringify({ generation: "a".repeat(32) }), { mode: 0o600 });
   } };
   const review = ["7", "1", "2", "b", "8"];
-  await run([], { ...options, answers: [...review, "2"] });
+  await run([], { ...options, answers: [...review, "3"] });
   expect(calls).toEqual([]);
   await run([], { ...options, answers: ["7", "2", "2", "b", "8", "1"] });
   expect(calls).toEqual([["codex", "disable", false]]);
   const saved = await run([], { ...options, answers: [...review, "1"] });
-  expect(reviewed(said)).toMatch(/Local teams +Claude Code on · Codex not registered yet/);
+  expect(reviewed(said)).toMatch(/Local teams +Claude Code on · Codex on when you save/);
   expect(reviewed(said)).toContain("Claude Code · local teams off");
   expect(reviewed(said)).toContain("review with /hooks");
   expect(calls).toEqual([["claude", "disable", false], ["codex", "enable", true]]);

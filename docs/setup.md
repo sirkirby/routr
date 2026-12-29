@@ -133,7 +133,7 @@ reports any sign-in you ran even if you leave without saving settings. Run again
 it shows what is set, extra accounts among the subscriptions, and a menu: Subscriptions (each one with its settings, an
 extra account with its folder beside it, and "+ Add another … account" lines), turning subscriptions on or off, the update
 channel, the decision model, telemetry (until answered), OpenTelemetry export, Local teams, or walking through everything, then
-a chance to review, save or discard changes. If only team changes are pending,
+a chance to review, save or discard changes. If only registrations setup proposes are pending,
 **Exit and skip teams this time** leaves settings unchanged. A hardest work, reserve, account use or launch share the file holds in a way
 routr does not read (`null`, a misspelt level, a reserve in quotes) is listed, and offered as each question's starting
 answer, as routr reads it: its default, or for an extra account's hardest work, reserve and use its harness's. A run
@@ -147,19 +147,19 @@ Ctrl+C stops with your settings unchanged (a key you typed stays saved, and setu
 questions as numbered lines, for a screen reader.
 
 **Local teams.** Agents in the same Git project can exchange messages on this machine. Run the installed
-`routr setup` again and choose **Local teams**. **Your settings** shows **on**, **off** or **not registered yet**
-for each installed Claude Code or Codex harness signed in on its default account. Choose **On** or **Off**
-for each one, go back and review your changes. Saving adds or removes routr's hooks and tool server in
-the harness's settings. Choosing **Off** before registration keeps it out of future runs too.
-
-For a harness not registered yet, **Use setup default** proposes registration if its subscription is enabled.
-Setup respects previous choices.
+`routr setup` again and choose **Local teams**. **Your settings** shows **on** or **off** for each installed
+Claude Code or Codex harness signed in on its default account, and **on when you save** for one setup is
+about to register. Choose **On** or **Off** for each one, go back and review your changes. Saving adds or
+removes routr's hooks and tool server in the harness's settings. Choosing **Off** before registration keeps it
+out of future runs too. A harness whose subscription you turned off for routing reads **not registered yet**
+until you choose.
 It explains why teams are unavailable from a source checkout, with `--config` or with `ROUTR_HOME` set.
 Use the installed routr with its default home, with `CLAUDE_CONFIG_DIR` unset for Claude Code and the
 default `CODEX_HOME` for Codex.
 
-- Choose **Skip teams this time** to save other changes without changing teams. On a repeat run with only
-  team changes pending, choose **Exit and skip teams this time**. The command-line equivalent is
+- When setup proposes a registration you did not choose, **Skip teams this time** saves other changes
+  without registering. On a repeat run with only such registrations pending, choose
+  **Exit and skip teams this time**. The command-line equivalent is
   `routr setup --no-teams`. Existing registrations stay in place.
 - To stay out on later runs, choose **Off** and save. You can also use `routr team disable` for both
   or add `claude` or `codex` to keep one harness out.

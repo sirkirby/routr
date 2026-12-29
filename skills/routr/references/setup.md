@@ -177,7 +177,7 @@ until they turn it back on. Use an installed routr. A source checkout skips regi
 Full setup registers missing user hooks and a user MCP server automatically for enabled, signed-in default Claude Code
 and Codex accounts unless disabled. Mention this when explaining setup. It registers none with `--config` or with `ROUTR_HOME`
 set: teams use routr's default home, and `routr team` refuses with that variable set. To defer registration, pass `--no-teams` or
-choose **Skip teams this time** during review. If only team changes are pending on a repeat run,
+choose **Skip teams this time** during review. If only proposed registrations are pending on a repeat run,
 choose **Exit and skip teams this time**.
 Tell the person about any skipped registrations and Codex's `/hooks` review. Leave permissions and trust to them.
 Use the commands below for checks, individual changes and repairs.
