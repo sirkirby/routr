@@ -332,7 +332,7 @@ async function launchBody(args: string[], { team, run = runHerdr, sleep = delay,
     // launch to fail: the worker runs either way, and the answer says which.
     // A second launch into the worker's own pane decides as a first one does: with --isolated the worker is out of
     // the team from here on, if its first launch put it in.
-    let joined: { participant: string } | null = null, unreached = false, mine: { name: string; run: string } | null = null;
+    let joined: { participant: string } | null = null, unreached = false, kept = false, mine: { name: string; run: string } | null = null;
     const teams = async () => team ?? await import("../teams/shell.ts");
     const recorded = async (shell: string | null) => {
       if (!shell) return;
@@ -340,15 +340,17 @@ async function launchBody(args: string[], { team, run = runHerdr, sleep = delay,
       try {
         if (o.isolated) { if (o.pane) await (await teams()).leaveTeam(out.cwd, mine, { env }); }
         else joined = await (await teams()).joinTeam(out.cwd, mine, { env }) ?? null;
-      } catch { unreached = !o.isolated; }
+      } catch { if (o.isolated) kept = true; else unreached = true; }
     };
     outcome = await (await import("../workers/adapters.ts")).ADAPTERS[backend].start(o, out,
       { id, args, ledger, assigned, prompt, env, settings, ready, spawn, checkListed, recorded, hc, self, sleep, now, run, p, planFor });
     // A start that failed has no worker to write to, though its record may stay for cleanup: it is in no team.
     if (joined && mine && (!out.worker || out.state === "failed")) {
-      try { await (await teams()).leaveTeam(out.cwd, mine, { env }); } catch {}
+      try { await (await teams()).leaveTeam(out.cwd, mine, { env }); } catch { kept = true; }
       joined = null;
     }
+    // Taking a worker out can fail as adding one can, and is said the same way: never silently.
+    if (kept) out.unavailable.push({ part: "team", code: "unreachable", why: `${o.name} may still be in your team: routr could not read the team's mail to take it out. Check with mcp__routr__roster; cleaning the worker up takes it out.` });
     // Said once the start is over, and only of a worker it left.
     if (out.worker && out.state !== "failed") {
       out.team = joined;

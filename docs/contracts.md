@@ -711,7 +711,10 @@ with `--isolated` it is out of the team from then on. A launch with `--pane` cha
 an agent adopted under another name keeps the name and id its shell has, and with them that worker's team
 mail, until that worker is cleaned up. When the team's mail could not be reached, or the worker's project
 could not be read just now, `team` is null, `unavailable` has `{ part: "team", code: "unreachable", why }`
-and the launch stands: the worker runs without team mail.
+and the launch stands: the worker runs without team mail. The same entry, with its own `why`, says when a
+worker that should have left the team (a failed start, `--isolated` on a second launch into its pane) could
+not be taken out and may still be in it. In that second case the worker has its task before it leaves the
+team; what was in its mail then was there for it before the launch too.
 
 With export off, the `TRACEPARENT`, `TRACESTATE` and `BAGGAGE` in launch's own environment (any case, on
 Windows; an empty one is absent) go to every pane launch splits (beside the caller, or in a new worktree), as

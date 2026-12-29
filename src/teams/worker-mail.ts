@@ -40,7 +40,7 @@ function identity(env: NodeJS.ProcessEnv): Run {
 // command again. No team where the record is another run's, or its folder is in no Git project.
 function open(id: Run, clock: () => number) {
   const found = recordStore().read(id.name), record = found.worker;
-  if (found.unreadable) throw new TeamError("busy");
+  if (found.unreadable || record && !shellRun(record)) throw new TeamError("busy");
   if (!record || shellRun(record) !== id.run || typeof record.cwd !== "string") return;
   let project;
   try { project = projectIfAny(record.cwd, clock, "claude"); } catch { throw new TeamError("busy"); }
@@ -174,8 +174,9 @@ export async function mailCommand(args: string[], { env = process.env, clock = D
       const sent = await edit(project, id, (s, now, { me, lead }) => {
         const peer = s.members.find((m) => m.status === "open" && m !== me && m.worker?.owner === lead.id && m.worker.name === o.to);
         if (!peer || !pair(s.pairs, me.id, peer.id)?.active || !reachable(lead)) throw new Refusal(`your lead has not allowed notes between you and ${o.to}`);
-        // By the teammate's address, not its name: a worker launched since under that name is another recipient.
-        return submit(s, me, now, { key: key(now, id.run, "note", peer.id, text), to: peer.id, text, request: false }, eligible(project)).message_id;
+        // By the teammate's name: the same text again is the same note, and never reaches a worker launched since
+        // under that name (a retry cannot widen who a note went to).
+        return submit(s, me, now, { key: key(now, id.run, "note", o.to, text), to: peer.id, text, request: false }, eligible(project)).message_id;
       });
       return answer({ ...out, ok: true, state: "sent", headline: `routr: your note went to ${o.to}; your lead can read it`, message: { message_id: sent } });
     }

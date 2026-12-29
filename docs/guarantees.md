@@ -1130,8 +1130,8 @@ started for it. A lead that wants a finished worker to read an answer sends it a
 which starts a turn and can use subscription capacity, as any send does. `routr wait` reports each open
 question of a worker it watches once, by the worker's name and the message's id, never its text.
 Cleaning a worker up, or launching another under its name, takes it out of the team and closes the questions
-it left open, at its lead's next team tool call, next `routr launch` in that project or next `routr wait`
-on a worker in it. Its own team commands are refused from the moment its record is gone, and a teammate's
+it left open, at its lead's next team tool call, next `routr launch` that adds a worker to the team in that
+project or next `routr wait` on a worker in it. Its own team commands are refused from the moment its record is gone, and a teammate's
 `routr mail` no longer lists it. Retained messages remain readable by the lead until expiry. A record or a folder that cannot be
 read just now proves no departure.
 
