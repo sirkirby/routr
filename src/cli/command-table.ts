@@ -29,7 +29,7 @@
 // text on stderr and exit 2. `indent` is how the entry's JSON answer is printed.
 import { HARDEST, list, RESERVE } from "./wording.ts";
 import { accountSkillFolders, HARNESSES, KINDS, TAKES_EFFORT } from "../harnesses/harnesses.ts";
-import { leadHarnesses, loadLead } from "../teams/leads.ts";
+import { leadHarness, leadHarnesses, loadLead } from "../teams/leads.ts";
 import { NAME_RULE } from "../workers/worker-record.ts";
 import { LEVELS } from "../advice/questions.ts";
 // What help says of the harnesses comes from the registry: which ones have a property, and what it says of itself.
@@ -58,6 +58,11 @@ export function danglingFlag(args: string[], valueFlags: string[]) {
   for (let i = 0; i < args.length; i++) if (valueFlags.includes(args[i])) { if (i === args.length - 1) return args[i]; i++; }
   return undefined;
 }
+// A harness's own settings name these two forms and the harness runs them itself, a hook at every prompt:
+// `team <harness>-hook`, one hook event, and `team <harness>-mcp`, its tool server. The command and the entry's
+// refusals know them by this one test.
+const ENDPOINT = /^(.+)-(hook|mcp)$/;
+export const endpointLine = (line: string[]) => line.length === 2 && line[0] === "team" && !!leadHarness(ENDPOINT.exec(line[1]!)?.[1]);
 // A terminal worker's own program, by its whole form as launch writes it and nothing more: `workers --run <run folder>
 // --id <id>`, neither of them a flag. The command and the entry's refusals know it by this one test.
 export const runnerLine = (line: string[]) => line.length === 5 && line[0] === "workers" && line[1] === "--run" && Boolean(line[2]) && !line[2].startsWith("-") && line[3] === "--id" && Boolean(line[4]) && !line[4].startsWith("-");
@@ -306,7 +311,7 @@ export const COMMANDS = {
     reach: "first", exit: "own", trace: NOT_TRACED, autoUpdate: false, decisionModel: null, advice: false,
     run: async ({ args }: First) => {
       // An endpoint a harness's own settings name: `<harness>-hook`, one hook event, or `<harness>-mcp`, its tool server.
-      const [, harness, endpoint] = args.length === 1 ? /^(.+)-(hook|mcp)$/.exec(args[0]!) ?? [] : [];
+      const [, harness, endpoint] = endpointLine(["team", ...args]) ? ENDPOINT.exec(args[0]!)! : [];
       // Loaded before standard input is touched.
       const lead = harness ? await loadLead(harness) : undefined;
       if (!lead) {
