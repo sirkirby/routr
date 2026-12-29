@@ -7,7 +7,7 @@ import { isDeepStrictEqual } from "node:util";
 import { HARNESSES } from "../harnesses/harnesses.ts";
 import { signedIn } from "../harnesses/signin.ts";
 import { standalone } from "../platform/processes.ts";
-import { home, lockIsStale, lockOwned, lockToken, realPath, releaseFileLock, routrHomeSet, takeLock, UNINSTALL_LOCK, writeJsonAtomic } from "../platform/state-files.ts";
+import { home, lockIsStale, lockOwned, lockToken, realOr, releaseFileLock, routrHomeSet, takeLock, UNINSTALL_LOCK, writeJsonAtomic } from "../platform/state-files.ts";
 import { automatic, checkTeamAccess, finishTeamRemoval, installationStatus, retryBusy, teamDirectory, TeamFolderError } from "../teams/store.ts";
 import { codexCall, codexEvents, codexPlan, hasCodexHook } from "./codex-settings.ts";
 import { requireSafe, snapshot, stat } from "./team-files.ts";
@@ -48,7 +48,7 @@ export async function configureCodex(action: string, { fromSetup = false, binary
   let withdrawn = false;
   try {
     const root = home(), config = join(root, ".codex");
-    if (routrHomeSet() || process.env.CODEX_HOME && realPath(process.env.CODEX_HOME) !== realPath(config))
+    if (routrHomeSet() || process.env.CODEX_HOME && realOr(process.env.CODEX_HOME) !== realOr(config))
       return { ok: false, text: "Team setup needs the default home. Unset ROUTR_HOME and CODEX_HOME." };
     const control = installationStatus(root, "codex");
     if (action === "status" && !control.enabled && !stat(join(control.dir, receipt)) && !registered(root))

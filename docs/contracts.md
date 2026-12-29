@@ -2110,7 +2110,8 @@ eligible. Resolve the problem and run setup again or use the individual commands
 lead a team, Claude Code and Codex. Name one after the action (`claude` or `codex`) to act on it alone. Each
 harness answers in a line of its own that starts with its name: what it found or did on standard output, or
 guidance on standard error where it failed. The exit is 0 when no harness failed and 1 otherwise. `exclude` and
-`include` take no harness. All of these skip tracing, updates and advice.
+`include` take no harness. With `ROUTR_HOME` set, every action answers with one line on standard error that names
+no harness and exits 1. All of these skip tracing, updates and advice.
 
 - `routr team status` checks each harness's setting and recorded registration. It makes no claim about the
   current project, a session, hook trust, tool permissions or reachability.

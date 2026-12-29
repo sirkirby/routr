@@ -17,8 +17,8 @@ type Seams = {
 // Registration is for a harness found installed and signed in, as setup's is. The registry asks, so the answer
 // is kept under the login the harness's folder variable names, never under another's.
 async function unreadyNow(harness: string) {
-  const { notFound, which } = await import("./doctor.ts"), entry = HARNESSES[harness]!;
-  return which(entry.executable) ? await notReady(harness, { fresh: true }) ?? undefined : notFound(entry);
+  const { notOnPath, which } = await import("./doctor.ts"), entry = HARNESSES[harness]!;
+  return which(entry.executable) ? await notReady(harness, { fresh: true }) ?? undefined : notOnPath(entry);
 }
 
 async function projectChoice(exclude: boolean): Promise<Said> {

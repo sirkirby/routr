@@ -66,6 +66,8 @@ export const replacedHere = (harness: Entry, seams?: Lookup) => {
   return old && !offPath(harness.executable, seams) && (which(old, seams) ?? offPath(old, seams)) ? old : null;
 };
 export const notFound = (harness: Entry, seams?: Lookup) => (replacedHere(harness, seams) ? `${absent(harness)}. \`${harness.before!.executable}\` is here: ${harness.before!.then}` : absent(harness));
+// Why a harness whose command is not on PATH cannot be started: installed off PATH (`off`, where), or not here.
+export const notOnPath = (harness: Entry, off = offPath(harness.executable)) => (off ? offPathWhy(harness.executable, off) : notFound(harness));
 
 const MODELS_SHOWN = 12;
 
@@ -211,7 +213,7 @@ async function examine({ configPath, quiet }: InspectOptions) {
     const command = HARNESSES[n].executable;
     if (!found.includes(n)) {
       const off = offPath(command), before = replacedHere(HARNESSES[n]);
-      r.harnesses[n] = { command, installed: false, off_path: off, sign_in: off ? offPathWhy(command, off) : notFound(HARNESSES[n]),
+      r.harnesses[n] = { command, installed: false, off_path: off, sign_in: notOnPath(HARNESSES[n], off),
         ...(before ? { before } : {}), usage: null }; continue;
     }
     const u = usage.find((x) => x.pool === n)!;
