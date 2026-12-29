@@ -1392,17 +1392,17 @@ a connection to a name that did not exist still answered `ENOENT`, and a signal 
 answered that it was there.
 
 routr before this record read a working headless worker as `lost` from inside Codex's Linux sandbox: its channel
-was "refused", which it took for a holder that was gone. It now takes a refusal for a gone holder only when the
-holder's process is gone as seen from the process namespace recorded in its claim, or when the command has just
-connected to a listener of its own in a temporary folder. With that build:
+was "refused", which it took for a holder that was gone. On macOS and Linux it now takes a refusal for a gone
+holder only when the holder's own process is gone: no process has its id, as seen from the process namespace
+recorded in its claim, or its claim is older than the machine's last start. With that build:
 
 - Linux, inside the sandbox: a working worker was `unreachable` with the warning and the step to run outside the
-  sandbox in `workers`, `wait` and `stop`; launch, cleanup and send said they could not write routr's state
-  folder. Outside, the worker was `working` throughout.
-- macOS, a real channel holder probed under the profile with the default temporary folder, a long one, an
-  unwritable one and a missing one: `unreachable` each time, in 3 to 4 ms. Outside: `alive`. After the holder
-  was killed: `dead` inside and outside the profile. With the holder gone and its claim rewritten to the id of a
-  running program: `dead` outside (3 ms), `unreachable` inside the profile.
+  sandbox in `workers`, `wait` and `stop`; send said the worker's process does not answer, with the same step;
+  cleanup and launch said they could not write routr's state folder. Outside, the worker was `working` throughout.
+- macOS, a real channel holder probed under two profiles (network denied; outbound network denied):
+  `unreachable` under each, `alive` outside. After the holder was killed: `dead` inside and outside the profile.
+  With the holder gone and its claim rewritten to the id of a running program: `unreachable`, and `dead` once the
+  claim was dated before the machine's last start.
 
 Not measured: Codex's own sandbox on macOS and Windows, Claude Code's Bash sandbox, other Codex sandbox settings
 (a writable state folder, network allowed). On Windows routr takes a refusal as before.

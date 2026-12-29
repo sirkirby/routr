@@ -147,7 +147,12 @@ async function waitCommandBody(args: string[], { now = () => Date.now(), pause =
       if (check) lastCheck = now();
       // Each with the worker it is of: one cleaned up meanwhile has no look, and is left out.
       const unlooked: Handle[] = [];
+      const before = views;
       views = (await Promise.all(watched.map(async (w) => {
+        // One this wait is kept from stays as its last asked look read it: a look that does not ask its channel would
+        // read its saved state, as if nothing were in the way.
+        const kept = check ? undefined : before.find((x) => x.w === w && x.warnings.length);
+        if (kept) return kept;
         const l = await w.look({ check, kept: true, wait: true, at: now(), only });
         if (l && "left" in l && l.left) unlooked.push(w);
         if (!l?.view || l.view.gen == null) return null;
@@ -297,8 +302,8 @@ async function stopCommandBody(args: string[], { env = process.env, ...opts }: S
     const r = await w.stop();
     out.ok = r.ok; out.state = r.state; out.headline = `routr: ${r.said}`;
     out.warnings.push(...r.warnings); out.next.push(...r.next);
-    // One this command could not reach may be running: nothing of it is removed on that reading.
-    if (r.state !== "unreachable") out.next.push(runNext("Remove its run folder and reports once you have what you need from them.", ["routr", "cleanup", "--worker", name]));
+    // One this command is kept from may be running: nothing of it is removed on that reading.
+    if (!("blocked" in r && r.blocked)) out.next.push(runNext("Remove its run folder and reports once you have what you need from them.", ["routr", "cleanup", "--worker", name]));
   } catch (e) { return failed(out, e, "stop"); }
   return answer(out);
 }

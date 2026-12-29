@@ -35,8 +35,8 @@ type Launch = Required<Pick<Options, "env" | "ready" | "settings" | "spawn">> & 
 type Probe = { state: string; ping?: unknown; snapshot?: object; gen?: number; unreadable?: {file: string; code: string}; why?: string; ready?: unknown; released?: unknown; blocked?: boolean };
 // A worker whose channel refused this command while its process is there, or out of this command's sight: a sandbox
 // around the command does that (Codex's on Linux names itself nowhere routr reads). Said with what to do.
-const blockedWarning = (name: string) => warning("sandbox", `something keeps this command from ${name}'s process, as a sandbox around it does: ${name} may be running`);
-const blockedStep = (name: string) => doNext(`Run this command again outside the sandbox before you decide anything about ${name}: from here routr cannot tell whether it runs.`);
+const blockedWarning = (name: string) => warning("sandbox", `${name}'s channel refuses this command while its process is there or out of this command's sight, as a sandbox around the command does: ${name} may be running`);
+const blockedStep = (name: string) => doNext(`Run this command again outside any sandbox before you decide anything about ${name}: from here routr cannot tell whether it runs.`);
 type Reply = Record<string, unknown>;
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 const TOO_BIG = `the message is over ${MESSAGE_MAX / 1024 / 1024} MB, more than a worker's channel takes; shorten it or point the worker at a file`;
@@ -222,7 +222,7 @@ export function stoppedAs(me: Worker, { p, read, pgid, left, reply }: {p: Probe;
   }
   if (["released", "none", "abandoned"].includes(p.state) && !left) return ({ state: "absent", ok: true, said: `${name} is not running`, warnings, next });
   if (p.unreadable) next.push(...me.damaged(p.unreadable?.code));
-  if (p.blocked) return ({ state: "unreachable", ok: false, said: `${name}'s process does not answer`, warnings: [blockedWarning(name)], next: [blockedStep(name)] });
+  if (p.blocked) return ({ state: "unreachable", ok: false, blocked: true, said: `${name}'s process does not answer`, warnings: [blockedWarning(name)], next: [blockedStep(name)] });
   const said = p.unreadable ? skippedStop(name, p.unreadable.file, p.unreadable.code) : p.state === "unreachable" ? `${name}'s process does not answer`
     : `${name}'s process is gone${left ? `, and its harness may still be running (process group ${pgid})` : ""}`;
   warnings.push(warning("process_unseen", "routr stops a worker only through its own process, never by a saved process id: it cannot see whether the harness is still running"));
