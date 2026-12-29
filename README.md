@@ -83,11 +83,8 @@ call. `routr doctor` then shows what is in place and lists anything left to do, 
 the same command as `routr setup`: safe to run again, it only fills in what is missing. Or ask your agent to "set up
 routr", or paste [INSTALL.md](INSTALL.md) into it: it uses the same command and talks the choices through with you. Every
 setting, and everything setup asks and writes, is in [docs/setup.md](docs/setup.md).
-Setup also registers local team hooks and a user MCP server for enabled, signed-in default Claude Code and Codex
-accounts. Fresh sessions in the same Git project can discover peers. A Claude Code or Codex lead started
-fresh in any terminal can join, to write to other leads and hear from the workers it launches, Codex after you review the commands in `/hooks`.
-Use `routr setup --no-teams` to skip registration this time. [Local team settings](docs/contracts.md#local-team-settings)
-cover opting out by harness or project.
+Setup also turns on [local teams](#local-teams) for enabled, signed-in default Claude Code and Codex accounts, Codex
+after you review the commands in `/hooks`. Use `routr setup --no-teams` to skip that this time.
 
 Later, ask your agent to change a setting ("switch Grok Build to Grok 4.7", "stop using Antigravity"): nearly every
 setting has a command, and the skill tells it which, and how to change the few that do not.
@@ -126,6 +123,23 @@ says how long workers' first reports took by kind of work and by account, and sh
 judgement.
 
 Sizing subagents needs neither Herdr tool.
+
+### Local teams
+
+The agents working in one Git project on your machine can write to each other.
+
+- **A worker can ask its lead.** Every worker a Claude Code or Codex lead launches joins that lead's team, on any
+  harness and wherever it runs. It asks with `routr ask` instead of guessing, and the lead's `routr wait` returns
+  when it does.
+- **Leads see each other.** Claude Code and Codex sessions you start in the same project, across its worktrees, list
+  each other and exchange notes and questions, so two sessions do not land colliding changes without knowing.
+  Nothing wakes an idle lead: it is told at its next prompt.
+- **A message approves nothing.** Each lead still follows its own person. There is no server: the mail is files in
+  routr's state folder on your machine, where a notice expires after seven days and a question after thirty.
+
+`routr team disable` keeps a harness out, `routr team exclude` keeps one project out, and `routr launch --isolated`
+starts a worker that sees no team mail. [Guarantees](docs/guarantees.md#local-team-connections) says what is
+registered and stored, and [local team settings](docs/contracts.md#local-team-settings) has the commands.
 
 Something not working? `routr doctor` says what is missing, and [docs/troubleshooting.md](docs/troubleshooting.md)
 covers the rest.

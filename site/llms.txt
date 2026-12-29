@@ -4,6 +4,8 @@
 
 A decision model (TypeSafe's Jev by default) reads the task and later checks the worker's report against the brief. routr ranks eligible accounts using reported capacity and the user's settings. The lead chooses the harness, model and effort and verifies the result. Users can set model preferences by work level, keep quota in reserve and choose fallback accounts.
 
+Local teams: every worker a Claude Code or Codex lead launches can ask that lead a question while it works, and the Claude Code and Codex sessions a user starts in one Git project on one machine can list each other and exchange notes and questions. The messages are files on that machine. A message approves nothing.
+
 ## Getting started
 
 - [Interactive routing example](https://routr.build/): Try sample work levels, models and account limits.
@@ -16,6 +18,6 @@ A decision model (TypeSafe's Jev by default) reads the task and later checks the
 
 - [Account ranking](https://raw.githubusercontent.com/sirkirby/routr/main/docs/ranking.md): Eligibility, reserves, resets and fallback rules.
 - [Evidence](https://raw.githubusercontent.com/sirkirby/routr/main/docs/evidence.md): Evaluation methods, results and limitations.
-- [Guarantees](https://raw.githubusercontent.com/sirkirby/routr/main/docs/guarantees.md): What routr reads, writes, sends and removes.
+- [Guarantees](https://raw.githubusercontent.com/sirkirby/routr/main/docs/guarantees.md): What routr reads, writes, sends and removes, including what local teams register and store.
 - [CLI contracts](https://raw.githubusercontent.com/sirkirby/routr/main/docs/contracts.md): Command inputs and outputs.
 - [Source](https://github.com/sirkirby/routr): MIT license and release history.
