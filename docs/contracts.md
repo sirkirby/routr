@@ -2150,7 +2150,7 @@ size and queue limits, argument errors, MCP protocol version and ten-second appr
   the roster or waiting mail. Neither hook includes descriptions or message text.
   `PreToolUse` records one approval without changing the input. `SessionEnd` retires the session.
 - `routr team codex-mcp` offers the tools in the table below, the same ones a Claude Code lead has, with one
-  difference: its `wait` takes no `timeout_ms` and returns at once. Several Codex sessions can share this
+  difference: its `wait` returns at once. The tool lists no `timeout_ms` there, and a value above 0 is refused. Several Codex sessions can share this
   server, which answers one call at a time, so a wait held open there would use up the ten seconds the
   other sessions' approved calls have. A project can list these tools before startup.
   Listing grants no access. Calls require a matching hook event for the same session, thread, turn,
@@ -2212,7 +2212,7 @@ Bad arguments exit 2 with fixed usage on standard error. A hook event or MCP lin
 |---|---|---|
 | `peers` | Worker participant addresses `left`, `right` and boolean `allow` | Returns `allowed`. Allows or revokes notes in both directions for this pair. |
 | `peer_history` | Optional `message_id` | Without an ID, lists `message_id`, `sender`, `to` and `created` for retained notes between your workers. With an ID, returns `message_id`, `sender`, `to` and `correspondence`. |
-| `wait` | Optional `timeout_ms` and `roster_key` | Newly presented `messages` metadata for this lead and, when asked, the other `leads`. |
+| `wait` | Optional `roster_key`, and for a Claude Code lead `timeout_ms` | Newly presented `messages` metadata for this lead and, when asked, the other `leads`. |
 | `roster` | None | Your `participant`, visible `members` and one new message `key`. |
 | `describe` | `description` | Publishes one line up to 200 UTF-8 bytes, empty to clear. Returns `described: true`. |
 | `message` | `key`, `to`, `text`, boolean `request` | Returns `message_id` and `recipients`. Use an address, `project` for other leads, or `team` for your workers. |
