@@ -149,11 +149,9 @@ async function waitCommandBody(args: string[], { now = () => Date.now(), pause =
       const unlooked: Handle[] = [];
       const before = views;
       views = (await Promise.all(watched.map(async (w) => {
-        // One this wait is kept from stays as its last asked look read it: a look that does not ask its channel would
-        // read its saved state, as if nothing were in the way.
-        const kept = check ? undefined : before.find((x) => x.w === w && x.warnings.length);
-        if (kept) return kept;
-        const l = await w.look({ check, kept: true, wait: true, at: now(), only });
+        // One this wait is kept from is asked each time: a look that does not ask its channel would read its saved
+        // state, as if nothing were in the way.
+        const l = await w.look({ check: check || before.some((x) => x.w === w && x.warnings.length > 0), kept: true, wait: true, at: now(), only });
         if (l && "left" in l && l.left) unlooked.push(w);
         if (!l?.view || l.view.gen == null) return null;
         return { w, v: l.view, malformed: "malformed" in l && l.malformed === true, warnings: "warnings" in l ? l.warnings ?? [] : [], next: l.next, still: "still" in l ? l.still : undefined, outsideTurns: "outsideTurns" in l ? l.outsideTurns : undefined };

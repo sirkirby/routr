@@ -1591,7 +1591,7 @@ Retry temporary failures.
 For malformed data, follow the inspection and manual recovery steps in `next`), `failed` (refused). `ok`: true for `stopped` and `absent`. For `lost` and `unreachable`,
 `warnings` says routr never stops a process by a saved id and `next` says what to look at; for `still_exiting` and
 `unknown` from a temporary failure, `next` adds `routr workers --name <name>` to look again in a moment. Inside a sandbox it can see,
-`warnings` says so, as for `wait`. For a worker whose channel refuses this command while its process is there or out of sight (`unreachable`, as inside a sandbox that names itself nowhere), `warnings` says it may be running, and `next` says to run the command outside any sandbox and has no cleanup step. Own fields: `state`, `name`. A stop drops messages the holder still keeps
+`warnings` says so, as for `wait`. A worker whose channel refuses this command while its process is there or out of sight (as inside a sandbox that names itself nowhere) is answered differently: `unreachable`, or `unknown` when its state cannot be read as well; `warnings` says it may be running in place of the saved-id warning, and `next` says to run the command outside any sandbox and has no cleanup step. Own fields: `state`, `name`. A stop drops messages the holder still keeps
 (`queued`, including Kiro's held messages). When the holder reports a positive count, `warnings` gives the count
 and the run folder gets a `dropped` note with `n` so those sends are taken back from the round count.
 `next`: `routr cleanup --worker <name>` (run).

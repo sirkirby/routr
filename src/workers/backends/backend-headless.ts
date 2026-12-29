@@ -211,7 +211,7 @@ async function startWorker(o: LaunchArgs, out: LaunchResult, { id, prompt, env, 
 // what a holder that answered said to being asked to stop.
 export function stoppedAs(me: Worker, { p, read, pgid, left, reply }: {p: Probe; read: {unreadable?: string}; pgid?: number | null; left: boolean; reply?: Reply}): Stop {
   const { name } = me, warnings: string[] = [], next: Step[] = [];
-  if (read.unreadable) return ({ state: "unknown", ok: false, said: skippedStop(name, me.unreadable ? "worker.json" : "state.json", read.unreadable), warnings, next: me.damaged(read.unreadable) });
+  if (read.unreadable) return ({ state: "unknown", ok: false, blocked: p.blocked === true, said: skippedStop(name, me.unreadable ? "worker.json" : "state.json", read.unreadable), warnings: p.blocked ? [blockedWarning(name)] : warnings, next: [...me.damaged(read.unreadable), ...(p.blocked ? [blockedStep(name)] : [])] });
   if (p.state === "alive") {
     const code = reply?.code, ok = code === "stopped";
     if (!ok) next.push(runNext("Look again in a moment.", ["routr", "workers", "--name", name]));

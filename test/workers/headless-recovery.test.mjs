@@ -207,13 +207,15 @@ test("the channel: one claimant per generation, and nothing for a peer that has 
     again.close(); server.close();
     // A holder that said it was ready and whose channel now refuses: that alone does not say it is gone, since a
     // sandbox around a command refuses for a live holder too. Its process is this test, still here: unreachable.
-    // It is gone once its claim is older than this start of the machine (its id is another program's), and nothing
-    // is said of one whose claim names another process namespace.
+    // It is gone when its claim was made in another start of the machine (its id is another program's now), nothing
+    // is said of one whose claim names another process namespace, and an earlier routr's claim reads as it did.
     markReady(dir, 1, { endpoint });
     const file = join(dir, "gen-1.claim"), own = JSON.parse(readFileSync(file, "utf8"));
     const read = async (c) => { writeFileSync(file, JSON.stringify({ ...own, ...c })); return (await probe(dir)).state; };
     for (let i = 0; i < 100 && await read({}) === "alive"; i++) await Bun.sleep(50);
-    expect([await read({}), await read({ at: 1 }), await read({ ns: "pid:[1]" })]).toEqual(POSIX ? ["unreachable", "dead", "unreachable"] : ["dead", "dead", "dead"]);
+    const earlier = async () => { writeFileSync(file, JSON.stringify({ pid: own.pid, at: own.at })); return (await probe(dir)).state; };
+    expect([await read({}), await read({ boot: "00000000-0000-0000-0000-000000000000" }), await read({ ns: "pid:[1]" }), await earlier()])
+      .toEqual(POSIX ? ["unreachable", "dead", "unreachable", "dead"] : ["dead", "dead", "dead", "dead"]);
   } finally { [process.env.HOME, process.env.USERPROFILE] = saved; }
 });
 

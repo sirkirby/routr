@@ -13,11 +13,12 @@
 // Requests are framed (one JSON line each, bounded), versioned, and answered by id with a fixed code.
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { linkSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
-import { uptime } from "node:os";
 import { fields } from "../platform/fields.ts";
 import net from "node:net";
 import { channelId } from "./worker-record.ts";
 import { basename, dirname, join } from "node:path";
+import { startSync } from "../platform/processes.ts";
+import { harnessEnv } from "../platform/worker-env.ts";
 import { readJsonFile, STATE_DIR, writeJsonAtomic } from "../platform/state-files.ts";
 
 type Frame = Record<string, unknown>;
@@ -37,15 +38,27 @@ const alivePid = (pid: number) => { try { process.kill(pid, 0); return true; } c
 // The process namespace this process is in, where the system has them (Linux): one in another namespace is not seen
 // from here, alive or not. Null where there is none to read.
 const processSpace = () => { try { return process.platform === "linux" ? readlinkSync("/proc/self/ns/pid") : null; } catch { return null; } };
+// Which start of the machine this is, by the identity the system gives each one (Linux's boot id, macOS's boot
+// session). Compared for equality only, never as a time: a clock is set and a virtual machine resumed without the
+// machine starting again. Null where the system does not say, and then nothing is concluded from it.
+let machine: string | null | undefined;
+function machineStart() {
+  if (machine !== undefined) return machine;
+  let id = "";
+  try {
+    if (process.platform === "linux") id = readFileSync("/proc/sys/kernel/random/boot_id", "utf8");
+    else if (process.platform === "darwin") id = String(startSync("/usr/sbin/sysctl", ["-n", "kern.bootsessionuuid"], { env: harnessEnv(), encoding: "utf8", timeout: 2000, maxBuffer: 4096, stdio: ["ignore", "pipe", "ignore"] }).stdout ?? "");
+  } catch {}
+  return machine = /^[0-9a-f-]{36}$/i.test(id.trim()) ? id.trim().toLowerCase() : null;
+}
 // The process that claimed a generation, as far as this one can tell. Null for a claim with no readable pid.
-//   gone:   the claim is older than this start of the machine (a minute's margin for the clock), so its process ended
-//           with the last one; or no process has its id.
+//   gone:   the claim was made in another start of the machine, so its process ended with that one; or no process
+//           has its id.
 //   unseen: its claim names a process namespace that is not this one's, so nothing here says anything about it.
 //   there:  a process has its id. Ids come round, so it may be another program by now: that errs toward "it may run".
-// A claim that names no namespace (an earlier routr's, or written where none could be read) is judged by its id.
 function claimant(c: Frame) {
   if (typeof c.pid !== "number" || !Number.isInteger(c.pid)) return null;
-  if (typeof c.at === "number" && c.at < Date.now() - uptime() * 1000 - 60_000) return "gone";
+  if (typeof c.boot === "string" && machineStart() && c.boot !== machineStart()) return "gone";
   if (typeof c.ns === "string" && c.ns !== processSpace()) return "unseen";
   return alivePid(c.pid) ? "there" : "gone";
 }
@@ -91,7 +104,7 @@ export const generations = (dir: string) => { try { return readdirSync(dir).map(
 // half written.
 export function claim(dir: string, n: number) {
   const tmp = join(dir, `.claim-${n}-${process.pid}-${randomBytes(4).toString("hex")}`);
-  writeFileSync(tmp, JSON.stringify({ pid: process.pid, at: Date.now(), ns: processSpace() }), { mode: 0o600 });
+  writeFileSync(tmp, JSON.stringify({ pid: process.pid, at: Date.now(), boot: machineStart(), ns: processSpace() }), { mode: 0o600 });
   try { linkSync(tmp, genFile(dir, n, "claim")); return true; }
   catch (e) { if (fields(e).code === "EEXIST") return false; throw e; }
   finally { rmSync(tmp, { force: true }); }
@@ -112,7 +125,8 @@ export const markReleased = (dir: string, n: number, info: Frame) => writeJsonAt
 // reports a forbidden connection as ECONNREFUSED, the code of a socket nobody listens on (Codex's sandbox on Linux,
 // a macOS profile that denies network: measured, docs/harnesses.md). The holder is gone when its channel refuses and
 // its process is gone (claimant, above). Otherwise it is unreachable, with `blocked`: something keeps this command
-// from it, and it may be running. Windows, where no such sandbox was measured, takes the refusal as before.
+// from it, and it may be running. Taken as before, for a gone holder: on Windows, where no such sandbox was measured,
+// and for a claim that says nothing of where its process is (an earlier routr's holder, until it ends).
 export async function probe(dir: string, { timeout = HANDSHAKE_MS } = {}) {
   const n = generations(dir).at(-1);
   if (!n) return { state: "none", gen: 0 };
@@ -143,7 +157,11 @@ export async function probe(dir: string, { timeout = HANDSHAKE_MS } = {}) {
     if (late.unreadable) return { ...unreadable("released", late.unreadable), ready };
     if (late.value) return { state: "released", gen: n, ready, released: late.value };
     if (fields(e).code !== "ENOENT" && fields(e).code !== "ECONNREFUSED") return { state: "unreachable", gen: n, ready };
-    if (WIN() || claimant(fields(readJsonFile(genFile(dir, n, "claim")).value)) === "gone") return { state: "dead", gen: n, ready };
+    if (WIN()) return { state: "dead", gen: n, ready };
+    const claimRead = readJsonFile(genFile(dir, n, "claim"));
+    if (claimRead.unreadable) return unreadable("claim", claimRead.unreadable);
+    const c = fields(claimRead.value);
+    if (!("ns" in c) || claimant(c) === "gone") return { state: "dead", gen: n, ready };
     return { state: "unreachable", gen: n, ready, blocked: true };
   }
 }

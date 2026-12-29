@@ -668,16 +668,17 @@ instead (next section). What a headless worker means on your machine:
 - **Sandboxes.** A lead's sandbox carries over to what it starts. launch refuses when it can see one, and so does
   a send that must start a new holder; a send to a running worker goes over its channel as usual. routr sees a
   sandbox that names itself in the environment (Claude Code's Bash sandbox, Codex's on macOS). One that names
-  itself nowhere (Codex's on Linux) shows in what it does: launch says so when it cannot write routr's state
-  folder, and `wait`, `workers` and `stop` warn when a worker's channel refuses them while its process is there or
-  out of their sight. On macOS and Linux a refusing channel reads as `lost` only when the worker's own process is
-  gone: no process has its id, as seen from the process namespace it started in, or it was started before the
-  machine last started. Otherwise the worker is `unreachable` and may be running. What that leaves:
-  - a worker that died without saying so and whose process id another program has taken since stays
-    `unreachable` until that program ends or the machine restarts, and so does one started in a container that is
+  itself nowhere (Codex's on Linux) shows in what it does: launch says it runs inside a sandbox or cannot write
+  routr's state folder, and `wait`, `workers` and `stop` warn when a worker's channel refuses them while its
+  process is there or out of their sight. On macOS and Linux a refusing channel reads as `lost` only when the
+  worker's own process is gone: it was started in another start of the machine, by the identity the system gives
+  each one, or no process has its id, as seen from the process namespace it started in. Otherwise the worker is
+  `unreachable` and may be running. What that leaves:
+  - a worker that died without saying so and whose process id another program has taken since, with no restart
+    of the machine, stays `unreachable` until that program ends, and so does one started in a container that is
     gone;
-  - a worker started by a routr from before this guarantee records no process namespace, and reads as `lost` from
-    inside Codex's sandbox on Linux until it ends;
+  - a worker started by a routr from before this guarantee, or where its process namespace could not be read,
+    still reads as `lost` from inside Codex's sandbox on Linux;
   - on Windows, where no such sandbox was measured, a refusing channel reads as `lost`.
 - **Sign-in.** launch and a send that starts a new holder check the harness's sign-in first, as every launch does.
 
