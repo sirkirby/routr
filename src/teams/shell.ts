@@ -3,7 +3,7 @@
 // tool call: both act for the lead only on workers its own launch recorded.
 import { ownRoot } from "../platform/state-files.ts";
 import { envOn, shellHarnesses } from "../platform/worker-env.ts";
-import { leadHarness } from "./leads.ts";
+import { leadHarness, leadTool } from "./leads.ts";
 import { inbox } from "./mail.ts";
 import { end, enrol, sessionKey, workerOf, type Member, type Run } from "./participants.ts";
 import { chosen } from "./participation.ts";
@@ -22,6 +22,8 @@ export function leadShell(env: NodeJS.ProcessEnv): Origin | undefined {
   const harness = named[0]!, session = leadHarness(harness)?.session(env);
   return session ? { harness, session } : undefined;
 }
+// One of the lead's team tools, by the name the harness of this shell's lead gives it.
+export const shellTool = (env: NodeJS.ProcessEnv) => { const harness = leadShell(env)?.harness; return (name: string) => leadTool(harness, name); };
 // The open lead this shell's session is: after a /clear that kept its address, the session that followed it.
 const lead = (s: State, origin: Origin): Member | undefined => {
   const key = sessionKey(origin);

@@ -334,6 +334,8 @@ async function launchBody(args: string[], { team, run = runHerdr, sleep = delay,
     // the team from here on, if its first launch put it in.
     let joined: { participant: string } | null = null, unreached = false, kept = false, mine: { name: string; run: string } | null = null;
     const teams = async () => team ?? await import("../teams/shell.ts");
+    // One of the lead's team tools, as its harness names it.
+    const tool = async (name: string) => (await import("../teams/shell.ts")).shellTool(env)(name);
     const recorded = async (shell: string | null) => {
       if (!shell) return;
       mine = { name: o.name, run: shell };
@@ -350,11 +352,11 @@ async function launchBody(args: string[], { team, run = runHerdr, sleep = delay,
       joined = null;
     }
     // Taking a worker out can fail as adding one can, and is said the same way: never silently.
-    if (kept) out.unavailable.push({ part: "team", code: "unreachable", why: `${o.name} may still be in your team: routr could not read the team's mail to take it out. Check with mcp__routr__roster; cleaning the worker up takes it out.` });
+    if (kept) out.unavailable.push({ part: "team", code: "unreachable", why: `${o.name} may still be in your team: routr could not read the team's mail to take it out. Check with ${await tool("roster")}; cleaning the worker up takes it out.` });
     // Said once the start is over, and only of a worker it left.
     if (out.worker && out.state !== "failed") {
       out.team = joined;
-      if (joined) out.next.push(doNext(`${o.name} is in your team: it can ask you a question with a command and wait for your answer inside its turn. A wait on it returns when it asks; answer with mcp__routr__reply.`));
+      if (joined) out.next.push(doNext(`${o.name} is in your team: it can ask you a question with a command and wait for your answer inside its turn. A wait on it returns when it asks; answer with ${await tool("reply")}.`));
       else if (unreached) out.unavailable.push({ part: "team", code: "unreachable", why: `${o.name} was started outside your team: routr could not read the team's mail or the worker's project. It works as any worker does, and cannot ask you a question through routr.` });
     }
   } catch (e) {

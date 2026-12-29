@@ -674,7 +674,8 @@ test("wait returns at a terminal question as needs input, with steps to read and
   // A team worker that asks its lead a question goes on running: the question is the news, once, by its id, and
   // the lead is told how to read and answer it. Asked of two folders of one project, it is still one question.
   const question = "a".repeat(32), asked = async () => ({ questions: [{ name: "w1", question }, { name: "w1", question }, { name: "other", question: "b".repeat(32) }], unread: false });
-  const working = () => ({ settings: () => cfg(), env: {}, hc: fakeHc({ sees: [{ status: { state: "working" }, turn: 1 }] }).run, asked });
+  // A Claude Code lead's shell: the steps name its tools as its harness does.
+  const working = () => ({ settings: () => cfg(), env: { CLAUDE_CODE_SESSION_ID: crypto.randomUUID() }, hc: fakeHc({ sees: [{ status: { state: "working" }, turn: 1 }] }).run, asked });
   const q = await waitCommand(["--name", "w1", "--timeout", "60000ms"], working());
   expect([q.ok, q.state, q.headline, q.questions]).toEqual([true, "running", "routr: w1 asks you a question", [{ name: "w1", question }]]);
   expect(q.next.map((n) => n.argv ?? n.why.slice(0, 44))).toEqual(["Read w1's question with mcp__routr__read (me", ["routr", "wait", "--name", "w1"]]);

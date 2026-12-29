@@ -12,6 +12,7 @@
 //     call: sessions may share one tool server, so every call is matched to the hook event of its own session
 //       and turn, and no call stays open.
 //   spell(session): the one spelling of a session id the harness writes in more than one (Codex: letter case).
+//   tool(name): the name its model knows one of routr's team tools by, for what routr tells a lead to use.
 //   endpoints(): its hook and its tool server, loaded when one runs.
 //   installer(): what puts its hooks and its server in the harness's own settings and takes them out (setup).
 import { envOn } from "../platform/worker-env.ts";
@@ -35,15 +36,18 @@ type Lead = {
   session(env: NodeJS.ProcessEnv): string | undefined;
   proof: "held" | "call";
   spell?(session: string): string;
+  tool(name: string): string;
   endpoints(): Promise<Endpoints>;
   installer(): Promise<Installer>;
 };
 
+// How Claude Code and Codex name the tools of an MCP server registered as `routr`.
+const mcpTool = (name: string) => "mcp__routr__" + name;
 const LEADS: Record<string, Lead> = {
   claude: {
     // Claude Code's own child marker says nothing here: it is set in a lead's own shell too.
     session: (env) => { const id = envOn(env, "CLAUDE_CODE_SESSION_ID"); return sessionId(id) ? id : undefined; },
-    proof: "held",
+    proof: "held", tool: mcpTool,
     endpoints: async () => (await import("./claude-session.ts")).endpoints,
     installer: async () => (await import("../setup/team-install.ts")).configureTeam,
   },
@@ -53,7 +57,7 @@ const LEADS: Record<string, Lead> = {
       const thread = envOn(env, "CODEX_THREAD_ID")?.toLowerCase(), root = envOn(env, "CODEX_SESSION_ID")?.toLowerCase();
       return sessionId(thread) && (!root || root === thread) ? thread : undefined;
     },
-    proof: "call",
+    proof: "call", tool: mcpTool,
     spell: (session) => sessionId(session) ? session.toLowerCase() : session,
     endpoints: async () => (await import("./codex-session.ts")).endpoints,
     installer: async () => (await import("../setup/codex-install.ts")).configureCodex,
@@ -65,3 +69,5 @@ export const leadHarness = (id: unknown): Lead | undefined => typeof id === "str
 // A member's or a caller's harness, asked of a lead only: one with no entry is no lead's.
 export const callProven = (who: { harness?: string }) => leadHarness(who.harness)?.proof === "call";
 export const held = (who: { harness?: string }) => leadHarness(who.harness)?.proof === "held";
+// A team tool as that lead's model knows it: the bare name where no lead harness is known.
+export const leadTool = (harness: string | undefined, name: string) => leadHarness(harness)?.tool(name) ?? name;
