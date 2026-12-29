@@ -119,7 +119,7 @@ test("a pane launch: prompted and ready count and are findable; needs_input is f
   for (const id of [p.r.launch_id, r.r.launch_id]) new LaunchIndex({ home: w.home }).finish(id);
 
   // Needs input at a shell question: no launch_id and no ledger row, but an index entry under its trace's id.
-  const joins = [], team = async (_cwd, worker) => { joins.push(worker); return { participant: "f".repeat(32) }; };
+  const joins = [], left = [], team = { joinTeam: async (_cwd, worker) => { joins.push(worker); return { participant: "f".repeat(32) }; }, leaveTeam: async (_cwd, worker) => { left.push(worker); } };
   const s = { question: true }, q = await w.go([...newPane, ...w.task()], { ...paneOpts(s), team });
   const shellId = JSON.parse(readFileSync(join(q.r.worker.run, "worker.json"), "utf8")).id;
   expect([q.r.state, q.r.launch_id, q.r.run_id, q.runs.length]).toEqual(["needs_input", null, null, 2]);
@@ -141,7 +141,7 @@ test("a pane launch: prompted and ready count and are findable; needs_input is f
   expect(done.r.state).toBe("prompted");
   // Its record is its own, and the pane's shell still has the id its split was given: the worker's team goes by that one.
   const finished = JSON.parse(readFileSync(join(done.r.worker.run, "worker.json"), "utf8"));
-  expect([finished.id === shellId, finished.shell_run, joins, done.r.team]).toEqual([false, shellId, [{ name: "worker", run: shellId }, { name: "worker", run: shellId }], { participant: "f".repeat(32) }]);
+  expect([finished.id === shellId, finished.shell_run, joins, left, done.r.team]).toEqual([false, shellId, [{ name: "worker", run: shellId }, { name: "worker", run: shellId }], [], { participant: "f".repeat(32) }]);
   expect(isLaunchId(done.r.launch_id)).toBe(true);
   expect(done.r.launch_id).not.toBe(waiting.launch_id);
   expect(done.runs.map((h) => h.launch_id)).toEqual([p.r.launch_id, r.r.launch_id, done.r.launch_id]);
@@ -150,6 +150,9 @@ test("a pane launch: prompted and ready count and are findable; needs_input is f
   expect(done.entries.find((e) => e.launch_id === waiting.launch_id).finished_at).toEqual(expect.any(String));
   expect(done.entries.filter((e) => !e.finished_at).map((e) => e.launch_id)).toEqual([done.r.launch_id]);
   expect(done.traced).toBe(done.r.launch_id);
+  // Given its next task in that pane with --isolated, the worker is out of the team from then on.
+  const apart = await w.go([...rerunPane, "--isolated", ...w.task()], { ...paneOpts(s), team });
+  expect([apart.r.state, apart.r.team, left]).toEqual(["prompted", null, [{ name: "worker", run: shellId }]]);
   // No store holds the brief.
   expect(readFileSync(w.ledger, "utf8")).not.toContain("IDENTITY_BRIEF_MARKER");
   const dir = join(w.home, ".local/state/routr/launches");

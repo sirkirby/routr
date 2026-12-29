@@ -224,7 +224,13 @@ export function enrol(members: Member[], me: Member, spec: Run, now: number, arc
   if (me.worker || me.harness || me.status !== "open" || !identifier(spec.run) || !name(spec.name)) throw new Error("invalid worker");
   const key = runKey(spec.run), prior = members.find((m) => m.session === key);
   if (prior) {
-    if (prior.status !== "open" || prior.worker?.owner !== me.id || prior.worker.name !== spec.name) throw new Error("retired");
+    if (prior.worker?.owner !== me.id || prior.worker.name !== spec.name) throw new Error("retired");
+    // Ended while its record was away (a second launch into its pane replaces it, and a lead operation in
+    // between sees none): launch enrols only a worker whose record stands, so it is back, under its address.
+    if (prior.status === "ended") {
+      for (const m of members) if (m !== prior && m.status !== "ended" && m.worker?.name === spec.name) end(members, m);
+      prior.status = "open"; prior.seen = now;
+    }
     return prior.id;
   }
   if (archived(key)) throw new Error("retired");

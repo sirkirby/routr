@@ -69,7 +69,7 @@ ONLY.pane = new Set([...ONLY.headless, "pane", "pane_terminal", "pane_opened", "
 // The id a worker's shell was given when routr started it, which its team commands go by. Its record's own, but for
 // a pane worker whose record a later launch into the same pane wrote (one that finished a launch stopped at a
 // question, or gave the worker its next task): that pane's shell still has the id of its split, kept as `shell_run`.
-export const shellRun = (w: Data): string | null => SHAPE.shell_run(w.shell_run) ? String(w.shell_run) : SHAPE.id(w.id) ? String(w.id) : null;
+export const shellRun = (w: Data): string | null => { const run = Object.hasOwn(w, "shell_run") ? w.shell_run : w.id; return SHAPE.id(run) ? String(run) : null; };
 // Strict: a field missing, of the wrong kind, or not of this backend is a mistake in routr, never the user's input.
 const built = (r: Data): BuiltRecord => {
   const backend = typeof r.backend === "string" && RECORD_BACKENDS.includes(r.backend) ? r.backend : null;

@@ -5,7 +5,7 @@ import { lstatSync, mkdirSync, readFileSync, unlinkSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fields } from "../platform/fields.ts";
-import { localProject, stillInProject } from "../platform/git-checkout.ts";
+import { localProject, outsideGit, stillInProject } from "../platform/git-checkout.ts";
 import { folderId, ownRoot, realPath, STATE_DIR, underGuard, writeJsonAtomic } from "../platform/state-files.ts";
 import { followInstallation, validParticipation, validStart, withdraw, type Participation } from "./participation.ts";
 import { activePermits, permitReserve, validPermits, type Permit } from "./permits.ts";
@@ -193,7 +193,8 @@ export function projectIfAny(cwd: string, clock = Date.now, harness: Harness | "
 }
 function openProject(cwd: string, clock: () => number, harness: Harness | "project") {
   const home = ownRoot(), root = STATE_DIR(), path = realPath(cwd), found = localProject(path);
-  if (!found) throw new NoProject("project unavailable");
+  // No project where the folder is in no checkout at all. A checkout Git could not describe just now is a failure.
+  if (!found) throw outsideGit(path) ? new NoProject("no project") : new Error("project unavailable");
   const project = found, dir = directory(home, root), identity = folderId(dir, { link: true }), file = join(dir, project + ".json");
   // Both choices serialize with project publication under the original guard.
   const control = setting(dir, "claude");

@@ -35,7 +35,8 @@ export const envGet = (env: Env, name: string) => { const k = Object.keys(env).f
 const LEAD_SESSION = /^(?:HERDR_(?:ENV|SOCKET_PATH|CLIENT_SOCKET_PATH|SESSION|BIN_PATH|WORKSPACE_ID|TAB_ID|PANE_ID)|HC_(?:TERMINAL_ID|TERMINAL_SOCKET|SCOPE)|CLAUDECODE|CLAUDE_PID|CLAUDE_EFFORT|CLAUDE_CODE_(?:ENTRYPOINT|EXECPATH|SESSION_ID|SESSION_ATTENDED|CHILD_SESSION|BRIDGE_SESSION_ID|MESSAGING_SOCKET|MESSAGING_TOKEN|SSE_PORT)|CODEX_THREAD_ID|CODEX_SESSION_ID|CODEX_TOOL_CALL_ID|CODEX_SANDBOX|CODEX_SANDBOX_NETWORK_DISABLED|CURSOR_CONVERSATION_ID|CURSOR_REQUEST_ID|CURSOR_AGENT|CURSOR_ASKPASS_SOCKET|CURSOR_ASKPASS_SECRET|CURSOR_AGENT_STORE_FILES_DIR|CURSOR_AGENT_STORE_SHARED_PATHS|CURSOR_SANDBOX|AGENT_TRANSCRIPTS|ANTIGRAVITY_CONVERSATION_ID|KIRO_SESSION_ID)$/i;
 // Of those, the names by which a harness other than Claude Code says which session a command runs in. A shell that
 // has one was started by that harness, whatever else it inherited.
-const OTHER_SESSION = ["CODEX_THREAD_ID", "CODEX_SESSION_ID", "CURSOR_CONVERSATION_ID", "ANTIGRAVITY_CONVERSATION_ID", "KIRO_SESSION_ID"];
+// Grok Build names its own beside the Cursor one, and routr leaves that one in what it starts (docs/harnesses.md).
+const OTHER_SESSION = ["CODEX_THREAD_ID", "CODEX_SESSION_ID", "CURSOR_CONVERSATION_ID", "GROK_SESSION_ID", "ANTIGRAVITY_CONVERSATION_ID", "KIRO_SESSION_ID"];
 export const otherHarnessShell = (env: NodeJS.ProcessEnv) => OTHER_SESSION.some((name) => envOn(env, name));
 
 // W3C trace context, as OpenTelemetry's "environment variables as context propagation carriers" names it: routr hands

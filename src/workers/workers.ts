@@ -141,7 +141,7 @@ async function waitCommandBody(args: string[], { now = () => Date.now(), pause =
     const scoped = Boolean(here) && !o.names.length, only = scoped ? own : undefined;
     const theirs = (w: Handle) => { try { const now = ws.one(w.name); return !own(now.scope); } catch { return false; } };
     const deadline = now() + timeout;
-    let views: Reading[] = [], lastCheck = -Infinity, relooked = false, lastAsked = -Infinity, questions: (Asked & { w: Handle })[] = [], open = new Map<string, Asked>();
+    let views: Reading[] = [], lastCheck = -Infinity, relooked = false, lastAsked = -Infinity, questions: (Asked & { w: Handle; seen: string[] })[] = [], open = new Map<string, Asked>();
     for (;;) {
       const check = now() - lastCheck >= 5000;
       if (check) lastCheck = now();
@@ -166,7 +166,7 @@ async function waitCommandBody(args: string[], { now = () => Date.now(), pause =
       if (now() - lastAsked >= 1000) {
         lastAsked = now();
         open = new Map((await asked([...new Set(views.flatMap(({ v }) => v.cwd ? [v.cwd] : []))])).map((q) => [q.question, q]));
-        questions = watched.flatMap((w) => { const seen = seenOf(w).questions; return [...open.values()].filter((q) => q.name === w.name && !seen.includes(q.question)).map((q) => ({ ...q, w })); });
+        questions = watched.flatMap((w) => { const seen = seenOf(w).questions; return [...open.values()].filter((q) => q.name === w.name && !seen.includes(q.question)).map((q) => ({ ...q, w, seen })); });
       }
       if (questions.length) break;
       if (views.some(({ w, v, malformed }) => malformed || isNews(v, seenOf(w))) || !views.some(({ v }) => pending(v)) || now() >= deadline) break;
@@ -187,10 +187,11 @@ async function waitCommandBody(args: string[], { now = () => Date.now(), pause =
       if (existsSync(w.dir) && (!still || still() === "same")) try { writeJsonAtomic(SEEN(w), { turn: Math.max(seen.turn, ...turns.map((t) => t.turn)), notice: notice ?? seen.notice, ...(seen.questions.length ? { questions: seen.questions } : {}) }, { mkdir: false }); } catch {}
     }
     // Said once: the lead reads and answers it with its team tools, and the worker's own wait takes the answer.
-    for (const { w, name, question } of questions) {
+    for (const { w, name, question, seen: looked } of questions) {
       out.questions.push({ name, question });
       // Kept while the question is open, so one answered or closed takes no room and none still open is said twice.
-      if (existsSync(w.dir)) try { const seen = seenOf(w); writeJsonAtomic(SEEN(w), { turn: seen.turn, notice: seen.notice, questions: [...seen.questions.filter((id) => open.has(id)), question] }, { mkdir: false }); } catch {}
+      // One another wait noted since this one looked is kept as it is: this look is too old to know of it.
+      if (existsSync(w.dir)) try { const seen = seenOf(w); writeJsonAtomic(SEEN(w), { turn: seen.turn, notice: seen.notice, questions: [...new Set([...seen.questions.filter((id) => open.has(id) || !looked.includes(id)), question])] }, { mkdir: false }); } catch {}
     }
     // A question already reported is still said, with its steps, each time: the lead has to answer it.
     const asking = views.filter(({ v }) => v.state === "needs_input" && !done.some((d) => d.v === v));

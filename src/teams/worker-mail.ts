@@ -16,7 +16,7 @@ import { pair } from "./peers.ts";
 import { answerTo, inbox, receive, savedReply, submit, validBody } from "./mail.ts";
 import { identifier, reachable, workerOf, type Member, type Run } from "./participants.ts";
 import { available, recorded } from "./run.ts";
-import { projectStore, retryBusy, TeamError, type Project, type State } from "./store.ts";
+import { projectIfAny, retryBusy, TeamError, type Project, type State } from "./store.ts";
 
 type Setup = { env?: NodeJS.ProcessEnv; clock?: () => number; pause?: (ms: number) => Promise<unknown> };
 const NO_TEAM = "this worker has no team lead to write to: go on with the task, and say in your report what you would have asked";
@@ -25,7 +25,7 @@ const NO_TEAM = "this worker has no team lead to write to: go on with the task, 
 class Refusal extends TeamError {}
 class NoTeam extends Refusal { constructor() { super(NO_TEAM); } }
 const said = (e: unknown) => e instanceof Refusal ? e.message
-  : e instanceof TeamError ? (e.message === "busy" ? "the team's mail is busy just now; run the command again"
+  : e instanceof TeamError ? (e.message === "busy" ? "the team's mail could not be read just now: run the command again once, and if it says this again go on with the task and say in your report what you would have asked"
     : "the team's mail did not take that: list your mail with routr mail, and use a message id from it")
   : e instanceof Error ? e.message : String(e);
 
@@ -36,11 +36,16 @@ function identity(env: NodeJS.ProcessEnv): Run {
   return { name, run };
 }
 // The project is the one the worker's folder is in, as its record has it: a worker that changed directory is still found.
+// A record or a project that cannot be read just now is no answer either way: the worker is told to run the
+// command again. No team where the record is another run's, or its folder is in no Git project.
 function open(id: Run, clock: () => number) {
-  const record = recordStore().read(id.name).worker;
+  const found = recordStore().read(id.name), record = found.worker;
+  if (found.unreadable) throw new TeamError("busy");
   if (!record || shellRun(record) !== id.run || typeof record.cwd !== "string") return;
-  try { return { project: projectStore(record.cwd, clock, "claude"), created: Date.parse(String(record.created_at)) }; }
-  catch { throw new NoTeam(); }
+  let project;
+  try { project = projectIfAny(record.cwd, clock, "claude"); } catch { throw new TeamError("busy"); }
+  if (!project) throw new NoTeam();
+  return { project, created: Date.parse(String(record.created_at)) };
 }
 type Mine = { me: Member; lead: Member };
 function member(project: Project, s: State, id: Run): Mine {
@@ -169,7 +174,8 @@ export async function mailCommand(args: string[], { env = process.env, clock = D
       const sent = await edit(project, id, (s, now, { me, lead }) => {
         const peer = s.members.find((m) => m.status === "open" && m !== me && m.worker?.owner === lead.id && m.worker.name === o.to);
         if (!peer || !pair(s.pairs, me.id, peer.id)?.active || !reachable(lead)) throw new Refusal(`your lead has not allowed notes between you and ${o.to}`);
-        return submit(s, me, now, { key: key(now, id.run, "note", o.to, text), to: peer.id, text, request: false }, eligible(project)).message_id;
+        // By the teammate's address, not its name: a worker launched since under that name is another recipient.
+        return submit(s, me, now, { key: key(now, id.run, "note", peer.id, text), to: peer.id, text, request: false }, eligible(project)).message_id;
       });
       return answer({ ...out, ok: true, state: "sent", headline: `routr: your note went to ${o.to}; your lead can read it`, message: { message_id: sent } });
     }

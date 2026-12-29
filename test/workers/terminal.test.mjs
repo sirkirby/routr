@@ -145,7 +145,7 @@ test("off the app there are no app labels to give and no tab to name; it still c
 });
 
 test("a launched worker joins its lead's team by its name and record id; kept apart or with the team out of reach it starts all the same", async () => {
-  const joined = [], address = "c".repeat(32), team = async (_cwd, worker) => { joined.push(worker); return { participant: address }; };
+  const joined = [], left = [], address = "c".repeat(32), team = { joinTeam: async (_cwd, worker) => { joined.push(worker); return { participant: address }; }, leaveTeam: async (_cwd, worker) => { left.push(worker); } };
   const r = await fixture("claude", { team }).go();
   expect([r.state, r.team, joined]).toEqual(["prompted", { participant: address }, [{ name: "w1", run: recordOf().id }]]);
   expect(noted(r)).toContain("w1 is in your team");
@@ -153,9 +153,12 @@ test("a launched worker joins its lead's team by its name and record id; kept ap
   const apart = await fixture("claude", { name: "w2", hc: fakeHc({ name: "w2" }), extra: ["--isolated"], team }).go();
   expect([apart.state, apart.team, joined.length, noted(apart).includes("in your team")]).toEqual(["prompted", null, 1, false]);
   // A team that cannot be reached is said, in routr's own words, and the worker runs.
-  const lost = await fixture("claude", { name: "w3", hc: fakeHc({ name: "w3" }), team: async () => { throw new Error(SECRET); } }).go();
+  const lost = await fixture("claude", { name: "w3", hc: fakeHc({ name: "w3" }), team: { ...team, joinTeam: async () => { throw new Error(SECRET); } } }).go();
   expect([lost.ok, lost.state, lost.team, lost.unavailable.filter((u) => u.part === "team").map((u) => u.code)]).toEqual([true, "prompted", null, ["unreachable"]]);
   expect(JSON.stringify(lost)).not.toContain(SECRET);
+  // A harness that ends before it starts leaves its record for cleanup and no one to write to: it is in no team.
+  const dead = await fixture("claude", { name: "w4", hc: fakeHc({ name: "w4", sees: [{ state: "finished", status: null, exit_code: 3 }] }), team }).go();
+  expect([dead.state, dead.team, left.map((w) => w.name), noted(dead).includes("in your team")]).toEqual(["failed", null, ["w4"], false]);
 });
 
 test("an agent inheriting another shell gets a warning, and a scoped lead controls parent, tab and unnamed wait", async () => {

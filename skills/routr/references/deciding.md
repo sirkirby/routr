@@ -20,7 +20,8 @@ level; what to state before launch.
   model, so name the model and effort you mean on each spawn, where the spawn takes them.
 
 A review that must not share your reading of the work is a routr worker too, whatever its size (launched with
-`--isolated` when you have a team, so no team mail reaches it): `do it yourself` in
+`--isolated` when you have a team, so no team mail reaches it, and started new: an agent reused with `--pane`
+keeps what it has read): `do it yourself` in
 dispatch's `worker` field reads the size of the work, not who may check it. `settle it with the user first` still comes first.
 
 routr does not stop either route. Everything from here to the

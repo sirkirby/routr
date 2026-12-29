@@ -4,7 +4,7 @@
 import { ownRoot } from "../platform/state-files.ts";
 import { claudeShell } from "./claude.ts";
 import { inbox } from "./mail.ts";
-import { enrol, sessionKey, type Member, type Run } from "./participants.ts";
+import { end, enrol, sessionKey, workerOf, type Member, type Run } from "./participants.ts";
 import { recorded, retireGone } from "./run.ts";
 import { installationStatus, projectIfAny, retryBusy, TeamError, type Project, type State } from "./store.ts";
 
@@ -32,32 +32,52 @@ export async function joinTeam(cwd: string, worker: Run, { env = process.env, cl
   return retryBusy(() => project.edit((s, now, archived) => {
     const me = lead(s, origin);
     if (!me) return;
+    retireGone(project, s.members, me);
     const state = recorded(project, worker);
     if (state === "busy") throw new TeamError("busy");
     if (state !== "here") return;
     return { participant: enrol(s.members, me, worker, now, archived) };
   }), "mail");
 }
+// The other way: a worker its lead keeps apart from here on (--isolated on a second launch into its pane), or
+// one whose start failed, is out of that lead's team if it was in.
+export async function leaveTeam(cwd: string, worker: Run, { env = process.env, clock = Date.now } = {}) {
+  const here = shell(cwd, env, clock);
+  if (!here) return;
+  const { origin, project } = here;
+  await retryBusy(() => project.edit((s) => {
+    const me = lead(s, origin), m = me && workerOf(s.members, worker);
+    if (me && m?.worker?.owner === me.id) end(s.members, m);
+  }), "mail");
+}
 
 // The questions this lead's workers have open with it, by worker name: ids only, never their text. Asked for the
-// folders a wait watches, again and again while it waits: each folder's project is found once, and each project
-// is looked at once however many of its folders are watched.
+// folders a wait watches, again and again while it waits. A folder's project is found once, and a folder in no
+// project is remembered as that; one whose project could not be found just now is asked again five seconds on.
+// Each project is looked at once however many of its folders are watched, through the first of them that
+// answers, and one project that cannot be read costs the others nothing.
 export function workerQuestions({ env = process.env, clock = Date.now } = {}) {
-  const projects = new Map<string, Project | null>();
+  const found = new Map<string, Project | null>(), failed = new Map<string, number>();
   const projectOf = (cwd: string) => {
-    if (!projects.has(cwd)) { let found = null; try { found = shell(cwd, env, clock)?.project ?? null; } catch {} projects.set(cwd, found); }
-    return projects.get(cwd) ?? null;
+    if (!found.has(cwd) && clock() - (failed.get(cwd) ?? -Infinity) >= 5000) try { found.set(cwd, shell(cwd, env, clock)?.project ?? null); } catch { failed.set(cwd, clock()); }
+    return found.get(cwd) ?? null;
   };
   const origin = claudeShell(env);
   return (folders: string[]) => {
     if (!origin) return [];
-    const stores = new Map(folders.flatMap((cwd) => { const p = projectOf(cwd); return p ? [[p.project, p] as const] : []; }));
-    return [...stores.values()].flatMap((project) => project.edit((s) => {
-      const me = lead(s, origin);
-      if (!me) return [];
-      retireGone(project, s.members, me);
-      const names = new Map(s.members.flatMap((m) => m.status === "open" && m.worker?.owner === me.id ? [[m.id, m.worker.name] as const] : []));
-      return inbox(s, me, "open").flatMap((m) => m.request && names.has(m.sender) ? [{ name: names.get(m.sender)!, question: m.message_id }] : []);
-    }));
+    const stores = new Map<string, Project[]>();
+    for (const cwd of folders) { const p = projectOf(cwd); if (p) stores.set(p.project, [...stores.get(p.project) ?? [], p]); }
+    return [...stores.values()].flatMap((same) => {
+      for (const project of same) try {
+        return project.edit((s) => {
+          const me = lead(s, origin);
+          if (!me) return [];
+          retireGone(project, s.members, me);
+          const names = new Map(s.members.flatMap((m) => m.status === "open" && m.worker?.owner === me.id ? [[m.id, m.worker.name] as const] : []));
+          return inbox(s, me, "open").flatMap((m) => m.request && names.has(m.sender) ? [{ name: names.get(m.sender)!, question: m.message_id }] : []);
+        });
+      } catch {}
+      return [];
+    });
   };
 }

@@ -7,7 +7,7 @@ file (at most 4096 bytes) and run `routr ask --question-file <path>`. It waits f
 is cut off before it prints. It prints JSON. `state: "answered"` has the answer in `correspondence`.
 `state: "waiting"` means none yet: do what does not depend on it, then wait once more with the command in
 `next` (`routr ask --question <id>`). If there is still no answer, say in your report what you asked and end
-your turn: your lead can send it to you. Asking the same text again gives the same question, not a second one.
+your turn: your lead can send it to you. Asking the same text again that day gives the same question, not a second one.
 `routr mail` lists what your lead or a teammate sent you, without its text: look when your lead tells you to
 and before you report. `--read <id>` shows one message, `--answer <id> --text-file <path>` answers a question
 and `--ack <id>` dismisses a note. To share a fact with a teammate the list's `peers` names, use

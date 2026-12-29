@@ -512,7 +512,8 @@ ledger or workers, and for a second, separate routr setup on one machine. What t
   routr would refuse, the worker is not started, and its terminal says so. A pane that launch splits is given it in the split. So a routr command a worker runs reads the
   settings and writes the ledger its lead's does. An existing pane (`--pane`) keeps what its shell has, and launch
   warns that it passed none. When your lead does not set it, a pane worker has whatever herdr's server has, and a
-  terminal worker has none, whatever the core has: its routr commands use the folders your lead's do.
+  terminal worker has none, whatever the core has: its routr commands use the default folders, which are your
+  lead's when the core runs with the same home folder.
 - **The folder is not hidden.** `start.env` and the split command launch prints show it as `<forwarded>`, as they show
   a config location. It is no secret, and is printed wherever routr prints a path inside it: a worker's run folder,
   a terminal worker's prompt file, the settings file. A pane's `screen` shows it when the pane printed it.
@@ -824,7 +825,8 @@ Windows is not measured. What that means on your machine:
   key or token is saved. Keys and tokens a worker uses come from the core's environment, as a pane's do from herdr's
   server. A harness config location the core has and your lead does not set stays the core's, and so does `HOME`: a harness finds
   its sign-in under the core's `HOME` unless a config location says otherwise. `ROUTR_HOME` does not: one your lead does
-  not set is removed, so the worker's routr commands look where your lead's do, which is where the worker's record is.
+  not set is removed, so the worker's routr commands look in the default folders, where your lead's look and the
+  worker's record is when the core has your lead's home folder.
 - **`cleanup --worker`.** It refuses while `hc` says the worker is `working` or `blocked`, when `hc` does not answer, and
   when the terminal at that address does not carry the record's id in its `routr.worker` label: an address and a name can
   be another terminal's on another core, so it ends only its own, and keeps everything. Otherwise it ends the terminal with `hc
@@ -1079,7 +1081,7 @@ to complete stays visible with unavailable delivery for up to ten seconds. The n
 that retires it and its workers. Claude Code tells routr of a quit as the session ends. A session that goes
 away without doing so (a crash, a kill) leaves its lead disconnected, with its address and its workers, until
 you turn participation off or exclude the project: its workers can still read the mail they have and wait
-again for an answer, and can ask nothing new and send each other nothing.
+again for an answer, and can ask nothing new, answer nothing and send each other nothing.
 A new Claude process cannot inherit the inbox by resuming the conversation. A direct resume event in a
 participating project tells the lead how to check existing work and join afresh.
 Disabling participation or excluding the project still revokes access without waiting for expiry.
@@ -1101,10 +1103,12 @@ environment of the shell that ran launch, with no worker marker there and no ses
 named there (a harness the lead started that runs `routr launch` itself is not that lead). Launch chooses where the worker runs
 as it always does (a pane, a tab or headless) and takes any harness: the worker joins the same way on each.
 With `--isolated`, from a shell that is not such a lead's, or for a worker whose folder is in another Git
-project than the lead's or in none, no worker joins and the launch is otherwise the same. A launch into a
-pane you named with `--pane` adds no one either and takes no one out: a worker whose stopped launch it
-finishes in the pane routr opened for it stays in the team, and an agent in a pane of your own was never in
-it. A launch that cannot reach the team store still starts its worker and says in `unavailable` that it is
+project than the lead's or in none, no worker joins and the launch is otherwise the same. A launch whose
+start failed leaves no worker in the team, though its record stays for cleanup. A launch into a pane of your
+own named with `--pane` adds no one. One into the pane routr opened for the same worker decides as a first
+launch does: the worker is in the team without `--isolated` and out of it with. An agent given a task under
+another name with `--pane` keeps the team mail of the worker it was started as, whatever that launch says:
+a review that must see none of it needs a worker of its own. A launch that cannot reach the team store still starts its worker and says in `unavailable` that it is
 not in the team. Joining adds nothing to the ledger, telemetry
 or OpenTelemetry.
 
@@ -1126,9 +1130,9 @@ started for it. A lead that wants a finished worker to read an answer sends it a
 which starts a turn and can use subscription capacity, as any send does. `routr wait` reports each open
 question of a worker it watches once, by the worker's name and the message's id, never its text.
 Cleaning a worker up, or launching another under its name, takes it out of the team and closes the questions
-it left open, at the next team operation of its lead (a team tool, a `routr wait` or a `routr launch`). Its
-own team commands are refused from the moment its record is gone, and a teammate's `routr mail` no longer
-lists it. Retained messages remain readable by the lead until expiry. A record or a folder that cannot be
+it left open, at its lead's next team tool call, next `routr launch` in that project or next `routr wait`
+on a worker in it. Its own team commands are refused from the moment its record is gone, and a teammate's
+`routr mail` no longer lists it. Retained messages remain readable by the lead until expiry. A record or a folder that cannot be
 read just now proves no departure.
 
 A worker can send a note only to another worker on the same team with its lead's explicit permission for

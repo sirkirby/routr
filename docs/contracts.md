@@ -700,15 +700,18 @@ what runs there keeps the three its shell was started with, or has none.
 adds it to the team of the Claude Code lead whose shell ran the launch ("Claude Code team endpoints"), the
 same way on every backend and for any harness, and adds a `do` step to `next` saying so. It is added as soon
 as its record is written: before a terminal opens or a headless worker's harness starts, and for a pane once
-the launch has left the pane. `team` is null with `--isolated`, on a dry run, when no worker was started,
-from a shell that is not such a lead's, and when the worker's folder is in another Git project than the
-lead's or in none. With `--pane` it is null too, with one exception: a launch that finishes an earlier
-launch of the same worker in the pane routr opened for it (the rerun after `needs_input`) keeps that worker
-in the team under the id its pane's shell was given, and answers `team` as the first launch did. A launch
-with `--pane` changes no other membership: an agent adopted under another name keeps the name and id its
-shell has until that worker is cleaned up. When the team's mail could not be reached, `team` is null,
-`unavailable` has `{ part: "team", code: "unreachable", why }` and the launch stands: the worker runs
-without team mail.
+the launch has left the pane. A team store busy with another command can take about a second of the launch's
+time then. `team` is null with `--isolated`, on a dry run, when no worker was started, when the start
+failed (`state: "failed"`: a record kept for cleanup is in no team), from a shell that is not such a lead's,
+and when the worker's folder is in another Git project than the lead's or in no Git checkout. With `--pane`
+it is null for a pane of the lead's own. A launch into the pane routr opened for the same worker (the rerun
+after `needs_input`, or a task given later) decides as a first launch does, by the id that pane's shell was
+given: without `--isolated` the worker is in the team and `team` is its address, the same one as before;
+with `--isolated` it is out of the team from then on. A launch with `--pane` changes no other membership:
+an agent adopted under another name keeps the name and id its shell has, and with them that worker's team
+mail, until that worker is cleaned up. When the team's mail could not be reached, or the worker's project
+could not be read just now, `team` is null, `unavailable` has `{ part: "team", code: "unreachable", why }`
+and the launch stands: the worker runs without team mail.
 
 With export off, the `TRACEPARENT`, `TRACESTATE` and `BAGGAGE` in launch's own environment (any case, on
 Windows; an empty one is absent) go to every pane launch splits (beside the caller, or in a new worktree), as
@@ -2254,10 +2257,10 @@ Each checks, on every call, that the record under that name still stands for tha
 pane worker the id its pane's shell was given), that its folder is in the project and that the worker is in
 the team of a lead whose membership has not ended. Otherwise `ok` is false, `state` is `failed` and `error`
 says the worker has no team lead and to go on with the task. A record or folder that cannot be read just now
-is not that: `error` says to run the command again. A new question and a note to a teammate also need the
-lead connected: while it is not (during a `/clear`, or after its session went away without ending), they are
-refused with their own `error`, and listing, reading, acknowledging and answering mail, and waiting again
-for an answer, still work. A worker whose launch is under half a minute old is given up to three seconds for
+is not that: `error` says to run the command again once and, if it says so again, to go on with the task. A new question, an answer to the lead and a note to a
+teammate also need the lead connected: while it is not (during a `/clear`, or after its session went away
+without ending), they are refused with their own `error`, and listing, reading and acknowledging mail, and
+waiting again for an answer, still work. A worker whose launch is under half a minute old is given up to three seconds for
 launch to finish adding it. Text files hold nonblank text of at most 4096 UTF-8 bytes.
 
 **`routr ask`** asks the lead a question and waits for the answer.
@@ -2279,7 +2282,7 @@ launch to finish adding it. Text files hold nonblank text of at most 4096 UTF-8 
 
 - With no option: `state: "listed"`, `messages` (each `{ message_id, from, request, reply_to, created,
   read }`, without text; `from` is `lead` or `worker`, and a worker's message also has `name`, the teammate's
-  name, or null when it has left) and `peers` (the names of the workers the lead lets this one write to
+  name, or null once routr has dropped that teammate's record) and `peers` (the names of the workers the lead lets this one write to
   whose records still stand).
 - `--read <id>`: `state: "read"`, `message` `{ message_id, from, request }`, with `name` as in the list, and
   `correspondence`, its text. Marks it read.

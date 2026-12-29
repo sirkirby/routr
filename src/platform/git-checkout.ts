@@ -62,6 +62,16 @@ function pointer(file: string, prefix: string) {
   return path;
 }
 export const stillInProject = (cwd: string, project: string) => placeOf(cwd, project) === "in";
+// Whether a folder is certainly in no Git checkout: nothing above it is one, read from the folders alone. A
+// folder that cannot be read, or that has a checkout above it Git could not describe just now, is not that.
+export function outsideGit(cwd: string) {
+  try {
+    for (let root = realPath(cwd); ; root = dirname(root)) {
+      if (lstatSync(join(root, ".git"), { throwIfNoEntry: false })) return false;
+      if (dirname(root) === root) return true;
+    }
+  } catch { return false; }
+}
 // in: the folder is in that project's checkout. out: it is in another project's, or in none. unknown: it could
 // not be read just now (a folder gone, a checkout half written), which proves neither.
 export function placeOf(cwd: string, project: string): "in" | "out" | "unknown" {
@@ -75,7 +85,9 @@ export function placeOf(cwd: string, project: string): "in" | "out" | "unknown" 
         const dir = st.isDirectory() ? marker : pointer(marker, "gitdir: ");
         const link = join(dir, "commondir");
         const common = lstatSync(link, { throwIfNoEntry: false }) ? pointer(link, "") : dir;
-        if (projectId(common) !== project) return "out";
+        const id = projectId(common);
+        if (!id) return "unknown";
+        if (id !== project) return "out";
         return lstatSync(join(dir, "HEAD")).isFile() && lstatSync(join(common, "objects")).isDirectory() && lstatSync(join(common, "refs")).isDirectory() ? "in" : "unknown";
       }
       const parent = dirname(root);
