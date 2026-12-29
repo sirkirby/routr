@@ -36,7 +36,7 @@ there is none, ask for it and stop.
 
 - Every piece that goes to a routr worker goes through `routr dispatch` on its brief. Use `routr launch --advice <that worker’s saved advice>`.
   A worker a Claude Code lead with the team tools launches joins its team and can ask it questions, as
-  `../routr/references/launch.md` says.
+  `../routr/references/launch.md` says. Add `--isolated` for a blind review.
   Research, exploration and reviews can be such pieces, read-only ones included. Do not skip routr for a piece that looks small: its `worker` field
   advises when to do it yourself.
 - Your harness's own subagents (Claude Code's Agent tool and teams, Codex's or Grok Build's subagents) are the other

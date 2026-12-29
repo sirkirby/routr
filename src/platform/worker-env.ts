@@ -33,6 +33,10 @@ export const envGet = (env: Env, name: string) => { const k = Object.keys(env).f
 // 2026-10-24 (versions and sources in docs/harnesses.md). Exact names, not harness prefixes: sign-in, provider
 // and config settings (CLAUDE_CODE_OAUTH_TOKEN, CLAUDE_CODE_USE_BEDROCK, CODEX_HOME, …) stay.
 const LEAD_SESSION = /^(?:HERDR_(?:ENV|SOCKET_PATH|CLIENT_SOCKET_PATH|SESSION|BIN_PATH|WORKSPACE_ID|TAB_ID|PANE_ID)|HC_(?:TERMINAL_ID|TERMINAL_SOCKET|SCOPE)|CLAUDECODE|CLAUDE_PID|CLAUDE_EFFORT|CLAUDE_CODE_(?:ENTRYPOINT|EXECPATH|SESSION_ID|SESSION_ATTENDED|CHILD_SESSION|BRIDGE_SESSION_ID|MESSAGING_SOCKET|MESSAGING_TOKEN|SSE_PORT)|CODEX_THREAD_ID|CODEX_SESSION_ID|CODEX_TOOL_CALL_ID|CODEX_SANDBOX|CODEX_SANDBOX_NETWORK_DISABLED|CURSOR_CONVERSATION_ID|CURSOR_REQUEST_ID|CURSOR_AGENT|CURSOR_ASKPASS_SOCKET|CURSOR_ASKPASS_SECRET|CURSOR_AGENT_STORE_FILES_DIR|CURSOR_AGENT_STORE_SHARED_PATHS|CURSOR_SANDBOX|AGENT_TRANSCRIPTS|ANTIGRAVITY_CONVERSATION_ID|KIRO_SESSION_ID)$/i;
+// Of those, the names by which a harness other than Claude Code says which session a command runs in. A shell that
+// has one was started by that harness, whatever else it inherited.
+const OTHER_SESSION = ["CODEX_THREAD_ID", "CODEX_SESSION_ID", "CURSOR_CONVERSATION_ID", "ANTIGRAVITY_CONVERSATION_ID", "KIRO_SESSION_ID"];
+export const otherHarnessShell = (env: NodeJS.ProcessEnv) => OTHER_SESSION.some((name) => envOn(env, name));
 
 // W3C trace context, as OpenTelemetry's "environment variables as context propagation carriers" names it: routr hands
 // the carriers in its own environment on to workers, unchanged but for two BAGGAGE members a launch sets (launchFound).
@@ -173,7 +177,9 @@ export const accountShownEnv = (account?: Overlay | null) => Object.fromEntries(
 const TERMINAL_OWN = ["HC_TERMINAL_ID", "HC_TERMINAL_SOCKET", "HC_SCOPE"];
 export const terminalEnv = ({ worker, carriers, config, fallbacks = {}, account = {} }: { worker: WorkerId; carriers?: unknown; config?: unknown; fallbacks?: Env; account?: Overlay }, env = process.env, { platform = process.platform } = {}) => {
   const mine = Object.fromEntries(TERMINAL_OWN.map((n) => [n, envOn(env, n, platform)]).filter(([, v]) => typeof v === "string" && v !== ""));
-  return layered(platform, harnessEnv(env), mine, savedCarriers(carriers).carriers, savedConfigLocations(config, { platform }), account, fallbacks, workerMarker(worker));
+  // routr's own folders are the lead's or the default, never the core's: the worker's record is in its lead's,
+  // and its own routr commands find it only there.
+  return layered(platform, harnessEnv(env), mine, savedCarriers(carriers).carriers, { [OWN_FOLDERS]: null }, savedConfigLocations(config, { platform }), account, fallbacks, workerMarker(worker));
 };
 
 // The warnings for carriers a launch could not hand on: each withheld carrier by name and limit, never its value. A

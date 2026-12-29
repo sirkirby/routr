@@ -30,7 +30,7 @@ import { Refused } from "./worker.ts";
 type Registry = ReturnType<typeof workersOf>;
 type Handle = ReturnType<Registry["one"]>;
 type Asked = { name: string; question: string };
-type Setup = NonNullable<Parameters<typeof workersOf>[0]> & Pick<Options, "settings" | "now"> & { workers?: Registry; pause?: typeof sleep; asked?: (cwd: string) => Asked[] | Promise<Asked[]> };
+type Setup = NonNullable<Parameters<typeof workersOf>[0]> & Pick<Options, "settings" | "now"> & { workers?: Registry; pause?: typeof sleep; asked?: (folders: string[]) => Asked[] | Promise<Asked[]> };
 type Waiting = Omit<WaitView, "kind" | "cwd" | "model"> & { kind: string | null; cwd: string | null; model: string | null };
 type Reading = { malformed: boolean; w: Handle; v: Waiting; next: Step[]; still?: Worker["still"]; outsideTurns?: number[] };
 type Common = { ok: boolean; headline: string; unavailable: never[]; warnings: string[]; next: Step[] };
@@ -62,9 +62,16 @@ const SEEN = (w: Handle) => join(w.dir, "seen.json");
 // Written whole (writeJsonAtomic), so a wait never reads one half written; one it cannot read at all reports again.
 const seenOf = (w: Handle) => { const s = fields(readJsonFile(SEEN(w)).value); return { turn: typeof s.turn === "number" && Number.isInteger(s.turn) ? s.turn : 0, notice: typeof s?.notice === "string" ? s.notice : null,
   questions: Array.isArray(s.questions) ? s.questions.filter((q): q is string => typeof q === "string") : [] }; };
-// The questions the workers in one folder's project have open with the lead whose shell this is (teams' shell
-// entry): none where no team lead runs the wait, or its mail cannot be read just now. Ids only.
-const askedOf = async (cwd: string, env: NodeJS.ProcessEnv): Promise<Asked[]> => { try { return (await import("../teams/shell.ts")).workerQuestions(cwd, { env }); } catch { return []; } };
+// The questions the workers in the watched folders have open with the lead whose shell this is (teams' shell
+// entry): none where no team lead runs the wait, or its mail cannot be read just now. Ids only. One reader for a
+// whole wait, which keeps what it found out about each folder.
+const askedOf = (env: NodeJS.ProcessEnv) => {
+  let reader: Promise<((folders: string[]) => Asked[]) | null> | undefined;
+  return async (folders: string[]): Promise<Asked[]> => {
+    reader ??= import("../teams/shell.ts").then((m) => m.workerQuestions({ env }), () => null);
+    try { return (await reader)?.(folders) ?? []; } catch { return []; }
+  };
+};
 // needs_input: a terminal worker at a question, which returns for the lead to answer.
 const NOTICE = new Set(["failed", "stopped", "lost", "no_task", "unreachable", "needs_input"]);
 const stateWords = (state: string) => (state === "needs_input" ? "needs input" : state);
@@ -96,7 +103,7 @@ function failed<T extends Common>(out: T, e: unknown, cmd: string) {
   return answer({ ...out, ok: false as const, error, headline: `routr: ${cmd} failed: ${error}` });
 }
 
-async function waitCommandBody(args: string[], { now = () => Date.now(), pause = sleep, env = process.env, asked = (cwd) => askedOf(cwd, env), ...opts }: Setup = {}) {
+async function waitCommandBody(args: string[], { now = () => Date.now(), pause = sleep, env = process.env, asked = askedOf(env), ...opts }: Setup = {}) {
   const out: Common & {state: string; workers: Waiting[]; questions: Asked[]; elsewhere: string[]; where: ReturnType<typeof whereOf>} = { ok: false, headline: "", unavailable: [], warnings: sandboxNote(env), next: [], state: "failed", workers: [], questions: [], elsewhere: [], where: whereOf(env) };
   try {
     const o = parseNamed(args, "wait", ["name", "timeout"]);
@@ -113,7 +120,7 @@ async function waitCommandBody(args: string[], { now = () => Date.now(), pause =
     const ws = workersFor({ env, ...opts }), here = leadPlace(env);
     const all = o.names.length ? [] : ws.all({ strangers: true });
     const own = (scope: Handle["scope"]) => !here || !scope || samePlace(scope.lead, here) || (scope.lead == null && scope.backend !== "headless");
-    const watched = o.names.length ? o.names.map((n) => ws.one(n)) : all.filter((w) => own(w.scope) && w.pending(seenOf(w).turn));
+    const watched = o.names.length ? [...new Set(o.names)].map((n) => ws.one(n)) : all.filter((w) => own(w.scope) && w.pending(seenOf(w).turn));
     out.elsewhere = all.filter((w) => !own(w.scope)).map((w) => w.name);
     for (const w of watched) if (!w.record && !w.unreadable) throw new Error(`no worker named ${w.name}; routr workers lists them`);
     const none = () => {
@@ -134,7 +141,7 @@ async function waitCommandBody(args: string[], { now = () => Date.now(), pause =
     const scoped = Boolean(here) && !o.names.length, only = scoped ? own : undefined;
     const theirs = (w: Handle) => { try { const now = ws.one(w.name); return !own(now.scope); } catch { return false; } };
     const deadline = now() + timeout;
-    let views: Reading[] = [], lastCheck = -Infinity, relooked = false, lastAsked = -Infinity, questions: (Asked & { w: Handle })[] = [];
+    let views: Reading[] = [], lastCheck = -Infinity, relooked = false, lastAsked = -Infinity, questions: (Asked & { w: Handle })[] = [], open = new Map<string, Asked>();
     for (;;) {
       const check = now() - lastCheck >= 5000;
       if (check) lastCheck = now();
@@ -158,9 +165,7 @@ async function waitCommandBody(args: string[], { now = () => Date.now(), pause =
       // the question is the news, once for each. Asked about once a second.
       if (now() - lastAsked >= 1000) {
         lastAsked = now();
-        // Asked of each watched folder, whose project it finds: workers in several folders of one project give the
-        // same questions several times, and each is said once.
-        const open = new Map((await Promise.all([...new Set(views.flatMap(({ v }) => v.cwd ? [v.cwd] : []))].map((cwd) => asked(cwd)))).flat().map((q) => [q.question, q]));
+        open = new Map((await asked([...new Set(views.flatMap(({ v }) => v.cwd ? [v.cwd] : []))])).map((q) => [q.question, q]));
         questions = watched.flatMap((w) => { const seen = seenOf(w).questions; return [...open.values()].filter((q) => q.name === w.name && !seen.includes(q.question)).map((q) => ({ ...q, w })); });
       }
       if (questions.length) break;
@@ -184,7 +189,8 @@ async function waitCommandBody(args: string[], { now = () => Date.now(), pause =
     // Said once: the lead reads and answers it with its team tools, and the worker's own wait takes the answer.
     for (const { w, name, question } of questions) {
       out.questions.push({ name, question });
-      if (existsSync(w.dir)) try { const seen = seenOf(w); writeJsonAtomic(SEEN(w), { turn: seen.turn, notice: seen.notice, questions: [...seen.questions, question].slice(-32) }, { mkdir: false }); } catch {}
+      // Kept while the question is open, so one answered or closed takes no room and none still open is said twice.
+      if (existsSync(w.dir)) try { const seen = seenOf(w); writeJsonAtomic(SEEN(w), { turn: seen.turn, notice: seen.notice, questions: [...seen.questions.filter((id) => open.has(id)), question] }, { mkdir: false }); } catch {}
     }
     // A question already reported is still said, with its steps, each time: the lead has to answer it.
     const asking = views.filter(({ v }) => v.state === "needs_input" && !done.some((d) => d.v === v));

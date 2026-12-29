@@ -25,8 +25,8 @@ listed there, `setup`, `doctor` and `key` included, have answers of their own.)
 | `next` | list | yes | What comes next: `{ kind: "run", why, argv, command, stdout_to? }` or `{ kind: "do", why, template? }`, as today. Every step routr asks the lead to take in this run, because of this answer, is a `next` entry. Other fields explain; where they name a remedy, it is what fixes the entry they sit in, not a request to act now (see "Explanation or instruction", below). |
 | `error` | string | only on an error | Present exactly when the command stopped on an error: it refused its input (a required input missing or unusable), or something failed that the command does not report as one of its outcomes. `ok` is then false. An `ok: false` without `error` is an outcome routr reached on purpose (a worker that needs input, a refused removal, a report it could not read), described by `headline` and the command's own fields. |
 
-`launch`, `cleanup`, `wait`, `send` and `stop` also return `state`, one word for the outcome, from a fixed list per
-command.
+`launch`, `cleanup`, `wait`, `send` and `stop`, and a team worker's `ask` and `mail`, also return `state`, one word
+for the outcome, from a fixed list per command.
 
 A routr command that a `warnings` line, a `why` or a `next` entry names is written for the settings file routr reads by
 default. After a run given `--config <path>`, add the same flag to a `setup`, `doctor`, `usage`, `subagent`,
@@ -693,14 +693,22 @@ A headless start, a herdr-core terminal worker and a new pane split get `ROUTR_W
 `ROUTR_WORKER_NAME` and its record id in `ROUTR_WORKER_RUN`. `start.env` shows all three and a split shows
 each as `--env` in `ran` or `would_run`. A dry run makes no record and shows `ROUTR_WORKER_RUN=<record id>`.
 They need no lead ID or trace export and take no space in `BAGGAGE`.
-A launch into an existing pane, including adoption, passes none of them and leaves its environment alone.
+A launch into an existing pane, including adoption, passes none of them and leaves its environment alone:
+what runs there keeps the three its shell was started with, or has none.
 
-`team` is `{ participant }`, the worker's address in a local team, or null. A launch that started and recorded
-a worker adds it to the team of the Claude Code lead whose shell ran the launch ("Claude Code team endpoints"),
-the same way on every backend and for any harness, and adds a `do` step to `next` saying so. `team` is null
-with `--isolated`, with `--pane`, on a dry run, when no worker was started, and from a shell that is not such a
-lead's. When the team's mail could not be reached, `team` is null, `unavailable` has
-`{ part: "team", code: "unreachable", why }` and the launch stands: the worker runs without team mail.
+`team` is `{ participant }`, the worker's address in a local team, or null. A launch that recorded a worker
+adds it to the team of the Claude Code lead whose shell ran the launch ("Claude Code team endpoints"), the
+same way on every backend and for any harness, and adds a `do` step to `next` saying so. It is added as soon
+as its record is written: before a terminal opens or a headless worker's harness starts, and for a pane once
+the launch has left the pane. `team` is null with `--isolated`, on a dry run, when no worker was started,
+from a shell that is not such a lead's, and when the worker's folder is in another Git project than the
+lead's or in none. With `--pane` it is null too, with one exception: a launch that finishes an earlier
+launch of the same worker in the pane routr opened for it (the rerun after `needs_input`) keeps that worker
+in the team under the id its pane's shell was given, and answers `team` as the first launch did. A launch
+with `--pane` changes no other membership: an agent adopted under another name keeps the name and id its
+shell has until that worker is cleaned up. When the team's mail could not be reached, `team` is null,
+`unavailable` has `{ part: "team", code: "unreachable", why }` and the launch stands: the worker runs
+without team mail.
 
 With export off, the `TRACEPARENT`, `TRACESTATE` and `BAGGAGE` in launch's own environment (any case, on
 Windows; an empty one is absent) go to every pane launch splits (beside the caller, or in a new worktree), as
@@ -759,7 +767,7 @@ running there, started with, and routr never types a carrier into a shell". Inva
 sent`; `routr: <name> needs input in pane <pane>: <why>`; `routr: launch failed: <error>`; `routr: planned <subscription>
 launch, nothing ran` (adding `; a real launch would refuse: <error>`).
 
-Shared fields: all six. `unavailable`: the saved advice's `decision model` entries, a `model list` entry. `warnings`:
+Shared fields: all six. `unavailable`: the saved advice's `decision model` entries, a `model list` entry, a `team` entry when the worker could not be added to the lead's team. `warnings`:
 config warnings (a setting it could not use), harness notes (an effort the harness remembers, one routr could not check, or one an existing pane was not given), a skipped `--copy`, a pane left behind, a prompt
 that may have been submitted, a rename that failed, a trace-context carrier withheld, replaced or not passed, or a `BAGGAGE` too full to name the worker (above), each as a
   fact. `next` supplies recovery, recording and cleanup when applicable. With matching task advice and a non-null `run_id`,
@@ -1276,8 +1284,8 @@ names covers", below), `--timeout <duration>` (default `90s`: a whole number wit
 2 minutes by default in Claude Code). A name with no worker is refused (`error`).
 
 `state`: `finished` (a watched worker has a turn not reported before, or has newly `failed`, `stopped`, `lost`,
-`no_task` or become `unreachable`, or a terminal or pane worker newly `needs_input`: each said once per holder generation, a question once per turn), `running` (the timeout came first or malformed data required inspection), `idle`
-(nothing watched is running and nothing is new), `none` (no worker to wait on), `failed` (refused). A worker whose
+`no_task` or become `unreachable`, or a terminal or pane worker newly `needs_input`: each said once per holder generation, a question once per turn), `running` (no turn is new and a watched worker is still running: the timeout came first, malformed data required inspection, or a team worker asked a question), `idle`
+(no turn is new and nothing watched is running), `none` (no worker to wait on), `failed` (refused). A team worker's question (`questions`, below) returns the wait in any of the first three and does not change which it is. A worker whose
 state is `unreadable` is waited for as one running: unnamed, it is watched; at the timeout, `running`, and the headline
 names it with `(its state could not be read)`. When the worker record has invalid fields or its saved turn
 history is malformed, `wait` returns immediately. With no other news or questions the result is still
@@ -1319,11 +1327,14 @@ or on the same core, covers what the earlier lead left there; whether either giv
 docs/harnesses.md.
 
 A [team worker](#team-workers) that asks its lead a question returns the wait of a lead that watches it, once
-for each question, while the worker goes on with its turn: `state` is `running` unless a turn also ended,
-`questions` lists `{ name, question }` (the worker and the message id, never its text), the headline says
-`<name> asks you a question`, and `next` has a `do` step naming the team tools that read and answer it. wait
-looks for questions once a second, only from a Claude Code lead's shell, and keeps the ids it reported beside
-the turn it reported, in the worker's run folder.
+for each question, while the worker goes on with its turn: `state` is what the watched workers are doing
+(`running` while the asker waits inside its turn, `finished` when a turn also ended, `idle` when the asker's
+turn had already ended and been reported), `questions` lists `{ name, question }` (the worker and the message
+id, never its text), the headline says `<name> asks you a question`, and `next` has a `do` step naming the
+team tools that read and answer it. wait looks for questions once a second, only from a Claude Code lead's
+shell, once for each project the watched workers' folders are in. It keeps the ids it reported beside the
+turn it reported, in the worker's run folder, for as long as each question is open: a question is said once
+to one wait at a time, and two waits on the same worker run at the same moment can both say it.
 
 Own fields: `where` ("What every answer says"), `state`, `elsewhere` (list of worker names, always present; above), `questions` (list, always present; above), `workers` (each as `workers` prints it, plus `gen`, the holder generation, and `turns` holding
 only the turns reported now: `{ turn, outcome, report, delivered }`; `outcome` is `finished`, `failed`, `no_finish`
@@ -2162,8 +2173,11 @@ Bad arguments exit 2 with fixed usage on standard error. A hook event or MCP lin
   immediately. A direct `resume`, or an unmatched clear, returns guidance in
   `hookSpecificOutput.additionalContext` and grants no access to the previous address.
   While waiting for a clear, delivery is `unavailable` and presence is `unknown`, and a worker's `ask` is
-  refused. The next transaction after the ten seconds retires the lead and its workers. Any other exit
-  retires the lead and its workers immediately.
+  refused. The next transaction after the ten seconds retires the lead and its workers. A `SessionEnd`
+  for any other reason retires the lead and its workers at once. A session that ends without one (a
+  crash, a kill) only closes its server: the lead stays, disconnected, with its address and its workers,
+  until its project is excluded or participation is turned off. Its workers can still read the mail they
+  have, and can ask nothing new.
   A snapshot without space to record the pause retires those addresses immediately too.
 - `routr team claude-mcp` negotiates MCP `2025-11-25` over newline-delimited JSON-RPC.
   Routr defines the tool names and who may use them. After initialization, `tools/list` advertises tools
@@ -2236,10 +2250,15 @@ A team worker is one `routr launch` added to a lead's team (`team` in launch's a
 no connection: it uses two commands in its own shell, which find it by the `ROUTR_WORKER`,
 `ROUTR_WORKER_NAME` and `ROUTR_WORKER_RUN` launch put in its environment. Both follow "What every answer
 says", change nothing but the team's mail, write no ledger line and send no telemetry or OpenTelemetry record.
-Each checks, on every call, that the record under that name still has that id, that it is in the project and
-that the worker is in an open lead's team. Otherwise `ok` is false, `state` is `failed` and `error` says the
-worker has no team lead and to go on with the task. A worker whose launch is under half a minute old is given
-up to three seconds for launch to finish adding it. Text files hold nonblank text of at most 4096 UTF-8 bytes.
+Each checks, on every call, that the record under that name still stands for that id (its own, or for a
+pane worker the id its pane's shell was given), that its folder is in the project and that the worker is in
+the team of a lead whose membership has not ended. Otherwise `ok` is false, `state` is `failed` and `error`
+says the worker has no team lead and to go on with the task. A record or folder that cannot be read just now
+is not that: `error` says to run the command again. A new question and a note to a teammate also need the
+lead connected: while it is not (during a `/clear`, or after its session went away without ending), they are
+refused with their own `error`, and listing, reading, acknowledging and answering mail, and waiting again
+for an answer, still work. A worker whose launch is under half a minute old is given up to three seconds for
+launch to finish adding it. Text files hold nonblank text of at most 4096 UTF-8 bytes.
 
 **`routr ask`** asks the lead a question and waits for the answer.
 
@@ -2259,10 +2278,11 @@ up to three seconds for launch to finish adding it. Text files hold nonblank tex
 **`routr mail`** lists, reads and answers what reached the worker.
 
 - With no option: `state: "listed"`, `messages` (each `{ message_id, from, request, reply_to, created,
-  read }`, without text; `from` is `lead` or a teammate's name) and `peers` (the names of the workers the
-  lead lets this one write to).
-- `--read <id>`: `state: "read"`, `message` `{ message_id, from, request }` and `correspondence`, its text.
-  Marks it read.
+  read }`, without text; `from` is `lead` or `worker`, and a worker's message also has `name`, the teammate's
+  name, or null when it has left) and `peers` (the names of the workers the lead lets this one write to
+  whose records still stand).
+- `--read <id>`: `state: "read"`, `message` `{ message_id, from, request }`, with `name` as in the list, and
+  `correspondence`, its text. Marks it read.
 - `--ack <id>`: `state: "acknowledged"`. A notice or answer leaves the list.
 - `--answer <id> --text-file <path>`: answers a question it has read. `state: "answered"`, `message`
   `{ message_id }`. Only the asker receives it.

@@ -281,7 +281,8 @@ function resultAttributes(command: string, span: Active, r?: Data) {
   }
   if (command === "usage" && context.getStore()?.explicitLevel) put(span, { "routr.level": pick(r.level, LEVELS) });
   if (traceOf(command).state) put(span, { [`routr.${command}.state`]: pick(r.state ?? (r.ok ? "done" : "failed"), ["planned", "ready", "prompted", "needs_input", "failed", "refused", "none", "finished", "running", "idle", "resumed", "queued", "delivered", "unknown", "stopped", "absent", "listed", "closed", "removed", "done"]) });
-  if (r.ok === false) error(span, r.state === "refused" || r.state === "failed" ? r.state : unavailable?.at(-1)?.code);
+  // What a launch could not reach of its team is never why it stopped.
+  if (r.ok === false) error(span, r.state === "refused" || r.state === "failed" ? r.state : unavailable?.filter((u) => u.part !== "team").at(-1)?.code);
 }
 const spanCarriers = (saved: Record<string, string>, span: Active, inherited?: Trace) => {
   const carriers: Record<string, string> = { ...saved, TRACEPARENT: `00-${span.traceId}-${span.spanId}-01` };

@@ -171,8 +171,8 @@ test("a worker routr starts gets its lead's ROUTR_HOME: a headless worker inheri
   expect([configLocations({ Routr_Home: "C:\\routr" }, { platform: "win32" }), configLocations({ ROUTR_HOME: "\\routr" }, { platform: "win32" }), savedConfigLocations({ ROUTR_HOME: "C:\\routr" }, { platform: "win32" }), savedOwnFoldersUnusable({ ROUTR_HOME: "/routr" }, { platform: "win32" }), terminalEnv({ worker: W, carriers: {}, config: { ROUTR_HOME: "C:\\routr" } }, { PATH: "x" }, { platform: "win32" }).ROUTR_HOME])
     .toEqual([{ ROUTR_HOME: "C:\\routr" }, {}, { ROUTR_HOME: "C:\\routr" }, true, "C:\\routr"]);
   expect(terminalEnv({ worker: W, carriers: {}, config: { ROUTR_HOME: own } }, { PATH: "/bin", ROUTR_HOME: "/core" }).ROUTR_HOME).toBe(own);
-  // One the lead did not set stays the core's.
-  expect(terminalEnv({ worker: W, carriers: {}, config: {} }, { PATH: "/bin", ROUTR_HOME: "/core" }).ROUTR_HOME).toBe("/core");
+  // One the lead did not set is not the core's either: the worker's routr looks where its lead's does.
+  expect(terminalEnv({ worker: W, carriers: {}, config: {} }, { PATH: "/bin", ROUTR_HOME: "/core" }).ROUTR_HOME).toBeUndefined();
 
   // Pane: the split that makes the pane carries it, shown as forwarded, never as its path.
   const answer = () => ({ warnings: [], start: { env: {} } }), found = { carriers: {}, withheld: [] };

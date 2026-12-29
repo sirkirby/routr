@@ -6,11 +6,11 @@ You are the judge. Rework is normal: a worker often patches the symptom instead 
 is how that gets caught. Workers use the skills and conventions the user has set up in their harness; judge the
 result against the project's own standards, not just the brief.
 
-- Wait with `routr wait --name <worker>`. It returns on new outcomes, input, malformed records, or timeout.
+- Wait with `routr wait --name <worker>`. It returns on new outcomes, input, a team worker's question, malformed records, or timeout.
   Read the worker's row and `next` for the screen, report or recovery step. Name your workers. A wait with no names
   covers the workers launched from your own herdr pane or Herdr app
   terminal (and any whose record routr cannot read, or a pane or tab worker whose record names no launch place) and lists the rest in `elsewhere`; outside both it covers every worker on the machine, another lead's
-  too. News a wait reports is not reported again (a worker still at a question is), so wait by name only on a worker you launched. Give it a message with `routr send --name <worker> --kind <fix|other> --task-file <file>`
+  too. News a wait reports is not reported again (a worker still at its harness's question is; a team worker's question in `questions` is said once, so answer it then), so wait by name only on a worker you launched. Give it a message with `routr send --name <worker> --kind <fix|other> --task-file <file>`
   (to a pane worker, at most 30,000 bytes with the reminder routr adds; `state: "unknown"` means routr cannot
   tell whether it arrived: read the pane before you send anything again); a turn a pane worker took another
   way (a prompt you sent with herdr, something the user typed) can be reported once routr sees it idle. Use

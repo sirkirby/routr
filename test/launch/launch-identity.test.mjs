@@ -119,7 +119,9 @@ test("a pane launch: prompted and ready count and are findable; needs_input is f
   for (const id of [p.r.launch_id, r.r.launch_id]) new LaunchIndex({ home: w.home }).finish(id);
 
   // Needs input at a shell question: no launch_id and no ledger row, but an index entry under its trace's id.
-  const s = { question: true }, q = await w.go([...newPane, ...w.task()], paneOpts(s));
+  const joins = [], team = async (_cwd, worker) => { joins.push(worker); return { participant: "f".repeat(32) }; };
+  const s = { question: true }, q = await w.go([...newPane, ...w.task()], { ...paneOpts(s), team });
+  const shellId = JSON.parse(readFileSync(join(q.r.worker.run, "worker.json"), "utf8")).id;
   expect([q.r.state, q.r.launch_id, q.r.run_id, q.runs.length]).toEqual(["needs_input", null, null, 2]);
   expect(rowLink(q.r.worker.run)).toBeNull();
   expect(q.runs.slice(0, 2).map((e) => e.observed.end)).toEqual(["cleaned_up", "cleaned_up"]);
@@ -135,8 +137,11 @@ test("a pane launch: prompted and ready count and are findable; needs_input is f
 
   // The rerun that finishes it: its own id, counted once, and the waiting entry ends as its own takes over.
   s.busy = false;
-  const done = await w.go([...rerunPane, ...w.task()], paneOpts(s));
+  const done = await w.go([...rerunPane, ...w.task()], { ...paneOpts(s), team });
   expect(done.r.state).toBe("prompted");
+  // Its record is its own, and the pane's shell still has the id its split was given: the worker's team goes by that one.
+  const finished = JSON.parse(readFileSync(join(done.r.worker.run, "worker.json"), "utf8"));
+  expect([finished.id === shellId, finished.shell_run, joins, done.r.team]).toEqual([false, shellId, [{ name: "worker", run: shellId }, { name: "worker", run: shellId }], { participant: "f".repeat(32) }]);
   expect(isLaunchId(done.r.launch_id)).toBe(true);
   expect(done.r.launch_id).not.toBe(waiting.launch_id);
   expect(done.runs.map((h) => h.launch_id)).toEqual([p.r.launch_id, r.r.launch_id, done.r.launch_id]);

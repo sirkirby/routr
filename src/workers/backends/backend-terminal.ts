@@ -35,7 +35,7 @@ import { textOf } from "../../platform/process-boundary.ts";
 
 type Here = NonNullable<Worker["record"]>;
 type Clock = Pick<Options, "sleep" | "now">;
-type Launch = Clock & Required<Pick<Options, "ready" | "settings" | "self" | "env">> & { id: string; prompt: string | null; hc?: typeof client; checkListed(): Promise<void> };
+type Launch = Clock & Required<Pick<Options, "ready" | "settings" | "self" | "env">> & { id: string; prompt: string | null; hc?: typeof client; checkListed(): Promise<void>; recorded(shell: string | null): Promise<void> };
 type Runner = { env?: NodeJS.ProcessEnv; begin?: typeof start; say?(s: string): void; on?(sig: NodeJS.Signals, fn: () => void): void; now?(): string };
 export const RUN_FILE = "run.json", SESSION_FILE = "session.json";
 // The prompt file is named for the launch's record id, so the first message that points at it is this launch's alone,
@@ -149,7 +149,7 @@ export async function sessionNow(w: Pick<Here, 'name' | 'kind' | 'id'>, dir: str
   if (got.session && !sessionSource(w.kind)?.assign && readRecordAt(dir)?.id === w.id) try { writeJsonAtomic(join(dir, SESSION_FILE), { id: w.id, session: got.session }, { mkdir: false, mode: 0o600 }); } catch {}
   return got;
 }
-async function startTerminal(o: LaunchArgs, out: LaunchResult, { id, prompt, env, settings, ready, checkListed, hc = client, self, sleep = pausing, now = () => Date.now() }: Launch, seen: {opened: boolean}) {
+async function startTerminal(o: LaunchArgs, out: LaunchResult, { id, prompt, env, settings, ready, checkListed, recorded, hc = client, self, sleep = pausing, now = () => Date.now() }: Launch, seen: {opened: boolean}) {
   const step = (s: string, ok: boolean, detail: string) => out.steps.push({ step: s, ok, detail });
   const h = HARNESSES[o.kind];
   // Every refusal comes before anything is written, hc's too: without the lead's terminal there is nowhere to open a tab.
@@ -199,6 +199,8 @@ async function startTerminal(o: LaunchArgs, out: LaunchResult, { id, prompt, env
     save({});
   } catch (e) { await unreserve(); throw e; }
   out.worker = { name: o.name, backend: "terminal", run: dir, terminal: null };
+  // Before the terminal opens: its harness has its task from its first moment, and may ask its lead at once.
+  await recorded(id);
   step("reserve", true, `Made ${dir} for ${o.name}`);
   // The space label is core's and the program routr's own: the log says what they are.
   out.ran.push(displayCommand(["hc", "run", "--bg", "--json", "--name", o.name, "--cwd", out.cwd, "--parent", lead.address, "--outlive-parent", "--no-notify", ...(lead.space ? ["--label", "herdr.space=<lead's space>", "--label", `herdr.tab=routr-${id}`] : []), "--label", `${WORKER_LABEL}=${id}`, "--", "routr", "workers", "--run", dir, "--id", id]));

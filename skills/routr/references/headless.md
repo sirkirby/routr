@@ -26,7 +26,8 @@ model and effort choice, `check` and `record` are as in herdr. What differs:
   run there and warn that the sandbox may hide a worker's channel: `unreachable` then means the channel did not answer,
   and the worker may still be running.
 - **Wait with routr.** `routr wait --name <name>` returns when the worker finishes a turn, fails, stops, is lost or
-  does not answer (`unreachable`), or at
+  does not answer (`unreachable`), when a team worker asks you a question (`questions`: answer it before you
+  wait again, since it is said once), or at
   its timeout with `state: "running"`: then wait again, as its `next` says. The default is 90 seconds. `--timeout` takes a
   whole number with its unit, `ms`, `s`, `m` or `h` (`--timeout 110s`, `--timeout 50m`); a number without a unit is
   refused, except `0`, which looks once and returns. In a foreground call, keep it under your own shell tool's

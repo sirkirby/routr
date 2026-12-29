@@ -2,10 +2,12 @@
 
 You were launched by an orchestrator as one worker among several. Do the task in your prompt, within its scope.
 When a decision would change the work and is not yours to make, ask your lead: write a short question to a
-file and run `routr ask --question-file <path>`. It waits for the answer inside your turn, 90 seconds unless you
-pass `--timeout <duration>`, and prints JSON. `state: "answered"` has the answer in `correspondence`.
-`state: "waiting"` means none yet: do what does not depend on it, then wait again with the command in `next`
-(`routr ask --question <id>`). If nothing is left, say in your report what you asked and end your turn.
+file (at most 4096 bytes) and run `routr ask --question-file <path>`. It waits for the answer inside your turn,
+90 seconds unless you pass `--timeout <duration>`: keep that under your shell tool's own limit, or the command
+is cut off before it prints. It prints JSON. `state: "answered"` has the answer in `correspondence`.
+`state: "waiting"` means none yet: do what does not depend on it, then wait once more with the command in
+`next` (`routr ask --question <id>`). If there is still no answer, say in your report what you asked and end
+your turn: your lead can send it to you. Asking the same text again gives the same question, not a second one.
 `routr mail` lists what your lead or a teammate sent you, without its text: look when your lead tells you to
 and before you report. `--read <id>` shows one message, `--answer <id> --text-file <path>` answers a question
 and `--ack <id>` dismisses a note. To share a fact with a teammate the list's `peers` names, use

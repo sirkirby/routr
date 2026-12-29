@@ -324,19 +324,23 @@ async function launchBody(args: string[], { team, run = runHerdr, sleep = delay,
     // knows what starting one takes there. `id`: the id of the record that start writes, which the worker's own
     // shell is given beside its name.
     const id = randomUUID().replace(/-/g, "");
-    outcome = await (await import("../workers/adapters.ts")).ADAPTERS[backend].start(o, out,
-      { id, args, ledger, assigned, prompt, env, settings, ready, spawn, checkListed, hc, self, sleep, now, run, p, planFor });
     // One launch, whoever runs it: a worker a team lead launched is in that lead's team, wherever it runs and on
-    // any harness, once its record is there. Not one the lead keeps apart (--isolated: a review that must not see
-    // the team's mail), and not one in a pane the lead named, whose shell was not given the worker's name and id.
-    // Never a reason for the launch to fail: the worker runs either way, and the answer says which.
-    if (out.worker && !o.isolated && !o.pane) {
-      try {
-        out.team = await (team ?? (await import("../teams/shell.ts")).joinTeam)(out.cwd, { name: o.name, run: id }, { env }) ?? null;
-        if (out.team) out.next.push(doNext(`${o.name} is in your team: it can ask you a question with a command and wait for your answer inside its turn. A wait on it returns when it asks; answer with mcp__routr__reply.`));
-      } catch {
-        out.unavailable.push({ part: "team", code: "unreachable", why: `${o.name} was started outside your team: the team's mail could not be reached just now. It works as any worker does, and cannot ask you a question through routr.` });
-      }
+    // any harness, from the moment its record stands, which is before a terminal's or a headless worker's harness
+    // can run a command. By the id its shell has: a pane of the lead's own was given none, and is in no team. Not
+    // one the lead keeps apart (--isolated: a review that must not see the team's mail). Never a reason for the
+    // launch to fail: the worker runs either way, and the answer says which.
+    let joined: { participant: string } | null = null, unreached = false;
+    const recorded = async (shell: string | null) => {
+      if (!shell || o.isolated) return;
+      try { joined = await (team ?? (await import("../teams/shell.ts")).joinTeam)(out.cwd, { name: o.name, run: shell }, { env }) ?? null; } catch { unreached = true; }
+    };
+    outcome = await (await import("../workers/adapters.ts")).ADAPTERS[backend].start(o, out,
+      { id, args, ledger, assigned, prompt, env, settings, ready, spawn, checkListed, recorded, hc, self, sleep, now, run, p, planFor });
+    // Said once the start is over, and only of a worker it left: one whose start failed has no record by now.
+    if (out.worker) {
+      out.team = joined;
+      if (joined) out.next.push(doNext(`${o.name} is in your team: it can ask you a question with a command and wait for your answer inside its turn. A wait on it returns when it asks; answer with mcp__routr__reply.`));
+      else if (unreached) out.unavailable.push({ part: "team", code: "unreachable", why: `${o.name} was started outside your team: the team's mail could not be reached just now. It works as any worker does, and cannot ask you a question through routr.` });
     }
   } catch (e) {
     launchFailed(out, e, false);

@@ -11,7 +11,7 @@ import { milliseconds } from "../cli/command-line.ts";
 import { doNext, runNext, optionSaid } from "../cli/next.ts";
 import { answer } from "../cli/output.ts";
 import { envOn } from "../platform/worker-env.ts";
-import { recordStore, WORKER_NAME } from "../workers/worker-record.ts";
+import { recordStore, shellRun, WORKER_NAME } from "../workers/worker-record.ts";
 import { pair } from "./peers.ts";
 import { answerTo, inbox, receive, savedReply, submit, validBody } from "./mail.ts";
 import { identifier, reachable, workerOf, type Member, type Run } from "./participants.ts";
@@ -38,7 +38,7 @@ function identity(env: NodeJS.ProcessEnv): Run {
 // The project is the one the worker's folder is in, as its record has it: a worker that changed directory is still found.
 function open(id: Run, clock: () => number) {
   const record = recordStore().read(id.name).worker;
-  if (!record || record.id !== id.run || typeof record.cwd !== "string") return;
+  if (!record || shellRun(record) !== id.run || typeof record.cwd !== "string") return;
   try { return { project: projectStore(record.cwd, clock, "claude"), created: Date.parse(String(record.created_at)) }; }
   catch { throw new NoTeam(); }
 }
@@ -47,7 +47,8 @@ function member(project: Project, s: State, id: Run): Mine {
   const me = workerOf(s.members, id), lead = me && s.members.find((m) => m.id === me.worker?.owner);
   if (!me || !lead) throw new NoTeam();
   const state = recorded(project, id);
-  if (state === "busy") throw new TeamError("busy");
+  // One that cannot be read just now proves nothing: the worker is told to run the command again, not that it has no lead.
+  if (state === "busy" || state === "unknown") throw new TeamError("busy");
   if (state !== "here") throw new NoTeam();
   return { me, lead };
 }
@@ -120,7 +121,7 @@ export async function askCommand(args: string[], { env = process.env, clock = Da
       await pause(Math.min(1000, left));
     }
     return answer({ ...out, ok: true, state: "waiting", headline: "routr: your lead has not answered yet",
-      next: [runNext("Wait again for the answer while it decides what you do next. If you have work that does not depend on it, do that first; if nothing is left, end your turn and say in your report what you asked: your lead can send you the answer.", ["routr", "ask", "--question", question, "--timeout", "90s"])] });
+      next: [runNext("Do the work that does not depend on the answer first. Then wait for it once more with this command. If it is still not there, say in your report what you asked and end your turn: your lead can send you the answer.", ["routr", "ask", "--question", question, "--timeout", "90s"])] });
   } catch (e) {
     const error = said(e);
     return answer({ ...out, ok: false as const, error, headline: `routr: ask failed: ${error}` });
@@ -138,16 +139,17 @@ export async function mailCommand(args: string[], { env = process.env, clock = D
     const text = o["text-file"] == null ? null : body(o["text-file"], "--text-file");
     if (o.to != null && !WORKER_NAME.test(o.to)) throw new Error("--to takes a worker's name");
     const id = identity(env), project = await enter(id, { clock, pause });
-    // A worker knows its lead as its lead and another worker by its name: never an address.
-    const from = (s: State, { me, lead }: Mine, sender: string) => sender === lead.id ? "lead"
-      : s.members.find((m) => m.id === sender && m.worker?.owner === me.worker?.owner)?.worker?.name ?? "unknown";
+    // A worker knows its lead as its lead and another worker by its name: never an address. The role is its own
+    // field, since a worker may be named anything, lead included.
+    const from = (s: State, { me, lead }: Mine, sender: string) => sender === lead.id ? { from: "lead" as const }
+      : { from: "worker" as const, name: s.members.find((m) => m.id === sender && m.worker?.owner === me.worker?.owner)?.worker?.name ?? null };
     if (o.read != null) {
       const letter = await edit(project, id, (s, _now, mine) => {
         const read = receive(s, mine.me, message(o.read, "--read"), "read");
-        return { message_id: read.message_id, from: from(s, mine, read.sender), request: read.request, text: "text" in read ? read.text : "" };
+        return { message_id: read.message_id, ...from(s, mine, read.sender), request: read.request, text: "text" in read ? read.text : "" };
       });
       const { text: correspondence, ...about } = letter;
-      return answer({ ...out, ok: true, state: "read", headline: `routr: read a ${about.request ? "question" : "message"} from ${about.from === "lead" ? "your lead" : about.from}`, message: about, correspondence,
+      return answer({ ...out, ok: true, state: "read", headline: `routr: read a ${about.request ? "question" : "message"} from ${about.from === "lead" ? "your lead" : `the worker ${about.name ?? "that sent it"}`}`, message: about, correspondence,
         next: about.request ? [doNext("Answer it: write your answer to a file.", `routr mail --answer ${about.message_id} --text-file <path>`)] : [] });
     }
     if (o.ack != null) {
@@ -172,8 +174,9 @@ export async function mailCommand(args: string[], { env = process.env, clock = D
       return answer({ ...out, ok: true, state: "sent", headline: `routr: your note went to ${o.to}; your lead can read it`, message: { message_id: sent } });
     }
     const listed = await edit(project, id, (s, _now, mine) => ({
-      messages: inbox(s, mine.me, "open").map((m) => ({ message_id: m.message_id, from: from(s, mine, m.sender), request: m.request, reply_to: m.reply_to, created: m.created, read: m.read })),
-      peers: s.members.flatMap((m) => m.status === "open" && m !== mine.me && m.worker && pair(s.pairs, mine.me.id, m.id)?.active ? [m.worker.name] : []),
+      messages: inbox(s, mine.me, "open").map((m) => ({ message_id: m.message_id, ...from(s, mine, m.sender), request: m.request, reply_to: m.reply_to, created: m.created, read: m.read })),
+      // Only a worker whose record still stands: one cleaned up is no longer there to write to.
+      peers: s.members.flatMap((m) => m.status === "open" && m !== mine.me && m.worker && pair(s.pairs, mine.me.id, m.id)?.active && available(project, m) ? [m.worker.name] : []),
     }));
     const n = listed.messages.length;
     return answer({ ...out, ok: true, state: "listed", headline: n ? `routr: ${n} ${n > 1 ? "messages wait" : "message waits"} for you` : "routr: no mail waits for you", ...listed,

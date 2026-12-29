@@ -98,7 +98,7 @@ As lead, balance work across subscriptions and keep the user informed.
 
 routr says where you are: `dispatch`, `launch`, `wait` and `workers` each carry `where` (where you run, and how a
 worker runs there). You do not test for it. A worker is followed by its name, the same way wherever it runs:
-`routr wait --name <worker> --timeout <duration>` until its turn ends or it needs input,
+`routr wait --name <worker> --timeout <duration>` until its turn ends, it needs input or it asks you a question,
 `routr send --name <worker> --kind <fix|other> --task-file <file>` to give it a message (`fix`: work sent back to be put right), `routr stop --name <worker>` to end it (in a
 pane routr opened for that worker, that closes the pane, and its screen with it, also after a rerun in that pane; a
 pane of your own that you gave launch with `--pane` is left, and stop's `next` says how to end the worker there), and `routr cleanup --worker <worker>` to finish it. When there is a
@@ -130,7 +130,7 @@ first tells you `where.execution` is `terminal`, verify before launch and dispat
 3. **Launch** (`references/launch.md` and `references/task.md`). In Git, give each worker its own
    `--worktree <branch>` and add `--base <ref>` for a different starting commit. Outside Git, use
    `--cwd` without `--worktree`. Use `--task-file` for the brief, `--rules-file` for process rules,
-   `--model` and `--advice` for the model and saved advice.
+   `--model` and `--advice` for the model and saved advice, and `--isolated` for a blind review when you have a team.
    Follow the CLI's `next` and decide any `needs_input`.
 4. **Judge, send back, escalate** (`references/judging.md`: read it before you wait). Keep the wait within your tool's
    command limit. Get the worker's full report, take a first read with `routr check --brief <file> --report <file>`, then

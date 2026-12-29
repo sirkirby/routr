@@ -180,15 +180,20 @@ export function excludeProject(cwd: string, exclude: boolean, clock = Date.now) 
 }
 
 export type Project = ReturnType<typeof projectStore>;
+class NoProject extends Error {}
 export function projectStore(cwd: string, clock = Date.now, harness: Harness | "project") {
   try { return openProject(cwd, clock, harness); } catch (error) {
     if (error instanceof TeamError) throw error;
-    throw new TeamError("unavailable");
+    throw new TeamError("unavailable", error instanceof NoProject ? { cause: error } : undefined);
   }
+}
+// The same, for a caller to whom a folder in no local Git project is no failure: there is no team there.
+export function projectIfAny(cwd: string, clock = Date.now, harness: Harness | "project") {
+  try { return projectStore(cwd, clock, harness); } catch (error) { if (error instanceof TeamError && error.cause instanceof NoProject) return null; throw error; }
 }
 function openProject(cwd: string, clock: () => number, harness: Harness | "project") {
   const home = ownRoot(), root = STATE_DIR(), path = realPath(cwd), found = localProject(path);
-  if (!found) throw new Error("project unavailable");
+  if (!found) throw new NoProject("project unavailable");
   const project = found, dir = directory(home, root), identity = folderId(dir, { link: true }), file = join(dir, project + ".json");
   // Both choices serialize with project publication under the original guard.
   const control = setting(dir, "claude");

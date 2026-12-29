@@ -102,7 +102,7 @@ export const retiredSession = (origin: Origin, archived: Archived) => archived(s
 const retiredInstance = (m: Member, value: string) => fingerprint("instance", m.session, value);
 
 // Batch old identities. Never remove an owner still needed by a retained
-// worker, a participant referenced by mail or progress that can still drain.
+// worker, or a participant referenced by mail that can still drain.
 export function takeRetired(s: { members: Member[] }, referenced: Set<string>, minimum: number) {
   const ended = new Set(s.members.filter(m => m.status === "ended").map(m => m.id));
   const remove = new Set<string>();

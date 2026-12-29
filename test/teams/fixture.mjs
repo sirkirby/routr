@@ -71,10 +71,10 @@ export function fixture() {
   const file = path(STATE_DIR(), "teams", localProject(cwd) + ".json");
   const api = open();
   // The record a launch leaves of a worker, in the peer worktree.
-  function prepare(s, kind = "codex") {
+  function prepare(s, kind = "codex", where = { backend: "headless" }) {
     const store = recordStore(), folder = store.runDir(s.name);
     mkdirSync(folder, { recursive: true });
-    store.write(folder, newRecord({ id: s.run, name: s.name, kind, cwd: peer, model: "fixture" }, { backend: "headless" }));
+    store.write(folder, newRecord({ id: s.run, name: s.name, kind, cwd: peer, model: "fixture" }, where));
   }
   // A worker its lead launched: recorded, then in the team.
   function start(owner, s, kind) {

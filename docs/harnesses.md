@@ -1289,14 +1289,24 @@ for a worker. The task could only be finished with a word the lead knew.
   answered the same way.
 - **Leaving.** After `routr cleanup` of one worker and `/exit` of the lead, every worker's membership was
   ended, and a worker's `routr mail` and `routr ask` said it had no team lead.
+- **Linux.** On Ubuntu 24.04 arm64 with Claude Code 2.1.346 in tmux, the same build's lead launched two
+  headless Claude Code workers in two folders of one project. Both joined, asked and were answered, and the
+  lead's wait named each question once.
+- **A second launch into the worker's pane.** With a later build of the same day, a lead in a private herdr
+  0.9.5 session started a Claude Code worker in a split pane with no task, then gave it its task with a
+  second launch naming that pane. Both launch answers had the same `team` address. The worker asked after
+  the second launch, the lead's wait named the question and the worker finished with the answer.
 
-Each case ran once, read from the lead's session file, the workers' reports and the team's stored state. Two
-things went wrong on the way. With workers in several folders of one project, that build's wait named each
-question once per folder; the build as merged names it once, which a test holds and no live run repeated. In
-the pane run, the first worker's shell found an installed routr without `ask` ahead of the trial build, and
-the worker reported that it could not ask; the rerun named the trial build by its path. Not exercised: Kiro,
-Linux and Windows, a worker's own subagent using its mail, a note between two workers, an answer that came
-after the worker stopped waiting, and a lead's `/clear` while its workers ran.
+Each case ran once, read from the lead's session file, the workers' reports and the team's stored state.
+Three things went wrong on the way, none in a later build. With workers in several folders of one project,
+the first build's wait named each question once per folder; the Linux run used the build that names it once.
+In the pane run, the first worker's shell found an installed routr without `ask` ahead of the trial build, and
+the worker reported that it could not ask; the rerun named the trial build by its path. On Linux the trial's
+first hook settings gave the hook as one command line, which Claude Code there runs through a shell: the hook
+and the server then had different parents and the lead joined nothing. Given as a command with separate
+arguments, as routr registers it, the lead joined. Not exercised: Kiro, Windows, a worker's own subagent
+using its mail, a note between two workers, an answer that came after the worker stopped waiting, and a
+lead's `/clear` while its workers ran.
 
 ## Project announcements in Codex
 

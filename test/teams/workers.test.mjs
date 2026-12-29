@@ -1,5 +1,6 @@
 // A team worker, from both ends: the lead's team tools and the worker's own routr commands.
 import { expect } from "bun:test";
+import { renameSync } from "node:fs";
 import { Readable } from "node:stream";
 import { joinTeam, workerQuestions } from "../../src/teams/shell.ts";
 import { claudeHook } from "../../src/teams/stdio.ts";
@@ -14,7 +15,7 @@ async function team() {
   automatic(true, "claude");
   const { server, use } = await f.connect();
   const launch = async (worker, kind) => { prepare(worker, kind); return (await joinTeam(peer, worker, { env, clock }))?.participant; };
-  const asked = () => workerQuestions(peer, { env, clock });
+  const asked = () => workerQuestions({ env, clock })([peer]);
   return { ...f, lead: server.joined.participant, use, launch, asked };
 }
 
@@ -58,7 +59,7 @@ test("a lead's question reaches its worker's mail, and two workers write to each
   const note = await l.mail("--to", "right", "--text-file", l.text("The schema is v3."));
   expect(note).toMatchObject({ ok: true, state: "sent" });
   expect((await r.mail()).peers).toEqual(["left"]);
-  expect(await r.mail("--read", note.message.message_id)).toMatchObject({ correspondence: "The schema is v3.", message: { from: "left", request: false } });
+  expect(await r.mail("--read", note.message.message_id)).toMatchObject({ correspondence: "The schema is v3.", message: { from: "worker", name: "left", request: false } });
   // The lead can read what they said to each other.
   expect((await use("peer_history", { message_id: note.message.message_id })).correspondence).toBe("The schema is v3.");
   await use("peers", { left, right, allow: false });
@@ -94,6 +95,20 @@ test("team mail is only for the worker a team lead's launch recorded, for as lon
   expect(second).not.toBe(id);
   expect((await w.mail()).error).toMatch(none);
   expect((await shell(next).mail()).ok).toBe(true);
+
+  // A folder that cannot be read just now proves nothing: the worker stays in the team.
+  renameSync(peer, peer + ".away");
+  await use("roster");
+  renameSync(peer + ".away", peer);
+  expect((await shell(next).mail()).ok).toBe(true);
+  // A pane worker stopped at a startup question is finished by a second launch into its pane, which writes a
+  // record of its own. The pane's shell keeps the id its split was given, and the worker its place in the team.
+  const paned = spec("paned", "d"), pane = { backend: "pane", pane: "w1:p2", pane_terminal: "term_1", pane_opened: true };
+  prepare(paned, "codex", pane);
+  const member = (await joinTeam(peer, paned, { env, clock })).participant;
+  prepare(spec("paned", "e"), "codex", { ...pane, shell_run: paned.run });
+  expect((await shell(paned).mail()).ok).toBe(true);
+  expect((await use("roster")).members.some((m) => m.participant === member)).toBe(true);
 
   // The lead quits: its workers go on with their task, outside any team.
   await hook(end);

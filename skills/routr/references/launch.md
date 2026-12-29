@@ -9,9 +9,10 @@ the sequence launch performs.
 **A worker joins your team.** When you are a Claude Code lead with the routr team tools, a worker that
 `routr launch` starts is in your team, in a pane, a tab or headless and on any harness. The answer's `team`
 holds its participant address, the one `roster` lists and `peers` takes. `team` is null when you have no
-team, with `--isolated` (pass it for a blind review, whose worker should hear from no one) and for a pane
-of your own given with `--pane`. If routr could not add the worker, `unavailable` names `team` and says
-why: the worker runs all the same, without team mail.
+team, with `--isolated` (pass it for a blind review, whose worker should hear from no one), for a worker
+whose folder is outside your Git project, and for a pane of your own given with `--pane`. A worker whose
+launch you finish with `--pane` in the pane routr opened for it stays in your team. If routr could not add
+the worker, `unavailable` names `team` and says why: the worker runs all the same, without team mail.
 
 A team worker can ask you a question from its own shell and wait for your answer inside its turn.
 `routr wait` on it returns once for each new question, with `questions` naming the worker and the message.
@@ -43,7 +44,7 @@ object describing what it did.
 
     routr launch --harness <harness> --name <agent-name> \
         --cwd <repo> --worktree <branch> [--base <ref>] --model <id> [--effort <level>] --task-file <path> \
-        [--rules-file <path>] --advice <file> [--timeout <duration>] [--dry-run]
+        [--rules-file <path>] --advice <file> [--isolated] [--timeout <duration>] [--dry-run]
 
 `--harness` is the harness your model runs on (`claude`, `codex`, `grok`, `agy`, `kiro`). launch takes its account from
 the task's advice: in `subscriptions.ranked`, that harness's first row with room or room unknown, by use (`first`, `normal`,

@@ -1,19 +1,22 @@
 // Whether the worker a member stands for is still the one launch recorded. Asked of the
 // record alone, which every backend writes the same way: nothing here knows how a worker runs,
 // and nothing is asked of a harness or a holder.
-import { stillInProject } from "../platform/git-checkout.ts";
-import { recordStore } from "../workers/worker-record.ts";
+import { placeOf } from "../platform/git-checkout.ts";
+import { recordStore, shellRun } from "../workers/worker-record.ts";
 import { end, type Member, type Run } from "./participants.ts";
 import { TeamError, type Project } from "./store.ts";
 
-// here: its record is this run's, in this project. gone: cleaned up, or its name is another run's by now.
-// unknown: a record that cannot be read just now proves neither.
+// here: its record is this run's, in this project. gone: cleaned up, its name is another run's by now, or its
+// folder is another project's. unknown: a record or a folder that cannot be read just now, or a record with no
+// id to compare, proves neither, and ends no membership.
 export function recorded(project: Project, { run, name }: Run): "here" | "gone" | "unknown" | "busy" {
   return recordStore(project.root).tryRead(name, (_dir, record, removed) => {
     if (removed) return "gone";
-    if (!record) return "unknown";
-    if (record.id !== run) return "gone";
-    return typeof record.cwd === "string" && stillInProject(record.cwd, project.project) ? "here" : "gone";
+    const id = record && shellRun(record);
+    if (!record || !id || typeof record.cwd !== "string") return "unknown";
+    if (id !== run) return "gone";
+    const place = placeOf(record.cwd, project.project);
+    return place === "in" ? "here" : place === "out" ? "gone" : "unknown";
   }) ?? "busy";
 }
 // Mail reaches a lead through its own session. A worker reads its mail while its record stands.

@@ -14,7 +14,8 @@ _Avoid_: main agent
 
 **Local team**:
 Sessions working in the same Git project on one host for one user. A participant has a project address for
-correspondence. The address identifies a recipient. Access also requires a verified session.
+correspondence. The address identifies a recipient. Access also requires a verified session for a lead, and for
+a worker the name and record id its launch gave its shell.
 
 **Project announcement**
 A notice addressed to other leads in the local project. It requests no reply.
@@ -45,8 +46,8 @@ A Git checkout and the linked worktrees sharing its common Git directory, under 
 A separate clone is a different project even when it has the same origin.
 
 **Participant**
-A lead or direct worker in a local project. Its address belongs to one logical session. A worker's address also
-belongs to one lead and one run. A harness's own subagents stay inside that harness.
+A lead or direct worker in a local project. A lead's address belongs to one logical session. A worker's address
+belongs to one lead and one run, and to no session. A harness's own subagents stay inside that harness.
 
 **Instance**
 The current connection of a participant. A verified resume can replace a lost connection while keeping the address.
