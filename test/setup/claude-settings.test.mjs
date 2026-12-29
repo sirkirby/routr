@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { resolve } from "node:path";
-import { teamSettings } from "../../src/setup/team-settings.ts";
+import { teamSettings } from "../../src/setup/claude-settings.ts";
 
 const binary = resolve("with spaces", process.platform === "win32" ? "routr.exe" : "routr");
 const first = { matcher: "startup", hooks: [{ type: "command", command: "/another/program" }] };

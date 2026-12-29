@@ -10,30 +10,20 @@ import { fields } from "../platform/fields.ts";
 import { run, standalone } from "../platform/processes.ts";
 import { compareVersions, isVersion } from "../platform/version.ts";
 import { home, lockIsStale, lockOwned, lockToken, ownRoot, releaseFileLock, routrHomeSet, takeLock, UNINSTALL_LOCK, writeJsonAtomic } from "../platform/state-files.ts";
-import { automatic, checkTeamAccess, excludeProject, finishTeamRemoval, installationStatus, retryBusy, teamDirectory, TeamFolderError } from "../teams/store.ts";
+import { automatic, checkTeamAccess, finishTeamRemoval, installationStatus, retryBusy, teamDirectory, TeamFolderError } from "../teams/store.ts";
 import { checkSettingsSize, requireSafe, snapshot, stat, teamServer } from "./team-files.ts";
-import { codexUninstallBlock } from "./codex-install.ts";
-import { referencesTeam, serverPlan, teamSettings } from "./team-settings.ts";
+import { referencesTeam, serverPlan, teamSettings } from "./claude-settings.ts";
 
 const receipt = "claude-install.json", changing = "claude-install.lock";
 const stopped = "Check default Claude sign-in, user MCP entry routr (including renamed copies) and the four team hooks. Use regular JSON files owned by you, without world write access on files or the Claude folder.";
-const repair = "Restore the original entries or remove just your verified routr team hooks and user server manually. Then retry routr team disable.";
-export function teamUninstallBlock(root: string) {
-  try {
-    if (codexUninstallBlock(root)) return "routr uninstall removed nothing. Run routr team disable codex before removing the binary.";
-  } catch (error) {
-    if (error instanceof TeamFolderError) return "routr uninstall removed nothing. " + error.message;
-    return "routr uninstall removed nothing. Check Codex team settings with routr team status codex. Repair the local registration before removing the binary.";
-  }
-  try {
-    const { dir, enabled, recorded } = installationStatus(root, "claude");
-    if (!enabled && !stat(join(dir, receipt)) && !stat(join(dir, changing))) {
-      if (!recorded) return;
-      const current = files(root, true, standalone() ? process.execPath : "");
-      if (!referencesTeam(current.settings, current.server)) return;
-    }
-  } catch { /* cannot establish absence */ }
-  return "routr uninstall removed nothing. Finish team setup and run routr team disable before removing the binary.";
+const repair = "Restore the original entries or remove just your verified routr team hooks and user server manually. Then retry routr team disable claude.";
+// A lost receipt leaves the settings themselves to say whether entries of ours remain.
+function registered(root: string) {
+  const { dir, enabled, recorded } = installationStatus(root, "claude");
+  if (enabled || stat(join(dir, receipt)) || stat(join(dir, changing))) return true;
+  if (!recorded) return false;
+  const current = files(root, true, standalone() ? process.execPath : "");
+  return referencesTeam(current.settings, current.server);
 }
 
 function files(root: string, allowAbsent: boolean, binary: string, original?: unknown) {
@@ -53,13 +43,12 @@ const minimumClaude = "2.1.139"; // Earlier releases do not support the command 
 const change = async (args: string[]) => await run(HARNESSES.claude.executable, ["mcp", ...args],
   { cwd: home(), status: true, timeoutMs: 15000 }) === 0;
 
-export async function configureTeam(action: string, { fromSetup = false, binary = standalone() ? process.execPath : "", check = authenticated, version = claudeVersion, mcp = change } = {}) {
+export async function configureClaude(action: string, { fromSetup = false, binary = standalone() ? process.execPath : "", check = authenticated, version = claudeVersion, mcp = change } = {}) {
   const root = home();
   const read = (allowAbsent = false) => files(root, allowAbsent, binary);
   let withdrawn = false;
   try {
-    const project = action === "exclude" || action === "include";
-    if (routrHomeSet() || !project && process.env.CLAUDE_CONFIG_DIR !== undefined)
+    if (routrHomeSet() || process.env.CLAUDE_CONFIG_DIR !== undefined)
       return { ok: false, text: "Team setup needs the default home. Unset ROUTR_HOME and CLAUDE_CONFIG_DIR." };
     if (action === "status") {
       const { enabled: on, recorded, dir } = installationStatus(ownRoot(), "claude"), proof = snapshot(join(dir, receipt), true);
@@ -67,15 +56,11 @@ export async function configureTeam(action: string, { fromSetup = false, binary 
         const current = read(true);
         requireSafe(!referencesTeam(current.settings, current.server));
       }
-      if (!on && !proof.raw) return { ok: true, text: "Automatic team participation is off." };
+      if (!on && !proof.raw) return { ok: true, text: "Local teams are off." };
       const record = fields(proof.data);
       requireSafe(on && record.stage === "ready" && record.plan && Object.keys(record).length === 2);
       teamSettings({ binary, ...read(), receipt: record.plan, enabled: true });
-      return { ok: true, text: "Automatic team participation is on for eligible Claude Code sessions outside excluded projects." };
-    }
-    if (project) {
-      const excluded = await retryBusy(() => excludeProject(process.cwd(), action === "exclude"));
-      return { ok: true, text: excluded ? "Excluded this Git project and its worktrees. Exclude again after moving or recloning it." : "Cleared the project exclusion. The global setting still applies." };
+      return { ok: true, text: "Local teams are on for eligible sessions outside excluded projects." };
     }
     requireSafe(binary && (action === "enable" || action === "disable"));
     const dir = teamDirectory(), lock = join(dir, changing), proof = join(dir, receipt);
@@ -124,13 +109,13 @@ export async function configureTeam(action: string, { fromSetup = false, binary 
         requireSafe(prior.plan && Object.keys(prior).length === 2);
         teamSettings({ binary, ...read(), receipt: prior.plan, enabled: true });
         requireSafe(automatic(undefined, "claude"));
-        return { ok: true, text: "Team participation already enabled." };
+        return { ok: true, text: "Local teams are already on." };
       }
       if (enable) {
         requireSafe(await check());
         const reported = (await version())?.trim().replace(/ \(Claude Code\)$/, "");
         if (!isVersion(reported) || compareVersions(reported, minimumClaude) < 0)
-          return { ok: false, text: `Team hooks require Claude Code ${minimumClaude} or newer. Check claude --version, update if needed and retry routr team enable.` };
+          return { ok: false, text: `Team hooks require Claude Code ${minimumClaude} or newer. Check claude --version, update if needed and retry routr team enable claude.` };
         owned();
         const before = read();
         requireSafe(!saved.raw && !automatic(undefined, "claude"));
@@ -158,7 +143,7 @@ export async function configureTeam(action: string, { fromSetup = false, binary 
       }
       requireSafe(prior.plan && Object.keys(prior).length === 2);
       if (prior.stage === "adding") {
-        return { ok: false, text: "Participation off. Could not verify who added the user MCP server routr. Inspect it before removing it yourself, then retry routr team disable." };
+        return { ok: false, text: "Participation off. Could not verify who added the user MCP server routr. Inspect it before removing it yourself, then retry routr team disable claude." };
       }
       requireSafe(prior.stage === "ready" || prior.stage === "server" || prior.stage === "writing");
       serverPlan({ binary, server: before.server, receipt: prior.plan });
@@ -184,11 +169,10 @@ export async function configureTeam(action: string, { fromSetup = false, binary 
     } finally { releaseFileLock(lock, token); }
   } catch (error) {
     if (error instanceof TeamFolderError) return { ok: false, text: (withdrawn ? "Participation off. " : "") + error.message };
-    if (action === "exclude" || action === "include")
-      return { ok: false, text: "Project choice unconfirmed. Retry inside the Git project and check access to private Routr state. A session may still participate." };
     if (action === "disable") return { ok: false, text: withdrawn
       ? "Participation off. " + stopped + " " + repair
-      : "Withdrawal unconfirmed. Participation may still be on. Wait for other settings changes to finish and retry routr team disable." };
-    return { ok: false, text: "Team settings unconfirmed. " + stopped + " " + repair };
+      : "Withdrawal unconfirmed. Participation may still be on. Wait for other settings changes to finish and retry routr team disable claude." };
+    return { ok: false, text: "Settings unconfirmed. " + stopped + " " + repair };
   }
 }
+export const installer = { configure: configureClaude, registered };

@@ -161,10 +161,11 @@ the session its shell names, how a tool call is known to be that session's (a to
 shared one with each call matched to its hook event), the name its model knows a team tool by, its hook and tool
 server, and the installer that puts them in the harness's own settings. The project store, members, mail and the
 tool protocol name no harness, a stored team names one only by its key in that table, and `routr team` serves
-`<key>-hook` and `<key>-mcp` for every entry.
+`<key>-hook` and `<key>-mcp` for every entry and takes every key after `status`, `enable` and `disable`, which
+with no key cover them all. Uninstall waits on every entry's installer.
 Beside the entry, a lead harness has its own session module and its own installer and settings module; the variable
-its shell names a session by, in the environment table; and its words for a person: in the `team` command's help
-(a setting with no harness named is Claude Code's), in uninstall's help and in setup's guidance.
+its shell names a session by, in the environment table; and what its installer says to a person, which the
+`team` command and setup print after the harness's name.
 
 ## Testing an install
 

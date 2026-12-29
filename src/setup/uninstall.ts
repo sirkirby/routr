@@ -16,7 +16,7 @@ import { recordStore } from "../workers/worker-record.ts";
 import { isOurStatusline } from "../views/statusline.ts";
 import { accountSkillFolders } from "../harnesses/harnesses.ts";
 import { CONFIG_PATH, loadConfig } from "./config.ts";
-import { teamUninstallBlock } from "./team-install.ts";
+import { teamUninstallBlock } from "./team-control.ts";
 import { otelSenderRunning } from "../observability/otel.ts";
 
 
@@ -81,7 +81,7 @@ export function uninstallPlan({ home = userHome(), purge = false, binary = null,
   const present = (l: Item[]) => l.filter((x) => { try { lstatSync(x.path); return true; } catch { return false; } });
   let statusline = false;
   try { statusline = isOurStatusline(JSON.parse(readFileSync(join(home, ".claude/settings.json"), "utf8")).statusLine?.command); } catch {}
-  return { remove: present(remove), keep: present(keep), not_ours: notOurs, statusline, blocked: teamUninstallBlock(home) ?? blockedBy(left, purge) };
+  return { remove: present(remove), keep: present(keep), not_ours: notOurs, statusline, blocked: blockedBy(left, purge) };
 }
 
 // A link is unlinked, never followed.
@@ -101,6 +101,9 @@ export async function uninstall(args: string[], { home = userHome(), env = proce
   if (!interactive && !args.includes("--yes") && !dry) return { ok: false, error: "routr uninstall needs a terminal to ask, or --yes. Add --purge to remove your config, key, and ledger as well; --dry-run shows the plan" };
 
   // From a source checkout there is no installed binary of ours to remove: the launcher is the developer's own.
+  // A team registration first: its entries in a harness's settings name this binary.
+  const registered = await teamUninstallBlock(home);
+  if (registered) return { ok: false, error: registered };
   let plan = uninstallPlan({ home, purge, binary, accounts });
   if (plan.blocked) return { ok: false, error: plan.blocked };
   if (interactive) {
@@ -132,7 +135,7 @@ export async function uninstall(args: string[], { home = userHome(), env = proce
     return { ok: false, error: `routr uninstall removed nothing: ${!existsSync(lock) ? `it could not write ${lock}` : gone ? `an earlier routr uninstall that is no longer running left ${lock}: remove that file, then run uninstall again` : "another routr uninstall is running"}` };
   }
   let late;
-  try { late = teamUninstallBlock(home) ?? blockedBy(leftovers(home), purge); } catch (e) { releaseLock(lock); throw e; }
+  try { late = await teamUninstallBlock(home) ?? blockedBy(leftovers(home), purge); } catch (e) { releaseLock(lock); throw e; }
   if (late) { releaseLock(lock); return { ok: false, error: late }; }
   senderRunning = senderStatus(home); // A detached start can have arrived since the pre-lock snapshot
   const removed: string[] = [], failed: string[] = [], userFiles = [];
