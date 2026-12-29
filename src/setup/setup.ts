@@ -218,8 +218,8 @@ function saidInList(rebuild: { file: Row & { subscriptions: Row }; said: string[
 
 // `name`: a lead harness, by its key in the lead table, which names its installer.
 async function registerLocalTeam(name: string) {
-  const register = await (await import("../teams/leads.ts")).leadHarness(name)!.installer();
-  return register("enable", { fromSetup: true });
+  const installer = await (await import("../teams/leads.ts")).leadHarness(name)!.installer();
+  return installer.configure("enable", { fromSetup: true });
 }
 
 // `deps` are seams so a test can drive a whole run, questions and all, without a terminal, the machine's harnesses, the
@@ -438,7 +438,7 @@ export async function setup(args: string[], { registerTeam = registerLocalTeam, 
     for (const n of (await import("../teams/leads.ts")).leadHarnesses()) {
       if (!r.harnesses[n]?.installed || !r.harnesses[n].signed_in) continue;
       try { if (registrationDue(n)) teams.push(n); }
-      catch (error) { skipped.push(error instanceof TeamFolderError ? error.message : `Could not check ${n} team settings. Run routr team status${n === "claude" ? "" : " " + n}.`); }
+      catch (error) { skipped.push(error instanceof TeamFolderError ? error.message : `Could not check ${n} team settings. Run routr team status ${n}.`); }
     }
   }
   let choices = null;

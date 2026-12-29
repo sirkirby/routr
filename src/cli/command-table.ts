@@ -29,7 +29,7 @@
 // text on stderr and exit 2. `indent` is how the entry's JSON answer is printed.
 import { HARDEST, list, RESERVE } from "./wording.ts";
 import { accountSkillFolders, HARNESSES, KINDS, TAKES_EFFORT } from "../harnesses/harnesses.ts";
-import { leadHarness, leadHarnesses, loadLead } from "../teams/leads.ts";
+import { leadHarnesses, loadLead } from "../teams/leads.ts";
 import { NAME_RULE } from "../workers/worker-record.ts";
 import { LEVELS } from "../advice/questions.ts";
 // What help says of the harnesses comes from the registry: which ones have a property, and what it says of itself.
@@ -40,9 +40,8 @@ type Help = { label: string; shortLabel: string; skills?: unknown; openList?: un
 const registry: Record<string, Help> = HARNESSES;
 const having = (test: (h: Help) => unknown) => KINDS.filter((n) => test(registry[n]));
 const labels = (kinds: string[], key: "label" | "shortLabel" = "label") => kinds.map((n) => registry[n][key]);
-// The team command, for the lead harnesses of the lead table. A setting with no harness named is Claude Code's.
-const TEAM_DEFAULT = "claude";
-const teamUsage = `status|enable|disable [${leadHarnesses().filter((h) => h !== TEAM_DEFAULT).join("|")}]|exclude|include|${leadHarnesses().flatMap((h) => [h + "-hook", h + "-mcp"]).join("|")}`;
+// The team command, for the lead harnesses of the lead table: a setting covers each of them, or the one named.
+const teamUsage = `status|enable|disable [${leadHarnesses().join("|")}]|exclude|include|${leadHarnesses().flatMap((h) => [h + "-hook", h + "-mcp"]).join("|")}`;
 const FRESH = having((h) => h.usage.check);
 // The harnesses with a skills folder of their own, in the order help has always named them (a test holds it to the registry).
 export const OWN_SKILL_FOLDERS = "Claude Code, Kiro, Antigravity";
@@ -301,26 +300,19 @@ export const COMMANDS = {
   },
   team: {
     name: "team",
-    description: "control local teams. Use status, enable or disable for Claude Code, or add codex for Codex. Disable removes checked entries. Exclude and include apply to one Git project and its worktrees",
+    description: `control local teams. status, enable and disable cover every harness whose sessions can lead a team (${list(labels(leadHarnesses()), "and")}), or the one named after them (${leadHarnesses().join(", ")}). Enable registers the ones found installed and signed in; disable removes checked entries. Exclude and include apply to one Git project and its worktrees`,
     args: [{ name: teamUsage, description: "a participation setting or a harness endpoint on standard input", required: true }],
     flags: [],
     reach: "first", exit: "own", trace: NOT_TRACED, autoUpdate: false, decisionModel: null, advice: false,
     run: async ({ args }: First) => {
-      const named = args.length === 2 && args[1] !== TEAM_DEFAULT && leadHarness(args[1]) && ["status", "enable", "disable"].includes(args[0]!);
-      if (named || args.length === 1 && ["status", "enable", "disable", "exclude", "include"].includes(args[0]!)) {
-        const configure = await leadHarness(named ? args[1] : TEAM_DEFAULT)!.installer();
-        const result = await configure(args[0]!);
-        if (result.ok) console.log(result.text);
-        else console.error(result.text);
-        return result.ok ? 0 : 1;
-      }
       // An endpoint a harness's own settings name: `<harness>-hook`, one hook event, or `<harness>-mcp`, its tool server.
       const [, harness, endpoint] = args.length === 1 ? /^(.+)-(hook|mcp)$/.exec(args[0]!) ?? [] : [];
       // Loaded before standard input is touched.
       const lead = harness ? await loadLead(harness) : undefined;
       if (!lead) {
-        console.error("usage: routr team " + teamUsage);
-        return 2;
+        const code = await (await import("../setup/team-control.ts")).teamCommand(args);
+        if (code === undefined) console.error("usage: routr team " + teamUsage);
+        return code ?? 2;
       }
       const { teamHook, teamServer } = await import("../teams/stdio.ts");
       const serve = endpoint === "hook" ? teamHook : teamServer;
@@ -404,7 +396,7 @@ export const COMMANDS = {
   },
   uninstall: {
     name: "uninstall",
-    description: "remove routr from this machine: the binary, both skills (routr and routr-orchestrate) and their links, the cache, and a `routr statusline` entry in Claude Code's settings (an older routr's setup set one), and routr's own state including local team messages and exclusions. Keeps your config, key, and ledger unless you say otherwise. First run routr team disable for registered Claude Code teams and routr team disable codex for registered Codex teams. Removes nothing while a worker is still here (finish each with `routr cleanup --worker`), nor with --purge while a worktree a headless launch made is. Shows the plan and asks first",
+    description: "remove routr from this machine: the binary, both skills (routr and routr-orchestrate) and their links, the cache, and a `routr statusline` entry in Claude Code's settings (an older routr's setup set one), and routr's own state including local team messages and exclusions. Keeps your config, key, and ledger unless you say otherwise. First run routr team disable for registered local teams. Removes nothing while a worker is still here (finish each with `routr cleanup --worker`), nor with --purge while a worktree a headless launch made is. Shows the plan and asks first",
     flags: [
       { name: "--purge", description: "also remove your config, your decision provider's key, and ledger (everything in ~/.local/share/routr)", required: false },
       { name: "--yes", description: "ask nothing (needed when there is no terminal)", required: false },

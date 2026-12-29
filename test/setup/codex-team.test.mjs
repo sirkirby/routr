@@ -5,7 +5,8 @@ import { join } from "node:path";
 import { scratch } from "../helpers.mjs";
 import { codexHookCommand } from "../../src/setup/codex-settings.ts";
 import { configureCodex } from "../../src/setup/codex-install.ts";
-import { configureClaude, teamUninstallBlock } from "../../src/setup/claude-install.ts";
+import { configureClaude } from "../../src/setup/claude-install.ts";
+import { teamUninstallBlock } from "../../src/setup/team-control.ts";
 import { automatic, teamDirectory } from "../../src/teams/store.ts";
 
 function scenario(title, body) {
@@ -40,7 +41,7 @@ function scenario(title, body) {
         version++;
         return { status: "ok", filePath: file };
       };
-      const run = (action, opts = {}) => configureCodex(action, { binary, check: async () => true, installed: async () => true, call, ...opts });
+      const run = (action, opts = {}) => configureCodex(action, { binary, check: async () => true, call, ...opts });
       await body({ run, config, original, updates, call, root, folder, layer, binary,
         proof: join(teamDirectory(), "codex-install.json"), on: () => automatic(undefined, "codex") });
     } finally {
@@ -56,7 +57,7 @@ scenario("one versioned batch adds the Codex entries and leaves trust and the ot
   expect((await f.run("enable")).text).toContain("/hooks");
   expect(f.on()).toBe(true);
   expect(automatic(undefined, "claude")).toBe(false);
-  expect(teamUninstallBlock(f.root)).toContain("disable codex");
+  expect(await teamUninstallBlock(f.root)).toContain("Codex");
   expect(f.config.mcp_servers.routr).toEqual({ command: f.binary, args: ["team", "codex-mcp"], env_vars: ["ROUTR_WORKER"] });
   expect(f.config.hooks.SessionStart[0]).toEqual(f.original.hooks.SessionStart[0]);
   expect(f.config.hooks.PreToolUse[0].matcher).toBe("^mcp__routr__");
@@ -71,7 +72,7 @@ scenario("one versioned batch adds the Codex entries and leaves trust and the ot
   expect(f.on()).toBe(false);
   expect(f.config).toEqual(f.original);
   expect(f.updates).toHaveLength(2);
-  expect(teamUninstallBlock(f.root)).toBeUndefined();
+  expect(await teamUninstallBlock(f.root)).toBeUndefined();
 });
 
 scenario("an existing entry, conflicting hook or different config layer prevents registration", async f => {
@@ -107,7 +108,7 @@ scenario("a failed or ambiguous add never grants permission to delete settings",
   expect(f.on()).toBe(false);
   expect((await f.run("disable")).ok).toBe(false);
   expect(f.updates).toHaveLength(1);
-  expect(teamUninstallBlock(f.root)).toBeDefined();
+  expect(await teamUninstallBlock(f.root)).toBeDefined();
 });
 
 scenario("a stale version prevents publication and disable clears the empty attempt", async f => {
@@ -141,7 +142,7 @@ scenario("losing a receipt cannot authorize removal or leave a registered binary
   expect((await f.run("disable")).ok).toBe(false);
   expect(f.on()).toBe(false);
   expect(f.updates).toHaveLength(1);
-  expect(teamUninstallBlock(f.root)).toBeDefined();
+  expect(await teamUninstallBlock(f.root)).toBeDefined();
 });
 
 scenario("quoted or malformed hook handlers never enter a replacement batch", async f => {
@@ -162,7 +163,7 @@ scenario("offline removal of the whole registration does not require signing bac
     else writeFileSync(path, "# removed codex-hook and codex-mcp\n");
     Object.assign(f.config, structuredClone(f.original));
     expect((await f.run("disable", { check: async () => false })).ok).toBe(true);
-    expect(teamUninstallBlock(f.root)).toBeUndefined();
+    expect(await teamUninstallBlock(f.root)).toBeUndefined();
     writeFileSync(path, "model='fixture'\n");
   }
 });
@@ -189,7 +190,7 @@ scenario("offline cleanup also checks the separate hook file", async f => {
   unlinkSync(join(f.folder, "config.toml"));
   expect((await f.run("disable")).ok).toBe(false);
   expect(f.on()).toBe(false);
-  expect(teamUninstallBlock(f.root)).toBeDefined();
+  expect(await teamUninstallBlock(f.root)).toBeDefined();
   unlinkSync(join(f.folder, "hooks.json"));
   expect((await f.run("disable")).ok).toBe(true);
 });
@@ -210,7 +211,7 @@ scenario("Ubuntu group-writable defaults work, world-writable paths are named an
     expect(f.updates).toHaveLength(0);
     if (name.startsWith(".local")) {
       expect((await configureClaude("enable", { binary: f.binary })).text).toContain("~/" + name);
-      expect(teamUninstallBlock(f.root)).toContain("~/" + name);
+      expect(await teamUninstallBlock(f.root)).toContain("~/" + name);
     }
     expect(statSync(path).mode & 0o777).toBe(mode(name) | 2);
     chmodSync(path, mode(name));
@@ -258,7 +259,7 @@ scenario("moving Routr cannot authorize deletion but still allows verified retir
   expect(f.updates).toHaveLength(1);
   Object.assign(f.config, structuredClone(f.original));
   expect((await f.run("disable", { binary })).ok).toBe(true);
-  expect(teamUninstallBlock(f.root)).toBeUndefined();
+  expect(await teamUninstallBlock(f.root)).toBeUndefined();
 });
 
 scenario("setup respects a prior disable, manual enable remains available", async f => {
@@ -270,7 +271,7 @@ scenario("setup respects a prior disable, manual enable remains available", asyn
   expect(await enabled("enable")).toBe(true);
   expect(await enabled("disable")).toBe(true);
   expect(registrationDue("codex")).toBe(false);
-  expect(teamUninstallBlock(f.root)).toBeUndefined();
+  expect(await teamUninstallBlock(f.root)).toBeUndefined();
 });
 
 scenario("a renamed Codex server blocks removal after the hooks disappear", async f => {
@@ -281,7 +282,7 @@ scenario("a renamed Codex server blocks removal after the hooks disappear", asyn
   f.config.hooks = structuredClone(f.original.hooks);
   expect((await f.run("disable")).ok).toBe(false);
   expect(f.on()).toBe(false);
-  expect(teamUninstallBlock(f.root)).toBeDefined();
+  expect(await teamUninstallBlock(f.root)).toBeDefined();
   unlinkSync(f.proof);
   expect((await f.run("disable")).ok).toBe(false);
   expect(f.updates).toHaveLength(1);
@@ -290,7 +291,7 @@ scenario("a renamed Codex server blocks removal after the hooks disappear", asyn
   expect((await f.run("disable")).ok).toBe(true);
   expect(f.config.mcp_servers).toEqual(unrelated);
   writeFileSync(join(f.folder, "hooks.json"), "broken");
-  expect(teamUninstallBlock(f.root)).toBeUndefined();
+  expect(await teamUninstallBlock(f.root)).toBeUndefined();
   expect(registrationDue("codex")).toBe(false);
 });
 
@@ -305,10 +306,10 @@ scenario("a renamed server in another Codex layer keeps the uninstall guard", as
   };
   expect((await f.run("disable", { call })).ok).toBe(false);
   expect(f.on()).toBe(false);
-  expect(teamUninstallBlock(f.root)).toBeDefined();
+  expect(await teamUninstallBlock(f.root)).toBeDefined();
   expect(f.updates).toHaveLength(1);
   expect(f.config.mcp_servers.routr).toEqual(server);
   other.config.mcp_servers.renamed = { ...server, command: "unrelated" };
   expect((await f.run("disable", { call })).ok).toBe(true);
-  expect(teamUninstallBlock(f.root)).toBeUndefined();
+  expect(await teamUninstallBlock(f.root)).toBeUndefined();
 });

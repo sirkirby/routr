@@ -14,7 +14,8 @@
 //   spell(session): the one spelling of a session id the harness writes in more than one (Codex: letter case).
 //   tool(name): the name its model knows one of routr's team tools by, for what routr tells a lead to use.
 //   endpoints(): its hook and its tool server, loaded when one runs.
-//   installer(): what puts its hooks and its server in the harness's own settings and takes them out (setup).
+//   installer(): what puts its hooks and its server in the harness's own settings and takes them out, for the
+//     `team` command, setup and uninstall.
 import { envOn } from "../platform/worker-env.ts";
 import { sessionId } from "./session-event.ts";
 
@@ -31,7 +32,12 @@ export type Endpoints = {
   // The tool server of one input stream, or none where no lead is. `opening` ends with the stream.
   server(cwd: string, options: Options | undefined, opening: AbortSignal): Promise<{ connect(signal: AbortSignal): Promise<Connection | undefined> } | undefined>;
 };
-export type Installer = (action: string, options?: { fromSetup?: boolean }) => Promise<{ ok: boolean; text: string }>;
+export type Installer = {
+  // `status`, `enable` or `disable` in the harness's own settings: what it found or did, in a line.
+  configure(action: string, options?: { fromSetup?: boolean }): Promise<{ ok: boolean; text: string }>;
+  // Whether a registration is recorded, on or part-way under this home. Throws where it cannot tell.
+  registered(root: string): boolean;
+};
 type Lead = {
   session(env: NodeJS.ProcessEnv): string | undefined;
   proof: "held" | "call";
@@ -49,7 +55,7 @@ const LEADS: Record<string, Lead> = {
     session: (env) => { const id = envOn(env, "CLAUDE_CODE_SESSION_ID"); return sessionId(id) ? id : undefined; },
     proof: "held", tool: mcpTool,
     endpoints: async () => (await import("./claude-session.ts")).endpoints,
-    installer: async () => (await import("../setup/claude-install.ts")).configureClaude,
+    installer: async () => (await import("../setup/claude-install.ts")).installer,
   },
   codex: {
     // Codex names the thread and the session it began as: they differ in a thread it started for a subagent.
@@ -60,7 +66,7 @@ const LEADS: Record<string, Lead> = {
     proof: "call", tool: mcpTool,
     spell: (session) => sessionId(session) ? session.toLowerCase() : session,
     endpoints: async () => (await import("./codex-session.ts")).endpoints,
-    installer: async () => (await import("../setup/codex-install.ts")).configureCodex,
+    installer: async () => (await import("../setup/codex-install.ts")).installer,
   },
 };
 

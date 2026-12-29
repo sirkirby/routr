@@ -13,9 +13,8 @@ import { codexCall, codexEvents, codexPlan, hasCodexHook } from "./codex-setting
 import { requireSafe, snapshot, stat } from "./team-files.ts";
 
 const receipt = "codex-install.json", changing = "codex-install.lock";
-const enabled = "Codex local teams enabled. Review the four routr hooks in Codex with /hooks and start a fresh session. Routr does not check or grant trust.";
+const enabled = "Local teams are on. Review the four routr hooks in Codex with /hooks and start a fresh session. Routr does not check or grant trust.";
 const repair = "Verify the default Codex sign-in, user MCP server routr (including renamed copies) and four team hooks. Keep unrelated entries. Restore changed entries or remove only your verified routr entries, then retry routr team disable codex.";
-const codexInstalled = async () => Boolean((await import("./doctor.ts")).which(HARNESSES.codex.executable));
 const authenticated = () => signedIn("codex", HARNESSES.codex, { fresh: true });
 
 function userFile(root: string, allowAbsent = false) {
@@ -29,7 +28,7 @@ function userFile(root: string, allowAbsent = false) {
   return file;
 }
 
-export function codexUninstallBlock(root: string) {
+function registered(root: string) {
   const { dir, enabled, recorded } = installationStatus(root, "codex");
   return enabled || recorded || !!stat(join(dir, receipt)) || !!stat(join(dir, changing));
 }
@@ -45,16 +44,14 @@ function emptyConfig(root: string) {
   return text.split("\n").every(line => /^[ \t]*(?:#.*)?\r?$/.test(line));
 }
 
-export async function configureCodex(action: string, { fromSetup = false, binary = standalone() ? process.execPath : "", check = authenticated, installed = codexInstalled, call = codexCall } = {}) {
+export async function configureCodex(action: string, { fromSetup = false, binary = standalone() ? process.execPath : "", check = authenticated, call = codexCall } = {}) {
   let withdrawn = false;
   try {
     const root = home(), config = join(root, ".codex");
     requireSafe(!routrHomeSet() && (!process.env.CODEX_HOME || realPath(process.env.CODEX_HOME) === realPath(config)));
-    if (action === "enable" && !await installed())
-      return { ok: false, text: "Codex was not found on PATH. Install Codex or add its folder to PATH, then retry routr team enable codex." };
     const control = installationStatus(root, "codex");
-    if (action === "status" && !control.enabled && !stat(join(control.dir, receipt)) && !codexUninstallBlock(root))
-      return { ok: true, text: "Codex local teams are off." };
+    if (action === "status" && !control.enabled && !stat(join(control.dir, receipt)) && !registered(root))
+      return { ok: true, text: "Local teams are off." };
     requireSafe(binary && ["enable", "disable", "status"].includes(action));
     const dir = teamDirectory(), lock = join(dir, changing), proof = join(dir, receipt);
     requireSafe(takeLock(lock, lockIsStale));
@@ -84,10 +81,10 @@ export async function configureCodex(action: string, { fromSetup = false, binary
           finishTeamRemoval("codex");
           if (last.raw) unlinkSync(proof);
         });
-        return { ok: true, text: "Codex participation off. No registered team entries remain." };
+        return { ok: true, text: "Participation off. No registered team entries remain." };
       };
       if (withdrawn && !before.raw && !control.recorded)
-        return { ok: true, text: "Codex participation off. Routr has no recorded registration." };
+        return { ok: true, text: "Participation off. Routr has no recorded registration." };
       if (withdrawn && emptyConfig(root)) return await removed();
       const adding = action === "enable" && !before.raw;
       const file = userFile(root, adding);
@@ -131,9 +128,10 @@ export async function configureCodex(action: string, { fromSetup = false, binary
       return await removed();
     } finally { releaseFileLock(lock, token); }
   } catch (error) {
-    if (action === "disable" && !withdrawn) return { ok: false, text: "Codex withdrawal unconfirmed. Participation may still be on. " +
+    if (action === "disable" && !withdrawn) return { ok: false, text: "Withdrawal unconfirmed. Participation may still be on. " +
       (error instanceof TeamFolderError ? error.message : "Wait for other settings changes to finish and retry routr team disable codex.") };
-    if (error instanceof TeamFolderError) return { ok: false, text: (withdrawn ? "Codex participation off. " : "") + error.message };
-    return { ok: false, text: (withdrawn ? "Codex participation off. " : "Codex settings unconfirmed. ") + repair };
+    if (error instanceof TeamFolderError) return { ok: false, text: (withdrawn ? "Participation off. " : "") + error.message };
+    return { ok: false, text: (withdrawn ? "Participation off. " : "Settings unconfirmed. ") + repair };
   }
 }
+export const installer = { configure: configureCodex, registered };

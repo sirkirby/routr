@@ -69,8 +69,8 @@ On first setup, choosing decision models also registers local teams for enabled,
 Claude Code and Codex accounts. To defer registration while choosing subscriptions, run
 `routr setup --yes --no-teams --decision typesafe,cloudflare:clef-flash`. A single choice works too.
 Once a config exists, editing settings by flag skips registration. When ready, run `routr setup`
-to review and save, or `routr setup --yes` alone to apply full setup without prompts. To connect one
-harness, use `routr team enable` for Claude Code or `routr team enable codex` for Codex.
+to review and save, or `routr setup --yes` alone to apply full setup without prompts. To register teams
+alone, use `routr team enable`; add `claude` or `codex` to connect one harness.
 Disabling a subscription later leaves its team registration intact.
 Equivalent decision settings are kept as they are; duplicate choices are dropped with a warning.
 The guided screen offers a first model and an optional backup. Ollama is tried after every hosted entry, whatever
@@ -150,7 +150,7 @@ Claude Code and Codex accounts. The review lists the user hooks and MCP server f
 - Choose **Skip teams this time** to save other changes without registering. On a repeat run with only
   registrations pending, choose **Exit and skip teams this time**. The command-line equivalent is
   `routr setup --no-teams`. Existing registrations stay in place.
-- To stay out on later runs, use `routr team disable` for Claude Code or `routr team disable codex` for Codex.
+- To stay out on later runs, use `routr team disable`, or add `claude` or `codex` to keep one harness out.
   Disable while signed in, before moving or uninstalling the binary.
 - New Claude registrations require Claude Code 2.1.139 or later for separate hook arguments.
   If routr cannot confirm the version, check `claude --version`, update if needed and retry.

@@ -175,6 +175,9 @@ choose **Skip teams this time** during review. If only registrations are pending
 choose **Exit and skip teams this time**.
 Tell the person about any skipped registrations and Codex's `/hooks` review. Leave permissions and trust to them.
 A disable persists across setup runs. Use the commands below for checks, individual changes and repairs.
+`routr team status`, `enable` and `disable` cover Claude Code and Codex together and print a line for each.
+Add `claude` or `codex` to act on one. With no harness named, enable registers the ones found installed and
+signed in and says which it left. With one named, a harness that is not ready is a failure.
 On Unix, the person must own the harness folders, settings files and parents of the team store.
 Routr accepts group-writable paths and refuses world-writable ones. Keep the team store private.
 
@@ -189,8 +192,8 @@ the SessionStart, UserPromptSubmit, PreToolUse and SessionEnd groups. Never repl
 After an interrupted settings change, have the person verify and remove only the remaining Routr
 entries, then retry disable. Keep Codex signed in to check other settings. Project exclusions apply to both harnesses.
 
-For Claude Code, use `routr team status` to check the global setting. If requested,
-use the installed `routr team enable` with the default signed-in Claude Code account and no home overrides.
+For Claude Code, use `routr team status claude` to check the global setting. If requested,
+use the installed `routr team enable claude` with the default signed-in Claude Code account and no home overrides.
 New registrations need a Claude Code version that supports separate hook arguments. If setup cannot
 confirm that, check `claude --version` and ask the person to update if needed.
 Pause other settings edits. This registers a user MCP server and adds four hook groups. Start a fresh
@@ -199,7 +202,7 @@ they list the tools: start fresh and check the roster before relying on one.
 
 Use `routr team exclude` in a Git project to withdraw it and its worktrees. `routr team include` clears
 that exclusion for new sessions. While still signed in, disable each registered harness before moving or uninstalling Routr.
-Use `routr team disable` for Claude Code and `routr team disable codex` for Codex.
+`routr team disable` covers both. Read each harness's line: one can fail while the other finishes.
 Repeat exclusions after moving or recloning a project. Uninstall deletes messages and exclusions.
 
 For either harness, a renamed server can block removal. Verify the team command, restore the
@@ -211,7 +214,7 @@ with arguments `team claude-mcp`. The separate SessionStart, UserPromptSubmit, P
 run it with `team claude-hook`. Only PreToolUse has the matcher `^mcp__routr__`.
 Restore modified entries or have the person remove only the registrations they recognize as Routr's.
 After an uncertain removal, have the person verify any remaining entries before manually removing them.
-Keep unrelated entries intact. Run `routr team disable` again once those registrations are gone.
+Keep unrelated entries intact. Run `routr team disable claude` again once those registrations are gone.
 
 The `routr team claude-hook`, `routr team claude-mcp`, `routr team codex-hook` and `routr team codex-mcp`
 commands are for the harness. They do not enable a

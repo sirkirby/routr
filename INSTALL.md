@@ -47,8 +47,8 @@ Explain before setup that the first run, even with settings flags, and full setu
 user MCP server for enabled, signed-in default Claude Code and Codex accounts. New Claude registrations
 require Claude Code 2.1.139 or later. Pass `--no-teams` to skip registration once.
 When a config exists, changing settings by flag skips registration. After settling the choices,
-run `routr setup --yes` alone for full setup or use `routr team enable` for Claude Code and
-`routr team enable codex` for Codex individually. Check the skipped items as well as the changes.
+run `routr setup --yes` alone for full setup, or `routr team enable` for teams alone (add `claude` or
+`codex` to register one harness). Check the skipped items as well as the changes.
 Ask the person to review Codex commands in `/hooks`. Codex can repeat the prompt on each start until
 the person trusts the hooks. Leave that decision to them.
 

@@ -3,7 +3,8 @@ import { expect, test } from "bun:test";
 import { chmodSync, statSync, existsSync, linkSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { scratch, SCRIPT } from "../helpers.mjs";
-import { configureClaude, teamUninstallBlock } from "../../src/setup/claude-install.ts";
+import { configureClaude } from "../../src/setup/claude-install.ts";
+import { teamUninstallBlock } from "../../src/setup/team-control.ts";
 import { uninstall } from "../../src/setup/uninstall.ts";
 import { automatic } from "../../src/teams/store.ts";
 import { STATE_DIR } from "../../src/platform/state-files.ts";
@@ -215,7 +216,7 @@ scenario("setup respects a prior disable, manual enable remains available", asyn
   expect(await enabled("enable")).toBe(true);
   expect(await enabled("disable")).toBe(true);
   expect(registrationDue("claude")).toBe(false);
-  expect(teamUninstallBlock(f.root)).toBeUndefined();
+  expect(await teamUninstallBlock(f.root)).toBeUndefined();
 });
 
 scenario("a renamed Claude server blocks removal even after hooks and receipt disappear", async f => {
@@ -231,14 +232,14 @@ scenario("a renamed Claude server blocks removal even after hooks and receipt di
   unlinkSync(f.proof);
   expect(await f.act("disable")).toBe(false);
   expect(await f.act("status")).toBe(false);
-  expect(teamUninstallBlock(f.root)).toBeDefined();
+  expect(await teamUninstallBlock(f.root)).toBeDefined();
   expect(f.calls).toHaveLength(1);
   expect(read(f.registry)).toEqual(renamed);
   write(f.registry, { mcpServers: unrelated });
   expect(await f.act("disable")).toBe(true);
   expect(read(f.registry).mcpServers).toEqual(unrelated);
   writeFileSync(f.settings, "broken");
-  expect(teamUninstallBlock(f.root)).toBeUndefined();
+  expect(await teamUninstallBlock(f.root)).toBeUndefined();
 });
 
 scenario("Claude registration preserves user-owned group-writable paths and refuses world writes", async f => {
