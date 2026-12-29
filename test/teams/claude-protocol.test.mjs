@@ -1,6 +1,7 @@
 import { readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { PassThrough, Readable } from "node:stream";
 import { teamHook, teamServer } from "../../src/teams/stdio.ts";
+import { loadLead } from "../../src/teams/leads.ts";
 import { expect } from "bun:test";
 import { protocol as toolProtocol } from "../../src/teams/protocol.ts";
 import { claudeSession, endpoints } from "../../src/teams/claude-session.ts";
@@ -98,7 +99,7 @@ test("server first, exact hook permission, metadata only, repeated call and revo
 test("stdio recovers at a line boundary and never emits rejected content", async () => {
   const pipe = new PassThrough(), rows = [], received = Promise.withResolvers();
   const { cwd, clock } = fixture();
-  const running = teamServer("claude", cwd, pipe, async line => {
+  const running = teamServer(await loadLead("claude"), cwd, pipe, async line => {
     rows.push(line);
     if (rows.length === 5) received.resolve();
   }, { env: {} });
@@ -122,7 +123,7 @@ test("stdio recovers at a line boundary and never emits rejected content", async
   expect(rows.join("")).not.toMatch(/private|secret|unclosed/);
   const out = async line => rows.push(line);
   for (const data of ["{malformed", "a".repeat(65537), "null", JSON.stringify({ hook_event_name: "SessionStart" })])
-    await teamHook("claude", cwd, Readable.from([Buffer.from(data)]), out, { env: {} });
+    await teamHook(await loadLead("claude"), cwd, Readable.from([Buffer.from(data)]), out, { env: {} });
   expect(rows).toHaveLength(5);
 
   // Both events are valid JSON. Only the byte limit rules out the first startup.
@@ -131,9 +132,9 @@ test("stdio recovers at a line boundary and never emits rejected content", async
   const env = { CLAUDE_CODE_SESSION_ID: session_id, CLAUDE_CODE_ENTRYPOINT: "cli" };
   const event = JSON.stringify({ cwd, session_id, hook_event_name: "SessionStart", source: "startup", prompt: "private é" });
   const exact = Buffer.from(event + " ".repeat(65536 - Buffer.byteLength(event)));
-  await teamHook("claude", cwd, Readable.from([exact, Buffer.from(" ")]), out, { env, clock });
+  await teamHook(await loadLead("claude"), cwd, Readable.from([exact, Buffer.from(" ")]), out, { env, clock });
   expect(rows).toHaveLength(5);
-  await teamHook("claude", cwd, Readable.from([exact]), out, { env, clock });
+  await teamHook(await loadLead("claude"), cwd, Readable.from([exact]), out, { env, clock });
   expect(JSON.parse(rows[5]).hookSpecificOutput.hookEventName).toBe("SessionStart");
   expect(rows[5]).not.toContain("private");
 });
@@ -160,7 +161,7 @@ const frame = value => JSON.stringify(value) + "\n";
 test("actual stream EOF cancels a pending startup even with an unanswered list", async () => {
   const { cwd, env, clock, run, hook, api } = await setup(false);
   const pipe = new PassThrough(), initialized = Promise.withResolvers(), rows = [];
-  const done = teamServer("claude", cwd, pipe, async line => {
+  const done = teamServer(await loadLead("claude"), cwd, pipe, async line => {
     rows.push(line);
     initialized.resolve();
   }, { env, clock, run });
@@ -179,7 +180,7 @@ test("EOF with a call in flight cancels the read and all queued responses", asyn
   const { cwd, env, clock, hook, api, file } = await setup(false);
   const pipe = new PassThrough(), listed = Promise.withResolvers(), rows = [];
   await hook({ hook_event_name: "SessionStart", source: "startup" });
-  const done = teamServer("claude", cwd, pipe, async line => {
+  const done = teamServer(await loadLead("claude"), cwd, pipe, async line => {
     rows.push(line);
     if (rows.length === 2) listed.resolve();
   }, { env, clock });
@@ -210,7 +211,7 @@ test("a broken input or an overfull queue closes the pipe without echoing reject
   const { cwd } = fixture();
   for (const fail of ["error", "count", "bytes"]) {
     const pipe = new PassThrough(), rows = [];
-    const done = teamServer("claude", cwd, pipe, async line => { rows.push(line); }, { env: {} });
+    const done = teamServer(await loadLead("claude"), cwd, pipe, async line => { rows.push(line); }, { env: {} });
     if (fail === "error") pipe.destroy(new Error("private"));
     else pipe.write(fail === "count" ? "private\n".repeat(65) : ("x".repeat(65536) + "\n").repeat(5));
     await done;

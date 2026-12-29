@@ -65,6 +65,14 @@ const LEADS: Record<string, Lead> = {
 };
 
 export const leadHarnesses = () => Object.keys(LEADS);
+// A lead harness's hook and tool server, loaded, and whether its sessions may share one server. An entry point
+// loads it before it touches its input: nothing is then awaited between reading a hook's event and answering
+// it, or between a server's start and its first read.
+export type Loaded = { endpoints: Endpoints; shared: boolean };
+export async function loadLead(id: unknown): Promise<Loaded | undefined> {
+  const lead = leadHarness(id);
+  return lead && { endpoints: await lead.endpoints(), shared: lead.proof === "call" };
+}
 export const leadHarness = (id: unknown): Lead | undefined => typeof id === "string" && Object.hasOwn(LEADS, id) ? LEADS[id] : undefined;
 // A member's or a caller's harness, asked of a lead only: one with no entry is no lead's.
 export const callProven = (who: { harness?: string }) => leadHarness(who.harness)?.proof === "call";

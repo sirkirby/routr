@@ -156,11 +156,15 @@ in.
 
 Every harness in the registry can be a worker of a local team: a team worker talks to its lead with routr commands
 in its own shell, and nothing about it is in the team code. A harness whose sessions can also lead a team has one
-entry in the table of lead harnesses, which is the only place the team code learns anything about a harness: the
-session its shell names, how a tool call is known to be that session's (a tool server each session holds, or a
-shared one with each call matched to its hook event), its hook and tool server, and the installer that puts them in
-the harness's own settings. The project store, members, mail, the tool protocol and the team command name no
-harness, and a stored team names one only by its key in that table.
+entry in the table of lead harnesses, which is the only place the shared team code learns anything about a harness:
+the session its shell names, how a tool call is known to be that session's (a tool server each session holds, or a
+shared one with each call matched to its hook event), the name its model knows a team tool by, its hook and tool
+server, and the installer that puts them in the harness's own settings. The project store, members, mail and the
+tool protocol name no harness, a stored team names one only by its key in that table, and `routr team` serves
+`<key>-hook` and `<key>-mcp` for every entry.
+Beside the entry, a lead harness has its own session module and its own installer and settings module; the variable
+its shell names a session by, in the environment table; and its words for a person: in the `team` command's help
+(a setting with no harness named is Claude Code's), in uninstall's help and in setup's guidance.
 
 ## Testing an install
 

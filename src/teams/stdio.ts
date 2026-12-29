@@ -2,7 +2,7 @@
 // write diagnostics or unrelated CLI output to either protocol's stdout.
 import type { Readable } from "node:stream";
 import { envOn } from "../platform/worker-env.ts";
-import { leadHarness, type Options } from "./leads.ts";
+import type { Loaded, Options } from "./leads.ts";
 import { protocol } from "./protocol.ts";
 
 const limit = 64 * 1024;
@@ -13,11 +13,11 @@ type Write = (line: string, signal?: AbortSignal) => Promise<void>;
 // there: a worker reads and sends its mail with commands in its own shell.
 const worker = (options?: Options) => envOn(options?.env ?? process.env, "ROUTR_WORKER") === "1";
 
-// One hook event of a lead harness, on standard input: `harness` is its key in the lead table.
-export async function teamHook(harness: string, cwd: string, input: Readable, write: Write, options?: Options) {
+// One hook event of a lead harness, on standard input: `lead` is its entry of the lead table, loaded.
+export async function teamHook(lead: Loaded, cwd: string, input: Readable, write: Write, options?: Options) {
   return readHook(input, write, async (event, deliver) => {
     if (worker(options)) return;
-    return (await leadHarness(harness)!.endpoints()).hook(cwd, event, deliver, options);
+    return lead.endpoints.hook(cwd, event, deliver, options);
   });
 }
 async function readHook(input: Readable, write: Write, respond: (event: unknown, deliver: (result: object) => Promise<void>) => Promise<unknown>) {
@@ -35,16 +35,11 @@ async function readHook(input: Readable, write: Write, respond: (event: unknown,
 }
 
 // The tool server of a lead harness, on standard input and output.
-export async function teamServer(harness: string, cwd: string, input: Readable, write: Write, options?: Options) {
-  // Loaded before the first byte is read: a request that arrives with the end of input is answered only if
-  // the server opened in the same turn, and a load in between would lose it. A stream that fails during the
-  // load is heard here, and ends the server quietly once it is read below.
-  input.on("error", () => {});
-  const lead = leadHarness(harness)!, endpoints = await lead.endpoints();
+export async function teamServer(lead: Loaded, cwd: string, input: Readable, write: Write, options?: Options) {
   return stdio(input, write, async (signal) => {
     let server;
-    try { if (!worker(options)) server = await endpoints.server(cwd, options, signal); } catch { /* no lead here */ }
-    return protocol(server, lead.proof === "call");
+    try { if (!worker(options)) server = await lead.endpoints.server(cwd, options, signal); } catch { /* no lead here */ }
+    return protocol(server, lead.shared);
   });
 }
 async function stdio(input: Readable, write: Write, open: (signal: AbortSignal) => Promise<ReturnType<typeof protocol>>) {

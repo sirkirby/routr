@@ -5,6 +5,7 @@ import { Readable } from "node:stream";
 import { codexSession } from "../../src/teams/codex-session.ts";
 import { joinTeam, workerQuestions } from "../../src/teams/shell.ts";
 import { teamHook } from "../../src/teams/stdio.ts";
+import { loadLead } from "../../src/teams/leads.ts";
 import { automatic } from "../../src/teams/store.ts";
 import { alpha, fixture, spec, test } from "./fixture.mjs";
 import { setup } from "./session-fixture.mjs";
@@ -117,7 +118,7 @@ test("team mail is only for the worker a team lead's launch recorded, for as lon
   expect((await shell(writer, { ROUTR_WORKER: "" }).mail()).error).toMatch(none);
   // A worker's harness has its lead's hooks registered too: they answer nothing there.
   const rows = [];
-  await teamHook("claude", cwd, Readable.from([Buffer.from(JSON.stringify({ ...f.start, session_id: crypto.randomUUID() }))]), async (line) => { rows.push(line); },
+  await teamHook(await loadLead("claude"), cwd, Readable.from([Buffer.from(JSON.stringify({ ...f.start, session_id: crypto.randomUUID() }))]), async (line) => { rows.push(line); },
     { env: { CLAUDE_CODE_SESSION_ID: crypto.randomUUID(), CLAUDE_CODE_ENTRYPOINT: "cli", ROUTR_WORKER: "1" }, clock });
   expect(rows).toEqual([]);
 

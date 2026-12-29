@@ -29,7 +29,7 @@
 // text on stderr and exit 2. `indent` is how the entry's JSON answer is printed.
 import { HARDEST, list, RESERVE } from "./wording.ts";
 import { accountSkillFolders, HARNESSES, KINDS, TAKES_EFFORT } from "../harnesses/harnesses.ts";
-import { leadHarness, leadHarnesses } from "../teams/leads.ts";
+import { leadHarness, leadHarnesses, loadLead } from "../teams/leads.ts";
 import { NAME_RULE } from "../workers/worker-record.ts";
 import { LEVELS } from "../advice/questions.ts";
 // What help says of the harnesses comes from the registry: which ones have a property, and what it says of itself.
@@ -316,7 +316,9 @@ export const COMMANDS = {
       }
       // An endpoint a harness's own settings name: `<harness>-hook`, one hook event, or `<harness>-mcp`, its tool server.
       const [, harness, endpoint] = args.length === 1 ? /^(.+)-(hook|mcp)$/.exec(args[0]!) ?? [] : [];
-      if (!harness || !leadHarness(harness)) {
+      // Loaded before standard input is touched.
+      const lead = harness ? await loadLead(harness) : undefined;
+      if (!lead) {
         console.error("usage: routr team " + teamUsage);
         return 2;
       }
@@ -324,7 +326,7 @@ export const COMMANDS = {
       const serve = endpoint === "hook" ? teamHook : teamServer;
       const stop = () => { process.stdin.destroy(); };
       process.stdout.once("error", stop);
-      await serve(harness, process.cwd(), process.stdin, (line, signal) => new Promise<void>((resolve, reject) => {
+      await serve(lead, process.cwd(), process.stdin, (line, signal) => new Promise<void>((resolve, reject) => {
         const close = () => { process.stdout.destroy(); };
         signal?.addEventListener("abort", close, { once: true });
         process.stdout.write(line, error => {

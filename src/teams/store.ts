@@ -239,7 +239,7 @@ function openProject(cwd: string, clock: () => number, harness: string) {
           return { base, approval: base + slot, total: bytes + slot + memberReserve(state.members, state.archive) };
         };
         const prior = usage(before);
-        followInstallation(state, allowed);
+        followInstallation(state, allowed, harness);
         expirePaused(state.members, now);
         expire(state, now);
         for (const choice of Object.values(state.leads ?? {})) choice.starts = choice.starts.filter(s => validStart(s, now));

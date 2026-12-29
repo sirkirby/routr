@@ -214,6 +214,8 @@ test("a full mailbox still allows a direct hook to approve reading and cancellin
   fill(0);
   expect(occupied(file)).toBe(8 * 1024 * 1024);
   expect(() => project.edit(s => { s.messages[0].text += "x"; })).toThrow("unavailable");
+  // Another harness turned on meanwhile takes none of this lead's room.
+  automatic(true, "codex");
   expect(await use("read", { message_id: incoming.message_id })).toMatchObject({ correspondence: text });
   expect((await use("cancel", { message_id: outgoing.message_id })).recipients[0].withdrawn).toBe(true);
   const approval = await hook({ hook_event_name: "PreToolUse", tool_name: "mcp__routr__inbox", tool_input: {} });

@@ -2,6 +2,7 @@ import { expect } from "bun:test";
 import { protocol } from "../../src/teams/protocol.ts";
 import { claudeSession, endpoints } from "../../src/teams/claude-session.ts";
 import { teamHook } from "../../src/teams/stdio.ts";
+import { loadLead } from "../../src/teams/leads.ts";
 import { automatic } from "../../src/teams/store.ts";
 import { Readable } from "node:stream";
 import { fixture, test } from "./fixture.mjs";
@@ -34,7 +35,7 @@ async function project() {
     // As the harness runs it at each prompt: the whole hook command, with the person's prompt on its input.
     async function prompt(fail = false) {
       const said = [], write = async line => { if (fail) throw new Error("closed"); said.push(line); };
-      await teamHook("claude", dir, Readable.from([Buffer.from(JSON.stringify({ session_id: session, cwd: dir, hook_event_name: "UserPromptSubmit", prompt: "the person's own words" }))]), write, { env, clock });
+      await teamHook(await loadLead("claude"), dir, Readable.from([Buffer.from(JSON.stringify({ session_id: session, cwd: dir, hook_event_name: "UserPromptSubmit", prompt: "the person's own words" }))]), write, { env, clock });
       return said.join("");
     }
     return { env, use, approve, invoke, tools, startup, prompt, close: server.close, end: () => hook({ hook_event_name: "SessionEnd" }) };

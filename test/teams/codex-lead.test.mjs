@@ -11,7 +11,7 @@ const reader = { ...lead("other"), harness: "codex" }, route = newId() + newId()
 function setup() {
   const f = fixture(), { api, clock, peer } = f;
   automatic(true, "codex");
-  const project = projectStore(peer, clock), edit = project.edit;
+  const project = projectStore(peer, clock, "codex"), edit = project.edit;
   api.join(alpha);
   const second = api.join(beta).participant;
   const address = edit((s, now, archived) => joinCall(s, reader, route, now, archived));

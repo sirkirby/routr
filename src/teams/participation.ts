@@ -54,12 +54,14 @@ export function withdraw(s: Choice, harness?: string) {
   if (!harness || s.leads && !Object.keys(s.leads).length) delete s.leads;
 }
 // Rotate a project's permission on the first access after a global change, for each harness by its own
-// switch. Exclusion is local to the common Git directory and survives upgrades.
-export function followInstallation(s: Choice, switches: Record<string, string | null>) {
+// switch. Exclusion is local to the common Git directory and survives upgrades. Any caller's operation
+// takes a choice away, which only frees room. Only an operation of the harness's own session (`caller`)
+// writes one: another harness's switch never costs a lead the room it reads its mail or quits in.
+export function followInstallation(s: Choice, switches: Record<string, string | null>, caller: string) {
   for (const [harness, installation] of Object.entries(switches)) {
     const prior = chosen(s, harness);
     if (prior && prior.installation !== installation) withdraw(s, harness);
-    if (installation && !s.excluded && !chosen(s, harness))
+    if (harness === caller && installation && !s.excluded && !chosen(s, harness))
       (s.leads ??= {})[harness] = { installation, generation: newId(), starts: [] };
   }
 }
