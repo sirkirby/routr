@@ -1,6 +1,5 @@
 // Check registration files and private receipts before adopting or changing them.
 import { lstatSync, readFileSync } from "node:fs";
-import { basename } from "node:path";
 import { checkTeamAccess } from "../teams/store.ts";
 import { fields } from "../platform/fields.ts";
 
@@ -17,7 +16,7 @@ export function requireSafe(ok: unknown): asserts ok { if (!ok) throw new Error(
 
 // A renamed or copied server is evidence of a reference, never ownership.
 // Without an executable path (source checkout), check the Routr basename.
-export function teamServer(servers: unknown, endpoint: "claude-mcp" | "codex-mcp", binary: string, original?: unknown) {
+export function teamServer(servers: unknown, endpoint: string, binary: string, original?: unknown) {
   requireSafe(servers === undefined || object(servers));
   for (const [name, entry] of Object.entries(fields(servers))) {
     const { command, args } = fields(entry);
@@ -34,13 +33,13 @@ const maxFileBytes = 8 * 1024 * 1024;
 export function checkSettingsSize(value: unknown) {
   requireSafe(Buffer.byteLength(JSON.stringify(value, null, 2) + "\n") <= maxFileBytes);
 }
-export function snapshot(path: string, privateOnly = false): { raw: string | undefined; data: Record<string, unknown> } {
+// One JSON file read whole: a harness's own settings file, by the name its installer gives it for what a person
+// is told, or with no name routr's private registration receipt.
+export function snapshot(path: string, name?: string): { raw: string | undefined; data: Record<string, unknown> } {
   const s = stat(path);
   if (!s) return { raw: undefined, data: {} };
   requireSafe(s.isFile() && s.nlink === 1 && s.size <= maxFileBytes);
-  const name = basename(path);
-  checkTeamAccess(s, privateOnly ? "the private registration receipt" : name === "hooks.json" ? "~/.codex/hooks.json" :
-    name === "settings.json" ? "~/.claude/settings.json" : "~/.claude.json", privateOnly);
+  checkTeamAccess(s, name ?? "the private registration receipt", !name);
   const raw = new TextDecoder("utf8", { fatal: true, ignoreBOM: true }).decode(readFileSync(path));
   const data: unknown = JSON.parse(raw);
   requireSafe(object(data));

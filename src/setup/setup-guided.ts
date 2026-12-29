@@ -15,6 +15,7 @@ import { LEVEL_MEANING, list, RESERVE } from "../cli/wording.ts";
 import { HOLDS, isShare, levelModels, sameLevelModel, SHARE_MAX, SUB_DEFAULTS, UPDATE_CHANNELS } from "./config.ts";
 import { isProvider, type Provider, decisionSettings, decisionTargets, modelsHere, PROVIDER_NAMES, PROVIDERS } from "../advice/providers.ts";
 import { otelEndpoint } from "../observability/otel.ts";
+import { leadHarness } from "../teams/leads.ts";
 
 const LEAVE = ""; // "leave the model to the lead agent": no default_model
 const SKIP = Symbol("skip"); // a question does not apply
@@ -490,8 +491,10 @@ export async function guided({ ui, r, config, teams = [], efforts, telemetry = f
       for (const line of compare(n).lines) out.push(`${label(n)}: ${line}`);
       for (const [level, a, b] of levelChanges(n)) out.push(`${label(n)}: ${level} model ${levelModelLabel(a)} ${ui.glyphs.arrow} ${levelModelLabel(b)}`);
     }
-    for (const n of registrations())
-      out.push(`${label(n)} · register user hooks and MCP server for local teams${n === "codex" ? " (review with /hooks)" : ""}`);
+    for (const n of registrations()) {
+      const review = leadHarness(n)?.review;
+      out.push(`${label(n)} · register user hooks and MCP server for local teams${review ? ` (${review})` : ""}`);
+    }
     for (const n of removed) out.push(`${H(n).label} · ${accountName(n)!.short}: removed from routr (its folder ${removedFolder[n]} is left as it is)`);
     if (answers.telemetry !== undefined) out.push(`telemetry: ${answers.telemetry ? "on" : "off"}`);
     if (answers.otel?.on) out.push("OpenTelemetry export: on");

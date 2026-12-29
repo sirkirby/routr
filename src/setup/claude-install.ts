@@ -31,8 +31,8 @@ function files(root: string, allowAbsent: boolean, binary: string, original?: un
   requireSafe(!s && allowAbsent || s?.isDirectory());
   if (s) checkTeamAccess(s, "~/.claude");
   requireSafe(!stat(join(dir, ".claude.json")));
-  const settings = join(dir, "settings.json"), doc = snapshot(settings);
-  const registry = snapshot(join(root, ".claude.json")).data;
+  const settings = join(dir, "settings.json"), doc = snapshot(settings, "~/.claude/settings.json");
+  const registry = snapshot(join(root, ".claude.json"), "~/.claude.json").data;
   const servers = fields(registry).mcpServers;
   return { path: settings, raw: doc.raw, settings: doc.data, server: teamServer(servers, "claude-mcp", binary, original) };
 }
@@ -51,7 +51,7 @@ export async function configureClaude(action: string, { fromSetup = false, binar
     if (routrHomeSet() || process.env.CLAUDE_CONFIG_DIR !== undefined)
       return { ok: false, text: "Team setup needs the default home. Unset ROUTR_HOME and CLAUDE_CONFIG_DIR." };
     if (action === "status") {
-      const { enabled: on, recorded, dir } = installationStatus(ownRoot(), "claude"), proof = snapshot(join(dir, receipt), true);
+      const { enabled: on, recorded, dir } = installationStatus(ownRoot(), "claude"), proof = snapshot(join(dir, receipt));
       if (!on && !proof.raw && recorded) {
         const current = read(true);
         requireSafe(!referencesTeam(current.settings, current.server));
@@ -78,7 +78,7 @@ export async function configureClaude(action: string, { fromSetup = false, binar
         withdrawn = true;
         rememberDisable(dir, "claude");
       }
-      const saved = snapshot(proof, true), prior = fields(saved.data);
+      const saved = snapshot(proof), prior = fields(saved.data);
       const original = fields(prior.plan).binary;
       const remove = async () => {
         await retryBusy(() => {
