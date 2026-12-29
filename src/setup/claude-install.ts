@@ -13,7 +13,7 @@ import { home, lockIsStale, lockOwned, lockToken, ownRoot, releaseFileLock, rout
 import { automatic, checkTeamAccess, excludeProject, finishTeamRemoval, installationStatus, retryBusy, teamDirectory, TeamFolderError } from "../teams/store.ts";
 import { checkSettingsSize, requireSafe, snapshot, stat, teamServer } from "./team-files.ts";
 import { codexUninstallBlock } from "./codex-install.ts";
-import { referencesTeam, serverPlan, teamSettings } from "./team-settings.ts";
+import { referencesTeam, serverPlan, teamSettings } from "./claude-settings.ts";
 
 const receipt = "claude-install.json", changing = "claude-install.lock";
 const stopped = "Check default Claude sign-in, user MCP entry routr (including renamed copies) and the four team hooks. Use regular JSON files owned by you, without world write access on files or the Claude folder.";
@@ -53,7 +53,7 @@ const minimumClaude = "2.1.139"; // Earlier releases do not support the command 
 const change = async (args: string[]) => await run(HARNESSES.claude.executable, ["mcp", ...args],
   { cwd: home(), status: true, timeoutMs: 15000 }) === 0;
 
-export async function configureTeam(action: string, { fromSetup = false, binary = standalone() ? process.execPath : "", check = authenticated, version = claudeVersion, mcp = change } = {}) {
+export async function configureClaude(action: string, { fromSetup = false, binary = standalone() ? process.execPath : "", check = authenticated, version = claudeVersion, mcp = change } = {}) {
   const root = home();
   const read = (allowAbsent = false) => files(root, allowAbsent, binary);
   let withdrawn = false;

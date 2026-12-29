@@ -3,7 +3,7 @@ import { expect, test } from "bun:test";
 import { chmodSync, statSync, existsSync, linkSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { scratch, SCRIPT } from "../helpers.mjs";
-import { configureTeam, teamUninstallBlock } from "../../src/setup/team-install.ts";
+import { configureClaude, teamUninstallBlock } from "../../src/setup/claude-install.ts";
 import { uninstall } from "../../src/setup/uninstall.ts";
 import { automatic } from "../../src/teams/store.ts";
 import { STATE_DIR } from "../../src/platform/state-files.ts";
@@ -43,7 +43,7 @@ function scenario(title, body) {
         return true;
       };
       const act = async (action, opts) => {
-        const result = await configureTeam(action, { binary, check: async () => true, version: async () => "2.1.139 (Claude Code)", mcp, ...opts });
+        const result = await configureClaude(action, { binary, check: async () => true, version: async () => "2.1.139 (Claude Code)", mcp, ...opts });
         expect(result.text).not.toContain("personal-setting");
         return result.ok;
       };
@@ -250,7 +250,7 @@ scenario("Claude registration preserves user-owned group-writable paths and refu
   for (const name of paths) {
     const path = join(f.root, name);
     chmodSync(path, mode(name) | 2);
-    const result = await configureTeam("enable", { binary: f.binary, check: async () => true,
+    const result = await configureClaude("enable", { binary: f.binary, check: async () => true,
       version: async () => "2.1.139 (Claude Code)", mcp: f.mcp });
     expect(result.ok).toBe(false);
     expect(result.text).toContain("~/" + name);
@@ -267,7 +267,7 @@ scenario("Claude registration preserves user-owned group-writable paths and refu
 scenario("only register with a verified Claude version supporting command hook args", async f => {
   for (const fromSetup of [false, true]) {
     for (const output of [null, "", "2.1.138 (Claude Code)", "2.1.139-rc.1", "unexpected 9.9.9", "2.1.139 (Claude Code)\nprivate"]) {
-      const result = await configureTeam("enable", { binary: f.binary, fromSetup, check: async () => true,
+      const result = await configureClaude("enable", { binary: f.binary, fromSetup, check: async () => true,
         version: async () => output, mcp: f.mcp });
       expect(result.ok).toBe(false);
       expect(result.text).toContain("2.1.139");

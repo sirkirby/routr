@@ -49,7 +49,7 @@ const LEADS: Record<string, Lead> = {
     session: (env) => { const id = envOn(env, "CLAUDE_CODE_SESSION_ID"); return sessionId(id) ? id : undefined; },
     proof: "held", tool: mcpTool,
     endpoints: async () => (await import("./claude-session.ts")).endpoints,
-    installer: async () => (await import("../setup/team-install.ts")).configureTeam,
+    installer: async () => (await import("../setup/claude-install.ts")).configureClaude,
   },
   codex: {
     // Codex names the thread and the session it began as: they differ in a thread it started for a subagent.

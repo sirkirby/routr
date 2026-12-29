@@ -16,7 +16,7 @@ import { recordStore } from "../workers/worker-record.ts";
 import { isOurStatusline } from "../views/statusline.ts";
 import { accountSkillFolders } from "../harnesses/harnesses.ts";
 import { CONFIG_PATH, loadConfig } from "./config.ts";
-import { teamUninstallBlock } from "./team-install.ts";
+import { teamUninstallBlock } from "./claude-install.ts";
 import { otelSenderRunning } from "../observability/otel.ts";
 
 

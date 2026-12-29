@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { scratch } from "../helpers.mjs";
 import { codexHookCommand } from "../../src/setup/codex-settings.ts";
 import { configureCodex } from "../../src/setup/codex-install.ts";
-import { configureTeam, teamUninstallBlock } from "../../src/setup/team-install.ts";
+import { configureClaude, teamUninstallBlock } from "../../src/setup/claude-install.ts";
 import { automatic, teamDirectory } from "../../src/teams/store.ts";
 
 function scenario(title, body) {
@@ -209,7 +209,7 @@ scenario("Ubuntu group-writable defaults work, world-writable paths are named an
     expect(result.text).toContain("~/" + name);
     expect(f.updates).toHaveLength(0);
     if (name.startsWith(".local")) {
-      expect((await configureTeam("enable", { binary: f.binary })).text).toContain("~/" + name);
+      expect((await configureClaude("enable", { binary: f.binary })).text).toContain("~/" + name);
       expect(teamUninstallBlock(f.root)).toContain("~/" + name);
     }
     expect(statSync(path).mode & 0o777).toBe(mode(name) | 2);
