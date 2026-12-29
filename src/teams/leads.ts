@@ -5,7 +5,7 @@
 // as a worker (worker-mail).
 //   session(env): the session a shell of this harness names when a routr command runs in it, or none where
 //     that shell is not a lead's own (a thread the harness started for a subagent). A lead's own launch and
-//     wait find its member by it.
+//     wait find its member by it. The names it reads are the worker environment's (shellSession).
 //   proof: how a tool call is known to be its session's.
 //     held: each session has a tool server of its own, a child of the session's process, which holds the
 //       session's address while it lives. That session's hook approves a call, and a wait may stay open.
@@ -18,7 +18,7 @@
 //   endpoints(): its hook and its tool server, loaded when one runs.
 //   installer(): what puts its hooks and its server in the harness's own settings and takes them out, for the
 //     `team` command, setup and uninstall.
-import { envOn } from "../platform/worker-env.ts";
+import { shellSession } from "../platform/worker-env.ts";
 import { sessionId } from "./session-event.ts";
 
 export type Options = { env?: NodeJS.ProcessEnv; clock?: () => number };
@@ -55,7 +55,7 @@ const mcpTool = (name: string) => "mcp__routr__" + name;
 const LEADS: Record<string, Lead> = {
   claude: {
     // Claude Code's own child marker says nothing here: it is set in a lead's own shell too.
-    session: (env) => { const id = envOn(env, "CLAUDE_CODE_SESSION_ID"); return sessionId(id) ? id : undefined; },
+    session: (env) => { const [id] = shellSession(env, "claude"); return sessionId(id) ? id : undefined; },
     proof: "held", tool: mcpTool,
     endpoints: async () => (await import("./claude-session.ts")).endpoints,
     installer: async () => (await import("../setup/claude-install.ts")).installer,
@@ -63,7 +63,7 @@ const LEADS: Record<string, Lead> = {
   codex: {
     // Codex names the thread and the session it began as: they differ in a thread it started for a subagent.
     session: (env) => {
-      const thread = envOn(env, "CODEX_THREAD_ID")?.toLowerCase(), root = envOn(env, "CODEX_SESSION_ID")?.toLowerCase();
+      const [thread, root] = shellSession(env, "codex").map((id) => id?.toLowerCase());
       return sessionId(thread) && (!root || root === thread) ? thread : undefined;
     },
     proof: "call", tool: mcpTool, review: "review with /hooks",
