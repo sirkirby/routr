@@ -12,7 +12,8 @@
 //     owner-only folder (the socket file itself takes the umask), its path refused when over sun_path's limit.
 // Requests are framed (one JSON line each, bounded), versioned, and answered by id with a fixed code.
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { linkSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { linkSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { fields } from "../platform/fields.ts";
 import net from "node:net";
 import { channelId } from "./worker-record.ts";
@@ -46,18 +47,34 @@ export function privateDir(dir: string) {
 }
 export const SOCKET_DIR = () => join(STATE_DIR(), "s");
 
-// Whether this process may open a connection at all, asked once: a connection to a name that cannot exist is
-// answered "no such file" wherever connecting is allowed. Under a sandbox that forbids it (Codex's on Linux), the
-// attempt is refused before the name is looked at, and the runtime reports every one as ECONNREFUSED, also to a live
-// holder (measured, docs/harnesses.md). So a refusal says a holder is gone only where this answers true.
+// Whether this process may open a connection at all, asked once, by doing it: routr listens on a socket of its own
+// in a private temporary folder and connects to it. Under a sandbox that forbids connecting (Codex's on Linux, a
+// macOS profile that denies network), the runtime reports every attempt as ECONNREFUSED, also to a live holder
+// (measured, docs/harnesses.md): a refusal says a holder is gone only where this answers true.
+// Where there is no temporary folder to write (Codex's sandbox on Linux again), it asks for a name that cannot
+// exist instead: "no such file" is the answer wherever the attempt gets as far as the name, and that sandbox refuses
+// before it. Where no name is short enough to ask with, nothing is concluded.
 let connecting: Promise<boolean> | undefined;
-export const canConnect = () => connecting ??= new Promise<boolean>((resolve) => {
-  const none = randomBytes(6).toString("hex"), sock = net.createConnection(WIN() ? `\\\\.\\pipe\\routr-none-${none}` : `/routr-none-${none}`);
-  const done = (ok: boolean) => { clearTimeout(t); sock.destroy(); resolve(ok); };
+const answers = (path: string, ok: (e?: unknown) => boolean) => new Promise<boolean>((resolve) => {
+  const sock = net.createConnection(path);
+  const done = (is: boolean) => { clearTimeout(t); sock.destroy(); resolve(is); };
   const t = setTimeout(() => done(false), HANDSHAKE_MS);
-  sock.on("error", (e) => done(fields(e).code === "ENOENT"));
-  sock.on("connect", () => done(false));
+  sock.once("connect", () => done(ok())); sock.once("error", (e) => done(ok(e)));
 });
+export const canConnect = () => connecting ??= (async () => {
+  if (WIN()) return true; // a pipe has no folder a sandbox could withhold, and none was measured there
+  let dir: string, server: net.Server | undefined;
+  try { dir = mkdtempSync(join(tmpdir(), "routr-")); }
+  catch { return answers(`/routr-none-${randomBytes(6).toString("hex")}`, (e) => fields(e).code === "ENOENT"); }
+  try {
+    const path = join(dir, "s");
+    if (Buffer.byteLength(path) > SUN_MAX()) return true;
+    const listening = server = net.createServer((peer) => peer.destroy());
+    await new Promise<void>((ok, no) => { listening.once("error", no); listening.listen(path, ok); });
+    return await answers(path, (e) => !e);
+  } catch { return false; }
+  finally { server?.close(); rmSync(dir, { recursive: true, force: true }); }
+})();
 // The run's secret, written once, owner-only. Never in a process's arguments, never printed.
 export const writeSecret = (dir: string) => writeFileSync(join(dir, "secret"), randomBytes(32).toString("hex"), { mode: 0o600, flag: "wx" });
 const secretOf = (dir: string) => readFileSync(join(dir, "secret"), "utf8");

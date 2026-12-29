@@ -668,9 +668,11 @@ instead (next section). What a headless worker means on your machine:
 - **Sandboxes.** A lead's sandbox carries over to what it starts. launch refuses when it can see one, and so does
   a send that must start a new holder; a send to a running worker goes over its channel as usual. routr sees a
   sandbox that names itself in the environment (Claude Code's Bash sandbox, Codex's on macOS) and one that keeps
-  the command from opening a connection, whatever it is called (Codex's on Linux names none): it asks for a
-  connection to a name that cannot exist, and anything but "no such file" means connecting is forbidden. A sandbox
-  that does neither is not seen. `wait`, `workers` and `stop` say when they run inside one, since it may hide a
+  the command from opening a connection, whatever it is called (Codex's on Linux names none): on macOS and Linux
+  it listens on a socket of its own in a temporary folder it makes and removes, and connects to it. Where it has
+  no temporary folder to write, it asks for a connection to a name that cannot exist, and anything but "no such
+  file" means connecting is forbidden. A sandbox that does neither is not seen, and on Windows only one that names
+  itself is. `wait`, `workers` and `stop` say when they run inside one, since it may hide a
   worker's channel. Where connecting is forbidden, a worker whose process does not answer is `unreachable`, never
   `lost`: a refused connection says nothing about it there. A command that needs a worker's lock and may not
   write routr's state folder says so, and changes nothing.

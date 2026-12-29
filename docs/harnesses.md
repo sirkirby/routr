@@ -1383,14 +1383,23 @@ sandbox, default settings) beside the same commands outside it. One machine.
 - Inside, a process started outside was not visible: a signal 0 to its id answered `ESRCH`.
 - Inside, routr's state folder was read-only: `access` for writing answered `EROFS`.
 
-routr before this record read a working headless worker as `lost` from inside that sandbox: its channel was
-"refused", which it took for a holder that was gone. It now asks first for a connection to a name that cannot
-exist and takes a refusal for a gone holder only when that answers "no such file". With that build, inside the
-sandbox the same working worker was `unreachable` with the sandbox warning in `workers`, `wait` and `stop`, launch
-was refused with what to do, and outside the sandbox the worker was `working` throughout.
+- Inside, the system temporary folder was read-only too.
 
-Not measured: Codex's sandbox on macOS and Windows with this check, Claude Code's Bash sandbox with it, other
-Codex sandbox settings (a writable state folder, network allowed).
+The same day on macOS 27.4 with Bun 1.4.3, under `sandbox-exec` with a profile that allowed everything but
+network: a connection to a live Unix listener was refused by the profile (Node: `EPERM`, Bun: `ECONNREFUSED`),
+while a connection to a name that did not exist still answered `ENOENT`. So the missing name tells nothing there.
+
+routr before this record read a working headless worker as `lost` from inside Codex's Linux sandbox: its channel
+was "refused", which it took for a holder that was gone. It now finds out whether it may connect at all by
+listening on a socket of its own in a temporary folder and connecting to it, and, where it has no temporary
+folder to write, by asking for a name that cannot exist. A refusal is taken for a gone holder only where that
+check passes. With that build, inside Codex's Linux sandbox the same working worker was `unreachable` with the
+sandbox warning in `workers`, `wait` and `stop`, launch was refused with what to do, and outside the sandbox the
+worker was `working` throughout. Under the two macOS profiles the check answered that it may not connect, and
+outside them that it may, in 2 ms.
+
+Not measured: Codex's own sandbox on macOS and Windows with this check, Claude Code's Bash sandbox with it, other
+Codex sandbox settings (a writable state folder, network allowed). On Windows routr does not run the check.
 
 ### Claude Code auto mode and the approval a hook adds
 
