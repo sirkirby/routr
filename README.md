@@ -134,11 +134,11 @@ The agents working in one Git project on your machine can write to each other.
 - **Leads see each other.** Claude Code and Codex sessions you start in the same project, across its worktrees, list
   each other and exchange notes and questions, so two sessions do not land colliding changes without knowing.
   Nothing wakes an idle lead: it is told at its next prompt.
-- **A message approves nothing.** Each lead still follows its own person. There is no server: the mail is files in
-  routr's state folder on your machine, where a notice expires after seven days and a question after thirty.
+- **A message approves nothing.** Each lead still follows its own person. There is no mail service: routr keeps the
+  messages as files in its state folder on your machine, a notice for seven days and a question for thirty at most.
 
-`routr team disable` keeps a harness out, `routr team exclude` keeps one project out, and `routr launch --isolated`
-starts a worker that sees no team mail. [Guarantees](docs/guarantees.md#local-team-connections) says what is
+`routr team disable` turns teams off, for both harnesses or the one you name, `routr team exclude` keeps one project
+out, and `routr launch --isolated` starts a worker that sees no team mail. [Guarantees](docs/guarantees.md#local-team-connections) says what is
 registered and stored, and [local team settings](docs/contracts.md#local-team-settings) has the commands.
 
 Something not working? `routr doctor` says what is missing, and [docs/troubleshooting.md](docs/troubleshooting.md)
@@ -149,7 +149,7 @@ covers the rest.
 routr keeps itself current. At most once a day a command starts a background check; a new release is downloaded,
 verified against its checksums, and swapped in, and your next `routr` run uses it. Nothing you are running is
 interrupted. `routr update` does it on demand, `routr doctor` shows when it last checked and any newer release that
-check saw (doctor makes no network call of its own), and `"auto_update": false` in the config turns it off. Updates also reinstall the bundled agent skills.
+check saw (doctor makes no network call for it), and `"auto_update": false` in the config turns it off. Updates also reinstall the bundled agent skills.
 After updating, run `routr setup` to review your settings. See the
 [release notes](https://github.com/sirkirby/routr/releases) for changes and upgrade details.
 
@@ -162,8 +162,10 @@ keeps your beta until a stable release passes it; `routr update --force` switche
 
 ### Removing it
 
-Run `routr uninstall`. It shows what it will remove and asks first. Your config, key, and ledger stay
-for a later reinstall unless you choose `--purge`. Finish each worker with `routr cleanup --worker <name>` first.
+Run `routr team disable` first if local teams are on, while each harness is still signed in, then
+`routr uninstall`. It shows what it will remove and asks first. Your config, key, and ledger stay
+for a later reinstall unless you choose `--purge`; team messages and project exclusions go either way.
+Finish each worker with `routr cleanup --worker <name>` first.
 Uninstall refuses while a worker's run folder remains under your home folder; it does not look in a folder
 `ROUTR_HOME` named ([guarantees](docs/guarantees.md)).
 

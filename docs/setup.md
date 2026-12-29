@@ -70,7 +70,8 @@ Claude Code and Codex accounts. To defer registration while choosing subscriptio
 `routr setup --yes --no-teams --decision typesafe,cloudflare:clef-flash`. A single choice works too.
 Once a config exists, editing settings by flag skips registration. When ready, run `routr setup`
 to review and save, or `routr setup --yes` alone to apply full setup without prompts. To register teams
-alone, use `routr team enable`; add `claude` or `codex` to connect one harness.
+alone, use `routr team enable`; add `claude` or `codex` to connect one harness. With no harness named it
+registers every installed, signed-in one, including one you disabled for teams before, which full setup leaves off.
 Disabling a subscription later leaves its team registration intact.
 Equivalent decision settings are kept as they are; duplicate choices are dropped with a warning.
 The guided screen offers a first model and an optional backup. Ollama is tried after every hosted entry, whatever
@@ -84,7 +85,8 @@ The command asks for the key there:
 
     routr key set typesafe        # or: routr key set cloudflare (it asks for the token, then the account ID), or routr key set openai
 
-It asks without showing a secret, saves it to `~/.config/routr/env` readable only by you, and makes one test call.
+It asks without showing a secret, saves it to `~/.config/routr/env` readable only by you, and makes one test call
+(`--no-verify` stores it without the call).
 Storing a key keeps the list as it is; for a provider not in your list, Ollama included, `key set` also prints the
 command that adds it. Plain `routr key set` chooses the first listed provider that needs a key; a local-only list
 says none is needed. Then run `routr doctor`: each decision model gets its own line saying whether it answers and why it does not.
@@ -101,7 +103,7 @@ and `check` leaves the report to the lead.
 
 For each subscription you settle:
 
-- your everyday model there, from the harness's live list, which `routr doctor` prints (Claude Code lists only its aliases,
+- your everyday model there, from the harness's live list, which `routr doctor` prints (twelve at most; `routr doctor --json` has all; Claude Code lists only its aliases,
   and its help says it also takes a model's full name; Grok Build's names model families, and it also takes one with an
   effort ending such as `-high`);
 - the hardest work you will send it: `basic`, `standard`, or `strong` (what each means is below);
@@ -145,13 +147,17 @@ Ctrl+C stops with your settings unchanged (a key you typed stays saved, and setu
 questions as numbered lines, for a screen reader.
 
 **Local teams.** When you save, the installed binary registers local teams for enabled, signed-in default
-Claude Code and Codex accounts. The review lists the user hooks and MCP server for each.
+Claude Code and Codex accounts. The review lists the user hooks and MCP server for each. Setup registers none
+with `--config` or with `ROUTR_HOME` set: teams use routr's default home, with `CLAUDE_CONFIG_DIR` unset for
+Claude Code and the default `CODEX_HOME` for Codex.
 
 - Choose **Skip teams this time** to save other changes without registering. On a repeat run with only
   registrations pending, choose **Exit and skip teams this time**. The command-line equivalent is
   `routr setup --no-teams`. Existing registrations stay in place.
 - To stay out on later runs, use `routr team disable`, or add `claude` or `codex` to keep one harness out.
-  Disable while signed in, before moving or uninstalling the binary.
+  Disable while signed in, before moving or uninstalling the binary: `routr uninstall`, its dry run too,
+  refuses while a registration is recorded. Uninstall then removes the team's messages, your project
+  exclusions and this choice, even without `--purge`.
 - New Claude registrations require Claude Code 2.1.139 or later for separate hook arguments.
   If routr cannot confirm the version, check `claude --version`, update if needed and retry.
 - In Codex, review the four commands with `/hooks` and start a fresh session. If you continue without
@@ -163,7 +169,7 @@ Claude Code and Codex accounts. The review lists the user hooks and MCP server f
 Check the skipped items even if setup succeeded. See [local team settings](contracts.md#local-team-settings)
 for project exclusions and recovery.
 
-It writes `~/.config/routr/config.json` for the harnesses found. A subscription with no `--model` gets no default, and the orchestrator picks from the
+It writes `~/.config/routr/config.json` for the harnesses found. A subscription with no `--model` gets no default (Kiro's is `auto`), and the orchestrator picks from the
 live list; one with no `--hardest` or `--reserve` gets the suggestion. An existing config is kept: setup adds
 harnesses found since, fills a missing `hardest_work` or `reserve`, and applies any flag given, leaving everything
 else alone. Unknown flags are refused before any changes. Saving removes `metered_rank` and `assumed_headroom`
@@ -260,7 +266,7 @@ the command that fixes it.
     `CODEX_HOME=<folder> codex login`, which needs the folder made first; in PowerShell set the variable first, to a full path: `$env:CODEX_HOME="$HOME\.codex-work"; codex login`), since only the guided screen runs a sign-in, and only when you say yes. The folder is
     a harness's whole home, so for Claude Code open it there once, the way routr starts workers
     (`CLAUDE_CONFIG_DIR=<folder> claude --dangerously-skip-permissions`), and answer its first screens: a worker
-    stops at them otherwise. Codex needs no such step. Then run `routr skill install`, which links routr's skills into the account's folder. Each is a subscription named `<harness>-<name>`
+    stops at them otherwise, then run `routr skill install`, which links routr's skills into the account's folder. Codex needs neither step: it reads the skills from the shared folder. Each is a subscription named `<harness>-<name>`
     (`claude-work`) with the harness's settings, written as its folder alone. Give it a setting of its own with the
     same flags as any subscription (`--reserve claude-work=10%`, `--use claude-work=fallback`, `--hardest`, `--model`,
     `--effort`, `--basic`, `--standard`, `--strong`, `--share`, `--enable`, `--disable`): it is then written as `{ "folder": ..., "reserve": 0.1, ... }`,
@@ -402,7 +408,8 @@ Run `routr doctor` again, then one real call:
 `ROUTR_HOME=<full path>` makes routr keep its settings, keys, ledger, worker records and cache under that folder in
 place of the home folder, while harnesses sign in as before and the skills and binary stay shared. It is for a test
 that must not touch your own settings, ledger or workers, and for a second routr setup on one machine. A new
-folder has no settings: run `routr setup` with the variable set, or copy `.config/routr` in. Wherever this page names
+folder has no settings: run `routr setup` with the variable set, or copy `.config/routr` in. Local teams are not
+part of it: setup registers none there and `routr team` refuses with the variable set. Wherever this page names
 `~/.config/routr` or another of routr's folders, read that folder for `~`. Workers routr starts get the same value; a
 worker put in an existing pane keeps that pane's. Run `routr uninstall` without it, after finishing the workers
 launched under it and with none being launched there: uninstall does not look there. What it does and does not move is in [guarantees.md](guarantees.md).

@@ -170,14 +170,17 @@ Run doctor again, then one real call, and show the user the result:
 ## Optional local teams
 
 Full setup registers user hooks and a user MCP server automatically for enabled, signed-in default Claude Code
-and Codex accounts. Mention this when explaining setup. To defer registration, pass `--no-teams` or
+and Codex accounts. Mention this when explaining setup. It registers none with `--config` or with `ROUTR_HOME`
+set: teams use routr's default home, and `routr team` refuses with that variable set. To defer registration, pass `--no-teams` or
 choose **Skip teams this time** during review. If only registrations are pending on a repeat run,
 choose **Exit and skip teams this time**.
 Tell the person about any skipped registrations and Codex's `/hooks` review. Leave permissions and trust to them.
 A disable persists across setup runs. Use the commands below for checks, individual changes and repairs.
 `routr team status`, `enable` and `disable` cover Claude Code and Codex together and print a line for each.
 Add `claude` or `codex` to act on one. With no harness named, enable registers the ones found installed and
-signed in and says which it left. With one named, a harness that is not ready is a failure.
+signed in, one the person disabled before included, and says which it left: name the harness when they want
+one. With one named, a harness that is not ready is a failure. Read each harness's line, not the exit alone:
+exit 1 means a registration failed or none was ready, and `status` exits 0 for a harness that is off.
 On Unix, the person must own the harness folders, settings files and parents of the team store.
 Routr accepts group-writable paths and refuses world-writable ones. Keep the team store private.
 

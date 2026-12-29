@@ -44,7 +44,7 @@ Their lead can inspect the exchange. Questions that need a decision still go to 
 **Worker marker**
 The fixed environment variable `ROUTR_WORKER=1` that tells other tools a process may descend from a worker.
 Beside it, `ROUTR_WORKER_NAME` and `ROUTR_WORKER_RUN` hold the worker's name and record id, which a
-[team worker](#local-team)'s commands go by. None of them identifies a lead.
+team worker's commands go by. None of them identifies a lead.
 
 **Local project**
 A Git checkout and the linked worktrees sharing its common Git directory, under one user's routr state folder.

@@ -144,6 +144,7 @@ Harness sign-ins and the skills stay where they are. Workers you launch get the 
 keeps its own, and launch warns. Commands run without it, or with another folder, do not see these workers. Do not
 set, change or unset it yourself: it is the user's choice of which routr setup you work in. Set to anything but a
 full path with no `..` in it, every command you run but help stops with one line saying so and exit 2: tell the user.
+A harness's team hook says nothing there, so a session that joined no team can be the only sign of it.
 
 ## Another account of the same harness
 

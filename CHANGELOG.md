@@ -6,7 +6,7 @@ A short history of what changed in each routr release, one line per change. Each
 ## Unreleased
 
 - Local teams: the Claude Code and Codex sessions you start in one Git project on one machine, across its linked worktrees, find each other and exchange notes, questions and answers through routr's team tools, in any terminal on macOS, Linux and Windows. Separate clones stay apart. (#322, #326, #327, #328, #344, #345, #347)
-- Every worker a Claude Code or Codex lead launches joins that lead's team, in a pane, a tab or headless and on any harness: it asks its lead with `routr ask` and reads its mail with `routr mail`, and the lead's `routr wait` returns when it asks. `routr launch --isolated` keeps a worker out, for a review. (#330, #357, #358)
+- Every worker a Claude Code or Codex lead launches joins that lead's team, in a pane, a tab or headless and on any harness: it asks its lead with `routr ask` and reads its mail with `routr mail`, and the lead's `routr wait` returns when it asks. `routr launch --isolated` starts a worker outside the team, for a review. (#330, #357, #358)
 - Let two workers exchange short notes once their lead allows that pair. The lead can read the notes. (#331)
 - Tell a lead at its next prompt that team mail is waiting or the leads listed changed, and tell leads in the skill to read each waiting message and how to wait for an answer. (#347, #351, #352)
 - Keep a Claude Code lead's address and its workers across `/clear`, and tell a resumed session how to check existing work and join afresh. (#338, #343)
@@ -14,7 +14,9 @@ A short history of what changed in each routr release, one line per change. Each
 - Add `routr team status`, `enable` and `disable`, for both harnesses at once with a line for each, or for the one you name, and `routr team exclude` and `include` for one Git project. Uninstall refuses while a registration is recorded. (#329, #337, #361)
 - Protect harness settings while registering and removing: only entries routr added are removed, a renamed server stops removal instead of being guessed at, and group-writable Unix settings you own are accepted. (#337, #340, #343)
 - Give new workers `ROUTR_WORKER=1`, their name and their record id in their environment, shown in launch's `start.env`. Codex workers in a herdr pane now start with `--no-daemon`. (#325, #357)
-- Stop reading a running worker as lost from inside a sandbox on macOS and Linux: `wait`, `workers` and `stop` read it as unreachable, warn that it may be running and say to run the command outside the sandbox, and `send`, `cleanup` and `launch` there refuse with what to do. (#359)
+- Stop a worker in a Herdr app tab from inheriting a `ROUTR_HOME` your lead does not have set: its routr commands use the same folders as the lead's. (#357)
+- On Unix, `routr doctor` and setup count a harness as installed only when its command on PATH is an executable file: a folder or a file without execute permission is skipped. (#343)
+- Stop reading a running worker as lost from inside a sandbox on macOS and Linux: `wait`, `workers` and `stop` read it as unreachable, warn that it may be running and say to run the command outside the sandbox, and `send`, `cleanup` and `launch` there refuse with what to do. This holds for workers started from this release on. (#359)
 - Keep a Claude Code or Codex session working when `ROUTR_HOME` is set to a value routr cannot use and local teams are on: the team hook does nothing and says nothing there. (#362)
 - Keep a lead in its team when git answers slowly on a busy machine. (#350)
 - Stop waiting out a time limit for a command that ended before routr was handed it, seen on a busy Mac: a git read, a sign-in check or a model list is started once more, where a launch with a worktree could be refused after twenty seconds. (#355)

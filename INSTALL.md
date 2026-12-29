@@ -33,7 +33,7 @@ Code, Kiro and Antigravity where they are set up. If it says
 
 **2. Check.** Run `routr doctor`. It changes nothing. It shows which harnesses are installed and signed in (one that
 is not signed in gets no work until the user signs in; doctor names the command), which have live usage, whether the
-decision model answers, each signed-in harness's current model list (for Claude Code, its aliases; its help says it also takes a model's full name), and a numbered list of what is left to do.
+decision model answers, each signed-in harness's current model list (the first twelve in text; `--json` has all; for Claude Code, its aliases; its help says it also takes a model's full name), and a numbered list of what is left to do.
 
 **3. Set up.** Read `~/.agents/skills/routr/references/setup.md` and follow it with the user: which decision model
 reads the briefs (TypeSafe's Jev by default, with a key from https://console.typesafe.ai/keys; Cloudflare's Clef,
@@ -47,8 +47,12 @@ Explain before setup that the first run, even with settings flags, and full setu
 user MCP server for enabled, signed-in default Claude Code and Codex accounts. New Claude registrations
 require Claude Code 2.1.139 or later. Pass `--no-teams` to skip registration once.
 When a config exists, changing settings by flag skips registration. After settling the choices,
-run `routr setup --yes` alone for full setup, or `routr team enable` for teams alone (add `claude` or
-`codex` to register one harness). Check the skipped items as well as the changes.
+run `routr setup --yes` alone for full setup, or `routr team enable` for teams alone. Full setup leaves out a
+subscription the person turned off and a harness they disabled for teams; `routr team enable` with no harness
+named registers every installed, signed-in one, a disabled one too, so name the harness (`claude` or `codex`)
+when the person wants one. Registration needs routr's default home (no `ROUTR_HOME`, no `--config`),
+`CLAUDE_CONFIG_DIR` unset for Claude Code and the default `CODEX_HOME` for Codex. Check the skipped items as well
+as the changes.
 Ask the person to review Codex commands in `/hooks`. Codex can repeat the prompt on each start until
 the person trusts the hooks. Leave that decision to them.
 
