@@ -36,7 +36,7 @@ const LEAD_SESSION = /^(?:HERDR_(?:ENV|SOCKET_PATH|CLIENT_SOCKET_PATH|SESSION|BI
 // Of those, the names by which each harness says which session a command runs in. A shell that has one was started
 // by that harness, whatever else it inherited: the harnesses whose session a shell names, by registry key.
 // Grok Build names its own beside the Cursor one, and routr leaves that one in what it starts (docs/harnesses.md).
-// Codex names the thread first, then the session it began as. These names are written here only: what a harness's
+// Codex names the thread first, then the session it began as. No other module writes these names: what a harness's
 // session is, read from them, is its entry's in the lead table.
 const SHELL_SESSION: Record<string, string[]> = {
   claude: ["CLAUDE_CODE_SESSION_ID"], codex: ["CODEX_THREAD_ID", "CODEX_SESSION_ID"], grok: ["CURSOR_CONVERSATION_ID", "GROK_SESSION_ID"],
@@ -44,7 +44,7 @@ const SHELL_SESSION: Record<string, string[]> = {
 };
 export const shellHarnesses = (env: NodeJS.ProcessEnv) => Object.keys(SHELL_SESSION).filter((h) => SHELL_SESSION[h].some((name) => envOn(env, name)));
 // What a shell says of one harness's session: the value of each of that harness's names, in the order above.
-export const shellSession = (env: NodeJS.ProcessEnv, harness: string) => (SHELL_SESSION[harness] ?? []).map((name) => envOn(env, name));
+export const shellSession = (env: NodeJS.ProcessEnv, harness: string) => (Object.hasOwn(SHELL_SESSION, harness) ? SHELL_SESSION[harness]! : []).map((name) => envOn(env, name));
 
 // W3C trace context, as OpenTelemetry's "environment variables as context propagation carriers" names it: routr hands
 // the carriers in its own environment on to workers, unchanged but for two BAGGAGE members a launch sets (launchFound).
