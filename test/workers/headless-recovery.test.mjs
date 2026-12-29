@@ -2,7 +2,7 @@ import { afterAll, expect, test } from "bun:test";
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import net from "node:net";
 import { dirname, join } from "node:path";
-import { claim, connect, endpointFor, generations, ownEndpoint, probe, serve, SOCKET_DIR, writeSecret } from "../../src/workers/channel.ts";
+import { claim, connect, endpointFor, generations, markReady, ownEndpoint, probe, serve, SOCKET_DIR, writeSecret } from "../../src/workers/channel.ts";
 import { watchCommand } from "../../src/workers/watch.ts";
 import { workers } from "../../src/workers/worker.ts";
 import { sendCommand } from "../../src/workers/workers.ts";
@@ -205,6 +205,12 @@ test("the channel: one claimant per generation, and nothing for a peer that has 
     const again = await connect(dir, 1, endpoint);
     expect((await again.request("ping")).code).toBe("ok");
     again.close(); server.close();
+    // A holder that said it was ready and listens no more is gone. Not so for a command that may open no
+    // connection at all, as inside a sandbox: there a refusal says nothing about the holder.
+    markReady(dir, 1, { endpoint });
+    let gone = "";
+    for (let i = 0; i < 100 && gone !== "dead"; i++) { gone = (await probe(dir)).state; if (gone !== "dead") await Bun.sleep(50); }
+    expect([gone, (await probe(dir, { connects: async () => false })).state]).toEqual(["dead", "unreachable"]);
   } finally { [process.env.HOME, process.env.USERPROFILE] = saved; }
 });
 

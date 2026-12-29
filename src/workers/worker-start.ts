@@ -10,7 +10,7 @@ import { warning } from "../cli/warnings.ts";
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { privateDir } from "./channel.ts";
+import { canConnect, privateDir } from "./channel.ts";
 import { recordStore, runDir } from "./worker-record.ts";
 import { lockIsStale, UNINSTALL_LOCK } from "../platform/state-files.ts";
 import { copyInto, makeWorktree, newWorktree, unmakeWorktree } from "../platform/worktree.ts";
@@ -22,9 +22,11 @@ import { OFF } from "../cli/wording.ts";
 // worker could not write routr's state folder or reach api.anthropic.com, and inside Codex's (workspace-write) it could
 // not write that folder and `claude` said "Not logged in", its Keychain hidden. Each says it is there.
 const SANDBOXES = [["SANDBOX_RUNTIME", "Claude Code's Bash sandbox"], ["CODEX_SANDBOX", "Codex's sandbox"]];
-export const sandboxOf = (env: NodeJS.ProcessEnv) => SANDBOXES.find(([k]) => env[k])?.[1] ?? null;
+// One that names itself, or one seen by what it does: a command that may not open a connection reaches no worker's
+// channel and no terminal, whatever its harness calls the sandbox (Codex's on Linux names none).
+export const sandboxOf = async (env: NodeJS.ProcessEnv) => SANDBOXES.find(([k]) => env[k])?.[1] ?? (await canConnect() ? null : "a sandbox that keeps it from opening connections");
 const SANDBOXED = (which: string) => `this command runs inside ${which}, and a worker started from there cannot write routr's state or reach its provider; run it outside the sandbox (in Claude Code, as a command the sandbox does not wrap; in Codex, with sandbox_mode danger-full-access or an approved escalation)`;
-export const refuseSandbox = (env: NodeJS.ProcessEnv) => { const sandbox = sandboxOf(env); if (sandbox) throw new Error(SANDBOXED(sandbox)); };
+export const refuseSandbox = async (env: NodeJS.ProcessEnv) => { const sandbox = await sandboxOf(env); if (sandbox) throw new Error(SANDBOXED(sandbox)); };
 const TAKEN = (name: string) => `a worker named ${name} exists; finish it with routr cleanup --worker ${name}, or choose another --name`;
 export const refuseTaken = (name: string) => { if (existsSync(runDir(name))) throw new Error(TAKEN(name)); };
 

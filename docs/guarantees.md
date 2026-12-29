@@ -665,9 +665,15 @@ instead (next section). What a headless worker means on your machine:
   Windows loses its workers when that session ends (sshd's job object closes every process in the session;
   measured). On Linux, a worker outlived an SSH logout with Ubuntu's defaults; with logind's `KillUserProcesses=yes`
   it would not (not measured).
-- **Sandboxes.** A lead's sandbox carries over to what it starts. launch refuses when it can see one (Claude Code's
-  Bash sandbox, Codex's), and so does a send that must start a new holder; a send to a running worker goes over its
-  channel as usual. `wait`, `workers` and `stop` say when they run inside one, since it may hide a worker's channel.
+- **Sandboxes.** A lead's sandbox carries over to what it starts. launch refuses when it can see one, and so does
+  a send that must start a new holder; a send to a running worker goes over its channel as usual. routr sees a
+  sandbox that names itself in the environment (Claude Code's Bash sandbox, Codex's on macOS) and one that keeps
+  the command from opening a connection, whatever it is called (Codex's on Linux names none): it asks for a
+  connection to a name that cannot exist, and anything but "no such file" means connecting is forbidden. A sandbox
+  that does neither is not seen. `wait`, `workers` and `stop` say when they run inside one, since it may hide a
+  worker's channel. Where connecting is forbidden, a worker whose process does not answer is `unreachable`, never
+  `lost`: a refused connection says nothing about it there. A command that needs a worker's lock and may not
+  write routr's state folder says so, and changes nothing.
 - **Sign-in.** launch and a send that starts a new holder check the harness's sign-in first, as every launch does.
 
 ## Workers in a herdr pane

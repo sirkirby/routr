@@ -129,7 +129,7 @@ async function startWorker(o: LaunchArgs, out: LaunchResult, { id, prompt, env, 
   refuseInputs(o, prompt, { where: "outside herdr", runs: "runs headless" });
   if (!prompt || !o.model) throw new Error("Missing headless launch details");
   if (size(prompt) > MESSAGE_MAX) throw new Error(TOO_BIG);
-  refuseSandbox(env);
+  await refuseSandbox(env);
   refuseTaken(o.name);
   if (!socketPathFits()) throw new Error(PATH_TOO_LONG);
   const plannedTree = o.worktree ? await planWorktree({ ...o, worktree: o.worktree }, out.cwd) : null;
@@ -308,7 +308,7 @@ export const headless = {
       if (read.unreadable) throw refusal(unreadableWhy(name, "state.json", read.unreadable), me.damaged(read.unreadable));
       const st = read.value ?? {};
       if (groupAlive(st.harness_pgid)) throw refusal(`${name}'s harness may still be running (process group ${st.harness_pgid}); stop what runs of it before sending`);
-      refuseSandbox(env);
+      await refuseSandbox(env);
       if (!st.session_id) throw refusal(`${name} has no session to resume; launch the work again`);
       const signedOut = await ready(workerAccount(w) ?? w.kind);
       if (signedOut) throw refusal(`${HARNESSES[w.kind].label} cannot take work: ${signedOut}`);

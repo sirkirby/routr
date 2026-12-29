@@ -1371,6 +1371,27 @@ finished turn. With the wait of this change run under `codex sandbox`, `unavaila
 Not run: a Codex session that ends without `SessionEnd`, a launch from a thread Codex started for a
 subagent, workers in a pane or a tab under a Codex lead, Codex leads with workers on macOS and Windows.
 
+### Codex's sandbox on Linux
+
+On 2026-12-28 on Ubuntu 24.04 arm64, Codex CLI 0.177.4, commands run with `codex sandbox --` (its Linux
+sandbox, default settings) beside the same commands outside it. One machine.
+
+- Inside, a connection to a Unix socket was refused by the sandbox whatever the path: to a live listener, to a
+  socket file nobody listened on and to a name that did not exist. Node 22 reported each as `EPERM`. Bun 1.4.5
+  reported each as `ECONNREFUSED`, the code of a socket nobody listens on. Outside, both reported `ECONNREFUSED`
+  for the unused socket and `ENOENT` for the missing name.
+- Inside, a process started outside was not visible: a signal 0 to its id answered `ESRCH`.
+- Inside, routr's state folder was read-only: `access` for writing answered `EROFS`.
+
+routr before this record read a working headless worker as `lost` from inside that sandbox: its channel was
+"refused", which it took for a holder that was gone. It now asks first for a connection to a name that cannot
+exist and takes a refusal for a gone holder only when that answers "no such file". With that build, inside the
+sandbox the same working worker was `unreachable` with the sandbox warning in `workers`, `wait` and `stop`, launch
+was refused with what to do, and outside the sandbox the worker was `working` throughout.
+
+Not measured: Codex's sandbox on macOS and Windows with this check, Claude Code's Bash sandbox with it, other
+Codex sandbox settings (a writable state folder, network allowed).
+
 ### Claude Code auto mode and the approval a hook adds
 
 On 2026-12-28, Claude Code 2.1.346 on Ubuntu in auto mode refused each team tool call once: routr's

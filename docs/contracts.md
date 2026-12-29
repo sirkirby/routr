@@ -1354,7 +1354,9 @@ only the turns reported now: `{ turn, outcome, report, delivered }`; `outcome` i
 turn can end without one. `next`: for each new report a `do` step with the `routr check` template on its path, and
 for a turn without one a `do` step to look at the worker's work yourself; a step for a worker that is `lost` or has a
 process group left; a step saying background commands may start another turn; `routr wait` again (run) for the
-workers still running. Inside a sandbox it can see, `warnings` says the sandbox may hide a worker's channel.
+workers still running. Inside a sandbox it can see (one that names itself, or one that keeps this command from
+opening a connection), `warnings` says the sandbox may hide a worker's channel: a worker read as `unreachable` there
+may be running, and the same wait outside the sandbox says.
 
 For a worker in a herdr-core terminal, routr asks `hc get <t> --json` on each look. Status
 `working` is pending; after a successful send, an idle reading at or before the turn hc said that send started is
@@ -1511,7 +1513,8 @@ turn, seconds_since_event, last_tool, tasks, queued, session, report, carriers_w
 saved with the worker are now outside routr's limits; present only then, never a value. `state` is `starting`,
 `working`, `waiting` (between turns: background commands running, a message queued, or the harness exiting), `idle`,
 `failed`, `stopped`, `no_task` (its process started and no task came), `lost` (its process ended mid-turn without
-settling), `unreachable` (its channel does not answer, or a marker its holder writes, `gen-<n>.claim`, `.ready` or `.released`, is
+settling), `unreachable` (its channel does not answer, or this command may open no connection at all, as inside a
+sandbox, so that a refusal says nothing about the worker; or a marker its holder writes, `gen-<n>.claim`, `.ready` or `.released`, is
 there and cannot be read; a readable release is still taken as the holder's word. For such a marker, `send`, `stop`
 and `cleanup --worker` name it and say what to do if it stays so, as for an unreadable `state.json`), or
 `unreadable` (its `state.json` is there and cannot be read, never shown as `starting`, which is a worker whose holder

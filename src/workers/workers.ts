@@ -37,7 +37,7 @@ type Common = { ok: boolean; headline: string; unavailable: { part: string; code
 type Named = Common & { state: string; name: string | null; message?: { code: string; why?: string }; fixes?: Awaited<ReturnType<Handle["send"]>>["fixes"] | null };
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 // wait, workers and stop read the channel, which a sandbox may block: they say what it may have made them see.
-const sandboxNote = (env: NodeJS.ProcessEnv) => { const s = sandboxOf(env); return s ? [warning("sandbox", `this command runs inside ${s}, which may keep it from reaching a worker's channel: a worker it reads as unreachable may be running`)] : []; };
+const sandboxNote = async (env: NodeJS.ProcessEnv) => { const s = await sandboxOf(env); return s ? [warning("sandbox", `this command runs inside ${s}, which may keep it from reaching a worker's channel: a worker it reads as unreachable may be running`)] : []; };
 
 // ---- wait ------------------------------------------------------------------------------------------------------------
 // Returns once a worker it waits on has a turn it has not reported yet, has newly failed, stopped, been lost or become
@@ -104,7 +104,7 @@ function failed<T extends Common>(out: T, e: unknown, cmd: string) {
 }
 
 async function waitCommandBody(args: string[], { now = () => Date.now(), pause = sleep, env = process.env, asked = askedOf(env), ...opts }: Setup = {}) {
-  const out: Common & {state: string; workers: Waiting[]; questions: Asked[]; elsewhere: string[]; where: ReturnType<typeof whereOf>} = { ok: false, headline: "", unavailable: [], warnings: sandboxNote(env), next: [], state: "failed", workers: [], questions: [], elsewhere: [], where: whereOf(env) };
+  const out: Common & {state: string; workers: Waiting[]; questions: Asked[]; elsewhere: string[]; where: ReturnType<typeof whereOf>} = { ok: false, headline: "", unavailable: [], warnings: await sandboxNote(env), next: [], state: "failed", workers: [], questions: [], elsewhere: [], where: whereOf(env) };
   try {
     const o = parseNamed(args, "wait", ["name", "timeout"]);
     const timeout = o.timeout == null ? 90000 : milliseconds(o.timeout, { zero: true });
@@ -263,7 +263,7 @@ async function sendCommandBody(args: string[], { env = process.env, settings = (
 
 // ---- workers ---------------------------------------------------------------------------------------------------------
 async function workersCommandBody(args: string[], { env = process.env, ...opts }: Setup = {}) {
-  const out: Common & { workers: Pick<Waiting, "name" | "state">[]; where: ReturnType<typeof whereOf> } = { ok: false, headline: "", unavailable: [], warnings: sandboxNote(env), next: [], workers: [], where: whereOf(env) };
+  const out: Common & { workers: Pick<Waiting, "name" | "state">[]; where: ReturnType<typeof whereOf> } = { ok: false, headline: "", unavailable: [], warnings: await sandboxNote(env), next: [], workers: [], where: whereOf(env) };
   try {
     const o = parseNamed(args, "workers", ["name"]), ws = workersFor({ env, ...opts });
     const list = o.names.length ? o.names.map((n) => ws.find(n) ?? (() => { throw new Error(`no worker named ${n}`); })()) : ws.all();
@@ -285,7 +285,7 @@ async function workersCommandBody(args: string[], { env = process.env, ...opts }
 
 // ---- stop ------------------------------------------------------------------------------------------------------------
 async function stopCommandBody(args: string[], { env = process.env, ...opts }: Setup = {}) {
-  const out: Named = { ok: false, headline: "", unavailable: [], warnings: sandboxNote(env), next: [], state: "failed", name: null };
+  const out: Named = { ok: false, headline: "", unavailable: [], warnings: await sandboxNote(env), next: [], state: "failed", name: null };
   try {
     const o = parseNamed(args, "stop", ["name"]);
     if (o.names.length !== 1) throw new Error("stop takes one --name");

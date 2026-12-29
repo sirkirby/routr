@@ -45,6 +45,19 @@ export function privateDir(dir: string) {
   return dir;
 }
 export const SOCKET_DIR = () => join(STATE_DIR(), "s");
+
+// Whether this process may open a connection at all, asked once: a connection to a name that cannot exist is
+// answered "no such file" wherever connecting is allowed. Under a sandbox that forbids it (Codex's on Linux), the
+// attempt is refused before the name is looked at, and the runtime reports every one as ECONNREFUSED, also to a live
+// holder (measured, docs/harnesses.md). So a refusal says a holder is gone only where this answers true.
+let connecting: Promise<boolean> | undefined;
+export const canConnect = () => connecting ??= new Promise<boolean>((resolve) => {
+  const none = randomBytes(6).toString("hex"), sock = net.createConnection(WIN() ? `\\\\.\\pipe\\routr-none-${none}` : `/routr-none-${none}`);
+  const done = (ok: boolean) => { clearTimeout(t); sock.destroy(); resolve(ok); };
+  const t = setTimeout(() => done(false), HANDSHAKE_MS);
+  sock.on("error", (e) => done(fields(e).code === "ENOENT"));
+  sock.on("connect", () => done(false));
+});
 // The run's secret, written once, owner-only. Never in a process's arguments, never printed.
 export const writeSecret = (dir: string) => writeFileSync(join(dir, "secret"), randomBytes(32).toString("hex"), { mode: 0o600, flag: "wx" });
 const secretOf = (dir: string) => readFileSync(join(dir, "secret"), "utf8");
@@ -85,14 +98,14 @@ export const markReleased = (dir: string, n: number, info: Frame) => writeJsonAt
 
 // What the highest generation is: none, released (it ended and said so), starting (claimed, not bound yet, its claimant
 // alive), abandoned (claimed, never bound, claimant gone: it never started a harness), alive (answered and proved the
-// secret), dead (a definite no-listener), unreachable (anything else). A claimant's live pid may be a reused one,
+// secret), dead (a definite no-listener, where this process may connect at all: canConnect), unreachable (anything else). A claimant's live pid may be a reused one,
 // which only errs toward "starting", the safe side. A claim is never seen half written (claim, below); one with no
 // readable pid was not written by routr, and is unreachable: nothing is assumed about it. So is a released marker that
 // is there and cannot be read (readJsonFile), which says neither that the holder ended nor that it did not, and a
 // ready marker (or, before it, a claim) that cannot be read when no release was recorded: a readable release is still
 // the holder's word. Such
 // an answer carries `unreadable: { file, code }`, so a command can name the file.
-export async function probe(dir: string, { timeout = HANDSHAKE_MS } = {}) {
+export async function probe(dir: string, { timeout = HANDSHAKE_MS, connects = canConnect } = {}) {
   const n = generations(dir).at(-1);
   if (!n) return { state: "none", gen: 0 };
   const releasedRead = readJsonFile(genFile(dir, n, "released")), readyRead = readJsonFile(genFile(dir, n, "ready"));
@@ -105,7 +118,9 @@ export async function probe(dir: string, { timeout = HANDSHAKE_MS } = {}) {
     const claimRead = readJsonFile(genFile(dir, n, "claim"));
     if (claimRead.unreadable) return unreadable("claim", claimRead.unreadable);
     const c = fields(claimRead.value);
-    if (typeof c.pid === "number" && Number.isInteger(c.pid)) return { state: alivePid(c.pid) ? "starting" : "abandoned", gen: n };
+    // A claimant this process cannot see is gone only where it sees other processes: a sandbox that forbids
+    // connecting has, where measured, a process list of its own.
+    if (typeof c.pid === "number" && Number.isInteger(c.pid)) return { state: alivePid(c.pid) ? "starting" : await connects() ? "abandoned" : "unreachable", gen: n };
     return { state: "unreachable", gen: n };
   }
   try {
@@ -119,7 +134,7 @@ export async function probe(dir: string, { timeout = HANDSHAKE_MS } = {}) {
     const late = readJsonFile(genFile(dir, n, "released"));
     if (late.unreadable) return { ...unreadable("released", late.unreadable), ready };
     if (late.value) return { state: "released", gen: n, ready, released: late.value };
-    return { state: (fields(e).code === "ENOENT" || fields(e).code === "ECONNREFUSED") ? "dead" : "unreachable", gen: n, ready };
+    return { state: (fields(e).code === "ENOENT" || fields(e).code === "ECONNREFUSED") && await connects() ? "dead" : "unreachable", gen: n, ready };
   }
 }
 
