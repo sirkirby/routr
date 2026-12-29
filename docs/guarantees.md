@@ -677,9 +677,9 @@ instead (next section). What a headless worker means on your machine:
   - a worker that died without saying so and whose process id another program has taken since, with no restart
     of the machine, stays `unreachable` until that program ends; one started in another process namespace (a
     container) that is gone stays `unreachable`;
-  - where the system gives no identity for the start of the machine or no process namespace, the process id alone
-    decides, so on Linux a worker whose namespace could not be read still reads as `lost` from inside Codex's
-    sandbox;
+  - whichever of the two, the start of the machine or the process namespace, the system did not give is left out
+    of the judgement, so on Linux a worker whose namespace could not be read still reads as `lost` from inside
+    Codex's sandbox;
   - a worker started by a routr from before this guarantee reads as before on macOS and Linux, `lost` whenever
     its channel refuses, until it ends;
   - on Windows, where no such sandbox was measured, a refusing channel reads as `lost`.

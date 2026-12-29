@@ -57,7 +57,7 @@ export function machineStart() {
 //   gone:   the claim was made in another start of the machine, so its process ended with that one; or no process
 //           has its id.
 //   there:  a process has its id. Ids come round, so it may be another program by now: that errs toward "it may run".
-// Where the system gave no namespace or no start of the machine, to the claim or to this process, the id decides.
+// Whichever of the two the system did not give, to the claim or to this process, is left out of the judgement.
 function claimant(c: Frame) {
   if (typeof c.pid !== "number" || !Number.isInteger(c.pid)) return null;
   if (typeof c.ns === "string" && c.ns !== processSpace()) return "unseen";
