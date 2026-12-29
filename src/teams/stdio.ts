@@ -2,32 +2,23 @@
 // write diagnostics or unrelated CLI output to either protocol's stdout.
 import type { Readable } from "node:stream";
 import { envOn } from "../platform/worker-env.ts";
-import { claudeSession } from "./claude-session.ts";
-import { codexSession } from "./codex-session.ts";
-import { claudeProtocol, codexProtocol, hookResponse } from "./protocol.ts";
+import { leadHarness, type Options } from "./leads.ts";
+import { protocol } from "./protocol.ts";
 
 const limit = 64 * 1024;
 const decode = (raw: Uint8Array): unknown => JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(raw));
 type Write = (line: string, signal?: AbortSignal) => Promise<void>;
-type Options = Parameters<typeof claudeSession>[1];
 
 // A worker's harness has the same hooks and server registered as its lead's. They answer nothing
 // there: a worker reads and sends its mail with commands in its own shell.
-async function endpoint(cwd: string, options?: Options, signal?: AbortSignal) {
-  if (envOn(options?.env ?? process.env, "ROUTR_WORKER") === "1") return;
-  return claudeSession(cwd, options, signal);
-}
+const worker = (options?: Options) => envOn(options?.env ?? process.env, "ROUTR_WORKER") === "1";
 
-export async function claudeHook(cwd: string, input: Readable, write: Write, options?: Options) {
+// One hook event of a lead harness, on standard input: `harness` is its key in the lead table.
+export async function teamHook(harness: string, cwd: string, input: Readable, write: Write, options?: Options) {
   return readHook(input, write, async (event, deliver) => {
-    const session = await endpoint(cwd, options), response = await hookResponse(session, event);
-    if (!response) return;
-    await deliver(response);
-    if (session && "delivered" in session) await session.delivered();
+    if (worker(options)) return;
+    return (await leadHarness(harness)!.endpoints()).hook(cwd, event, deliver, options);
   });
-}
-export async function codexHook(cwd: string, input: Readable, write: Write, options?: Parameters<typeof codexSession>[1]) {
-  return readHook(input, write, async (event, deliver) => codexSession(cwd, options)?.hook(event, deliver));
 }
 async function readHook(input: Readable, write: Write, respond: (event: unknown, deliver: (result: object) => Promise<void>) => Promise<unknown>) {
   try {
@@ -43,16 +34,20 @@ async function readHook(input: Readable, write: Write, respond: (event: unknown,
   } catch { /* No hook response means no new authority. */ }
 }
 
-export async function claudeStdio(cwd: string, input: Readable, write: Write, options?: Options) {
-  return stdio(input, write, signal => endpoint(cwd, options, signal).catch(() => undefined).then(claudeProtocol));
-}
-export async function codexStdio(cwd: string, input: Readable, write: Write, options?: Parameters<typeof codexSession>[1]) {
-  return stdio(input, write, async () => {
-    try { return codexProtocol(codexSession(cwd, options)); }
-    catch { return codexProtocol(undefined); }
+// The tool server of a lead harness, on standard input and output.
+export async function teamServer(harness: string, cwd: string, input: Readable, write: Write, options?: Options) {
+  // Loaded before the first byte is read: a request that arrives with the end of input is answered only if
+  // the server opened in the same turn, and a load in between would lose it. A stream that fails during the
+  // load is heard here, and ends the server quietly once it is read below.
+  input.on("error", () => {});
+  const lead = leadHarness(harness)!, endpoints = await lead.endpoints();
+  return stdio(input, write, async (signal) => {
+    let server;
+    try { if (!worker(options)) server = await endpoints.server(cwd, options, signal); } catch { /* no lead here */ }
+    return protocol(server, lead.proof === "call");
   });
 }
-async function stdio(input: Readable, write: Write, open: (signal: AbortSignal) => Promise<ReturnType<typeof claudeProtocol>>) {
+async function stdio(input: Readable, write: Write, open: (signal: AbortSignal) => Promise<ReturnType<typeof protocol>>) {
   // Keep reading while a request waits for startup or the mailbox.
   // Pausing reads inside a request also delays EOF, which revokes authority.
   const controller = new AbortController(), { signal } = controller;

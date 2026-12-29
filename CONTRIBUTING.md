@@ -154,6 +154,14 @@ its trace (the trace context); and a sandbox it runs commands in, from which a w
 When you try it in a throwaway home, empty `PATH` too: a harness that is not logged in there opens a browser to sign
 in.
 
+Every harness in the registry can be a worker of a local team: a team worker talks to its lead with routr commands
+in its own shell, and nothing about it is in the team code. A harness whose sessions can also lead a team has one
+entry in the table of lead harnesses, which is the only place the team code learns anything about a harness: the
+session its shell names, how a tool call is known to be that session's (a tool server each session holds, or a
+shared one with each call matched to its hook event), its hook and tool server, and the installer that puts them in
+the harness's own settings. The project store, members, mail, the tool protocol and the team command name no
+harness, and a stored team names one only by its key in that table.
+
 ## Testing an install
 
 Test installs against a **clean clone**, in a throwaway home (`HOME=$(mktemp -d)`), never against your working

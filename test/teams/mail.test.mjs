@@ -1,9 +1,9 @@
 import { expect } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
-import { claudeSession, participate } from "../../src/teams/claude-session.ts";
+import { claudeSession } from "../../src/teams/claude-session.ts";
 import { permitLifetime, permitReserve } from "../../src/teams/permits.ts";
 import { memberReserve } from "../../src/teams/participants.ts";
-import { projectStore } from "../../src/teams/store.ts";
+import { automatic, projectStore } from "../../src/teams/store.ts";
 import { messageKey, submit } from "../../src/teams/mail.ts";
 import { test, alpha, beta, fixture, lead, spec } from "./fixture.mjs";
 
@@ -186,7 +186,7 @@ async function routedMailbox() {
   const mailbox = capacity(), { cwd, clock } = mailbox;
   const session = crypto.randomUUID();
   const env = { CLAUDE_CODE_SESSION_ID: session, CLAUDE_CODE_ENTRYPOINT: "cli" };
-  participate(cwd, true, clock);
+  automatic(true, "claude");
   const open = () => claudeSession(cwd, { clock, env });
   const hook = async event => (await open()).hook({ cwd, session_id: session, ...event });
   await hook({ hook_event_name: "SessionStart", source: "startup" });

@@ -39,7 +39,7 @@ type Options = {
   print?(text: string): void; efforts?(name: string, model?: string): Promise<string[] | null> | undefined;
   accountSignIn?(a: Account): ReturnType<typeof signIn>; accountLogin?(a: Account): ReturnType<typeof attended>;
   accountOpen?(a: Account): ReturnType<typeof attended>; ui?(): ReturnType<typeof createUI>; isStandalone?: typeof standalone;
-  registerTeam?(name: "claude" | "codex"): Promise<{ ok: boolean; text: string }>;
+  registerTeam?(name: string): Promise<{ ok: boolean; text: string }>;
   otelStart?: typeof startOtelSender; otelHome?: string; writeConfig?: typeof writeJsonAtomic;
 };
 const message = (e: unknown) => e instanceof Error ? e.message : String(e);
@@ -216,8 +216,9 @@ function saidInList(rebuild: { file: Row & { subscriptions: Row }; said: string[
   return { file: { ...Object.fromEntries(Object.entries(rebuild.file).filter(([k, v]) => !(k === "sure_at" && v === 0.8))), subscriptions }, said: rebuild.said.filter((line) => !baseline.renamed.includes(line)) };
 }
 
-async function registerLocalTeam(name: "claude" | "codex") {
-  const register = name === "claude" ? (await import("./team-install.ts")).configureTeam : (await import("./codex-install.ts")).configureCodex;
+// `name`: a lead harness, by its key in the lead table, which names its installer.
+async function registerLocalTeam(name: string) {
+  const register = await (await import("../teams/leads.ts")).leadHarness(name)!.installer();
   return register("enable", { fromSetup: true });
 }
 
@@ -429,15 +430,15 @@ export async function setup(args: string[], { registerTeam = registerLocalTeam, 
   const forced = forcedRun && rebuild && baseline ? rebuildChanges(saidInList(rebuild, baseline, renamed), baseline!.config, r) : [];
   // Full setup covers default signed-in accounts. A targeted settings edit
   // on an existing installation must not change a harness's configuration.
-  const teams: ("claude" | "codex")[] = [];
+  const teams: string[] = [];
   if ((!flagged || !r.config.exists) && !args.includes("--config") && !args.includes("--no-teams") &&
     !routrHomeSet() && isStandalone()) {
     const { registrationDue } = await import("./team-choice.ts");
     const { TeamFolderError } = await import("../teams/store.ts");
-    for (const n of ["claude", "codex"] as const) {
+    for (const n of (await import("../teams/leads.ts")).leadHarnesses()) {
       if (!r.harnesses[n]?.installed || !r.harnesses[n].signed_in) continue;
       try { if (registrationDue(n)) teams.push(n); }
-      catch (error) { skipped.push(error instanceof TeamFolderError ? error.message : `Could not check ${n} team settings. Run routr team status${n === "codex" ? " codex" : ""}.`); }
+      catch (error) { skipped.push(error instanceof TeamFolderError ? error.message : `Could not check ${n} team settings. Run routr team status${n === "claude" ? "" : " " + n}.`); }
     }
   }
   let choices = null;

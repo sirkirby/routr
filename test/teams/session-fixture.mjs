@@ -1,5 +1,6 @@
 import { expect } from "bun:test";
-import { claudeSession, participate } from "../../src/teams/claude-session.ts";
+import { claudeSession } from "../../src/teams/claude-session.ts";
+import { automatic } from "../../src/teams/store.ts";
 import { messageKey } from "../../src/teams/mail.ts";
 import { alpha, beta, fixture } from "./fixture.mjs";
 
@@ -15,7 +16,7 @@ export async function setup() {
   const owner = api.join(alpha).participant;
   api.join(beta);
   expect(await open()).toBeUndefined();
-  participate(cwd, true, clock);
+  automatic(true, "claude");
   const hook = async (event) => (await open()).hook(event);
   async function connect() {
     await hook(start);

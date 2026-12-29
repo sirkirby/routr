@@ -1,5 +1,5 @@
 import { PassThrough, Readable } from "node:stream";
-import { codexHook, codexStdio } from "../../src/teams/stdio.ts";
+import { teamHook, teamServer } from "../../src/teams/stdio.ts";
 import { expect } from "bun:test";
 import { readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { permitLifetime } from "../../src/teams/permits.ts";
@@ -162,7 +162,7 @@ test("one MCP stream discovers project tools before startup and serves separate 
   const f = fixture(), a = client(f), b = client(f);
   const input = new PassThrough(), output = [];
   const options = { env: {}, clock: f.clock };
-  const running = codexStdio(f.peer, input, async line => { output.push(JSON.parse(line)); }, options);
+  const running = teamServer("codex", f.peer, input, async line => { output.push(JSON.parse(line)); }, options);
   let id = 0;
   async function rpc(method, params = {}) {
     input.write(JSON.stringify({ jsonrpc: "2.0", id: ++id, method, params }) + "\n");
@@ -183,7 +183,7 @@ test("one MCP stream discovers project tools before startup and serves separate 
     expect(f.api.roster(alpha)).toHaveLength(1);
     const context = [];
     const event = { hook_event_name: "SessionStart", session_id: a.session, cwd: f.peer, source: "startup" };
-    await codexHook(f.peer, Readable.from([Buffer.from(JSON.stringify(event))]), async line => context.push(JSON.parse(line)), options);
+    await teamHook("codex", f.peer, Readable.from([Buffer.from(JSON.stringify(event))]), async line => context.push(JSON.parse(line)), options);
     expect(context[0].hookSpecificOutput.hookEventName).toBe("SessionStart");
     await b.start();
     const call = a.prepare("roster");
@@ -230,19 +230,19 @@ test("a Codex UUID has one identity across starts and ends", async () => {
 
 test("each harness has its own opt-in and changing one leaves the other session intact", async () => {
   const f = fixture(), a = client(f);
-  automatic(true);
+  automatic(true, "claude");
   expect(await a.start()).toBeUndefined();
   const project = projectStore(f.peer, f.clock);
-  const generation = () => project.edit(s => s.participation?.generation);
+  const generation = () => project.edit(s => s.leads?.claude?.generation);
   const original = generation();
   expect(original).toBeString();
   automatic(true, "codex");
   expect(await a.start()).toBeDefined();
   expect(generation()).toBe(original);
-  automatic(false);
+  automatic(false, "claude");
   expect(generation()).toBeUndefined();
   expect(await a.use("roster")).toBeDefined();
-  automatic(true);
+  automatic(true, "claude");
   const next = generation();
   expect(next).not.toBe(original);
   const pending = a.prepare("roster");
@@ -251,7 +251,7 @@ test("each harness has its own opt-in and changing one leaves the other session 
   expect(await pending.invoke()).toBeUndefined();
   expect(generation()).toBe(next);
   expect(await client(f).start()).toBeUndefined();
-  expect(automatic()).toBe(true);
+  expect(automatic(undefined, "claude")).toBe(true);
 });
 
 test("closing a busy stream discards its pending approval before another connection can replay it", async () => {

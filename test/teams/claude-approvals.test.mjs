@@ -1,6 +1,6 @@
 import { expect } from "bun:test";
 import { readFileSync, unlinkSync, writeFileSync } from "node:fs";
-import { participate } from "../../src/teams/claude-session.ts";
+import { automatic } from "../../src/teams/store.ts";
 import { alpha, atNextCheck, beta, fill, test } from "./fixture.mjs";
 import { setup } from "./session-fixture.mjs";
 
@@ -26,7 +26,7 @@ test("only an independent interactive session may approve or use a call", async 
 });
 
 test("an explicit reply reaches only the selected sender and no approval survives withdrawal", async () => {
-  const { connect, hook, event, api, cwd, file, open, start, session, clock } = await setup();
+  const { connect, hook, event, api, file, open, start, session } = await setup();
   const { server, ask, approve, use } = await connect();
   const a = ask(alpha, "first private ticket"), b = ask(beta, "selected ticket");
   const args = { message_id: b }, reply = { reply_to: b, text: "private answer" };
@@ -42,15 +42,15 @@ test("an explicit reply reaches only the selected sender and no approval survive
   expect((await use("read", args)).correspondence).toBe("selected ticket");
   const grant = await approve("reply", reply);
   for (const secret of [grant.callId, reply.text]) expect(readFileSync(file, "utf8")).not.toContain(secret);
-  participate(cwd, true, clock);
+  automatic(true, "claude");
   const answer = await server.invoke("reply", grant);
   expect(await server.invoke("reply", grant)).toBeUndefined();
   expect(api.read(beta, answer.message_id).text).toBe(reply.text);
   expect(api.status(alpha, a).recipients[0]).toMatchObject({ read: false, answer: null });
   const pending = await approve("read", { message_id: a }), old = await open();
-  participate(cwd, false, clock);
+  automatic(false, "claude");
   expect(await open()).toBeUndefined();
-  participate(cwd, true, clock);
+  automatic(true, "claude");
   await old.hook(start);
   expect(await (await open()).connect()).toBeUndefined();
   expect(await server.invoke("read", pending)).toBeUndefined();
@@ -74,7 +74,7 @@ test("a failed reply spends its approval even when the inbox has room on replay"
 
 test("an approval does not outlive its lifetime or an opt-out", async () => {
   for (const change of ["expiry", "opt-out"]) {
-    const { connect, api, cwd, clock, advance } = await setup();
+    const { connect, api, advance } = await setup();
     const { server, ask, approve } = await connect();
     const message_id = ask(alpha, "question");
     const grant = await approve("read", { message_id });
@@ -84,7 +84,7 @@ test("an approval does not outlive its lifetime or an opt-out", async () => {
       advance(9_999);
       expect(await server.invoke("requests", timely)).toMatchObject([{ message_id, read: false }]);
       advance(1);
-    } else { participate(cwd, false, clock); participate(cwd, true, clock); }
+    } else { automatic(false, "claude"); automatic(true, "claude"); }
     expect(await server.invoke("read", grant)).toBeUndefined();
     expect(api.status(alpha, message_id).recipients[0].read).toBe(false);
   }
@@ -92,7 +92,7 @@ test("an approval does not outlive its lifetime or an opt-out", async () => {
 
 test("an approval already spent on a call does not outlive its lifetime or an opt-out before the result is published", async () => {
   for (const change of ["expiry", "opt-out"]) {
-    const { connect, api, cwd, clock, advance, env, file } = await setup();
+    const { connect, api, advance, env, file } = await setup();
     const { server, ask, approve } = await connect();
     const message_id = ask(alpha, "question");
     const grant = await approve("read", { message_id });
@@ -102,7 +102,7 @@ test("an approval already spent on a call does not outlive its lifetime or an op
     atNextCheck(env, file, () => {
       left = permits(file);
       if (change === "expiry") advance(10_000);
-      else { participate(cwd, false, clock); participate(cwd, true, clock); }
+      else { automatic(false, "claude"); automatic(true, "claude"); }
       changed = true;
     });
     expect(await server.invoke("read", grant)).toBeUndefined();

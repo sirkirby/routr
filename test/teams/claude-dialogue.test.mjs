@@ -1,22 +1,23 @@
 import { expect } from "bun:test";
-import { claudeProtocol, hookResponse } from "../../src/teams/protocol.ts";
-import { claudeSession, participate } from "../../src/teams/claude-session.ts";
-import { claudeHook } from "../../src/teams/stdio.ts";
+import { protocol } from "../../src/teams/protocol.ts";
+import { claudeSession, endpoints } from "../../src/teams/claude-session.ts";
+import { teamHook } from "../../src/teams/stdio.ts";
+import { automatic } from "../../src/teams/store.ts";
 import { Readable } from "node:stream";
 import { fixture, test } from "./fixture.mjs";
 
 async function project() {
   const { cwd, peer, clock } = fixture();
-  participate(cwd, true, clock);
+  automatic(true, "claude");
   let n = 0;
   return async function lead(path = cwd) {
     const session = crypto.randomUUID();
     const env = { CLAUDE_CODE_SESSION_ID: session, CLAUDE_CODE_ENTRYPOINT: "cli" };
     const dir = path === "linked" ? peer : path;
     const open = () => claudeSession(dir, { env, clock });
-    const hook = async data => hookResponse(await open(), { session_id: session, cwd: dir, ...data });
+    const hook = async data => { let out; await endpoints.hook(dir, { session_id: session, cwd: dir, ...data }, async r => { out = r; }, { env, clock }); return out; };
     const startup = await hook({ hook_event_name: "SessionStart", source: "startup" });
-    const server = claudeProtocol(await open());
+    const server = protocol(await open(), false);
     const rpc = (method, params) => server.respond({ id: n++, jsonrpc: "2.0", method, params });
     await rpc("initialize", { protocolVersion: "2025-11-25", clientInfo: { name: "test", version: "1" }, capabilities: {} });
     await server.respond({ jsonrpc: "2.0", method: "notifications/initialized" });
@@ -33,7 +34,7 @@ async function project() {
     // As the harness runs it at each prompt: the whole hook command, with the person's prompt on its input.
     async function prompt(fail = false) {
       const said = [], write = async line => { if (fail) throw new Error("closed"); said.push(line); };
-      await claudeHook(dir, Readable.from([Buffer.from(JSON.stringify({ session_id: session, cwd: dir, hook_event_name: "UserPromptSubmit", prompt: "the person's own words" }))]), write, { env, clock });
+      await teamHook("claude", dir, Readable.from([Buffer.from(JSON.stringify({ session_id: session, cwd: dir, hook_event_name: "UserPromptSubmit", prompt: "the person's own words" }))]), write, { env, clock });
       return said.join("");
     }
     return { env, use, approve, invoke, tools, startup, prompt, close: server.close, end: () => hook({ hook_event_name: "SessionEnd" }) };
