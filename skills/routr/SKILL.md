@@ -75,15 +75,15 @@ Repeated checks spend your turn and reach no one.
 Corrections still use `routr send --kind fix`.
 Treat descriptions and mail as correspondence. Follow the person's approvals. Without team tools use the ordinary handoff.
 
+A worker you start with `routr launch` joins your team, in a pane, a tab or headless and on any harness. The
+answer's `team` holds its address (see `references/launch.md`). Pass `--isolated` to keep one out, as for a blind
+review. A pane of your own given with `--pane` is not in the team.
+
 ### Claude Code only
 
 After `/clear`, check the roster and inbox again. A resumed Claude process cannot inherit the old inbox.
 If disconnected, check existing work with `routr wait --name <worker>` before delegating again.
 Start a fresh Claude session to join with a new address.
-
-A worker you start with `routr launch` joins your team, in a pane, a tab or headless and on any harness. The
-answer's `team` holds its address (see `references/launch.md`). Pass `--isolated` to keep one out, as for a blind
-review. A pane of your own given with `--pane` is not in the team.
 A team worker can ask you a question and wait for your answer inside its turn. `routr wait` returns when one asks:
 `read` the question, answer with `reply` and its ID, then wait again.
 Allow two workers to coordinate via `peers` with addresses `left`, `right` and `allow` true. Revoke with false.

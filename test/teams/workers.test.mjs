@@ -2,10 +2,11 @@
 import { expect } from "bun:test";
 import { renameSync } from "node:fs";
 import { Readable } from "node:stream";
+import { codexSession } from "../../src/teams/codex-session.ts";
 import { joinTeam, workerQuestions } from "../../src/teams/shell.ts";
 import { claudeHook } from "../../src/teams/stdio.ts";
 import { automatic } from "../../src/teams/store.ts";
-import { alpha, spec, test } from "./fixture.mjs";
+import { alpha, fixture, spec, test } from "./fixture.mjs";
 import { setup } from "./session-fixture.mjs";
 
 // A Claude Code lead in its session, and what its shell does when it runs launch: `launch(worker)` is the
@@ -15,7 +16,7 @@ async function team() {
   automatic(true, "claude");
   const { server, use } = await f.connect();
   const launch = async (worker, kind) => { prepare(worker, kind); return (await joinTeam(peer, worker, { env, clock }))?.participant; };
-  const asked = () => workerQuestions({ env, clock })([peer]);
+  const asked = () => workerQuestions({ env, clock })([peer]).questions;
   return { ...f, lead: server.joined.participant, use, launch, asked };
 }
 
@@ -35,6 +36,33 @@ test("a worker its lead launched asks a question and gets the answer inside its 
   await use("reply", { reply_to: first.question, text: "On main." });
   expect(await w.again(first.question)).toMatchObject({ ok: true, state: "answered", question: first.question, correspondence: "On main." });
   expect(await asked()).toEqual([]);
+});
+
+test("a Codex lead's launch puts the worker in its team: the worker asks, the lead's wait names the question and its answer reaches the worker", async () => {
+  const f = fixture(), { peer, clock } = f, session = crypto.randomUUID(), env = { CODEX_THREAD_ID: session, CODEX_SESSION_ID: session };
+  automatic(true, "codex");
+  const server = codexSession(peer, { env: {}, clock });
+  const hook = (hook_event_name, extra = {}) => server.hook({ hook_event_name, cwd: peer, session_id: session, ...extra });
+  const use = async (name, input = {}) => {
+    const callId = "call_" + crypto.randomUUID(), turn_id = crypto.randomUUID();
+    await hook("PreToolUse", { tool_name: "mcp__routr__" + name, tool_input: input, tool_use_id: callId, turn_id });
+    return server.invoke(name, input, { callId, "x-codex-turn-metadata": { session_id: session, thread_id: session, turn_id } });
+  };
+  await hook("SessionStart", { source: "startup" });
+  const writer = spec("writer", "a");
+  f.prepare(writer, "claude");
+  // A thread Codex started for a subagent names itself, not the lead: its launch adds no one.
+  expect(await joinTeam(peer, writer, { env: { ...env, CODEX_THREAD_ID: crypto.randomUUID() }, clock })).toBeUndefined();
+  const id = (await joinTeam(peer, writer, { env, clock })).participant;
+  expect((await use("roster")).members.find((m) => m.participant === id)).toMatchObject({ role: "worker", name: "writer", delivery: "inbox" });
+  const w = f.shell(writer), first = await w.ask("Which branch do I build on?");
+  expect(workerQuestions({ env, clock })([peer])).toEqual({ questions: [{ name: "writer", question: first.question }], unread: false });
+  expect((await use("read", { message_id: first.question })).correspondence).toBe("Which branch do I build on?");
+  await use("reply", { reply_to: first.question, text: "On main." });
+  expect(await w.again(first.question)).toMatchObject({ ok: true, state: "answered", correspondence: "On main." });
+  // The lead's session ends: its worker leaves the team with it.
+  await hook("SessionEnd");
+  expect((await w.mail()).ok).toBe(false);
 });
 
 test("a lead's question reaches its worker's mail, and two workers write to each other only while their lead allows it", async () => {

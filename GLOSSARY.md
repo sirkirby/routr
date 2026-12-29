@@ -27,7 +27,7 @@ _Avoid_: agent, subagent (a subagent is what a worker or a lead spawns inside it
 session's subscription and has no ledger row)
 
 **Team worker**:
-A worker in its lead's local team: one a Claude Code lead's launch started and recorded, in a pane, a tab or
+A worker in its lead's local team: one a Claude Code or Codex lead's launch started and recorded, in a pane, a tab or
 headless, on any harness. It asks its lead and reads its mail with routr commands, under the name and record
 id launch gave it, until it is cleaned up or its lead quits.
 _Avoid_: enrolled worker

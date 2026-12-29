@@ -39,12 +39,9 @@ function operation(name: unknown, args: Record<string, unknown>, server = "routr
 type Operation = NonNullable<ReturnType<typeof operation>>;
 const subject = (me: Member, call: Operation) => call.name === "message" || !("key" in call) || !call.key ? me.id : call.key;
 const questions = (s: State, me: Member) => inbox(s, me, "open").filter(m => m.request);
-export const codexNames = ["roster", "describe", "status", "cancel", "inbox", "read", "ack", "message", "requests", "reply"];
 // Every tool here is a lead's. A worker has commands of its own (worker-mail).
 function eligible(s: State, me: Member, call: Operation) {
   if (me.worker) return false;
-  // A Codex lead has no workers. Mail to its empty team finds no recipient.
-  if (me.harness && !codexNames.includes(call.name)) return false;
   if (call.name === "message" || !("key" in call) || !call.key) return true;
   if (call.name === "peers" || call.name === "peer_history") return true;
   if (call.name === "status" || call.name === "cancel") return s.messages.some(m => m.id === call.key && m.sender === me.id);

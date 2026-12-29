@@ -6,7 +6,7 @@ Read this when you launch a worker, and when a launch comes back `needs_input` o
 Contents: every worker gets its own worktree; the launch command and its flags; reading its answer; `needs_input`;
 the sequence launch performs.
 
-**A worker joins your team.** When you are a Claude Code lead with the routr team tools, a worker that
+**A worker joins your team.** When you are a Claude Code or Codex lead with the routr team tools, a worker that
 `routr launch` starts is in your team, in a pane, a tab or headless and on any harness. The answer's `team`
 holds its participant address, the one `roster` lists and `peers` takes. `team` is null when you have no
 team, with `--isolated` (pass it for a blind review, whose worker should hear from no one), for a worker

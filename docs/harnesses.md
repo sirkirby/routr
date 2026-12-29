@@ -1343,6 +1343,34 @@ server were not run live with private mail: a test drives three sessions through
 and fork of a session holding private mail, Codex on macOS and Windows, hooks trusted by the person
 after `routr team enable codex`, and waking an idle session were not tested.
 
+### Codex leads with workers
+
+On 2026-12-28 on Ubuntu 24.04 arm64, Codex CLI 0.177.4 signed in, with its ordinary interactive startup
+in tmux. In a lead's shell `CODEX_THREAD_ID` and `CODEX_SESSION_ID` both held the `session_id` its
+`SessionStart`, `UserPromptSubmit` and `PreToolUse` hooks were given (one session, one read). That is
+the session routr looks for when a lead's shell runs `routr launch` or `routr wait`.
+
+The same day and place, with a build of this change, a scratch state folder, hooks and the server given
+for that invocation, hook trust by flag and Codex's sandbox off (`--yolo`): one Codex lead launched a
+headless Claude Code 2.1.346 worker and a headless Codex worker with `routr launch`. Each launch answer
+had a `team` address. Each worker asked its lead with `routr ask`, the lead's `routr wait` returned
+`<name> asks you a question`, the lead read and answered with `read` and `reply`, and each worker
+finished with the answer inside its first turn. The roster listed both workers. `peers` for the pair,
+`wait` and `peer_history` each returned a result. On `/quit` the lead and both workers were ended within
+six seconds, and a worker's `routr mail` then said it had no team lead. One run.
+
+A second Codex lead ran with its default sandbox. In its shell routr's state folder was read-only and
+`/proc` listed five processes: the sandbox has its own process list. No variable there named the sandbox
+as `CODEX_SANDBOX` does on macOS (`CODEX_SANDBOX_NETWORK_DISABLED=1` and `CODEX_PERMISSION_PROFILE=:workspace`
+were set), so routr did not recognise it. `routr launch` failed there with the file system's own error
+for the worker's folder, and worked once Codex ran it outside the sandbox with the person's approval.
+`routr wait` inside the sandbox read the running worker as `lost` and gave no sandbox warning. The lead
+found the worker's question with `inbox`, answered it, and a wait outside the sandbox reported the
+finished turn. With the wait of this change run under `codex sandbox`, `unavailable` named `team`.
+
+Not run: a Codex session that ends without `SessionEnd`, a launch from a thread Codex started for a
+subagent, workers in a pane or a tab under a Codex lead, Codex leads with workers on macOS and Windows.
+
 ### Claude Code auto mode and the approval a hook adds
 
 On 2026-12-28, Claude Code 2.1.346 on Ubuntu in auto mode refused each team tool call once: routr's

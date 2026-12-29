@@ -1054,9 +1054,10 @@ Missing evidence never authorizes a tool call. Linked worktrees share a project.
 Exclude it again before starting sessions there. Uninstall also clears exclusions, even without `--purge`. A worker marker or a child marker on the server rules out lead
 access. A hook must separately match a direct event. An independent launch needs no special launcher. Each tool call also needs its own direct hook approval.
 
-A Codex lead sends notices and questions to one lead or to the project, and answers a question to its asker alone.
-It cannot own workers. Its mail is read only by a call that the hook event of its own session and turn
-approved, also where several Codex sessions share one server. A read and an acknowledgement are separate actions.
+A Codex lead has the tools a Claude Code lead has and owns the workers its own `routr launch` started.
+Its mail is read only by a call that the hook event of its own session and turn
+approved, also where several Codex sessions share one server. A thread Codex started for a subagent is not the
+lead: its calls are refused and its launch adds no team worker. A read and an acknowledgement are separate actions.
 
 Local team records live under `~/.local/state/routr/teams`. They include the text participants deliberately
 exchange. A notice or answer expires after seven days. A question expires after 30 days, shortened to at most seven more days on resolution. Expired text is cleared on the next successful transaction, with identifiers and
@@ -1097,10 +1098,11 @@ contents and sending an answer are separate operations. A message grants no perm
 
 ### Worker participation
 
-A worker joins a team in one way: a Claude Code lead in a participating project runs `routr launch`, and
-launch records the worker. The lead is the open lead address of the session Claude Code names in the
+A worker joins a team in one way: a Claude Code or Codex lead in a participating project runs `routr launch`, and
+launch records the worker. The lead is the open lead address of the session its harness names in the
 environment of the shell that ran launch, with no worker marker there and no session of another harness
-named there (a harness the lead started that runs `routr launch` itself is not that lead). Launch chooses where the worker runs
+named there (a harness the lead started that runs `routr launch` itself is not that lead). For Codex that is the
+thread the shell runs for, when it is the session's own: a subagent's thread is no lead. Launch chooses where the worker runs
 as it always does (a pane, a tab or headless) and takes any harness: the worker joins the same way on each.
 With `--isolated`, from a shell that is not such a lead's, or for a worker whose folder is in another Git
 project than the lead's or in none, no worker joins and the launch is otherwise the same. A launch whose
@@ -1120,7 +1122,8 @@ A worker's team commands (`routr ask` and `routr mail`) are accepted from a proc
 worker's name and record id in its environment, while the record that stands for that id is in routr's state
 folder and the membership of the lead that launched it has not ended. The id is the one routr gave the
 worker's shell when it started it: a pane worker keeps it when a second launch finishes the first in the same
-pane. A new question and a note to a teammate also need that lead connected. routr gives both to the worker it starts. The worker's
+pane. A new question and a note to a teammate also need that lead connected; routr can see a Claude Code lead's
+connection close, and has none to watch for a Codex lead, which counts as connected until its session ends. routr gives both to the worker it starts. The worker's
 own subagents, and anything else it starts, inherit them and can read and send that worker's mail. The id
 tells one worker from another. It is no secret from your own account: it is in the worker's record, which
 any process running as you can read. No harness setting, hook or tool server is registered for a worker.
@@ -1128,7 +1131,8 @@ any process running as you can read. No harness setting, hook or tool server is 
 A worker sees mail when it runs one of those commands. Nothing is typed into a worker for mail and no turn is
 started for it. A lead that wants a finished worker to read an answer sends it a line with `routr send`,
 which starts a turn and can use subscription capacity, as any send does. `routr wait` reports each open
-question of a worker it watches once, by the worker's name and the message's id, never its text.
+question of a worker it watches once, by the worker's name and the message's id, never its text. When
+its last look could not read the team's mail, it says so in `unavailable` instead of reporting no question.
 Cleaning a worker up, or launching another under its name, takes it out of the team and closes the questions
 it left open, at its lead's next team tool call, next `routr launch` that adds a worker to the team in that
 project or next `routr wait` on a worker in it. Its own team commands are refused from the moment its record is gone, and a teammate's

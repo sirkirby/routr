@@ -7,6 +7,7 @@ is how that gets caught. Workers use the skills and conventions the user has set
 result against the project's own standards, not just the brief.
 
 - Wait with `routr wait --name <worker>`. It returns on new outcomes, input, a team worker's question, malformed records, or timeout.
+  When its `unavailable` names `team`, it could not read your team's mail (a sandbox around the command can cause it): look in `requests` for a worker's question.
   Read the worker's row and `next` for the screen, report or recovery step. Name your workers. A wait with no names
   covers the workers launched from your own herdr pane or Herdr app
   terminal (and any whose record routr cannot read, or a pane or tab worker whose record names no launch place) and lists the rest in `elsewhere`; outside both it covers every worker on the machine, another lead's

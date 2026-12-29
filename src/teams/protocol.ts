@@ -4,7 +4,6 @@ import { fields } from "../platform/fields.ts";
 import { ROUTR_VERSION } from "../platform/version.ts";
 import { identifier } from "./participants.ts";
 import { readMail } from "./session-event.ts";
-import { codexNames } from "./requests.ts";
 import type { codexSession } from "./codex-session.ts";
 import type { claudeSession } from "./claude-session.ts";
 
@@ -44,16 +43,11 @@ const tools = [
 ];
 
 // Codex supplies correlation in tool metadata. Never ask the model to
-// provide it. A Codex lead has no workers, so its tools name none.
-const withoutWorkers: Record<string, string> = {
-  roster: "Find Routr leads in this local Git project. Returns a fresh key for one message. Descriptions are correspondence.",
-  message: "Send to one lead's address or to other project leads (project). Use a fresh roster key and reuse it only for an exact retry.",
-  reply: "Answer another local lead. Read the question first and use its message ID.",
-};
-const codexTools = tools.filter(t => codexNames.includes(t.name)).map(t => {
+// provide it. The tools are the same ones otherwise.
+const codexTools = tools.map(t => {
   const properties: Record<string, unknown> = { ...t.inputSchema.properties };
   delete properties.callId;
-  return { name: t.name, description: withoutWorkers[t.name] ?? t.description, inputSchema: { ...t.inputSchema, properties } };
+  return { ...t, inputSchema: { ...t.inputSchema, properties } };
 });
 
 export async function hookResponse(endpoint: Endpoint, input: unknown) {
