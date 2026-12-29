@@ -91,7 +91,7 @@ routr asks each harness whether it is signed in before it asks it anything else,
 dispatch lists it under `excluded` with the command to run, doctor says the same, and launch skips it, as setup does
 unless one of its extra accounts is signed in. Sign in with that command; the next `routr usage`, dispatch or launch sees it (`routr board`
 and `top` show the last answer until then). routr never opens a sign-in
-itself. "Did not answer its sign-in check" means the command is missing from PATH or hung.
+itself, except that guided setup offers to for an extra account you are adding or have listed there, when you say yes. "Did not answer its sign-in check" means the command is missing from PATH or hung.
 
 ## Grok Build's usage is "unknown"
 

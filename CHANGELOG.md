@@ -5,42 +5,22 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
-- Keep a Claude Code or Codex session working when `ROUTR_HOME` is set to a value routr cannot use and local teams are on: the team hook now does nothing and says nothing there, where its refusal blocked every prompt. (#362)
-- Make `routr team status`, `enable` and `disable` cover every lead harness at once, with a line for each: add `claude` or `codex` to act on one. With no harness named, enable registers the ones found installed and signed in and says which it left. Before, the bare commands meant Claude Code alone. (#361)
-- Stop reading a running worker as lost from inside Codex's sandbox on Linux: `wait`, `workers` and `stop` now read it as unreachable, warn that it may be running and say to run the command outside the sandbox, and `send`, `cleanup` and `launch` there refuse with what to do. (#359)
-- Let a Codex lead's workers join its team as a Claude Code lead's do: a worker a Codex lead launches asks it with `routr ask`, the lead's `routr wait` returns when it asks, and the Codex lead has the same team tools (`wait`, which checks without staying open there, `peers` and `peer_history` are new for it). (#358)
-- Make every worker a Claude Code lead launches a team worker, in a pane, a tab or headless and on any harness: it asks its lead with `routr ask` and reads its mail with `routr mail`, and the lead's `routr wait` returns when it asks. This replaces the separate `launch_worker` tool, which started headless Claude Code workers only, and with it the worker reminders and the `progress` tool (now `wait`, for mail and leads). `--isolated` keeps a worker out of the team. (#357)
+- Local teams: the Claude Code and Codex sessions you start in one Git project on one machine, across its linked worktrees, find each other and exchange notes, questions and answers through routr's team tools, in any terminal on macOS, Linux and Windows. Separate clones stay apart. (#322, #326, #327, #328, #344, #345, #347)
+- A worker a Claude Code or Codex lead launches joins that lead's team, in a pane, a tab or headless and on any harness: it asks its lead with `routr ask` and reads its mail with `routr mail`, and the lead's `routr wait` returns when it asks. `routr launch --isolated` starts a worker outside the team, for a review. (#330, #357, #358)
+- Let two workers exchange short notes once their lead allows that pair. The lead can read the notes. (#331)
+- Tell a lead at its next prompt that team mail is waiting or the leads listed changed, and tell leads in the skill to read each waiting message and how to wait for an answer. (#347, #351, #352)
+- Keep a Claude Code lead's address and its workers across `/clear`, and tell a resumed session how to check existing work and join afresh. (#338, #343)
+- Register teams during full setup for enabled, signed-in default Claude Code and Codex accounts, and remember when you turn them off. `routr setup --no-teams` skips it for one run, and the review can skip teams without cancelling other changes. (#339, #343)
+- Add `routr team status`, `enable` and `disable`, for both harnesses at once with a line for each, or for the one you name, and `routr team exclude` and `include` for one Git project. Uninstall refuses while a registration is recorded. (#329, #337, #361)
+- Protect harness settings while registering and removing: only entries routr added are removed, a renamed server stops removal instead of being guessed at, and group-writable Unix settings you own are accepted. (#337, #340, #343)
+- Give new workers `ROUTR_WORKER=1`, their name and their record id in their environment, shown in launch's `start.env`. Codex workers in a herdr pane now start with `--no-daemon`. (#325, #357)
+- Stop a worker in a Herdr app tab from inheriting a `ROUTR_HOME` your lead does not have set: its routr commands use the same folders as the lead's. (#357)
+- On Unix, `routr doctor` and setup count a harness as installed only when its command on PATH is an executable file: a folder or a file without execute permission is skipped. (#343)
+- Stop reading a running worker as lost from inside a sandbox on macOS and Linux: `wait`, `workers` and `stop` read it as unreachable, warn that it may be running and say to run the command outside the sandbox, and `send`, `cleanup` and `launch` there refuse with what to do. This holds for workers started from this release on. (#359)
+- Keep a Claude Code or Codex session working when `ROUTR_HOME` is set to a value routr cannot use and local teams are on: the team hook does nothing and says nothing there. (#362)
+- Keep a lead in its team when git answers slowly on a busy machine. (#350)
 - Stop waiting out a time limit for a command that ended before routr was handed it, seen on a busy Mac: a git read, a sign-in check or a model list is started once more, where a launch with a worktree could be refused after twenty seconds. (#355)
-- Tell a Claude Code lead at its next prompt that team mail is waiting or the leads listed changed, as a Codex lead already was. (#352)
-- Tell leads to read each waiting team message and how to wait for an answer: fresh leads were seen listing mail without reading it and checking for an answer in a loop. (#351)
-- Let Codex leads take full part in lead dialogue: private notes, questions and answers with Claude Code and other Codex leads, where they could only exchange project announcements. (#347)
-- Use one rule for Claude Code leads in every terminal. routr no longer asks Herdr Core about a session, so a lead also joins from a terminal that another terminal opened or from tmux inside one. (#345)
-- Let Claude Code leads join local teams from any terminal on macOS, Linux and Windows. Herdr Core is no longer required. (#344)
-- Keep local worker dialogue across a verified Claude `/clear`, explain resume limits and let setup skip teams without cancelling other changes. Support group-writable Unix settings and check hook compatibility. (#343)
-
-## v1.0.0 — 2026-12-27
-
-[Full notes](docs/releases/v1.0.0.md)
-
-- Keep full team inboxes readable, retire replaced workers and protect renamed servers during removal. (#340)
-- Register teams during full setup for enabled, signed-in default Claude Code and Codex accounts. Remember team opt-outs. (#339)
-- Let Codex leads share local project announcements with `routr team enable codex`, separately from Claude Code. (#337)
-- Match each Codex announcement operation to its requesting session and turn, even on a shared server. (#336)
-- Keep announcement-only leads out of private mail, project questions and worker management. (#335)
-- Clarify which team tool answers a lead. (#334)
-- Keep mail and reminders with the original worker process and let it retrieve answers while its lead reconnects. (#338)
-- Optionally alert a running worker to check its inbox when you answer its question. (#333)
-- Check specific worker runs and wait briefly for local leads or new mail with the progress tool. (#332)
-- Let two enrolled workers exchange short notes with their lead’s permission. The lead can inspect the notes without marking them read. (#331)
-- Claude Code leads can launch a headless team worker, exchange questions and check progress through Routr’s MCP tools. (#330)
-- Enable local Claude Code teams with `routr team enable`, exclude individual Git projects and disable participation before uninstalling. (#329)
-- Local leads can discover each other, exchange questions and coordinate project announcements through the Claude Code team tools. (#328)
-- Added Claude Code hook and MCP endpoints for local team questions. (#327)
-- Bind Claude Code inboxes to the verified project session and reject replayed replies. (#326)
-- Mark new workers with `ROUTR_WORKER=1` even without a lead session ID. Codex pane workers now use `--no-daemon` to keep hooks with the worker. (#325)
 - Fixed a race between concurrent commands that could skip a usage refresh or leave telemetry settings busy. (#324)
-- Keep local requests available to read when a notification is withheld. (#323)
-- Let local teams coordinate across linked worktrees while keeping separate clones apart. (#322)
 
 ## v0.26.1 — 2026-12-22
 

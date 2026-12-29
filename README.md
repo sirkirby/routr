@@ -83,11 +83,8 @@ call. `routr doctor` then shows what is in place and lists anything left to do, 
 the same command as `routr setup`: safe to run again, it only fills in what is missing. Or ask your agent to "set up
 routr", or paste [INSTALL.md](INSTALL.md) into it: it uses the same command and talks the choices through with you. Every
 setting, and everything setup asks and writes, is in [docs/setup.md](docs/setup.md).
-Setup also registers local team hooks and a user MCP server for enabled, signed-in default Claude Code and Codex
-accounts. Fresh sessions in the same Git project can discover peers. A Claude Code or Codex lead started
-fresh in any terminal can join, to write to other leads and hear from the workers it launches, Codex after you review the commands in `/hooks`.
-Use `routr setup --no-teams` to skip registration this time. [Local team settings](docs/contracts.md#local-team-settings)
-cover opting out by harness or project.
+Setup also turns on [local teams](#local-teams) for enabled, signed-in default Claude Code and Codex accounts, Codex
+after you review the commands in `/hooks`. Use `routr setup --no-teams` to skip that this time.
 
 Later, ask your agent to change a setting ("switch Grok Build to Grok 4.7", "stop using Antigravity"): nearly every
 setting has a command, and the skill tells it which, and how to change the few that do not.
@@ -127,6 +124,24 @@ judgement.
 
 Sizing subagents needs neither Herdr tool.
 
+### Local teams
+
+The agents working in one Git project on your machine can write to each other.
+
+- **A worker can ask its lead.** A worker a Claude Code or Codex lead launches joins that lead's team, on any
+  harness and wherever it runs. It asks with `routr ask` instead of guessing, and the lead's `routr wait` returns
+  when it does.
+- **Leads see each other.** Claude Code and Codex sessions you start in the same project, across its worktrees, list
+  each other and exchange notes and questions, so two sessions do not land colliding changes without knowing.
+  Nothing wakes an idle lead: it is told at its next prompt.
+- **A message approves nothing.** Each lead still follows its own person. There is no mail service: routr keeps the
+  messages as files in its state folder on your machine, where a notice expires after seven days and a question
+  after thirty at most.
+
+`routr team disable` turns teams off, for both harnesses or the one you name, `routr team exclude` keeps one project
+out, and `routr launch --isolated` starts a worker that sees no team mail. [Guarantees](docs/guarantees.md#local-team-connections) says what is
+registered and stored, and [local team settings](docs/contracts.md#local-team-settings) has the commands.
+
 Something not working? `routr doctor` says what is missing, and [docs/troubleshooting.md](docs/troubleshooting.md)
 covers the rest.
 
@@ -135,7 +150,7 @@ covers the rest.
 routr keeps itself current. At most once a day a command starts a background check; a new release is downloaded,
 verified against its checksums, and swapped in, and your next `routr` run uses it. Nothing you are running is
 interrupted. `routr update` does it on demand, `routr doctor` shows when it last checked and any newer release that
-check saw (doctor makes no network call of its own), and `"auto_update": false` in the config turns it off. Updates also reinstall the bundled agent skills.
+check saw (doctor makes no network call for it), and `"auto_update": false` in the config turns it off. Updates also reinstall the bundled agent skills.
 After updating, run `routr setup` to review your settings. See the
 [release notes](https://github.com/sirkirby/routr/releases) for changes and upgrade details.
 
@@ -148,8 +163,10 @@ keeps your beta until a stable release passes it; `routr update --force` switche
 
 ### Removing it
 
-Run `routr uninstall`. It shows what it will remove and asks first. Your config, key, and ledger stay
-for a later reinstall unless you choose `--purge`. Finish each worker with `routr cleanup --worker <name>` first.
+Run `routr team disable` first, while each harness is still signed in: uninstall refuses while a team
+registration is recorded. Then run `routr uninstall`. It shows what it will remove and asks first. Your config, key, and ledger stay
+for a later reinstall unless you choose `--purge`; team messages and project exclusions go either way.
+Finish each worker with `routr cleanup --worker <name>` first.
 Uninstall refuses while a worker's run folder remains under your home folder; it does not look in a folder
 `ROUTR_HOME` named ([guarantees](docs/guarantees.md)).
 

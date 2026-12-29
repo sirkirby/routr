@@ -11,9 +11,11 @@ the sequence launch performs.
 holds its participant address, the one `roster` lists and `peers` takes. Go by `team`, not by having the
 tools: they can be listed before your session has joined. `team` is null when you have no
 team, with `--isolated` (pass it for a blind review, whose worker should hear from no one), for a worker
-whose folder is outside your Git project, and for a pane of your own given with `--pane`. A worker whose
-launch you finish with `--pane` in the pane routr opened for it stays in your team. If routr could not add
-the worker, `unavailable` names `team` and says why: the worker runs all the same, without team mail.
+whose folder is outside your Git project, and for a pane of your own given with `--pane`. A second
+launch into the pane routr opened for a worker decides again: without `--isolated` the worker is in your team,
+so repeat `--isolated` for a reviewer you are keeping out. If routr could not add
+the worker, `unavailable` names `team` and says why: the worker runs all the same, without team mail. It names
+`team` too when it could not take a worker out, which may then still be in your team: look at `roster`.
 
 A team worker can ask you a question from its own shell and wait for your answer inside its turn.
 `routr wait` on it returns once for each new question, with `questions` naming the worker and the message.

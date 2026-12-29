@@ -13,8 +13,8 @@ pane, closing it closes the workspace, and the worktree is then left on disk whe
 
     routr cleanup --worker <name> [--delete-branch] [--dry-run]
 
-It removes the worker's worktree through the checks below, closes a pane routr opened for it (a pane you named with
-`--pane` is left open, and it says so), ends a tab, and removes the worker's record, which frees its name. Before
+It removes the worker's worktree through the checks below, closes a pane routr opened for it, also after a second launch into that pane (a pane of your own that you named
+with `--pane` is left open, and it says so), ends a tab, and removes the worker's record, which frees its name. Before
 it removes the record of a Claude Code, Codex or Grok Build worker in a tab or headless, or of a Claude Code worker in a
 pane it closes, it asks that harness what the worker's
 session used, for the run's row: there is nothing for you to do, it can take a few seconds, and without a session id or a sign-in it records why there is no count (the user can turn
