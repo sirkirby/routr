@@ -22,7 +22,7 @@ The design calls for questions to reach the lead even when it’s idle. Delivery
 
 ## Let two workers share a finding
 
-The lead can let a specific pair exchange notes. The worker fixing retries sends the test writer the name of a failing fixture. The lead can inspect the exchange or withdraw permission. Decisions still go to the lead.
+With the lead’s permission, either worker can send a note or ask the other a question. For example, the worker fixing retries asks whether the test writer can reproduce the timeout. The test writer replies that it happens on the second retry. The lead can inspect the exchange or withdraw permission. Decisions still go to the lead.
 
 ## Coordinate across worktrees
 

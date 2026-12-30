@@ -285,6 +285,8 @@ function diagram(i,{worker,peer,lead}){
  const wire=(path,kind='')=>`<path class="wire ${kind}" d="${path}"/>${kind==='link'?'':`<path d="${path}" pathLength="100" class="pulse ${kind}"/>`}`;
  const arrow=(x,y,angle=0,kind='')=>`<path class="tip ${kind}" d="M-6 -6 0 0 -6 6" transform="translate(${x} ${y}) rotate(${angle})"/>`;
  const grid=(wires,body)=>`<div class="network net${i}"><svg aria-hidden="true" viewBox="0 0 600 340" preserveAspectRatio="none" fill="none" stroke-linecap="round" stroke-linejoin="round">${wires}</svg>${body}</div>`;
+ const exchange=y=>wire(`M138 ${y-12}H462`)+arrow(328,y-12)+
+  wire(`M462 ${y+12}H138`,'return')+arrow(272,y+12,180,'return');
  const fork='M300 52V90Q300 106 284 106H154Q138 106 138 122V180M300 90Q300 106 316 106H446Q462 106 462 122V180';
  if(i===0)return grid(
   wire('M300 286H174Q150 286 150 262V78Q150 54 174 54H300')+arrow(150,89,-90)+
@@ -293,13 +295,13 @@ function diagram(i,{worker,peer,lead}){
   label(25,50,'01 &nbsp; ↑ &nbsp; Question','Do retries get another 30 seconds?')+
   label(75,50,'02 &nbsp; ↓ &nbsp; Reply','No. Share one deadline across all attempts.','return'));
  if(i===1)return grid(
-  wire(fork,'link')+wire('M138 180H462')+arrow(346,180),
+  wire(fork,'link')+exchange(180),
   node(lead,'Lead',50,14,true)+`<div class="permission">${icon('check',14)} Pair allowed</div>`+
   node(worker,'Fix worker',23,53)+node(peer,'Test worker',77,53)+
-  `<div class="packet">${icon('message',20)}</div>`+
-  label(23,82,'Note sent','The slow fixture triggers the timeout.')+label(77,82,'Note read','I’ll use it for the retry test.','return'));
+  label(23,82,'Question','Can you reproduce the timeout?')+
+  label(77,82,'Reply','Yes, on the second retry.','return'));
  if(i===2)return grid(
-  wire('M138 119H462')+arrow(328,119)+wire('M462 143H138','return')+arrow(272,143,180,'return'),
+  exchange(131),
   `<div class="territory">${icon('branch',14)} export-fix</div><div class="territory second">${icon('branch',14)} api-cleanup</div>`+
   node(lead,'Lead',23,38,true)+node(worker,'Lead',77,38,true)+
   label(23,73,'Question','I’m editing the retry loop. Are you?')+label(77,73,'Reply','Just the caller. The loop is yours.','return'));
@@ -311,7 +313,7 @@ function diagram(i,{worker,peer,lead}){
 }
 const modes=[
  ['Worker and lead','Ask a question and get a decision.','message','The worker spots an ambiguity and asks before it edits the retry loop. The lead can answer while the task is still running.'],
- ['Two workers','Pass a finding directly to a peer.','branch','The lead allows this pair to exchange notes and can inspect the conversation. Decisions still go to the lead.'],
+ ['Two workers','Ask a peer and get a reply.','branch','With the lead’s permission, either worker can share a finding, ask a question or reply directly. Decisions still go to the lead.'],
  ['Two leads','Coordinate across worktrees.','message','Two leads in linked worktrees can find each other and agree on who edits which file. Neither reports to the other.'],
  ['Native subagents','Delegate inside one harness.','terminal','Where supported, the parent can spawn subagents inside its own harness. The parent checks their findings. <a href="#docs/agents">Harness support →</a>']
 ];

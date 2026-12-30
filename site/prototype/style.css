@@ -314,7 +314,7 @@ section.wrap{padding-block:60px}
 #chat:not(.visible) .pulse{animation-play-state:paused}
 @media(prefers-reduced-motion:reduce){.network .pulse{display:none}}
 @keyframes transmit{to{stroke-dashoffset:-92}}
-.actor,.utterance,.packet,.permission{position:absolute;transform:translate(-50%,-50%);display:flex;align-items:center}
+.actor,.utterance,.permission{position:absolute;transform:translate(-50%,-50%);display:flex;align-items:center}
 .actor{gap:11px;background:linear-gradient(120deg,var(--soft-blue),var(--card));border:1px solid var(--outline);box-shadow:0 5px 15px var(--diagram-shadow),0 0 0 4px var(--card);border-radius:13px;padding:11px 16px 11px 11px;line-height:1.28;white-space:nowrap}
 .primary{border-color:var(--selected-edge);background:linear-gradient(120deg,var(--soft-teal),var(--soft-teal));box-shadow:0 0 24px #24d8cf20,0 0 0 4px var(--soft-teal)}
 .actor b{display:grid;place-items:center;width:39px;height:39px;background:light-dark(#f9fcff,#081828);border-radius:10px;color:var(--mint)}
@@ -326,8 +326,7 @@ section.wrap{padding-block:60px}
 .net1 .utterance,.net2 .utterance,.net3 .utterance{min-height:65px}
 .net0 .utterance{background:var(--soft-teal);border:1px solid var(--teal-border);border-radius:13px;padding:13px 10px}
 .net0 .utterance.return{background:var(--soft-blue);border-color:light-dark(#87b7dc,#335e85)}
-.permission,.packet{left:50%;background:var(--soft-teal);color:var(--mint);border:1px solid var(--teal-border);font:12px var(--mono);padding:5px 9px;gap:5px;top:31%;border-radius:7px;white-space:nowrap}
-.packet{top:53%;background:var(--soft-teal);padding:7px;border-radius:11px}
+.permission{left:50%;background:var(--soft-teal);color:var(--mint);border:1px solid var(--teal-border);font:12px var(--mono);padding:5px 9px;gap:5px;top:31%;border-radius:7px;white-space:nowrap}
 .territory{position:absolute;left:3%;top:7%;width:40%;bottom:7%;border:1px dashed var(--outline);border-radius:14px;display:flex;align-items:flex-start;justify-content:center;gap:8px;color:var(--sub);font:13px/1.2 var(--mono);padding:19px 0;background:light-dark(#d2e5f266,#13273836);z-index:-2}
 .second{left:57%}.nest{width:94%;top:6%;bottom:5%;justify-content:flex-start;padding:13px 16px}
 #chat .explain{min-height:88px}
@@ -341,7 +340,7 @@ section.wrap{padding-block:60px}
  .actor strong{font-size:13px}.actor small{font-size:9px}.utterance{font-size:13px;width:43%}
  .territory{font-size:11px;gap:4px;padding:14px 0}.territory:not(.nest){width:42%;left:2%}.territory.second{left:56%}
  .net2 .utterance{width:38%;top:74%!important}
- .actor b{height:24px}.packet{padding:4px}.packet svg{width:17px}
+ .actor b{height:24px}
  .permission{font-size:10px;padding:5px}.nest{justify-content:center;padding:6px;top:3%}
  .net0 .utterance{padding:11px 5px}.net0 small{letter-spacing:0}
  .net3 .utterance,.net1 .utterance{top:84%!important}
