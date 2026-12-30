@@ -1969,7 +1969,7 @@ test("an adopted agent gets the task only while its pane still holds the termina
   expect(existsSync(join(process.env.HOME, ".local/state/routr/workers", "piece-q"))).toBe(false);
 });
 
-test("a launch stopped at a startup question gives its name to a fresh launch into the same folder, which keeps its worktree and closes the pane that launch opened", async () => {
+test("a launch stopped at a startup question gives its name to a fresh launch into the same folder, which keeps its worktree and says its pane is left", async () => {
   const here = process.cwd(), dir = join(process.env.HOME, ".local/state/routr/workers", "piece-r");
   const stoppedAt = (turns) => {
     rmSync(dir, { recursive: true, force: true }); mkdirSync(dir, { recursive: true });
@@ -1989,15 +1989,15 @@ test("a launch stopped at a startup question gives its name to a fresh launch in
     expect([JSON.stringify(turns), status, r.state, r.error]).toEqual([JSON.stringify(turns), status, "failed", "a worker named piece-r runs in pane w1:p7; wait for it (routr wait --name piece-r), then finish it with routr cleanup --worker piece-r, or choose another --name"]);
     expect(f.calls.some((a) => a[1] === "split")).toBe(false);
   }
-  // Stopped at its question and idle since: the fresh launch takes over and keeps the worktree. herdr gives a name to
-  // one agent, so the start is refused until the pane the earlier harness sits in is closed: launch closes it first.
+  // Stopped at its question and idle since: the fresh launch takes over, keeps the worktree, and says the pane is left.
+  // As herdr: a name is one agent's, so the start is refused until the name is taken off the agent in that pane.
   stoppedAt(stopped);
-  let open = true;
-  const r = await go(at("idle", (a) => (a[0] === "pane" && a[1] === "close" && a[2] === "w1:p7" ? (open = false, herdrOK({ type: "ok" }))
-    : a[0] === "agent" && a[1] === "start" && open ? herdrError("agent_name_taken") : undefined)));
+  let held = true;
+  const r = await go(at("idle", (a) => (a[0] === "agent" && a[1] === "rename" && a[2] === "w1:p7" && a[3] === "--clear" ? (held = false, herdrOK({}))
+    : a[0] === "agent" && a[1] === "start" && held ? herdrError("agent_name_taken") : undefined)));
   expect(r).toMatchObject({ ok: true, state: "prompted", pane: "w1:p2", worker: { name: "piece-r" } });
-  expect(r.steps).toContainEqual({ step: "earlier_pane", ok: true, detail: "Closed pane w1:p7, where the earlier launch of piece-r stopped before it had a task" });
   expect(workerFile("piece-r")).toMatchObject({ pane: "w1:p2", pane_opened: true, worktree: { branch: "piece-r", path: here } });
+  expect(instructions(r)).toContain("Pane w1:p7, where the earlier launch of piece-r stopped, is left as it is: close it once nothing in it is needed. herdr pane close w1:p7");
   // The question just answered: herdr's state still says blocked, and its reading of the screen says idle.
   for (const [reads, state] of [["idle", "prompted"], ["blocked", "failed"]]) {
     stoppedAt(stopped);

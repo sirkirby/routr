@@ -49,7 +49,7 @@ type Seen = ({ state: "unknown"; why: string; pane?: string; elsewhere?: boolean
   | { state: "in_pane"; pane: string; status: string; seq: number | null }) & { pane?: string; seq?: number | null; status?: string; elsewhere?: boolean; why?: string };
 type Turns = { turns: number; owed: boolean; sent: boolean; seq: number | null; startup?: boolean; uncertain?: boolean; outsideTurns?: number[] };
 type Prior = Pick<PaneRecord, 'name' | 'kind' | 'cwd' | 'pane' | 'pane_terminal' | 'worktree' | 'pane_session' | 'herdr_socket'> & { pane_opened?: boolean };
-type Claim = { prior: (Stored & Prior) | null; left?: string; closed?: boolean; unstarted?: boolean } & ({ dir: string; token: string } | { dir: null; token: null });
+type Claim = { prior: (Stored & Prior) | null; left?: string; unnamed?: boolean; unstarted?: boolean } & ({ dir: string; token: string } | { dir: null; token: null });
 type Reply = Awaited<ReturnType<typeof callHerdr>>;
 const list = (value: unknown) => Array.isArray(value) ? value.map(fields) : [];
 const MESSAGE_MAX = 30000;
@@ -185,7 +185,7 @@ async function startPane(o: LaunchArgs, out: LaunchResult, { id, args, ledger, a
       outcome = await launchPane(retryArgs, o, out, { id, run, sleep, now, env, ready, settings, prompt, p, planFor, checkListed,
         claim: async () => {
           claimed = await claimPaneName(o, { run, env, ran: out.ran, cwd: out.cwd });
-          if (claimed.closed) out.steps.push({ step: "earlier_pane", ok: true, detail: `Closed pane ${claimed.left}, where the earlier launch of ${o.name} stopped before it had a task` });
+          if (claimed.unnamed) out.steps.push({ step: "earlier_pane", ok: true, detail: `Took the name ${o.name} off the agent in pane ${claimed.left}, where the earlier launch stopped before it had a task: herdr gives a name to one agent` });
         },
         paned: async (pane: string, adoptedTerminal: string | null, adopted: boolean) => {
           terminal = await paneTerminal(pane, { run, ran: out.ran });
@@ -402,11 +402,11 @@ export async function claimPaneName(o: LaunchArgs, { run, env = process.env, ran
   const quiet = seen.state === "finished" || seen.state === "gone" || (seen.state === "in_pane" && !since && (still(seen.status) || (stopped && seen.status === "blocked" && await answered())));
   if (t.startup && untasked(t) && quiet && realOr(w.cwd) === realOr(cwd)) {
     // herdr gives a name to one agent at a time: while the earlier harness sits in its pane, the start of this
-    // launch's under the same name is refused (herdr 0.9.5, `agent_name_taken`, 2026-12-30). A pane routr opened for
-    // this worker, whose harness was given nothing, is closed here, as stop closes one. A close herdr refuses leaves
-    // the pane, and the start answers for it.
-    const closed = seen.state === "in_pane" && Boolean(w.pane_opened) && (await call(run, ["pane", "close", seen.pane!], 10000, ran)).ok;
-    return { prior: w, dir: null, token: null, left: seen.pane, ...(closed ? { closed } : {}) };
+    // launch's under the same name is refused (herdr 0.9.5, `agent_name_taken`, 2026-12-30). The name is taken off
+    // that agent, which changes nothing else of it: routr follows a worker by its terminal, and the pane stays for the
+    // lead to close. Where herdr refuses that, the start answers for it.
+    const unnamed = seen.state === "in_pane" && (await call(run, ["agent", "rename", seen.pane!, "--clear"], 5000, ran)).ok;
+    return { prior: w, dir: null, token: null, left: seen.pane, ...(unnamed ? { unnamed } : {}) };
   }
   if (seen.state === "in_pane") throw taken(`runs in pane ${seen.pane}; wait for it (routr wait --name ${o.name}), then finish it with routr cleanup --worker ${o.name}`);
   if (seen.state !== "gone" && seen.state !== "finished") throw taken(`exists and cannot be seen from here (${seen.why}); finish it from where it runs`);
@@ -507,7 +507,7 @@ export async function recordPaneWorker(o: LaunchArgs, out: LaunchResult, outcome
       store.write(dir, newRecord({ id: o.pane ? undefined : id, name: o.name, kind: o.kind, model: o.model, effort: o.effort, cwd: out.cwd, ...savedAccount(o.account), ...(worktree ? { worktree } : {}), lead: leadPlace(env) },
         { backend: "pane", pane: out.pane, pane_terminal: terminal, pane_opened: opened, ...(env.HERDR_SOCKET_PATH ? { herdr_socket: env.HERDR_SOCKET_PATH } : {}), ...(started ? { pane_session: started } : {}), ...(o.pane && shell ? { shell_run: shell } : {}) }));
     } catch { try { rmSync(dir, { recursive: true, force: true }); } catch {} return byPane("routr could not write its worker record"); }
-    if (claimed?.left && !claimed.closed && claimed.left !== out.pane) out.next.push(doNext(`Pane ${claimed.left}, where the earlier launch of ${o.name} stopped, is left as it is: close it once nothing in it is needed.`, templateCommand(["herdr", "pane", "close", claimed.left])));
+    if (claimed?.left && claimed.left !== out.pane) out.next.push(doNext(`Pane ${claimed.left}, where the earlier launch of ${o.name} stopped, is left as it is: close it once nothing in it is needed.`, templateCommand(["herdr", "pane", "close", claimed.left])));
     out.worker = { name: o.name, backend: "pane", run: dir, pane: out.pane };
     await recorded?.(shell);
     if (out.state === "prompted") out.next.push(...paneFollowSteps({ name: o.name, pane: out.pane }));

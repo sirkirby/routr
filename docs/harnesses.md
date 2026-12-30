@@ -811,11 +811,14 @@ routr follows a pane worker by two values in herdr's own answers, and by herdr's
   earlier ones were removed, in one run of the core; across a restart of the core it is not measured.
 - An agent's name is one agent's at a time. Measured 2026-12-30 on herdr 0.9.5, macOS, in a session of its own:
   with a Claude Code agent idle under a name in one pane, `agent start` under that name in a second pane answered
-  `agent_name_taken`, naming the first pane; once the first pane was closed, the same start succeeded. So a launch
-  that takes over the name of a worker stopped at a startup question closes the pane routr opened for it first. Found
-  when a Codex lead followed launch's own next step after Claude Code's folder question and herdr refused the start.
-  With that change, in the same session the same day: the second launch closed the first pane, started Claude Code
-  in a new one and handed over the task, and cleanup removed the worktree with no workspace open for it. One run.
+  `agent_name_taken`, naming the first pane. After `agent rename <pane> --clear` on the first, or after its pane was
+  closed, the same start succeeded; the agent whose name was cleared stayed listed with no name and answered
+  `agent get` by its pane. So a launch that takes over the name of a worker stopped at a startup question clears the
+  name of the agent in that worker's pane first. Found when a Codex lead followed launch's own next step after Claude
+  Code's folder question and herdr refused the start.
+  With that change, in the same session the same day: the second launch cleared the name, started Claude Code in a
+  new pane and handed over the task, and cleanup removed the worktree and closed its workspace, the first pane with
+  it. One run.
 - `state_change_seq`, in `agent get`: herdr keeps one counter for a session, and each time an agent's state changes
   (`idle`, `working`, `blocked`, or none it knows) it adds one and stamps the terminal with the new value. `done` is
   `idle` the person has not looked at yet: looking at a pane changes no state and moves no number. herdr's own
