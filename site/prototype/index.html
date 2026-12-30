@@ -34,21 +34,27 @@
 <section id="teams" class="wrap">
 <div class="eyebrow">Local teams</div>
 <h2>Agents can <em>ask each other.</em></h2>
-<p class="dek">In the same Git project on your machine, participating <span id="leadNames"></span> leads can coordinate across worktrees. Any supported harness can join as a worker.</p>
+<p class="dek"><span id="leadNames"></span> leads can coordinate across worktrees in one local Git project. Any supported harness can join as a worker.</p>
 <div class="conversation">
 <div id="channels" aria-label="Example conversations" role="group"></div>
-<div class="panel chatbox"><div id="chat"></div><div class="chatselect"><label for="examples">Example team</label><select id="examples"></select></div></div></div>
+<div class="panel chatbox"><div class="chatselect"><label for="examples">Worker harness</label><select id="examples"></select></div><div id="chat" aria-live="polite"></div></div></div>
 <div class="under"><span><i data-icon="lock"></i> Mail stays in local files. A message grants no approval.</span><a class="more" href="#docs/teams">Set up local teams <i data-icon="arrow"></i></a></div>
 </section></div>
-<section class="wrap split proof" id="verify">
-<div class="intro"><div class="eyebrow">Steering &amp; verification</div><h2>Change course<br><em>mid-task.</em></h2>
-<p>Tell your lead when a requirement changes. It can inspect progress, pass the change to the workers and ask them to confirm before they finish.</p>
-<p>When the reports come in, routr flags gaps against the brief. Your lead checks the changes and runs the tests.</p>
-<a class="more" href="#docs/review">How steering and review work <i data-icon="arrow"></i></a></div>
-<div class="panel check">
-<div class="panelhead"><span><i data-icon="check"></i> Nightly export</span><small>Example · <span id="stage"></span></small></div>
-<div id="review" aria-live="polite"></div>
-</div></section>
+<section class="wrap proof" id="verify">
+<div class="eyebrow">Steering &amp; verification</div>
+<h2>Change course <em>mid-task.</em></h2>
+<p class="dek">The export timeout just dropped from 30 seconds to 20. Watch your lead redirect both workers and verify the fix.</p>
+<div class="studio panel" id="review">
+<div class="windowbar"><i aria-hidden="true"></i><strong>Herdr</strong><span> / </span>nightly-export <small>Example replay</small></div>
+<div id="panes"></div>
+<div class="transport">
+<button id="run"></button>
+<div id="scenes" role="group" aria-label="Jump to a step"></div>
+<small id="clock"></small>
+</div>
+</div>
+<div class="under"><span><i data-icon="info"></i> These workers check team mail as they go. Follow-up timing varies by harness.</span><a class="more" href="#docs/review">How steering and review work <i data-icon="arrow"></i></a></div>
+</section>
 <section id="install" class="wrap">
 <div class="eyebrow">Get started</div><h2>Install <em>routr.</em></h2>
 <div class="installgrid"><div><div class="options installtabs"><button>macOS / Linux</button><button>PowerShell</button><button>Upgrade</button></div>

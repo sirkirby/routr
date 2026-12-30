@@ -136,53 +136,181 @@ const teams=workers.filter(w=>!w.lead).concat(workers.filter(w=>w.lead)).map((wo
 });
 const teamExample=$('#examples');
 let channel=0;
+// The diagram places people by role. The moving strokes follow the direction of the exchange.
+function diagram(i,{worker,peer,lead}){
+ const other=leads.find(l=>l!==lead);
+ const at=(x,y)=>`style="left:${x}%;top:${y}%"`;
+ const node=(h,name,x,y,primary=false)=>`<div class="actor ${primary?'primary':''}" ${at(x,y)}>
+ <b style="--ink:${colors[h?.id]||'var(--mint)'}">${h?logo(h.id,26):icon('terminal',21)}</b>
+ <div><small>${name}</small><strong>${h?.label||'Subagent'}</strong></div></div>`;
+ const label=(x,y,caption,words,kind='')=>`<div class="utterance ${kind}" ${at(x,y)}><small>${caption}</small>${words}</div>`;
+ const wire=(path,kind='')=>`<path class="wire ${kind}" d="${path}"/>${kind==='link'?'':`<path d="${path}" pathLength="100" class="pulse ${kind}"/>`}`;
+ const arrow=(x,y,angle=0,kind='')=>`<path class="tip ${kind}" d="M-6 -6 0 0 -6 6" transform="translate(${x} ${y}) rotate(${angle})"/>`;
+ const grid=(wires,body)=>`<div class="network net${i}"><svg aria-hidden="true" viewBox="0 0 600 340" preserveAspectRatio="none" fill="none" stroke-linecap="round" stroke-linejoin="round">${wires}</svg>${body}</div>`;
+ const fork='M300 52V90Q300 106 284 106H154Q138 106 138 122V180M300 90Q300 106 316 106H446Q462 106 462 122V180';
+ if(i===0)return grid(
+  wire('M300 286H174Q150 286 150 262V78Q150 54 174 54H300')+arrow(150,89,-90)+
+  wire('M300 54H426Q450 54 450 78V262Q450 286 426 286H300','return')+arrow(450,251,90,'return'),
+  node(lead,'Lead',50,16,true)+node(worker,'Fix worker',50,84)+
+  label(25,50,'01 &nbsp; ↑ &nbsp; Question','Do retries get another 30 seconds?')+
+  label(75,50,'02 &nbsp; ↓ &nbsp; Reply','No. Share one deadline across all attempts.','return'));
+ if(i===1)return grid(
+  wire(fork,'link')+wire('M138 180H462')+arrow(346,180),
+  node(lead,'Lead',50,14,true)+`<div class="permission">${icon('check',14)} Pair allowed</div>`+
+  node(worker,'Fix worker',23,53)+node(peer,'Test worker',77,53)+
+  `<div class="packet">${icon('message',20)}</div>`+
+  label(23,82,'Note sent','The slow fixture triggers the timeout.')+label(77,82,'Note read','I’ll use it for the retry test.','return'));
+ if(i===2)return grid(
+  wire('M138 119H462')+arrow(328,119)+wire('M462 143H138','return')+arrow(272,143,180,'return'),
+  `<div class="territory">${icon('branch',14)} export-fix</div><div class="territory second">${icon('branch',14)} api-cleanup</div>`+
+  node(lead,'Lead',23,38,true)+node(other,'Lead',77,38,true)+
+  label(23,73,'Question','I’m editing the retry loop. Are you?')+label(77,73,'Reply','Just the caller. The loop is yours.','return'));
+ return grid(wire('M300 80V111Q300 127 284 127H162Q146 127 146 143V192')+
+  wire('M454 192V143Q454 127 438 127H316Q300 127 300 111V80','return')+arrow(146,149,90)+arrow(454,143,-90,'return'),
+  `<div class="territory nest">${icon('terminal',15)} One harness session</div>`+
+  node(worker,'Parent worker',50,22,true)+node(null,'Trace',24.3,57)+node(null,'Review',75.7,57)+
+  label(25,82,'Task','Find the reset in the retry loop.')+label(75,82,'Finding','Reconnecting resets the timer.','return'));
+}
+const modes=[
+ ['Worker and lead','Ask a question and get a decision.','message','A worker asks with <code>routr ask</code>. The question wakes the lead’s <code>routr wait</code> so the lead can read it and reply.'],
+ ['Two workers','Pass a finding directly to a peer.','branch','The lead allows this pair to exchange notes and can inspect the conversation. Decisions still go to the lead.'],
+ ['Two leads','Coordinate across worktrees.','message','Leads can coordinate across worktrees in the same local Git project. An idle lead sees a notice at its next prompt.'],
+ ['Native subagents','Delegate inside one harness.','terminal','Where supported, the parent can spawn subagents inside its own harness. They share its place on the team. <a href="#docs/agents">Harness support →</a>']
+];
+$('#channels').innerHTML=modes.map(([name,desc,symbol])=>`<button aria-controls="chat">${icon(symbol,21)}<span><strong>${name}</strong><small>${desc}</small></span>${icon('arrow')}</button>`).join('');
 function chat(i){
  channel=i;
- const group=teams[+teamExample.value||0],{worker,peer,lead}=group;
- const other=leads.find(l=>l!==lead);
- const chats=[
- ['Worker and lead','Clarify a decision mid-task.','Worker question',worker,'Fix worker','Should retries share the original 30-second limit?',lead,'Lead','Yes. Keep one deadline across all attempts.','A worker can ask with <code>routr ask</code>. The lead’s <code>routr wait</code> returns a question ID. The lead reads and replies.'],
- ['Two workers','Share a finding with permission.','Peer note',worker,'Fix worker','The slow response fixture reproduces the timeout.',peer,'Test worker','I’ll use it for the retry test.','The lead allows this pair to exchange notes and can inspect the conversation. Decisions still go to the lead.'],
- ['Two leads','Coordinate across worktrees.','Lead to lead',lead,'Lead · export-fix','I’m changing the retry loop. Are you touching it too?',other,'Lead · api-cleanup','Only the caller. I’ll leave the loop to you.','Participating leads share a local Git project. Idle leads get a notice at their next prompt. A separate clone stays separate.'],
- ['Native subagents','Delegate inside a harness.','Inside '+worker.label,worker,'Fix worker','Check where the retry counter resets.',null,'Same subscription','The counter resets after each reconnect.','Where supported, the parent sizes a check with <code>routr subagent</code> and uses its own harness to spawn it. <a href="#docs/agents">See harness support →</a>']
- ];
- if(!$('#channels').children.length){
-  $('#channels').innerHTML=chats.map(([name,desc],j)=>`<button>${icon(['message','branch','message','terminal'][j],21)}<span><strong>${name}</strong><small>${desc}</small></span>${icon('arrow')}</button>`).join('');
-  $$('#channels button').forEach((b,j)=>b.onclick=()=>chat(j));
- }
+ const value=teamExample.value||'0';
  press($$('#channels button'),i);
- const [,,title,a,ar,q,b,br,r,note]=chats[i];
- const row=(h,role,message)=>`<div class="speaker"><div>${h?logo(h.id,24):icon('terminal',22)}</div><div><strong>${h?.label??'Subagent'}</strong> <small>${role}</small><p>${message}</p></div></div>`;
- $('#chat').innerHTML=`<div class="panelhead"><span>${icon(i===3?'branch':'message')} ${title}</span><small>Example</small></div>${row(a,ar,q)}${row(b,br,r)}<div class="explain">${note}</div>`;
- $('.chatselect').hidden=i===2;
- $('.chatselect label').textContent=i===1?'Worker pair':'Worker harness';
- const value=teamExample.value;
+ $('#chat').innerHTML=diagram(i,teams[+value])+`<div class="explain">${modes[i][3]}</div>`;
+ $('.chatselect label').textContent=['Worker harness','Worker pair','Linked worktrees','Parent harness'][i];
+ teamExample.hidden=i===2;
  teamExample.innerHTML=teams.map(({worker,peer},j)=>`<option value="${j}">${worker.label}${i===1?' + '+peer.label:''}</option>`).join('');
- teamExample.value=value||'0';
+ teamExample.value=value;
 }
+$$('#channels button').forEach((b,j)=>b.onclick=()=>chat(j));
 teamExample.onchange=()=>chat(channel);chat(0);
-function review(stage){
- const stages=[
-  ['In progress','Pass on the change',[
-   ['terminal','You · in the lead session','The export has 20 seconds total, including retries. Please adjust the fix and the tests.'],
-   ['claude','Claude Code · lead','I checked the patch. It still allows 30 seconds. I’ll ask both workers to confirm the new limit.']]],
-  ['Confirmed','Check the result',[
-   ['claude','Claude Code · lead','Use one 20-second deadline. Confirm the change before you finish.'],
-   ['codex','Codex · fix worker','Understood. I’m updating the shared deadline now.'],
-   ['grok','Grok Build · test worker','I read your note. I’ll cover the retry that crosses 20 seconds.']]],
-  ['Verified','Replay example',[
-   ['check','Lead inspection','The patch keeps a single 20-second budget across all attempts.'],
-   ['check','Regression verified','The lead ran the same test against both versions. It failed on the old code and passed with the fix.']]]
- ];
- const [label,button,rows]=stages[stage];
- $('#stage').textContent=label;
- $('#review').innerHTML=rows.map(([id,name,t])=>`<div class="checkrow">${id in paths?icon(id,22):logo(id,22)}<div><b>${name}</b><p>${t}</p></div></div>`).join('')+
- (stage===1?'<div class="explain">Here, Codex takes a mid-turn update and Grok Build checks team mail. A queued follow-up can wait until the next turn. <a href="#docs/review/when-a-change-takes-effect">Timing by harness →</a></div>':'')+
- `<button class="more">${button} ${icon(stage===2?'left':'arrow')}</button>`;
- $('#review button').onclick=()=>review((stage+1)%stages.length);
+new IntersectionObserver(([e])=>$('#chat').classList.toggle('visible',e.intersectionRatio>=.5),{threshold:.5}).observe($('#chat'));
+// A local, scripted time line. No shell, accounts or live output are involved.
+const panes=[['claude','Claude Code','Lead'],['codex','Codex','Fix'],['grok','Grok Build','Tests']];
+$('#panes').innerHTML=panes.map(([id,title,role])=>`<div class="pane"><div class="panehead">${logo(id,18)}${title}<span>${role}</span><small></small></div><div class="screen"></div></div>`).join('');
+const chapters=[['Steer',0],['Relay',5100],['Confirm',10300],['Verify',15900]];
+const end=22200;
+$('#scenes').innerHTML=chapters.map(([name],i)=>`<button><span>0${i+1}</span>${name}</button>`).join('');
+const seek=$$('#scenes button');
+const change='Make it 20s total, including retries. Tell both workers.';
+const steering=[
+ // Each frame retains the earlier lines that are still relevant in that pane.
+ [0,0,'Working','● Fixing the nightly export with two workers.'],
+ [0,1,'Editing','~ export.ts','  const deadline = start + 30_000'],
+ [0,2,'Writing','~ export.test.ts','  expect(elapsed).toBe(30_000)'],
+ [600,0,'You','❯ '+change],
+ [1900,1,'Editing','› Moving the deadline outside the loop…'],
+ [2750,2,'Writing','› Simulating a slow first attempt…'],
+ [3700,0,'Inspecting','● Bash(git diff -- export.ts)','  ⎿  The patch still allows 30s.'],
+ [5350,0,'Sending','● I’ll check that both workers saw the change.'],
+ [6700,0,'Sending','› routr · message → fix','  ⎿  Share 20s across retries. Confirm?'],
+ [8200,0,'Sending','› routr · message → tests','  ⎿  Cover the 20s boundary. Confirm?'],
+ [9200,1,'Reading','› routr mail  ·  read lead request'],
+ [9900,2,'Reading','› routr mail  ·  read lead request'],
+ [10500,1,'Editing','- const deadline = start + 30_000','+ const deadline = start + 20_000'],
+ [11600,1,'Replied','✓ Sent reply  ·  One 20s deadline.'],
+ [12300,0,'1 of 2 replies','✓ fix   → One 20s deadline.'],
+ [12900,2,'Writing','- expect(elapsed).toBe(30_000)','+ expect(elapsed).toBe(20_000)'],
+ [13900,2,'Replied','✓ Sent reply  ·  Testing the 20s cutoff.'],
+ [14600,0,'2 of 2 replies','✓ tests → Testing the 20s cutoff.'],
+ [16000,0,'Reviewing','● Both confirmed. I’ll check the diff.'],
+ [16700,1,'Done','✓ Updated export.ts'],
+ [17100,2,'Done','✓ Added the retry regression test.'],
+ [17900,0,'Testing','● Bash(bun test export.test.ts)'],
+ [18700,0,'Testing','-   Original   FAIL   received 30s'],
+ [19800,0,'Verified','+   Patched    PASS   received 20s'],
+ [20600,0,'Verified','✓ Verified. Retries share the 20s limit.']
+];
+const player=$('#review'),run=$('#run'),windows=$$('.pane');
+// Show a handoff across the pane divider at each send and reply.
+const handoffs=[[6700,1,false],[8200,2,false],[11600,1,true],[13900,2,true]];
+const envelope=document.createElement('div');
+envelope.innerHTML=icon('message',17);
+$('#panes').append(envelope);
+const lines=steering.map(([at,id,state,...text])=>{
+ const el=document.createElement('div');
+ el.className='entry';
+ const rows=text.map(t=>{
+  const row=document.createElement('div');
+  row.className=({'❯':'prompt','~':'file','+':'added','-':'removed','✓':'done','›':'tool',' ':'muted'})[t[0]]||'output';
+  row.textContent=t;el.append(row);return row;
+ });
+ windows[id].querySelector('.screen').append(el);
+ return {at,id,state,el,typing:at===600?rows[0]:null};
+});
+let time=reduced?5000:0,auto=!reduced,inView=false,frame,lastTick,previous=-1,lastChar=-1;
+const format=t=>'0:'+String(Math.floor(t/1000)).padStart(2,'0');
+function scrub(t){
+ time=Math.min(end,t);
+ const index=lines.findLastIndex(l=>l.at<=time);
+ const typing=time>=600&&time<3700;
+ const typed=Math.max(0,Math.min(change.length,Math.floor((time-600)/44)));
+ if(index!==previous||typed!==lastChar){
+  lastChar=typed;
+  const focus=typing?0:lines[index].id;
+  for(const l of lines){
+   l.el.hidden=l.at>time||(l.at<3000&&((l.id===1&&time>=10500)||(l.id===2&&time>=12900)));
+   if(l.typing)l.typing.textContent='❯ '+change.slice(0,typed);
+  }
+  windows.forEach((w,id)=>{
+   const active=lines.findLast(l=>l.id===id&&l.at<=time);
+   const status=w.querySelector('small');
+   if(status.textContent!==active.state)status.textContent=active.state;
+   w.classList.toggle('current',focus===id);
+   w.classList.toggle('complete',active.state==='Done'||active.state==='Verified');
+   // Let the oldest output scroll away one complete entry at a time.
+   const screen=w.querySelector('.screen');
+   for(const entry of screen.children){
+    if(screen.scrollHeight<=screen.clientHeight)break;
+    if(!entry.hidden&&entry!==active.el)entry.hidden=true;
+   }
+  });
+  previous=index;
+ }
+ const crossing=handoffs.find(([start])=>time>=start&&time<start+700);
+ envelope.hidden=!crossing||reduced;
+ if(crossing&&!reduced){
+  const [start,id,reply]=crossing,progress=(time-start)/700;
+  envelope.className='handoff to'+id+(reply?' incoming':'');
+  envelope.style.setProperty('--travel',((reply?1:-1)*(1-progress*2)*32)+'px');
+  envelope.style.opacity=Math.min(1,Math.sin(progress*Math.PI)*2);
+ }
+ const scene=chapters.findLastIndex(([,at])=>time>=at);
+ seek.forEach((b,i)=>{
+  if(b.getAttribute('aria-pressed')!==String(i===scene))b.setAttribute('aria-pressed',i===scene);
+  const from=chapters[i][1],to=chapters[i+1]?.[1]??end;
+  b.style.setProperty('--progress',Math.min(100,Math.max(0,(time-from)/(to-from)*100))+'%');
+ });
+ const stamp=format(time)+' / '+format(end);
+ if($('#clock').textContent!==stamp)$('#clock').textContent=stamp;
 }
-review(0);
-
+function tick(now){
+ if(lastTick!==undefined)scrub(time+Math.min(350,now-lastTick));
+ lastTick=now;
+ if(time>=end){auto=false;syncMovie()}else frame=requestAnimationFrame(tick);
+}
+function syncMovie(){
+ cancelAnimationFrame(frame);lastTick=undefined;
+ const running=auto&&inView&&!document.hidden&&!$('dialog[open]');
+ player.classList.toggle('playing',running);
+ run.innerHTML=time===end?'↺':icon(auto?'pause':'play',17);
+ run.setAttribute('aria-label',time===end?'Replay terminal example':auto?'Pause terminal example':'Play terminal example');
+ if(running)frame=requestAnimationFrame(tick);
+}
+run.onclick=()=>{if(time===end)scrub(0);auto=!auto;syncMovie()};
+seek.forEach((b,i)=>b.onclick=()=>{auto=false;scrub((chapters[i+1]?.[1]??end+1)-1);syncMovie()});
+new ResizeObserver(()=>{previous=-1;scrub(time)}).observe(player);
+scrub(time);syncMovie();
+new IntersectionObserver(([e])=>{inView=e.isIntersecting&&e.intersectionRatio>=.32;syncMovie()},{threshold:[0,.32]}).observe(player);
+document.addEventListener('visibilitychange',syncMovie);
+const watchDialogs=new MutationObserver(syncMovie);
+$$('dialog').forEach(d=>watchDialogs.observe(d,{attributes:true,attributeFilter:['open']}));
 const commands=['curl -fsSL https://raw.githubusercontent.com/sirkirby/routr/main/install.sh | sh','irm https://raw.githubusercontent.com/sirkirby/routr/main/install.ps1 | iex','routr update'];
 function install(i){
  press($$('.installtabs button'),i);

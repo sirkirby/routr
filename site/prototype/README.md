@@ -10,6 +10,12 @@ The landing page shares the examples, installation flow, navigation and document
 
 The circuit keeps Claude Code as the lead and uses Codex and Grok Build as workers. The stripe, routing selector and team examples read the CLI’s harness registry and lead list at build time. A new harness gets a neutral mark and sample balance until someone supplies an illustration and example. The native subagent example is conditional on the harness supporting delegation.
 
+## Review the interactions
+
+Open [Local teams](http://127.0.0.1:4187/#teams) and change the relationship. The four diagrams show a question and reply, permission for two workers to exchange notes, independent leads in linked worktrees and delegation inside a harness. The diagrams animate on entry.
+
+Open [Steering](http://127.0.0.1:4187/#verify) to follow one deadline change across three simulated Herdr terminal panes. The 22-second replay uses scripted text and condensed tool activity. It pauses outside the viewport. Pause, replay or select any of the four steps to inspect that point. With reduced motion, playback waits for a click.
+
 ## Where the content lives
 
 - Existing reference pages come from the Markdown in this checkout. Draft task guides live in `site/prototype/guides/` with relative Markdown links. Troubleshooting combines the repo page with a draft supplement. Use **View Markdown** to inspect the inputs.
