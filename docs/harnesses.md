@@ -1388,11 +1388,15 @@ with its four hooks trusted there, Claude Code 2.1.358, herdr 0.9.5 and hc 0.1.2
 at start. One Codex lead in a plain terminal launched a headless Claude Code worker and a headless Codex
 worker; each asked, the lead's `routr wait` named the question, the lead read and answered it, and each
 worker finished with the answer in its first turn. After `/quit` the team store showed the lead and both
-workers ended. A Codex lead given a herdr session's pane environment launched a Claude Code worker in a pane,
-and a Codex lead in a Herdr app terminal launched one in a tab of its own: each asked and was answered. In the
-pane run the worker first stopped at Claude Code's folder question and launch's next step was refused by herdr
-(the agent-name record under "What routr reads from herdr about a pane worker"); the lead cleaned up and
-launched again. One run each; each worker's file was read from its branch afterwards.
+workers ended. A Codex lead given a herdr session's pane environment launched a Claude Code worker in a pane:
+it asked and was answered. In that run the worker first stopped at Claude Code's folder question and launch's
+next step was refused by herdr (the agent-name record under "What routr reads from herdr about a pane
+worker"); the lead cleaned up and launched again. A Codex lead in a herdr-core terminal started from the
+command line, in no space of the app, launched a Claude Code worker: it ran in a terminal of its own under the
+lead, with no tab in the app, asked and was answered. A Codex lead opened as a tab in the Herdr app (herdr-app
+0.1.21) launched one: launch's `lead_terminal.space` named the lead's space, the worker had a tab of its own
+there under its name, asked and was answered. One run each; each worker's file was read from its branch
+afterwards.
 
 Not run: a Codex session that ends without `SessionEnd`, a launch from a thread Codex started for a
 subagent, Codex leads with workers on Windows.
