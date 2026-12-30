@@ -854,7 +854,11 @@ submitted (that launch notes it in `pane.json`; nothing else counts, and an unre
 launch is into the same folder with no `--pane`, nothing has been sent to it since, herdr's number for it has not
 grown past the one a wait noted, and its harness sits idle (by herdr's reading of its screen, where herdr's state still says blocked), has ended, or its pane is gone: launch's own next step where a pane cannot be reused (an account held to its folder). The new record keeps the worktree
 that folder is, and `next` has a `do` step with the `herdr pane close` template for the pane the earlier launch
-stopped in, which routr leaves. A `--pane` launch that adopts an agent sends its task only while the pane still
+stopped in, which routr leaves. Where the earlier harness still sits in that pane under the worker's name, launch first
+asks herdr to take that name off it (`steps` add `earlier_pane` when herdr did): herdr gives a name to one agent at a
+time and would refuse this launch's start. An agent that has another name by then keeps it. herdr changes no
+name while it still calls that agent's start pending, right after its question is answered: launch asks again for a few
+seconds, looking at the pane again each time. A `--pane` launch that adopts an agent sends its task only while the pane still
 holds the terminal herdr named when launch judged that agent, when herdr names the terminal both times: otherwise it
 fails with "pane <pane> changed hands while launch was looking at it; nothing was sent". A task herdr refused to type
 (`agent_blocked`: the agent was already at a question) was not sent: the launch is `needs_input` with `why` "<harness>
