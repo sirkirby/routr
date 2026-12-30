@@ -1382,8 +1382,20 @@ for the worker's folder, and worked once Codex ran it outside the sandbox with t
 found the worker's question with `inbox`, answered it, and a wait outside the sandbox reported the
 finished turn. With the wait of this change run under `codex sandbox`, `unavailable` named `team`.
 
+On 2026-12-30 on macOS, Codex CLI 0.180.0 with its ordinary interactive startup, sandbox off (`--yolo`) and
+no shared server (`--no-daemon`), a compiled build of `main` registered in the person's own Codex settings
+with its four hooks trusted there, Claude Code 2.1.358, herdr 0.9.5 and hc 0.1.23: no hook review was asked
+at start. One Codex lead in a plain terminal launched a headless Claude Code worker and a headless Codex
+worker; each asked, the lead's `routr wait` named the question, the lead read and answered it, and each
+worker finished with the answer in its first turn. After `/quit` the team store showed the lead and both
+workers ended. A Codex lead given a herdr session's pane environment launched a Claude Code worker in a pane,
+and a Codex lead in a Herdr app terminal launched one in a tab of its own: each asked and was answered. In the
+pane run the worker first stopped at Claude Code's folder question and launch's next step was refused by herdr
+(the agent-name record under "What routr reads from herdr about a pane worker"); the lead cleaned up and
+launched again. One run each; each worker's file was read from its branch afterwards.
+
 Not run: a Codex session that ends without `SessionEnd`, a launch from a thread Codex started for a
-subagent, workers in a pane or a tab under a Codex lead, Codex leads with workers on macOS and Windows.
+subagent, Codex leads with workers on Windows.
 
 ### Codex's sandbox on Linux
 
