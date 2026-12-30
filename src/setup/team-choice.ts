@@ -20,8 +20,10 @@ export function teamState(name: string) {
   const { dir, recorded, enabled } = installationStatus(ownRoot(), name);
   // A later enable leaves the remembered disable in place. The live switch wins.
   if (enabled) return "on";
-  if (recorded || stat(manual(dir, name))) return "off";
-  return stat(join(dir, name + "-install.json")) ? "on" : "not registered yet";
+  // A receipt with the switch off: a registration or a removal that stopped part-way. Only the installer can say
+  // which, so setup leaves it alone unless the person chooses.
+  if (stat(join(dir, name + "-install.json"))) return "unfinished";
+  return recorded || stat(manual(dir, name)) ? "off" : "not registered yet";
 }
 
 export function registrationDue(name: string) {

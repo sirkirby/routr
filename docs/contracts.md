@@ -2096,10 +2096,13 @@ The installed `routr setup` (also `doctor --fix`) registers the user hooks and M
 enabled default Claude Code and Codex account found signed in. This applies on first setup, including
 with flags, and on full setup runs, including `--yes`. The guided review lists team changes before saving.
 With an existing config, **Local teams** shows each installed, signed-in default lead harness as **on**,
-**off** or **not registered yet**. An explicit choice applies on save independently of subscription routing.
+**off** or **not registered yet**, or **unfinished** when a registration or a removal stopped part-way. An
+explicit choice applies on save independently of subscription routing.
 Turning teams off removes routr's hooks and tool server and remembers the choice even if nothing was registered.
 Setup reports successes in `did` and problems in `skipped`. A problem with one registration leaves the other
-eligible. Resolve the problem and run setup again or use the individual commands below.
+eligible. Setup proposes nothing for an **unfinished** harness: resolve the problem, then choose **Off** for it
+under **Local teams** and save, or run `routr team disable <harness>`, and turn it on again afterwards. When
+the team state cannot be read, **Local teams** gives the reason and offers no choice in that run.
 
 - `--no-teams` skips registration for this run. It leaves existing connections alone.
   When setup proposes a registration and you chose nothing under **Local teams** in this run, the guided

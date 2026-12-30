@@ -151,11 +151,13 @@ questions as numbered lines, for a screen reader.
 Claude Code or Codex harness signed in on its default account, and **on when you save** for one setup is
 about to register. Choose **On** or **Off** for each one, go back and review your changes. Saving adds or
 removes routr's hooks and tool server in the harness's settings. Choosing **Off** before registration keeps it
-out of future runs too. A harness whose subscription you turned off for routing reads **not registered yet**
-until you choose.
-It explains why teams are unavailable from a source checkout, with `--config` or with `ROUTR_HOME` set.
-Use the installed routr with its default home, with `CLAUDE_CONFIG_DIR` unset for Claude Code and the
-default `CODEX_HOME` for Codex.
+out of future runs too. A harness never registered, whose subscription is off for routing, reads
+**not registered yet** until you choose. **unfinished** means a registration or a removal stopped part-way:
+choose **Off** and save to remove what is left, then turn it on again.
+The line gives the reason instead when this run cannot change teams: a source checkout, `--config`,
+`--no-teams`, `ROUTR_HOME` set, or team state routr cannot read. Use the installed routr with its default home,
+with `CLAUDE_CONFIG_DIR` unset for Claude Code and the default `CODEX_HOME` for Codex: with one of those two
+set otherwise, saving reports that harness's registration as skipped.
 
 - When setup proposes a registration you did not choose, **Skip teams this time** saves other changes
   without registering. On a repeat run with only such registrations pending, choose

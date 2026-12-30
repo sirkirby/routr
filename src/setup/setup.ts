@@ -435,6 +435,7 @@ export async function setup(args: string[], { installer = teamInstaller, inspect
     : routrHomeSet() ? "ROUTR_HOME is set. Unset it and run routr setup again."
     : undefined;
   const fromSource = !isStandalone();
+  let teamsUnread: string | undefined;
   const unavailable = skipTeams ?? (fromSource ? "Running from a source checkout. Run setup with an installed routr." : undefined);
   if ((!flagged || !r.config.exists) && !skipTeams && !(fromSource && guidedRun && config)) {
     const { teamState } = await import("./team-choice.ts");
@@ -442,8 +443,14 @@ export async function setup(args: string[], { installer = teamInstaller, inspect
     for (const n of (await import("../teams/leads.ts")).leadHarnesses()) {
       if (!r.harnesses[n]?.installed || !r.harnesses[n].signed_in) continue;
       try { teams.set(n, teamState(n)); }
-      catch (error) { skipped.push(error instanceof TeamFolderError ? error.message : `Could not check ${n} team settings. Run routr team status ${n}.`); }
+      catch (error) {
+        const said = error instanceof TeamFolderError ? error.message : `Could not check ${n} team settings. Run routr team status ${n}.`;
+        teamsUnread ??= said;
+        if (!skipped.includes(said)) skipped.push(said); // one folder problem is every lead harness's
+      }
     }
+    // The menu offers teams for every lead harness or says why not: a state it could not read is the reason.
+    if (teamsUnread && guidedRun) teams.clear();
   }
   let choices = null;
   // A provider's key, typed by the person (never passed by an agent), when the provider chosen has none yet; for a local
@@ -475,7 +482,7 @@ export async function setup(args: string[], { installer = teamInstaller, inspect
       if (d === CANCEL) { return stopped(); }
       if (Array.isArray(d)) { decision = d; for (const entry of d) await keyFor(entry); }
     }
-    choices = await guided({ ui, r, teams: unavailable ? undefined : teams, unavailable, config: rebuild ? baseline!.config : config, rebuild, efforts: levelsOf, telemetry: !telemetryAsked && !envOff(env), decided: decision ?? null,
+    choices = await guided({ ui, r, teams: unavailable ?? teamsUnread ? undefined : teams, unavailable: unavailable ?? teamsUnread, config: rebuild ? baseline!.config : config, rebuild, efforts: levelsOf, telemetry: !telemetryAsked && !envOff(env), decided: decision ?? null,
       accounts: {
         check: async (n, folder) => cannotAdd(n, { ...accountName(n)!, folder, dir: configDirOf(folder)! }, "add it again"),
         keep: (n, folder) => { pending[n] = { ...accountName(n)!, folder, dir: configDirOf(folder)! }; released.delete(n); },

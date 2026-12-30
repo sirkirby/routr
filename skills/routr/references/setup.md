@@ -170,8 +170,8 @@ Run doctor again, then one real call, and show the user the result:
 ## Optional local teams
 
 With an existing config, have the person run `routr setup` and choose **Local teams** to see which
-signed-in default accounts are on, off or not registered yet. They can turn each on or off, review
-and save. Off removes routr's hooks and tool server or keeps an unregistered harness out. It persists
+signed-in default accounts are on, off, not registered yet or unfinished (a change that stopped part-way:
+Off removes what is left). They can turn each on or off, review and save. Off removes routr's hooks and tool server or keeps an unregistered harness out. It persists
 until they turn it back on. Use an installed routr. A source checkout skips registration.
 
 Full setup registers missing user hooks and a user MCP server automatically for enabled, signed-in default Claude Code

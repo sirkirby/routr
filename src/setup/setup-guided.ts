@@ -500,7 +500,7 @@ export async function guided({ ui, r, config, teams = new Map(), unavailable, ef
       const review = leadHarness(n)?.review;
       const choice = await ui.select<TeamChoice | typeof BACK>({ message: `Local teams for ${label(n)}`, initial: teamOutcome(n) === "off" ? "off" : "on", options: [
         { value: "on", label: "On", hint: `routr's hooks and tool server in its settings${review ? ` (${review})` : ""}` },
-        { value: "off", label: "Off", hint: "stays off on later setup runs" }, { value: BACK, label: "Back" }] });
+        { value: "off", label: "Off", hint: teams.get(n) === "unfinished" ? "removes what the unfinished change left in its settings" : "stays off on later setup runs" }, { value: BACK, label: "Back" }] });
       if (choice === CANCEL) return CANCEL;
       if (choice === BACK) continue;
       // The state it already has is no change; anything else is the person's own choice, applied when they save.
@@ -521,7 +521,7 @@ export async function guided({ ui, r, config, teams = new Map(), unavailable, ef
     for (const n of teamChanges()) {
       const review = leadHarness(n)?.review;
       const action = teamOutcome(n) === "off"
-        ? teams.get(n) === "on" ? "off: removes routr's hooks and tool server from its settings" : "off: remembers your choice without registering"
+        ? teams.get(n) === "not registered yet" ? "off: remembers your choice without registering" : "off: removes routr's hooks and tool server from its settings"
         : `on: adds routr's hooks and tool server to its settings${review ? ` (${review})` : ""}`;
       out.push(`${label(n)} · local teams ${action}`);
     }
