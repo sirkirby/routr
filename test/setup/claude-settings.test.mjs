@@ -18,7 +18,7 @@ test("never adopt another registration, guess at an edited group or remove a ser
     p => { p.settings.hooks.Stop.push(p.settings.hooks.SessionStart.pop()); },
     p => { p.settings.hooks.SessionStart.at(-1).hooks[0].command += ".old"; },
     p => { p.server.args = ["something", "else"]; },
-    p => { p.server.env = { secret: "private" }; },
+    p => { p.server.command += ".old"; },
     p => { delete p.server; },
   ]) {
     const p = structuredClone(added);

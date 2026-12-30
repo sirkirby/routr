@@ -67,10 +67,14 @@ scenario("enable twice, preserve neighbors added later, disable twice and remove
     expect(group.matcher).toBe(event === "PreToolUse" ? "^mcp__routr__" : undefined);
   }
   expect(read(registry).mcpServers).toEqual({ ...neighbor, routr: { type: "stdio", command: binary, args: ["team", "claude-mcp"], env: {} } });
+  const updated = read(registry);
+  updated.mcpServers.routr.env = { MODE: "custom" };
+  write(registry, updated);
   expect(readFileSync(proof, "utf8")).not.toContain("personal-setting");
   expect(await act("status")).toBe(true);
   expect(await act("enable")).toBe(true);
   expect(read(settings)).toEqual(first);
+  expect(read(registry)).toEqual(updated);
   expect(automatic(undefined, "claude")).toBe(true);
   const remove = () => uninstall(["--yes", "--json"], { home: root, binary: null, accounts: [], senderStatus: () => false });
   expect((await remove()).error).toContain("team disable");

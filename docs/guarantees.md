@@ -1032,6 +1032,9 @@ and appends command hooks in `~/.claude/settings.json`. It adds no permission ru
 under Routr's team state stores the executable path and which containers Routr added. Existing entries,
 even identical ones without a receipt, are never adopted. Disable before moving the executable or uninstalling.
 
+For either harness, Routr verifies the recorded server named `routr` by its executable and exact arguments.
+Enabling again keeps any extra server settings. Disabling removes the whole verified entry, including
+remembered tool approvals. A path containing `codex-hook` alone does not identify a Routr hook.
 Routr checks each harness for renamed team servers before removing its registration.
 If the same team command appears under a different name, verify the entry and restore its original
 name or remove it yourself before retrying. Completing disablement keeps your setup opt-out.
@@ -1060,7 +1063,7 @@ Routr writes `hooks.json` itself, whole, with two-space indentation, keeping its
 only if the file did not change since routr read it: avoid editing it while setup saves.
 The hooks stay where they were put until you turn Codex teams off.
 An occupied server name, a conflicting hook or an unexpected registration stops setup.
-Routr never grants hook trust or changes tool permissions. Disable Codex participation before moving
+Routr never grants hook trust or tool permissions. Disable Codex participation before moving
 the binary or uninstalling it. Routr keeps a record of an unfinished removal and blocks uninstall
 until it can confirm the entries are gone. It never retries an uncertain deletion automatically.
 Codex can retain trust records and empty tables after removal.
