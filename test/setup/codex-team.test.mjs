@@ -27,8 +27,17 @@ function scenario(title, body) {
       const original = structuredClone(config);
       let version = 0;
       const updates = [], layer = { name: { type: "user", file, profile: null }, config };
+      // What Codex says it loads: each handler of the user's two hook files, or none from a hooks.json it rejects.
+      const loads = { json: true };
+      const listed = (hooks, sourcePath) => Object.values(hooks ?? {}).flatMap(list => Array.isArray(list)
+        ? list.flatMap(group => (group.hooks ?? []).map(() => ({ source: "user", sourcePath }))) : []);
       const call = async (method, params) => {
         if (method === "config/read") return { layers: [structuredClone({ ...layer, version: String(version) })] };
+        if (method === "hooks/list") {
+          const separate = join(folder, "hooks.json");
+          const theirs = loads.json && statSync(separate, { throwIfNoEntry: false }) ? JSON.parse(readFileSync(separate, "utf8")).hooks : {};
+          return { data: [{ cwd: params.cwds[0], hooks: [...listed(theirs, separate), ...listed(config.hooks, file)] }] };
+        }
         expect(method).toBe("config/batchWrite");
         expect(params).toMatchObject({ expectedVersion: String(version), reloadUserConfig: false });
         updates.push(params);
@@ -42,7 +51,7 @@ function scenario(title, body) {
         return { status: "ok", filePath: file };
       };
       const run = (action, opts = {}) => configureCodex(action, { binary, check: async () => true, call, ...opts });
-      await body({ run, config, original, updates, call, root, folder, layer, binary,
+      await body({ run, config, original, updates, call, root, folder, layer, binary, loads,
         proof: join(teamDirectory(), "codex-install.json"), on: () => automatic(undefined, "codex") });
     } finally {
       for (const [k, v] of prior) { if (v === undefined) delete env[k]; else env[k] = v; }
@@ -72,6 +81,40 @@ scenario("one versioned batch adds the Codex entries and leaves trust and the ot
   expect(f.on()).toBe(false);
   expect(f.config).toEqual(f.original);
   expect(f.updates).toHaveLength(2);
+  expect(await teamUninstallBlock(f.root)).toBeUndefined();
+});
+
+scenario("hooks join the person's own in hooks.json, so Codex reads one hook file", async f => {
+  const separate = join(f.folder, "hooks.json");
+  const theirs = { description: "kept", hooks: { SessionStart: [...f.config.hooks.SessionStart, { matcher: "x" },
+    { hooks: [{ type: "mcp_tool", server: "theirs", tool: "note", input: { ratio: 0.5 } }] }] } };
+  delete f.config.hooks.SessionStart;
+  delete f.original.hooks.SessionStart;
+  writeFileSync(separate, JSON.stringify(theirs), { mode: 0o640 });
+  const read = () => JSON.parse(readFileSync(separate, "utf8"));
+  // A hooks.json Codex loads nothing from is no place for routr's hooks: they go to config.toml, as with no such file.
+  f.loads.json = false;
+  expect((await f.run("enable")).ok).toBe(true);
+  expect(read()).toEqual(theirs);
+  expect(f.config.hooks.SessionStart).toHaveLength(1);
+  expect(f.config.hooks.SessionStart[0].hooks[0].command).toContain("team codex-hook");
+  expect((await f.run("disable")).ok).toBe(true);
+  expect(f.config).toEqual(f.original);
+  f.updates.length = 0;
+  f.loads.json = true;
+  expect((await f.run("enable")).text).toContain("/hooks");
+  expect(f.updates[0].edits.map(e => e.keyPath)).toEqual(["mcp_servers.routr"]);
+  expect(f.config.hooks).toEqual(f.original.hooks);
+  expect(read().hooks.SessionStart).toEqual([...theirs.hooks.SessionStart, { hooks: [{ type: "command", command: codexHookCommand(f.binary, process.platform === "win32"), timeout: 5 }] }]);
+  expect(Object.keys(read().hooks)).toEqual(["SessionStart", "UserPromptSubmit", "PreToolUse", "SessionEnd"]);
+  if (process.platform !== "win32") expect(statSync(separate).mode & 0o777).toBe(0o640);
+  // A hook the person adds to config.toml later moves nothing: the receipt says where routr's are.
+  f.config.hooks.Stop = [theirs.hooks.SessionStart[0]];
+  expect((await f.run("status")).ok).toBe(true);
+  expect((await f.run("disable")).ok).toBe(true);
+  expect(read()).toEqual(theirs);
+  delete f.config.hooks.Stop;
+  expect(f.config).toEqual(f.original);
   expect(await teamUninstallBlock(f.root)).toBeUndefined();
 });
 

@@ -16,6 +16,7 @@ A short history of what changed in each routr release, one line per change. Each
 - Keep a Claude Code lead's address and its workers across `/clear`, and tell a resumed session how to check existing work and join afresh. (#338, #343)
 - Register teams during full setup for enabled, signed-in default Claude Code and Codex accounts, and remember when you turn them off. `routr setup --no-teams` skips it for one run, and the review can skip teams without cancelling other changes. (#339, #343)
 - See and change local teams for each signed-in lead harness in `routr setup`. (#368)
+- Add routr's Codex team hooks to your `hooks.json` when your Codex hooks are only there, instead of always to `config.toml`, which made Codex warn about hooks in two files. `routr setup` lists Local teams in its menu only when there is a harness to choose for. (#369)
 - Add `routr team status`, `enable` and `disable`, for both harnesses at once with a line for each, or for the one you name, and `routr team exclude` and `include` for one Git project. Uninstall refuses while a registration is recorded. (#329, #337, #361)
 - Protect harness settings while registering and removing: only entries routr added are removed, a renamed server stops removal instead of being guessed at, and group-writable Unix settings you own are accepted. (#337, #340, #343)
 - Give new workers `ROUTR_WORKER=1`, their name and their record id in their environment, shown in launch's `start.env`. Codex workers in a herdr pane now start with `--no-daemon`. (#325, #357)
