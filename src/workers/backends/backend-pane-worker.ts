@@ -46,7 +46,7 @@ type Here = Worker & { record: PaneRecord; session?: string | null; withWorktree
 type Options = Partial<Context>;
 type Read = { run?: typeof runHerdr; ran?: string[]; env?: NodeJS.ProcessEnv; ms?: number };
 type Seen = ({ state: "unknown"; why: string; pane?: string; elsewhere?: boolean } | { state: "gone" } | { state: "finished"; pane: string }
-  | { state: "in_pane"; pane: string; status: string; seq: number | null }) & { pane?: string; seq?: number | null; status?: string; elsewhere?: boolean; why?: string };
+  | { state: "in_pane"; pane: string; status: string; seq: number | null; named: string | null }) & { pane?: string; seq?: number | null; status?: string; named?: string | null; elsewhere?: boolean; why?: string };
 type Turns = { turns: number; owed: boolean; sent: boolean; seq: number | null; startup?: boolean; uncertain?: boolean; outsideTurns?: number[] };
 type Prior = Pick<PaneRecord, 'name' | 'kind' | 'cwd' | 'pane' | 'pane_terminal' | 'worktree' | 'pane_session' | 'herdr_socket'> & { pane_opened?: boolean };
 type Claim = { prior: (Stored & Prior) | null; left?: string; unnamed?: boolean; unstarted?: boolean } & ({ dir: string; token: string } | { dir: null; token: null });
@@ -140,7 +140,7 @@ async function observePane(w: Prior, { run, env = process.env, ms = 5000, ran }:
   if (agent && agent.terminal_id !== w.pane_terminal) return { state: "unknown", why: `pane ${pane} changed hands while routr looked for ${w.name}: look again` };
   if (!agent) return { state: "finished", pane };
   if (agent.agent !== w.kind) return { state: "unknown", pane, why: `pane ${pane} now runs ${agent.agent}, not ${w.name}'s ${label(w)}` };
-  return { state: "in_pane", pane, status: agent.agent_status ?? "unknown", seq: agent.state_change_seq ?? null };
+  return { state: "in_pane", pane, status: agent.agent_status ?? "unknown", seq: agent.state_change_seq ?? null, named: agent.name ?? null };
 }
 const seeing = (me: Here, ctx: Options, more: Read = {}) => observePane(me.record, { run: ctx.herdr, env: ctx.env, ...more });
 
@@ -400,12 +400,13 @@ export async function claimPaneName(o: LaunchArgs, { run, env = process.env, ran
     return store.read(o.name).worker?.id === w.id && turns.startup && untasked(turns) && after.state === "in_pane" && after.pane === seen.pane && after.seq === seen.seq && (after.status === "blocked" || still(after.status));
   };
   const quiet = seen.state === "finished" || seen.state === "gone" || (seen.state === "in_pane" && !since && (still(seen.status) || (stopped && seen.status === "blocked" && await answered())));
-  if (t.startup && untasked(t) && quiet && realOr(w.cwd) === realOr(cwd)) {
-    // herdr gives a name to one agent at a time: while the earlier harness sits in its pane, the start of this
-    // launch's under the same name is refused (herdr 0.9.5, `agent_name_taken`, 2026-12-30). The name is taken off
-    // that agent, which changes nothing else of it: routr follows a worker by its terminal, and the pane stays for the
-    // lead to close. Where herdr refuses that, the start answers for it.
-    const unnamed = seen.state === "in_pane" && (await call(run, ["agent", "rename", seen.pane!, "--clear"], 5000, ran)).ok;
+  // Not with a `--pane` of the lead's (the worker's own was answered above), nor while a message to it may be on its way.
+  if (!o.pane && t.startup && untasked(t) && !t.uncertain && quiet && realOr(w.cwd) === realOr(cwd)) {
+    // herdr gives a name to one agent at a time: while the earlier harness sits in its pane under this name, the
+    // start of this launch's is refused (herdr 0.9.5, `agent_name_taken`, 2026-12-30). The name is taken off that
+    // agent, which changes nothing else of it: routr follows a worker by its terminal, and the pane stays for the
+    // lead to close. An agent that has another name by now keeps it. Where herdr refuses, the start answers for it.
+    const unnamed = seen.state === "in_pane" && seen.named === o.name && (await call(run, ["agent", "rename", seen.pane!, "--clear"], 5000, ran)).ok;
     return { prior: w, dir: null, token: null, left: seen.pane, ...(unnamed ? { unnamed } : {}) };
   }
   if (seen.state === "in_pane") throw taken(`runs in pane ${seen.pane}; wait for it (routr wait --name ${o.name}), then finish it with routr cleanup --worker ${o.name}`);

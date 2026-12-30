@@ -766,8 +766,8 @@ harnesses only Claude Code was run through all of these commands in a pane. What
   was submitted, and that has been sent nothing since, also gives its name to a fresh launch into the same folder
   while its harness sits idle or has ended, or its pane is gone (launch's own next step where the pane cannot be reused): the new record
   keeps the worktree, and launch says the earlier pane is left for you to close. Where that harness still sits in
-  it, launch takes the worker's name off that agent in herdr, which gives a name to one agent at a time, and changes
-  nothing else of it.
+  it under the worker's name, launch asks herdr to take the name off that agent, since herdr gives a name to one
+  agent at a time, and changes nothing else of it. Launch says when herdr did.
 - **A wait with no names** watches a pane worker only from the herdr session it runs in, and, run from a pane, only
   the workers launched from that pane: a launch from a pane saves the pane's id and 12 hex characters of a hash of its
   session's socket path in the worker's record, as the place it was run from. Every other worker is named and

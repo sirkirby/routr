@@ -814,7 +814,7 @@ routr follows a pane worker by two values in herdr's own answers, and by herdr's
   `agent_name_taken`, naming the first pane. After `agent rename <pane> --clear` on the first, or after its pane was
   closed, the same start succeeded; the agent whose name was cleared stayed listed with no name and answered
   `agent get` by its pane. So a launch that takes over the name of a worker stopped at a startup question clears the
-  name of the agent in that worker's pane first. Found when a Codex lead followed launch's own next step after Claude
+  name of the agent in that worker's pane first, when `agent get` for the pane names it so (`name`, null once cleared). Found when a Codex lead followed launch's own next step after Claude
   Code's folder question and herdr refused the start.
   With that change, in the same session the same day: the second launch cleared the name, started Claude Code in a
   new pane and handed over the task, and cleanup removed the worktree and closed its workspace, the first pane with
