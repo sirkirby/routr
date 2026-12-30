@@ -5,7 +5,7 @@ import { doNext } from "../cli/next.ts";
 import { HARNESSES, KINDS } from "../harnesses/harnesses.ts";
 import { sessionId } from "../observability/trace-context.ts";
 import type { Step } from "../cli/next.ts";
-import { terminalId } from "./herdr-ids.ts";
+import { agentName, terminalId } from "./herdr-ids.ts";
 import { fields } from "./fields.ts";
 const registry: Record<string, { label: string; herdrAlso?: string[] }> = HARNESSES;
 const kindOf = (name: unknown) => typeof name === "string"
@@ -18,7 +18,7 @@ const absolutePath = (s: unknown): s is string => typeof s === "string" && s.len
 const folder = (s: unknown): s is string => absolutePath(s) && s.length <= 512;
 export const herdrId = (s: unknown): s is string => typeof s === "string" && s.length > 0;
 const id = herdrId;
-const knownErrors = new Set(["timeout", "agent_not_running", "agent_not_found", "agent_not_ready", "agent_prompt_stalled", "server_not_running", "agent_blocked", "pane_not_found"]);
+const knownErrors = new Set(["timeout", "agent_not_running", "agent_not_found", "agent_not_ready", "agent_prompt_stalled", "server_not_running", "agent_blocked", "pane_not_found", "agent_launch_pending"]);
 export function processFailure(tool: "git" | "herdr", args: string[], code: string, missing = false) {
   const command = args.slice(0, 2).join(" ");
   const call = `${tool} ${command}`;
@@ -74,7 +74,7 @@ export function herdrResult(args: string[], r: HerdrResponse | null): HerdrResul
     data = { result: { agent: g == null ? null : { agent: kindOf(g.agent),
       agent_status: agentState(g.agent_status), ...(typeof g.interactive_ready === "boolean" ? { interactive_ready: g.interactive_ready } : {}),
       // What a pane worker is followed by: the terminal in that pane, and herdr's count of its state changes.
-      ...(terminalId(g.terminal_id) ? { terminal_id: g.terminal_id } : {}), ...(typeof g.state_change_seq === "number" && Number.isSafeInteger(g.state_change_seq) && g.state_change_seq >= 0 ? { state_change_seq: g.state_change_seq } : {}),
+      ...(terminalId(g.terminal_id) ? { terminal_id: g.terminal_id } : {}), ...(agentName(g.name) ? { name: g.name } : {}), ...(typeof g.state_change_seq === "number" && Number.isSafeInteger(g.state_change_seq) && g.state_change_seq >= 0 ? { state_change_seq: g.state_change_seq } : {}),
       ...(folder(g.foreground_cwd ?? g.cwd) ? { cwd: g.foreground_cwd ?? g.cwd, foreground_cwd: g.foreground_cwd ?? g.cwd } : {}) } } };
   } else if (key === "agent explain") {
     const x = result ?? data;
@@ -176,5 +176,5 @@ export const agentOf = (data: unknown) => {
   if (value == null) return null;
   const a = fields(value);
   return { agent: textOf(a.agent), agent_status: textOf(a.agent_status) ?? "unknown", interactive_ready: a.interactive_ready,
-    state_change_seq: typeof a.state_change_seq === "number" ? a.state_change_seq : null, cwd: textOf(a.foreground_cwd ?? a.cwd), terminal_id: textOf(a.terminal_id) };
+    state_change_seq: typeof a.state_change_seq === "number" ? a.state_change_seq : null, cwd: textOf(a.foreground_cwd ?? a.cwd), terminal_id: textOf(a.terminal_id), name: textOf(a.name) };
 };

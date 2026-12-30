@@ -46,10 +46,10 @@ type Here = Worker & { record: PaneRecord; session?: string | null; withWorktree
 type Options = Partial<Context>;
 type Read = { run?: typeof runHerdr; ran?: string[]; env?: NodeJS.ProcessEnv; ms?: number };
 type Seen = ({ state: "unknown"; why: string; pane?: string; elsewhere?: boolean } | { state: "gone" } | { state: "finished"; pane: string }
-  | { state: "in_pane"; pane: string; status: string; seq: number | null }) & { pane?: string; seq?: number | null; status?: string; elsewhere?: boolean; why?: string };
+  | { state: "in_pane"; pane: string; status: string; seq: number | null; named: string | null }) & { pane?: string; seq?: number | null; status?: string; named?: string | null; elsewhere?: boolean; why?: string };
 type Turns = { turns: number; owed: boolean; sent: boolean; seq: number | null; startup?: boolean; uncertain?: boolean; outsideTurns?: number[] };
 type Prior = Pick<PaneRecord, 'name' | 'kind' | 'cwd' | 'pane' | 'pane_terminal' | 'worktree' | 'pane_session' | 'herdr_socket'> & { pane_opened?: boolean };
-type Claim = { prior: (Stored & Prior) | null; left?: string; unstarted?: boolean } & ({ dir: string; token: string } | { dir: null; token: null });
+type Claim = { prior: (Stored & Prior) | null; left?: string; unnamed?: boolean; unstarted?: boolean } & ({ dir: string; token: string } | { dir: null; token: null });
 type Reply = Awaited<ReturnType<typeof callHerdr>>;
 const list = (value: unknown) => Array.isArray(value) ? value.map(fields) : [];
 const MESSAGE_MAX = 30000;
@@ -140,7 +140,7 @@ async function observePane(w: Prior, { run, env = process.env, ms = 5000, ran }:
   if (agent && agent.terminal_id !== w.pane_terminal) return { state: "unknown", why: `pane ${pane} changed hands while routr looked for ${w.name}: look again` };
   if (!agent) return { state: "finished", pane };
   if (agent.agent !== w.kind) return { state: "unknown", pane, why: `pane ${pane} now runs ${agent.agent}, not ${w.name}'s ${label(w)}` };
-  return { state: "in_pane", pane, status: agent.agent_status ?? "unknown", seq: agent.state_change_seq ?? null };
+  return { state: "in_pane", pane, status: agent.agent_status ?? "unknown", seq: agent.state_change_seq ?? null, named: agent.name ?? null };
 }
 const seeing = (me: Here, ctx: Options, more: Read = {}) => observePane(me.record, { run: ctx.herdr, env: ctx.env, ...more });
 
@@ -183,7 +183,10 @@ async function startPane(o: LaunchArgs, out: LaunchResult, { id, args, ledger, a
     try {
       const retryArgs = ledger ? args.map((arg, i) => (args[i - 1] === "--ledger" ? ledger! : arg)) : args;
       outcome = await launchPane(retryArgs, o, out, { id, run, sleep, now, env, ready, settings, prompt, p, planFor, checkListed,
-        claim: async () => { claimed = await claimPaneName(o, { run, env, ran: out.ran, cwd: out.cwd }); },
+        claim: async () => {
+          claimed = await claimPaneName(o, { run, env, ran: out.ran, cwd: out.cwd, sleep, now });
+          if (claimed.unnamed) out.steps.push({ step: "earlier_pane", ok: true, detail: `Took the name ${o.name} off the agent in pane ${claimed.left}, where the earlier launch stopped before it had a task: herdr gives a name to one agent` });
+        },
         paned: async (pane: string, adoptedTerminal: string | null, adopted: boolean) => {
           terminal = await paneTerminal(pane, { run, ran: out.ran });
           // The agent launch judged fit to adopt is the one in that pane now, or nothing is sent.
@@ -369,7 +372,7 @@ export async function retirePane(store: ReturnType<typeof recordStore>, prior: S
 // then it is removed here, under its lock; or this launch is for the very pane it runs in (`--pane`, finishing a
 // launch that stopped at a question), and then it stays until this launch's record replaces it. Answers
 // `{ prior, dir, token }`: the record that gave way, and the folder taken when one was.
-export async function claimPaneName(o: LaunchArgs, { run, env = process.env, ran, cwd }: Read & {cwd: string}): Promise<Claim> {
+export async function claimPaneName(o: LaunchArgs, { run, env = process.env, ran, cwd, sleep, now }: Read & { cwd: string; sleep?: (ms: number) => Promise<unknown>; now?: () => number }): Promise<Claim> {
   const store = recordStore(), found = store.read(o.name), taken = (why: string) => new Error(`a worker named ${o.name} ${why}, or choose another --name`);
   const exists = taken(`exists; finish it with routr cleanup --worker ${o.name}`);
   const take = (prior: Claim['prior']) => { try { return { prior, ...reserve(o.name) }; } catch (e) { if (fields(e).code === "EEXIST") throw exists; throw e; } };
@@ -390,14 +393,35 @@ export async function claimPaneName(o: LaunchArgs, { run, env = process.env, ran
   // it does for a rerun into that pane. That reading names a pane and takes time, so the worker is looked at again after
   // it: the same record, still with no task, in the same pane, its state not moved on.
   const stopped = t.startup && untasked(t) && !since, still = (s: unknown) => typeof s === 'string' && ["idle", "done"].includes(s);
+  // `latest`: the last look at the pane, which is the one acted on.
+  let latest = seen;
   const answered = async () => {
     const x = await call(run, ["agent", "explain", seen.pane!, "--json"], 2000, ran);
     if (!x.ok || !still(fields(x.data).state)) return false;
     const after = await observePane(w, { run, env, ran }), turns = turnsOf(store.runDir(o.name));
-    return store.read(o.name).worker?.id === w.id && turns.startup && untasked(turns) && after.state === "in_pane" && after.pane === seen.pane && after.seq === seen.seq && (after.status === "blocked" || still(after.status));
+    latest = after;
+    return store.read(o.name).worker?.id === w.id && turns.startup && untasked(turns) && !turns.uncertain && after.state === "in_pane" && after.pane === seen.pane && after.seq === seen.seq && (after.status === "blocked" || still(after.status));
   };
   const quiet = seen.state === "finished" || seen.state === "gone" || (seen.state === "in_pane" && !since && (still(seen.status) || (stopped && seen.status === "blocked" && await answered())));
-  if (t.startup && untasked(t) && quiet && realOr(w.cwd) === realOr(cwd)) return { prior: w, dir: null, token: null, left: seen.pane };
+  // Not with a `--pane` of the lead's (the worker's own was answered above), nor while a message to it may be on its way.
+  if (!o.pane && t.startup && untasked(t) && !t.uncertain && quiet && realOr(w.cwd) === realOr(cwd)) {
+    // herdr gives a name to one agent at a time: while the earlier harness sits in its pane under this name, the
+    // start of this launch's is refused (herdr 0.9.5, `agent_name_taken`, 2026-12-30). The name is taken off that
+    // agent, which changes nothing else of it: routr follows a worker by its terminal, and the pane stays for the
+    // lead to close. An agent that has another name by now keeps it. Where herdr refuses, the start answers for it.
+    // For a second or so after a startup question is answered herdr still calls the start pending and changes no
+    // name (`agent_launch_pending`, measured the same day): asked again half a second apart while six seconds have
+    // not passed, each time after another look at the pane.
+    let unnamed = false;
+    const until = now && sleep ? now() + 6000 : 0, mine = (s: Seen) => s.state === "in_pane" && s.pane === latest.pane && s.named === o.name;
+    for (let look = latest, first = true; mine(look) && (first || (now && now() < until)); look = await observePane(w, { run, env, ms: 2000 }), first = false) {
+      const r = await call(run, ["agent", "rename", look.pane!, "--clear"], 2000, first ? ran : undefined);
+      unnamed = r.ok;
+      if (r.ok || r.data?.error?.code !== "agent_launch_pending" || !now || !sleep) break;
+      await sleep(500);
+    }
+    return { prior: w, dir: null, token: null, left: seen.pane, ...(unnamed ? { unnamed } : {}) };
+  }
   if (seen.state === "in_pane") throw taken(`runs in pane ${seen.pane}; wait for it (routr wait --name ${o.name}), then finish it with routr cleanup --worker ${o.name}`);
   if (seen.state !== "gone" && seen.state !== "finished") throw taken(`exists and cannot be seen from here (${seen.why}); finish it from where it runs`);
   // Ended, with the worktree launch made for it still there: its record is what names that worktree, so it is

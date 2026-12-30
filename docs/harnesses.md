@@ -809,6 +809,20 @@ routr follows a pane worker by two values in herdr's own answers, and by herdr's
   `w1:p2` was closed, the next two panes were `w1:p3` and `w1:p4`. Across a restart of that server it is not measured.
   The same for a terminal of herdr-core: on hc 0.1.23, addresses went on counting up (`t155` to `t159`) after
   earlier ones were removed, in one run of the core; across a restart of the core it is not measured.
+- An agent's name is one agent's at a time. Measured 2026-12-30 on herdr 0.9.5, macOS, in a session of its own:
+  with a Claude Code agent idle under a name in one pane, `agent start` under that name in a second pane answered
+  `agent_name_taken`, naming the first pane. After `agent rename <pane> --clear` on the first, or after its pane was
+  closed, the same start succeeded; the agent whose name was cleared stayed listed with no name and answered
+  `agent get` by its pane. So a launch that takes over the name of a worker stopped at a startup question clears the
+  name of the agent in that worker's pane first, when `agent get` for the pane names it so (`name`, null once cleared). Found when a Codex lead followed launch's own next step after Claude
+  Code's folder question and herdr refused the start.
+  For about a second after the folder question was answered, while herdr's state for the agent still said blocked,
+  the rename answered `agent_launch_pending` ("agent name cannot change while startup is pending"); a second later,
+  with the state idle, it succeeded. On that answer launch asks again half a second apart while six seconds have
+  not passed, after another look at the pane each time.
+  With that change, in the same session the same day, twice (once launching again at once after the answer, once six
+  seconds later): the second launch cleared the name, started Claude Code in a new pane and handed over the task,
+  and cleanup removed the worktree and closed its workspace, the first pane with it.
 - `state_change_seq`, in `agent get`: herdr keeps one counter for a session, and each time an agent's state changes
   (`idle`, `working`, `blocked`, or none it knows) it adds one and stamps the terminal with the new value. `done` is
   `idle` the person has not looked at yet: looking at a pane changes no state and moves no number. herdr's own
