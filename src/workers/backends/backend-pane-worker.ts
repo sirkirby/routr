@@ -393,11 +393,14 @@ export async function claimPaneName(o: LaunchArgs, { run, env = process.env, ran
   // it does for a rerun into that pane. That reading names a pane and takes time, so the worker is looked at again after
   // it: the same record, still with no task, in the same pane, its state not moved on.
   const stopped = t.startup && untasked(t) && !since, still = (s: unknown) => typeof s === 'string' && ["idle", "done"].includes(s);
+  // `latest`: the last look at the pane, which is the one acted on.
+  let latest = seen;
   const answered = async () => {
     const x = await call(run, ["agent", "explain", seen.pane!, "--json"], 2000, ran);
     if (!x.ok || !still(fields(x.data).state)) return false;
     const after = await observePane(w, { run, env, ran }), turns = turnsOf(store.runDir(o.name));
-    return store.read(o.name).worker?.id === w.id && turns.startup && untasked(turns) && after.state === "in_pane" && after.pane === seen.pane && after.seq === seen.seq && (after.status === "blocked" || still(after.status));
+    latest = after;
+    return store.read(o.name).worker?.id === w.id && turns.startup && untasked(turns) && !turns.uncertain && after.state === "in_pane" && after.pane === seen.pane && after.seq === seen.seq && (after.status === "blocked" || still(after.status));
   };
   const quiet = seen.state === "finished" || seen.state === "gone" || (seen.state === "in_pane" && !since && (still(seen.status) || (stopped && seen.status === "blocked" && await answered())));
   // Not with a `--pane` of the lead's (the worker's own was answered above), nor while a message to it may be on its way.
@@ -406,7 +409,7 @@ export async function claimPaneName(o: LaunchArgs, { run, env = process.env, ran
     // start of this launch's is refused (herdr 0.9.5, `agent_name_taken`, 2026-12-30). The name is taken off that
     // agent, which changes nothing else of it: routr follows a worker by its terminal, and the pane stays for the
     // lead to close. An agent that has another name by now keeps it. Where herdr refuses, the start answers for it.
-    const unnamed = seen.state === "in_pane" && seen.named === o.name && (await call(run, ["agent", "rename", seen.pane!, "--clear"], 5000, ran)).ok;
+    const unnamed = latest.state === "in_pane" && latest.named === o.name && (await call(run, ["agent", "rename", latest.pane, "--clear"], 5000, ran)).ok;
     return { prior: w, dir: null, token: null, left: seen.pane, ...(unnamed ? { unnamed } : {}) };
   }
   if (seen.state === "in_pane") throw taken(`runs in pane ${seen.pane}; wait for it (routr wait --name ${o.name}), then finish it with routr cleanup --worker ${o.name}`);
