@@ -236,6 +236,7 @@ teamSetup("installed setup fills local team registrations only for selected sign
     expect((await run(["--yes"], options)).skipped.join(" ")).toContain("~/.local");
     expect((await run([], { ...options, answers: ["8"] })).ok).toBe(true);
     expect(said.join(" ")).toContain("~/.local");
+    expect(reviewed(said)).toMatch(/Local teams +Codex needs attention/);
     expect(calls).toEqual([]);
   }
   const skipped = await run([], { ...rerun, answers: ["9"] });
