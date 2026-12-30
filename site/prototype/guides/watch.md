@@ -1,6 +1,6 @@
 # Follow the work
 
-Where the lead runs determines where workers open. Local teams work with or without Herdr.
+Where the lead runs determines where workers open. The [local teams preview](teams.md) covers both Herdr and headless workers.
 
 ## In a terminal
 

@@ -1,16 +1,14 @@
 # Quickstart
 
-Give a coding agent a task, follow its workers, then ask it to show you the result. You can do all three in an ordinary terminal.
+This walkthrough previews local teams. The [installer](install.md) downloads the stable release. Check [release notes](../../../CHANGELOG.md) for the workflow your version supports.
 
 ## 1. Install routr
 
-Start with at least one supported CLI installed and signed in. Use the [install guide](install.md) for macOS, Linux or Windows. If you already have routr, check your setup.
+Start with at least one supported coding CLI installed and signed in. Follow the [install guide](install.md) for macOS, Linux or Windows. Check the installation in your terminal.
 
 ```sh
 routr doctor
 ```
-
-For this walkthrough, use Claude Code or Codex as your lead. You can use other harnesses for orchestration, but these two can also lead a local team.
 
 ## 2. Choose your settings
 
@@ -20,24 +18,24 @@ routr setup
 
 The interactive installer opens this for you. Choose a decision model, your subscriptions and the quota you want to keep for yourself. The default, TypeSafe’s Jev, needs a TypeSafe key. You can run Clef Flash locally with Ollama. See [decision models](../../../docs/setup.md#2-decision-models).
 
-> First and full setup can add user hooks and a routr MCP server for enabled, signed-in default Claude Code and Codex accounts. Review the proposed changes before saving. **Skip teams this time** defers registration. A key you enter is saved immediately, even if you cancel later.
+Review the changes before saving. A key you enter is saved immediately, even if you cancel later.
 
 ## 3. Give the lead a plan
 
-Open a fresh session in a Git project. In Codex, review the four routr hooks in `/hooks`, decide whether to trust them and start fresh after setup. Start with a task you can check. For example, in a project with an export job, ask in plain language.
+Start or resume a session in a Git project. Claude Code and Codex are recommended, and any supported harness can lead. Give it a small task you can check. Real workers use your subscriptions.
 
 ```
-Use routr to investigate the nightly export timeout. Have one worker trace the failure and another check test coverage. Report the evidence before changing anything.
+You are the orchestrator. Investigate the nightly export timeout. Have one worker trace the failure and another check test coverage. Report the evidence before changing anything.
 ```
 
-You can also put your plan after `/routr-orchestrate` or, in Codex, `$routr-orchestrate`. Real workers use the subscriptions you selected.
+The lead asks routr to size the work and rank eligible accounts. It can accept the suggestion or change the work level, model or effort. [How local teams work](teams.md).
 
 ## 4. Follow the work
 
-In a second terminal, in the same project, run the following command.
+In a second terminal in the same project, run the following command.
 
 ```sh
 routr top
 ```
 
-Watch which accounts get work. Your lead can answer questions from [team workers](teams.md), verify the findings and record what happened. Ask for the failing case and the checks that reproduced it.
+Watch which accounts get work. Ask your lead to show you the failing case and the checks that reproduced it. If the requirements change, [steer the workers and check their replies](review.md).

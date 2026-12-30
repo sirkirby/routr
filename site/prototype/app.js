@@ -105,7 +105,7 @@ ${port(76,176,'claude','Claude Code')}${port(463,93,'codex','Codex')}${port(463,
 </g>
 <g class="bubble" transform="translate(371 137)"><rect x="-18" y="-15" width="36" height="30" rx="10" fill="#ffc398"/><path d="M4 10v11l10-9" fill="#ffc398"/><text y="7" fill="#271413" font-size="20" font-weight="800">?</text></g>
 </g></svg>`}
-const badge=`<a class="badge" href="#teams"><b>${icon('branch',14)}</b> Explore local teams ${icon('arrow',15)}</a>`;
+const badge=`<a class="badge" href="#teams"><b>${icon('branch',14)}</b> Preview local teams ${icon('arrow',15)}</a>`;
 const calls=`<div class="calls"><a class="cta" href="#install">${icon('down')} Install routr</a><a class="secondary" href="#docs/start">${icon('book')} Read the docs</a></div><div class="os">macOS <b>·</b> Linux <b>·</b> Windows</div>`;
 const demo=()=>`<div class="demo"><div class="board">${circuit()}</div><div class="playback"><div class="track">${steps.map(([s],i)=>`<button data-step="${i}">${s}</button>`).join('')}<button id="play"></button></div><div class="caption"></div></div></div>`;
 const aCopy=`<div class="leadcopy">${badge}<h1>One lead agent.<br><em>Every subscription.</em></h1><p>Give your coding agent a plan. routr helps it choose the right account for each task, steer workers as they go and verify the result.</p>${calls}</div>`;
@@ -150,9 +150,6 @@ function modelChoices(id){
 }
 const order=Object.keys(examples);
 const workers=[...registry].sort((a,b)=>(order.indexOf(a.id)+1||99)-(order.indexOf(b.id)+1||99));
-const leads=registry.filter(h=>h.lead);
-const labels=list=>new Intl.ListFormat('en').format(list.map(h=>h.label));
-$('#leadNames').textContent=labels(leads);
 function sampleAccounts(){
  return workers.flatMap(h=>{
   const {room,max,models}=examples[h.id]??{room:[33],max:1,models:Array(3).fill('Lead chooses')};
@@ -273,17 +270,14 @@ $('#configure').onclick=()=>{
 $('#dismiss').onclick=()=>sample.close();
 $('#defaults').onclick=()=>{draft=sampleAccounts();editSample()};
 $('#preferences').onsubmit=e=>{e.preventDefault();accounts=draft;sample.close();refreshRoute()};
-// Illustrate the same exchanges with different participants. Only registered lead harnesses can occupy a lead slot.
-const teams=workers.filter(w=>!w.lead).concat(workers.filter(w=>w.lead)).map((worker,i,list)=>{
- const peer=list[(i+1)%list.length];
- const eligible=leads.filter(l=>l!==worker);
- return {lead:eligible[i%eligible.length]??leads[0],worker,peer};
-});
+// Rotate roles through the registry so every harness can lead, work or pair with a peer.
+const teams=workers.map((worker,i,list)=>({
+ lead:list[(i+1)%list.length],worker,peer:list[(i+2)%list.length]
+}));
 const teamExample=$('#examples');
 let channel=0;
 // The diagram places people by role. The moving strokes follow the direction of the exchange.
 function diagram(i,{worker,peer,lead}){
- const other=leads.find(l=>l!==lead);
  const at=(x,y)=>`style="left:${x}%;top:${y}%"`;
  const node=(h,name,x,y,primary=false)=>`<div class="actor ${primary?'primary':''}" ${at(x,y)}>
  <b>${h?logo(h.id,26):icon('terminal',21)}</b>
@@ -308,7 +302,7 @@ function diagram(i,{worker,peer,lead}){
  if(i===2)return grid(
   wire('M138 119H462')+arrow(328,119)+wire('M462 143H138','return')+arrow(272,143,180,'return'),
   `<div class="territory">${icon('branch',14)} export-fix</div><div class="territory second">${icon('branch',14)} api-cleanup</div>`+
-  node(lead,'Lead',23,38,true)+node(other,'Lead',77,38,true)+
+  node(lead,'Lead',23,38,true)+node(worker,'Lead',77,38,true)+
   label(23,73,'Question','I’m editing the retry loop. Are you?')+label(77,73,'Reply','Just the caller. The loop is yours.','return'));
  return grid(wire('M300 80V111Q300 127 284 127H162Q146 127 146 143V192')+
   wire('M454 192V143Q454 127 438 127H316Q300 127 300 111V80','return')+arrow(146,149,90)+arrow(454,143,-90,'return'),
@@ -317,10 +311,10 @@ function diagram(i,{worker,peer,lead}){
   label(25,82,'Task','Find the reset in the retry loop.')+label(75,82,'Finding','Reconnecting resets the timer.','return'));
 }
 const modes=[
- ['Worker and lead','Ask a question and get a decision.','message','A worker asks with <code>routr ask</code>. The question wakes the lead’s <code>routr wait</code> so the lead can read it and reply.'],
+ ['Worker and lead','Ask a question and get a decision.','message','The worker spots an ambiguity and asks before it edits the retry loop. The lead can answer while the task is still running.'],
  ['Two workers','Pass a finding directly to a peer.','branch','The lead allows this pair to exchange notes and can inspect the conversation. Decisions still go to the lead.'],
- ['Two leads','Coordinate across worktrees.','message','Leads can coordinate across worktrees in the same local Git project. An idle lead sees a notice at its next prompt.'],
- ['Native subagents','Delegate inside one harness.','terminal','Where supported, the parent can spawn subagents inside its own harness. They share its place on the team. <a href="#docs/agents">Harness support →</a>']
+ ['Two leads','Coordinate across worktrees.','message','Two leads in linked worktrees can find each other and agree on who edits which file. Neither reports to the other.'],
+ ['Native subagents','Delegate inside one harness.','terminal','Where supported, the parent can spawn subagents inside its own harness. The parent checks their findings. <a href="#docs/agents">Harness support →</a>']
 ];
 $('#channels').innerHTML=modes.map(([name,desc,symbol])=>`<button aria-controls="chat">${icon(symbol,21)}<span><strong>${name}</strong><small>${desc}</small></span>${icon('arrow')}</button>`).join('');
 function chat(i){
@@ -328,9 +322,11 @@ function chat(i){
  const value=teamExample.value||'0';
  press($$('#channels button'),i);
  $('#chat').innerHTML=diagram(i,teams[+value])+`<div class="explain">${modes[i][3]}</div>`;
- $('.chatselect label').textContent=['Worker harness','Worker pair','Linked worktrees','Parent harness'][i];
- teamExample.hidden=i===2;
- teamExample.innerHTML=teams.map(({worker,peer},j)=>`<option value="${j}">${worker.label}${i===1?' + '+peer.label:''}</option>`).join('');
+ $('.chatselect label').textContent=['Lead → worker','Worker pair','Lead pair','Parent harness'][i];
+ teamExample.innerHTML=teams.map(({lead,worker,peer},j)=>{
+  const names=[lead.label+' → '+worker.label,worker.label+' + '+peer.label,lead.label+' + '+worker.label,worker.label];
+  return `<option value="${j}">${names[i]}</option>`;
+ }).join('');
  teamExample.value=value;
 }
 $$('#channels button').forEach((b,j)=>b.onclick=()=>chat(j));
@@ -354,10 +350,10 @@ const steering=[
  [2750,2,'Writing','› Simulating a slow first attempt…'],
  [3700,0,'Inspecting','● Bash(git diff -- export.ts)','  ⎿  The patch still allows 30s.'],
  [5350,0,'Sending','● I’ll check that both workers saw the change.'],
- [6700,0,'Sending','› routr · message → fix','  ⎿  Share 20s across retries. Confirm?'],
- [8200,0,'Sending','› routr · message → tests','  ⎿  Cover the 20s boundary. Confirm?'],
- [9200,1,'Reading','› routr mail  ·  read lead request'],
- [9900,2,'Reading','› routr mail  ·  read lead request'],
+ [6700,0,'Sending','› Lead → fix','  ⎿  Share 20s across retries. Confirm?'],
+ [8200,0,'Sending','› Lead → tests','  ⎿  Cover the 20s boundary. Confirm?'],
+ [9200,1,'Reading','› Read the lead’s request'],
+ [9900,2,'Reading','› Read the lead’s request'],
  [10500,1,'Editing','- const deadline = start + 30_000','+ const deadline = start + 20_000'],
  [11600,1,'Replied','✓ Sent reply  ·  One 20s deadline.'],
  [12300,0,'1 of 2 replies','✓ fix   → One 20s deadline.'],
@@ -459,9 +455,9 @@ $$('dialog').forEach(d=>watchDialogs.observe(d,{attributes:true,attributeFilter:
 const commands=['curl -fsSL https://raw.githubusercontent.com/sirkirby/routr/main/install.sh | sh','irm https://raw.githubusercontent.com/sirkirby/routr/main/install.ps1 | iex','routr update'];
 function install(i){
  press($$('.installtabs button'),i);
- const intro=i===2?'Update the binary and skills. Your settings carry over. The updater leaves team registration to you.':'Start with one supported coding CLI installed and signed in. The installer adds the binary and skills, then opens guided setup in an interactive terminal.';
+ const intro=i===2?'Read the release notes before updating. Your settings carry over.':'Start with a supported coding CLI installed and signed in. Run the installer in an interactive terminal for guided setup.';
  $('#installinfo').innerHTML=`<p>${intro}</p><div class="codebox"><code>${commands[i]}</code><button aria-label="Copy command" class="copy">${icon('copy')}</button></div>
- <p>${i===2?'Run <code>routr setup</code>, choose <b>Local teams</b>, review and save.':'First and full setup can add hooks and a user MCP server to enabled, signed-in default Claude Code and Codex accounts. Choose <b>Skip teams this time</b> to defer. Keys are saved when entered.'} In Codex, review <code>/hooks</code> and decide whether to trust the commands. Start fresh sessions.</p>
+ <p>${i===2?'Updates follow your selected release channel.':'The installer downloads the stable release.'} The team workflow shown here is still in development.</p>
  <a class="more" href="#docs/${i===2?'releases':'install'}">${i===2?'Read upgrade notes':'Full installation guide'} ${icon('arrow')}</a>`;
 }
 $$('.installtabs button').forEach((b,i)=>b.onclick=()=>install(i));install(navigator.platform.startsWith('Win')?1:0);
@@ -478,7 +474,7 @@ const searchButton=`<button class="searchbox">${icon('search',17)} Search docs <
 const nav=searchButton+pages.map(p=>`${p.group?'<strong>'+p.group+'</strong>':''}<a href="${link(p)}">${p.label}</a>`).join('');
 $('#sidebar').innerHTML=nav;$('#drawer>div:last-child').innerHTML=nav;
 const historyPage=pages.find(p=>p.id==='releases');
-const latestTag=notes.find(p=>!p.preview);
+const latestTag=notes[0];
 function releaseList(article){
  article.insertAdjacentHTML('beforeend',`<div class="filter">${icon('search')}<input type="search" aria-label="Filter releases" placeholder="Filter by version or title"><small role="status"></small></div><div id="versions"></div>`);
  const field=$('.filter input');
@@ -486,14 +482,14 @@ function releaseList(article){
   const q=field.value.toLowerCase().trim();
   const matches=notes.filter(n=>(n.id+' '+n.title).toLowerCase().includes(q));
   $('.filter small').textContent=matches.length+' of '+notes.length;
-  $('#versions').innerHTML=matches.map(n=>`<a href="${link(n)}"><div><strong>${n.id}</strong>${n.preview?'<span>Preview</span>':n===latestTag?'<span>Latest tagged</span>':''}<small>${n.preview?'Awaiting tag':n.date}</small></div><div>${escape(n.title)}${icon('arrow',17)}</div></a>`).join('')||'<p>No versions match. Try a shorter version number.</p>';
+  $('#versions').innerHTML=matches.map(n=>`<a href="${link(n)}"><div><strong>${n.id}</strong>${n===latestTag?'<span>Latest tagged</span>':''}<small>${n.date}</small></div><div>${escape(n.title)}${icon('arrow',17)}</div></a>`).join('')||'<p>No versions match. Try a shorter version number.</p>';
  }
  field.oninput=filter;filter();
 }
 const source=$('#markdown');
 function openSource(page){
  $('#markdown strong').textContent=page.file;
- $('#markdown pre').textContent=page.md+(page.extra?'\n\n── site/prototype/guides/help.md ──\n\n'+page.extra:'');
+ $('#markdown pre').textContent=page.md;
  source.showModal();$('#markdown pre').scrollTop=0;
 }
 let searchIndex;
@@ -502,14 +498,15 @@ function getIndex(){
  searchIndex=[];
  for(const p of pages){
   const d=document.createElement('div');d.innerHTML=p.html;
-  let chunk={title:p.label,url:link(p),page:p.label,text:''};searchIndex.push(chunk);
+  const section=p.label+' · '+p.edition;
+  let chunk={title:p.label,url:link(p),page:p.edition,text:''};searchIndex.push(chunk);
   for(const el of d.children){
    if(el.matches('h2,h3,h4')&&el.id){
-    chunk={title:el.textContent,url:link(p)+'/'+el.id,page:p.label,text:''};searchIndex.push(chunk);
+    chunk={title:el.textContent,url:link(p)+'/'+el.id,page:section,text:''};searchIndex.push(chunk);
    }else chunk.text+=' '+el.textContent;
   }
  }
- for(const n of notes)searchIndex.push({title:n.id+' · '+n.title,page:'Releases',url:link(n),text:n.preview?'Preview · Awaiting tag':n.date});
+ for(const n of notes)searchIndex.push({title:n.id+' · '+n.title,page:'Releases',url:link(n),text:n.date});
  return searchIndex
 }
 function results(){
@@ -522,7 +519,7 @@ function results(){
  $('#hits').innerHTML='<small>'+(q?'Search results':'Start here')+'</small>'+matches.map(m=>{
  const t=m.text.trim().replace(/\s+/g,' '),i=t.toLowerCase().indexOf(q), j=Math.max(0,i-35);
  return `<a href="${m.url}"><strong>${escape(m.title)}</strong> ${m.page===m.title?'':'<small>'+m.page+'</small>'}<span>${j?'…':''}${escape(t.slice(j,j+118))}${t.length>j+118?'…':''}</span></a>`;
- }).join('')+(matches.length?'':'<p>No matching sections. Try “team status” or “reserve”.</p>');
+ }).join('')+(matches.length?'':'<p>No matching sections. Try “local teams” or “reserve”.</p>');
  $('#hits').scrollTop=0;
 }
 function search(){sample.close();drawer.close();source.close();input.value='';results();finder.showModal();input.focus()}
@@ -551,6 +548,7 @@ function route(){
  const [part='home',id,anchor]=location.hash.slice(1).split('/'), docs=part==='docs';
  document.body.classList.toggle('reading',docs); $('#landing').hidden=docs;$('#docs').hidden=!docs;
  const note=notes.find(n=>n.id===id);
+ if(!note&&/^v\d+\.\d+\.\d+$/.test(id))return location.replace(link(historyPage));
  const tab=note||id==='release'||id==='releases'?'releases':id==='teams'?'teams':'start';
  $$('#nav a').forEach(a=>a.classList.toggle('here',a.hash===(docs?'#docs/'+tab:'#'+part)));
  if(!docs){
@@ -566,6 +564,7 @@ function route(){
  $('.crumb').innerHTML=`<button class="drawerbtn">${icon('menu')} Docs</button><a class="root" href="#docs/start">Docs</a> <span>/</span> ${trail} <span>/</span> ${page.label}<button class="source">${icon('book',15)} View Markdown</button>`;
  $('.source').onclick=()=>openSource(page);
  const article=$('.prose');article.innerHTML=page.html;
+ if(page.edition)article.insertAdjacentHTML('afterbegin',`<div class="edition">${page.edition}</div>`);
  if(page===historyPage)releaseList(article);
  if(page.id==='teams')article.querySelector('p').insertAdjacentHTML('afterend','<a class="more" href="#teams">Try the team examples '+icon('arrow')+'</a>');
  $('#contents').hidden=page===historyPage;

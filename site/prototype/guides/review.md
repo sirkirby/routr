@@ -8,17 +8,19 @@ Suppose you ask for a fix to a nightly export timeout. While the workers investi
 
 > The whole export has 20 seconds, including retries. Pass that limit to the implementer and the test writer. Check that both understood it before accepting the fix.
 
-The lead can inspect progress, send the revised instruction and ask the team workers to confirm. A worker can read a question with `routr mail` and reply with `routr mail --answer` inside its turn. A message reaches the inbox first. It takes an explicit reply to confirm understanding.
+The lead inspects the work in progress and passes the new limit to both workers. The implementer confirms that all retries will share one deadline. The test writer confirms that the test will fail if a retry resets the clock. Those two replies give the lead something concrete to verify.
 
 ## When a change takes effect
 
-A team message and a follow-up are different. A worker sees a question when it checks mail. To prompt a check or pass along a changed requirement, the lead can use `routr send --kind other`. This can start another turn and use subscription capacity. Use `--kind fix` for corrections to work that came back short.
+In the [team preview](teams.md), workers can check for messages and answer during a task. The timing depends on the harness.
+
+For a worker launched with advice, the stable `routr send` command passes along a follow-up or correction. This can start another turn and use subscription capacity. The table describes that command for headless workers.
 
 | Headless worker | What a follow-up does |
 |---|---|
 | Codex | Can steer a running turn directly. |
 | Claude Code | Receives input. The harness decides whether it joins this turn or the next. |
-| Grok Build, Antigravity, Kiro | While busy, queue the follow-up for a later turn. A worker can still check team mail during its current turn. |
+| Grok Build, Antigravity, Kiro | Queue a follow-up for a later turn while busy. |
 
 A delivery receipt alone cannot tell you what the worker understood. If a reply is missing, check the worker’s state before assuming the change took effect. For panes, tabs and headless details see the [send contract](../../../docs/contracts.md#send). Use the [worker views](watch.md) to inspect progress.
 
@@ -32,6 +34,6 @@ For an intermittent export failure, have the lead inspect the change, reproduce 
 
 ## Decide what happens next
 
-The lead can return a correction to the same worker or ask for a fresh independent review. For a blind review, use a new worker with `--isolated` and no reused pane. The lead records the outcome locally and cleans up when the work is safe to remove.
+The lead can return a correction to the same worker or ask for a fresh independent review. The lead records the outcome locally and cleans up when the work is safe to remove.
 
 [Read the evidence](../../../docs/evidence.md) for what routr’s questions can and cannot tell you.

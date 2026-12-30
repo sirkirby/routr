@@ -81,20 +81,20 @@ try{applyAppearance(localStorage.getItem(appearanceKey))}catch{/* Private storag
 </form></dialog>
 <div class="tint">
 <section id="teams" class="wrap">
-<div class="eyebrow">Local teams</div>
+<div class="eyebrow">Local teams · Design preview</div>
 <h2>Agents can <em>ask each other.</em></h2>
-<p class="dek"><span id="leadNames"></span> leads can coordinate across worktrees in one local Git project. Any supported harness can join as a worker.</p>
+<p class="dek">Start or resume a session in any supported harness and ask it to orchestrate. That session leads the team. Everyone works in one Git project on your machine, even across linked worktrees.</p>
 <div class="conversation">
 <div id="channels" aria-label="Example conversations" role="group"></div>
-<div class="panel chatbox"><div class="chatselect"><label for="examples">Worker harness</label><select id="examples"></select></div><div id="chat" aria-live="polite"></div></div></div>
-<div class="under"><span><i data-icon="lock"></i> Mail stays in local files. A message grants no approval.</span><a class="more" href="#docs/teams">Set up local teams <i data-icon="arrow"></i></a></div>
+<div class="panel chatbox"><div class="chatselect"><label for="examples">Lead → worker</label><select id="examples"></select></div><div id="chat" aria-live="polite"></div></div></div>
+<div class="under"><span><i data-icon="lock"></i> Mail stays in local files. A message grants no approval.</span><a class="more" href="#docs/teams">How local teams work <i data-icon="arrow"></i></a></div>
 </section></div>
 <section class="wrap proof" id="verify">
 <div class="eyebrow">Steering &amp; verification</div>
 <h2>Change course <em>mid-task.</em></h2>
 <p class="dek">The export timeout just dropped from 30 seconds to 20. Watch your lead redirect both workers and verify the fix.</p>
 <div class="studio panel" id="review">
-<div class="windowbar"><i aria-hidden="true"></i><strong>Herdr</strong><span> / </span>nightly-export <small>Example replay</small></div>
+<div class="windowbar"><i aria-hidden="true"></i><strong>Herdr</strong><span> / </span>nightly-export <small>Preview replay</small></div>
 <div id="panes"></div>
 <div class="transport">
 <button id="run"></button>
@@ -102,15 +102,15 @@ try{applyAppearance(localStorage.getItem(appearanceKey))}catch{/* Private storag
 <small id="clock"></small>
 </div>
 </div>
-<div class="under"><span><i data-icon="info"></i> These workers check team mail as they go. Follow-up timing varies by harness.</span><a class="more" href="#docs/review">How steering and review work <i data-icon="arrow"></i></a></div>
+<div class="under"><span><i data-icon="info"></i> Here, both workers reply while they work. Timing varies by harness.</span><a class="more" href="#docs/review">How steering and review work <i data-icon="arrow"></i></a></div>
 </section>
 <section id="install" class="wrap">
 <div class="eyebrow">Get started</div><h2>Install <em>routr.</em></h2>
 <div class="installgrid"><div><div class="options installtabs"><button>macOS / Linux</button><button>PowerShell</button><button>Upgrade</button></div>
 <div id="installinfo"></div></div>
-<div class="first"><h3>Give your lead a plan</h3>
-<p>After setup, start a fresh session in a Git project. Type <code>/routr-orchestrate</code> followed by your plan, or <code>$routr-orchestrate</code> in Codex. Plain language works too.</p>
-<div class="codebox"><code>Use routr to investigate the nightly export timeout, fix it and have another agent review the change.</code><button class="copy" aria-label="Copy example prompt" data-icon="copy"></button></div>
+<div class="first"><h3>Preview the workflow</h3>
+<p>Give a session in your Git project a plan. Claude Code and Codex are recommended leads. Any supported harness can take the role.</p>
+<div class="codebox"><code>You are the orchestrator. Have one worker fix the nightly export timeout and another test the retry limit. Check both results.</code><button class="copy" aria-label="Copy example prompt" data-icon="copy"></button></div>
 <p>Watch workers in Herdr tabs or panes, or run them headless and follow along with <code>routr top</code>.</p>
 <a class="more" href="#docs/start">Read the quickstart <i data-icon="arrow"></i></a></div></div>
 </section></div>

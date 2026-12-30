@@ -1,5 +1,7 @@
 # Command guide
 
+This guide covers the stable release. The [local teams preview](teams.md) describes the planned workflow while team commands are being tested.
+
 Use `routr <command> --help` for flags and required inputs. The [CLI contracts](../../../docs/contracts.md) describe the fields that scripts and agents read.
 
 ## Set up and maintain
@@ -7,13 +9,10 @@ Use `routr <command> --help` for flags and required inputs. The [CLI contracts](
 | Command | Purpose |
 |---|---|
 | `routr doctor` | Check harnesses, decisions and configuration |
-| `routr setup` | Review settings, subscriptions and team participation |
+| `routr setup` | Review settings and subscriptions |
 | `routr setup --show` | Read effective settings |
-| `routr team status` | Check registration for Claude Code and Codex |
-| `routr team enable` / `disable` | Change both harnesses, or name `claude` or `codex` |
-| `routr team exclude` / `include` | Control participation in the current Git project |
 | `routr update` | Update the binary and bundled skills |
-| `routr uninstall` | Remove the installation after disabling teams |
+| `routr uninstall` | Remove the installation after worker cleanup |
 
 ## Plan and launch
 
@@ -23,10 +22,9 @@ Use `routr <command> --help` for flags and required inputs. The [CLI contracts](
 
 ## Coordinate and inspect
 
-- [wait](../../../docs/contracts.md#wait) reports progress and worker questions. Check `questions` even while `state` is `running`.
+- [wait](../../../docs/contracts.md#wait) reports the worker’s state.
 - [send](../../../docs/contracts.md#send) sends a follow-up or correction.
 - [workers](../../../docs/contracts.md#workers), [watch](../../../docs/contracts.md#watch) and [stop](../../../docs/contracts.md#stop) help a lead follow a run.
-- [ask and mail](../../../docs/contracts.md#team-workers) are for a team worker to use from its own shell.
 
 ## Check and finish
 

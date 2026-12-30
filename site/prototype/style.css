@@ -280,6 +280,7 @@ section.wrap{padding-block:60px}
 .crumb .back{display:inline}
 .changes{border:1px solid var(--edge);border-radius:10px;padding:15px 20px;margin:22px 0}
 .changes summary{cursor:pointer;color:var(--mint);font-weight:540}
+.edition{color:var(--mint);font:550 12px/1.5 var(--mono);letter-spacing:.09em;text-transform:uppercase;margin-bottom:10px}
 .prose .releaseStamp{color:var(--mint);font:14px var(--mono)}
 .filter{padding:11px 15px;border-radius:10px;background:var(--surface);border:1px solid var(--line);color:var(--sub);margin:28px 0 12px}
 .filter:focus-within{border-color:var(--mint)}

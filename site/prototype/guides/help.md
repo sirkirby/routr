@@ -1,17 +1,21 @@
+# Team questions
+
+Local teams are in development. For a problem with a released version, start with [troubleshooting](../../../docs/troubleshooting.md).
+
 ## My leads cannot see each other
 
-Run `routr team status`. It checks registration, not reachability. If registration is missing, open **Local teams** in `routr setup`. Check the default account’s sign-in and the skipped items. In Codex review `/hooks` and decide whether to trust the commands.
+Check that both sessions are on this machine in the same Git project. Linked worktrees share a project. Separate clones have separate teams. Ask each session to orchestrate and describe what it’s working on. A resumed session can lead too.
 
-Start fresh sessions in the same Git checkout or linked worktrees on this machine. A resumed session or a separate clone won’t join the same team. Check for a project exclusion, then ask the lead to check its roster. [Local teams](teams.md).
+## A worker needs an answer
 
-## A worker cannot ask a question
+Ask the lead to check for open questions, read the relevant part of the brief and reply to the worker. If the question changes scope, make that decision yourself. Ask the worker to confirm before relying on a change.
 
-Look at `team` and `unavailable` in the launch result. A worker started outside a participating lead’s own shell, in a different project or with `--isolated` can be outside the team. If a question seems missing, have the lead check open requests. Idle leads receive notices at their next prompt.
+## Two workers need to compare notes
 
-## A worker is unreachable
+Tell their lead which two workers should communicate and what to share. For example, ask the implementer to send the test writer the failing fixture. The lead can check the exchange and withdraw access.
 
-A sandbox may block access to the worker’s channel or local state. The worker may still be running. With the person’s approval, check `routr workers` outside the sandbox before trying to restart or clean up. [Headless worker guarantees](../../../docs/guarantees.md#headless-workers).
+## A reply is missing
 
-## Uninstall refuses because of a registration
+Check [worker progress](watch.md) before starting a replacement. Ask the recipient to check for messages. How an idle lead resumes work is still being tested across harnesses. If it looks like an installation issue, start with `routr doctor`.
 
-Keep the default account signed in. Run `routr team disable` and read each harness’s result. If a registration was renamed or edited, verify the entry before following the recovery instructions. Keep unrelated settings intact.
+[How local teams work](teams.md)

@@ -1,53 +1,45 @@
 # Local teams
 
-A Claude Code or Codex lead can ask another lead what it’s changing, take a question from a worker, or let two workers exchange a note. The messages are files on your machine.
+Ask a session to orchestrate and it becomes your lead. Any supported harness can take that role. Claude Code and Codex are the recommended starting points.
 
-## Connect a harness
+> This workflow is in development. Team commands are still in draft. We’re testing how each harness recognizes a request to lead and how messages reach idle sessions. See [releases](../../../CHANGELOG.md) for what’s available today.
 
-Run `routr setup`. On an existing installation, choose **Local teams**. Choose **On** for each harness you want to connect, review and save. Use the installed binary, default home and a signed-in default account. New Claude Code registrations require version 2.1.139 or later.
+## Give a session the lead
 
-Setup registers user hooks and an MCP server. In Codex, review all four commands in `/hooks` and decide whether to trust them. Check the skipped items in setup. [Full registration details](../../../docs/setup.md#3-config).
-
-## Try two leads
-
-Start fresh interactive Claude Code or Codex sessions in the same local Git project. Linked worktrees count. A separate clone does not. Ask the first lead to describe its work, then ask the second one to check the roster and coordinate any overlap.
+Start a session, resume one or use a session another tool opened in your project. Give it a goal and a way to check the result.
 
 ```
-Check the routr roster. Tell the other lead I’m investigating the export timeout. Ask which files it plans to change.
+You are the orchestrator. Have one worker trace the nightly export timeout and another reproduce it. Check with me before changing the retry policy.
 ```
 
-A message grants no approval. An idle lead gets a notice at its next prompt. Prompt it to read its inbox if you need a response now.
+In this example, “You are the orchestrator” tells the session to load the routr skill. The lead sizes the tasks with routr, considers the accounts with room and chooses who does each piece. [Follow the workers](watch.md) in Herdr or in a terminal.
 
-## Let a worker ask
+## Ask while work is running
 
-A participating lead can launch a worker on any supported harness. The launch result’s `team` field shows membership. A team worker asks with `routr ask`. Its lead’s `routr wait` returns a message ID so the lead can read and reply. A worker waits 90 seconds by default. An answer alone won’t start a new turn.
+A worker finds that each retry gets a fresh 30 seconds. It asks whether the limit applies to one attempt or the whole export. The lead checks the brief and replies, or brings the decision back to you.
 
-## Change direction
+The design calls for questions to reach the lead even when it’s idle. Delivery depends on the harness and where it runs. Ask for a reply when you need confirmation. A message grants no approval.
 
-Send a changed requirement to your lead and ask it to check back with the workers. [How steering and confirmation work](review.md#steer-work-in-progress).
+## Let two workers share a finding
 
-## Connect two workers
+The lead can let a specific pair exchange notes. The worker fixing retries sends the test writer the name of a failing fixture. The lead can inspect the exchange or withdraw permission. Decisions still go to the lead.
 
-The lead can allow one specific pair to send short notes. For example, the worker fixing an export can tell the worker writing tests which fixture reproduces it. The lead can inspect the exchange or revoke access. Decisions still go to the lead.
+## Coordinate across worktrees
 
-## Keep a review separate
+Two leads in the same Git project on one machine can find each other. Linked worktrees count. Separate clones and other machines are outside the team.
 
-Ask for a **fresh worker** launched with `--isolated`, without `--pane`. An agent reused in a pane can retain its original mailbox. A harness’s own subagents share their worker’s place on the team. [How subagents work](agents.md).
+```
+Ask the other lead which part of the retry code it’s changing. Agree on who owns the loop before editing it.
+```
 
-## Control participation
+Each lead keeps its own plan. If you change a requirement, [have your lead pass it on and check the replies](review.md#steer-work-in-progress).
 
-| Goal | Action |
-|---|---|
-| Check registered settings | `routr team status` |
-| Skip registration once | `routr setup --no-teams` |
-| Turn off one harness | Choose **Off** in setup and save |
-| Leave one project and its worktrees | Run `routr team exclude` in that project |
-| Allow future sessions there | `routr team include` |
+## What routr manages
 
-Turning off routing for a subscription leaves the team connection in place. Turn teams off explicitly while still signed in before uninstalling.
+Install and updates maintain the skill and supported hooks for each installed harness. There’s no team switch. Guided setup is for your accounts, decision models and routing preferences. The plan is for `routr doctor` to check the whole installation and offer a repair or explain what to do. Uninstall removes the pieces routr manages.
 
-## Where mail goes
+Leads and workers use routr commands to ask, reply and check progress. The commands share a local store. Skills, rules, hooks and a local MCP server help a harness use those commands or notice new work. routr picks the available route. You don’t need to configure a local MCP server to lead a team.
 
-The store is under `~/.local/state/routr/teams`. Notices and answers expire after seven days and questions after at most thirty. The next successful operation clears expired text. A harness can retain what it reads. Text you copy into a brief or report follows that input’s rules.
+Messages stay in the local team store. A harness may retain text it reads. Keep secrets out of messages and include only what the recipient needs.
 
-Read [local team guarantees](../../../docs/guarantees.md#local-team-connections) or [diagnose a missing connection](help.md#my-leads-cannot-see-each-other).
+[Diagnose a missing reply](help.md) or [compare workers with native subagents](agents.md).

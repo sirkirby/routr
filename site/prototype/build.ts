@@ -3,13 +3,13 @@
 import {resolve, relative, dirname} from 'node:path';
 import {execFileSync} from 'node:child_process';
 import {HARNESSES,KINDS} from '../../src/harnesses/harnesses.ts';
-import {leadHarnesses} from '../../src/teams/leads.ts';
 import {mkdirSync} from 'node:fs';
 const root=resolve(import.meta.dir,'../..');
 const read=(file:string)=>Bun.file(resolve(root,file)).text();
 const out=resolve(root,'dist/routr-prototype');
 mkdirSync(out,{recursive:true});
-const harnessList=KINDS.map(id=>({id,label:HARNESSES[id].label,lead:leadHarnesses().includes(id),multiple:!!HARNESSES[id].folder}));
+const harnessList=KINDS.map(id=>({id,label:HARNESSES[id].label,multiple:!!HARNESSES[id].folder}));
+const guide=(id:string)=>'site/prototype/guides/'+id+'.md';
 const pages=[
  ['Start here','start','Quickstart'],
  ['','install','Install & upgrade'],
@@ -30,60 +30,60 @@ const pages=[
  ['Research','evidence','Decision models','docs/evidence.md'],
  ['','harnesses','Harness notes','docs/harnesses.md'],
  ['Help','help','Troubleshooting','docs/troubleshooting.md'],
+ ['','team-help','Team questions',guide('help')],
  ['','agent-install','Install with an agent','INSTALL.md'],
 ];
-const guide=(id:string)=>'site/prototype/guides/'+id+'.md';
 for(const row of pages)row[3]??=guide(row[1]);
-const changelog=await read('CHANGELOG.md');
-const tags=new Set(execFileSync('git',['tag','--merged','HEAD'],{cwd:root,encoding:'utf8'}).trim().split('\n'));
+// Keep the working tree's unreleased instructions out of the stable reference and search index.
+const git=(...args:string[])=>execFileSync('git',args,{cwd:root,encoding:'utf8',maxBuffer:8*1024*1024});
+const tags=git('tag','--merged','HEAD','--sort=-v:refname').split('\n').filter(tag=>/^v\d+\.\d+\.\d+$/.test(tag));
+const stable=tags[0];
+if(!stable)throw Error('Build the prototype with stable release tags available');
+const published=(file:string)=>git('show','refs/tags/'+stable+':'+file);
+const changelog=published('CHANGELOG.md');
 const entries=[...changelog.matchAll(/^## (v\d+\.\d+\.\d+) — (\d{4}-\d\d-\d\d)\r?\n([\s\S]*?)(?=^## |(?![\s\S]))/gm)];
 const releases=entries.map(([,version,date,section])=>{
  const file='docs/releases/'+version+'.md';
  if(!section.includes('('+file+')'))throw Error('Missing notes link for '+version);
  const changes=section.replace(/\[Full notes\]\([^)]+\)/,'').trim();
- return {version,date,changes,file,preview:!tags.has(version)};
+ return {version,date,changes,file};
 });
-if(!releases.length)throw Error('No changelog entries');
-function markdown(md:string,file:string,preview?:string){
+if(releases[0]?.version!==stable)throw Error('Missing changelog entry for '+stable);
+function markdown(md:string,file:string){
  return Bun.markdown.html(md,{headings:{ids:true},tables:true,noHtmlBlocks:true,noHtmlSpans:true,autolinks:true})
  .replace(/href="([^"]+)"/g,(_,ref)=>{
-   // Keep historical references pinned. The preview tag doesn't exist yet.
    const repo='https://github.com/sirkirby/routr/blob/';
-   if(preview&&ref.startsWith(repo+preview+'/docs/'))ref=ref.slice((repo+preview).length);
    if(ref.startsWith(repo+'main/docs/'))ref=ref.slice((repo+'main').length);
    if(ref.includes('://')||ref.startsWith('mailto:')||ref.startsWith('#docs/'))return _;
    const [path,anchor]=ref.split('#');
    const target=!path?file:path.startsWith('/')?path.slice(1):relative(root,resolve(root,dirname(file),path));
    const id=pages.find(row=>row[3]===target)?.[1]??releases.find(r=>r.file===target)?.version;
    if(id)return 'href="#docs/'+id+(anchor?'/'+anchor:'')+'"';
-   return 'href="https://github.com/sirkirby/routr/blob/main/'+target+(anchor?'#'+anchor:'')+'"';
+   return 'href="'+repo+stable+'/'+target+(anchor?'#'+anchor:'')+'"';
  }).replaceAll('<table>','<div class="overflow"><table>').replaceAll('</table>','</table></div>');
 }
 const notes=[];
 for(const r of releases){
- const md=await read(r.file);
+ const md=published(r.file);
  const first=md.match(/^## (.+)$/m)?.[1]??'Release notes';
  const title=first.startsWith('Upgrading')?'Upgrade guidance and changes':first.replace(/[\x60*]/g,'');
- const intro=r.preview?'Preview · Not yet tagged':r.date;
- const html='<h1>'+r.version+'</h1><p class="releaseStamp">'+intro+'</p><details class="changes"><summary>Changelog for this version</summary>'+markdown(r.changes,'CHANGELOG.md')+'</details>'+markdown(md,r.file,r.preview?r.version:undefined);
- notes.push({group:'Releases',label:r.version,id:r.version,file:r.file,md,title,html,preview:r.preview,date:r.date});
+ const html='<h1>'+r.version+'</h1><p class="releaseStamp">'+r.date+'</p><details class="changes"><summary>Changelog for this version</summary>'+markdown(r.changes,'CHANGELOG.md')+'</details>'+markdown(md,r.file);
+ notes.push({group:'Releases',label:r.version,id:r.version,file:r.file,md,title,html,date:r.date});
 }
+const stableGuides=new Set(['install','accounts','commands']);
 const data=[];
 for(const [group,id,label,file] of pages){
- const md=await read(file);
+ const draft=file.startsWith('site/prototype/guides/');
+ const edition=!draft?'Stable · '+stable:stableGuides.has(id)?'Guide · '+stable:'Design preview';
+ const md=draft?await read(file):published(file);
  let html=markdown(md,file);
- let extra='';
  if(id==='releases'){
-  html='<h1>Releases</h1><p>Choose a version for upgrade instructions, changes and verification notes.</p>';
+  html='<h1>Releases</h1><p>Choose a version for upgrade instructions, changes and verification notes. The <a href="#docs/teams">local teams preview</a> is still in development.</p>';
  }
- if(id==='help'){
-  extra=await read(guide('help'));
-  html=html.replace(/<h2 /,()=>markdown(extra,guide('help'))+'<h2 ');
- }
- if(id==='setup')html=html.replace('<p>It writes <code>~/.config/routr/config.json','<h3 id="configuration-file">Configuration file</h3><p>It writes <code>~/.config/routr/config.json').replace('<p><strong>Local teams.</strong>','<h3 id="local-teams">Local teams</h3><p>');
+ if(id==='setup')html=html.replace('<p>It writes <code>~/.config/routr/config.json','<h3 id="configuration-file">Configuration file</h3><p>It writes <code>~/.config/routr/config.json');
  if(id==='agent-install')html=html.replace(/<p><strong>(\d+)\. ([^<]+)\.<\/strong>/g,'<h2 id="step-$1">$1. $2</h2><p>');
  if(id==='glossary')html=html.replace('>routr</h1>','>Glossary</h1>');
- data.push({group,id,label,file,html,md,extra});
+ data.push({group,id,label,file,html,md,edition});
 }
 const inline=(v:unknown)=>JSON.stringify(v).replaceAll('<','\\u003c');
 const mark='data:image/png;base64,'+Buffer.from(await Bun.file(resolve(root,'assets/icons/mark-only/routr-mark-only-128.png')).arrayBuffer()).toString('base64');
