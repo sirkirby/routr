@@ -71,7 +71,7 @@ Claude Code and Codex accounts. To defer registration while choosing subscriptio
 Once a config exists, editing settings by flag skips registration. When ready, run `routr setup`
 to review and save, or `routr setup --yes` alone to apply full setup without prompts. To register teams
 alone, use `routr team enable`; add `claude` or `codex` to connect one harness. With no harness named it
-registers every installed, signed-in one, including one you disabled for teams before, which full setup leaves off.
+registers every installed, signed-in one, including one you disabled for teams before, which setup otherwise leaves off unless you choose **On**.
 Disabling a subscription later leaves its team registration intact.
 Equivalent decision settings are kept as they are; duplicate choices are dropped with a warning.
 The guided screen offers a first model and an optional backup. Ollama is tried after every hosted entry, whatever
@@ -132,8 +132,8 @@ You can save with or without team registration. Setup saves a decision model's k
 reports any sign-in you ran even if you leave without saving settings. Run again,
 it shows what is set, extra accounts among the subscriptions, and a menu: Subscriptions (each one with its settings, an
 extra account with its folder beside it, and "+ Add another … account" lines), turning subscriptions on or off, the update
-channel, the decision model, telemetry (until answered), OpenTelemetry export, or walking through everything, then
-a chance to review, save or discard changes. If only team registrations are pending,
+channel, the decision model, telemetry (until answered), OpenTelemetry export, Local teams, or walking through everything, then
+a chance to review, save or discard changes. If only registrations setup proposes are pending,
 **Exit and skip teams this time** leaves settings unchanged. A hardest work, reserve, account use or launch share the file holds in a way
 routr does not read (`null`, a misspelt level, a reserve in quotes) is listed, and offered as each question's starting
 answer, as routr reads it: its default, or for an extra account's hardest work, reserve and use its harness's. A run
@@ -146,15 +146,27 @@ Arrow keys choose, Esc goes back,
 Ctrl+C stops with your settings unchanged (a key you typed stays saved, and setup says so). `ACCESSIBLE=1` asks the same
 questions as numbered lines, for a screen reader.
 
-**Local teams.** When you save, the installed binary registers local teams for enabled, signed-in default
-Claude Code and Codex accounts. The review lists the user hooks and MCP server for each. Setup registers none
-with `--config` or with `ROUTR_HOME` set: teams use routr's default home, with `CLAUDE_CONFIG_DIR` unset for
-Claude Code and the default `CODEX_HOME` for Codex.
+**Local teams.** Agents in the same Git project can exchange messages on this machine. Run the installed
+`routr setup` again and choose **Local teams**. **Your settings** shows **on** or **off** for each installed
+Claude Code or Codex harness signed in on its default account, and **on when you save** for one setup is
+about to register. Choose **On** or **Off** for each one, go back and review your changes. Saving adds or
+removes routr's hooks and tool server in the harness's settings. Choosing **Off** before registration keeps it
+out of future runs too. A harness never registered, whose subscription is off for routing, reads
+**not registered yet** until you choose. **needs attention** means a registration or a removal stopped
+part-way, or routr could not read that harness's team state: setup changes nothing for it, and choosing it
+says why. For a change that stopped part-way, run `routr team disable <harness>`, which removes what is left
+or says what to check, then turn it on here again.
+The line gives the reason instead when this run cannot change teams: a source checkout, `--config`,
+`--no-teams` or `ROUTR_HOME` set. Use the installed routr with its default home,
+with `CLAUDE_CONFIG_DIR` unset for Claude Code and the default `CODEX_HOME` for Codex: with one of those two
+set otherwise, saving reports that harness's registration as skipped.
 
-- Choose **Skip teams this time** to save other changes without registering. On a repeat run with only
-  registrations pending, choose **Exit and skip teams this time**. The command-line equivalent is
+- When setup proposes a registration you did not choose, **Skip teams this time** saves other changes
+  without registering. On a repeat run with only such registrations pending, choose
+  **Exit and skip teams this time**. The command-line equivalent is
   `routr setup --no-teams`. Existing registrations stay in place.
-- To stay out on later runs, use `routr team disable`, or add `claude` or `codex` to keep one harness out.
+- To stay out on later runs, choose **Off** and save. You can also use `routr team disable` for both
+  or add `claude` or `codex` to keep one harness out.
   Disable while signed in, before moving or uninstalling the binary: `routr uninstall`, its dry run too,
   refuses while a registration is recorded. Uninstall then removes the team's messages, your project
   exclusions and this choice, even without `--purge`.

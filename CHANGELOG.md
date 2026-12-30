@@ -5,6 +5,7 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
+- See and change local teams for each signed-in lead harness in `routr setup`. (#368)
 - Local teams: the Claude Code and Codex sessions you start in one Git project on one machine, across its linked worktrees, find each other and exchange notes, questions and answers through routr's team tools, in any terminal on macOS, Linux and Windows. Separate clones stay apart. (#322, #326, #327, #328, #344, #345, #347)
 - A worker a Claude Code or Codex lead launches joins that lead's team, in a pane, a tab or headless and on any harness: it asks its lead with `routr ask` and reads its mail with `routr mail`, and the lead's `routr wait` returns when it asks. `routr launch --isolated` starts a worker outside the team, for a review. (#330, #357, #358)
 - Let two workers exchange short notes once their lead allows that pair. The lead can read the notes. (#331)

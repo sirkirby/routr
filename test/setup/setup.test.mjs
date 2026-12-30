@@ -160,7 +160,7 @@ test("routr setup changes a setting on an existing config, fills one that is mis
 
 // setup, driven end to end as a person would: scripted answers, a fake machine, nothing written outside a temp folder.
 // Every question asked is recorded, and a question the scenario did not expect fails it.
-async function runSetup({ home, registerTeam, install, config, args = [], answers = [], skipLevelModels = true, found = ["agy", "grok"], signedOut = [], keyWorks = true, keysSaved = [], env = {}, efforts = async () => null, models = {}, skill = [{ where: "~/.agents/skills/routr", version: "0.0.0-dev" }, { name: "routr-orchestrate", where: "~/.agents/skills/routr-orchestrate", version: "0.0.0-dev" }], usage = {}, print = () => {}, isStandalone, otel = [], raw } = {}) {
+async function runSetup({ home, installer, install, config, args = [], answers = [], skipLevelModels = true, found = ["agy", "grok"], signedOut = [], keyWorks = true, keysSaved = [], env = {}, efforts = async () => null, models = {}, skill = [{ where: "~/.agents/skills/routr", version: "0.0.0-dev" }, { name: "routr-orchestrate", where: "~/.agents/skills/routr-orchestrate", version: "0.0.0-dev" }], usage = {}, print = () => {}, isStandalone, otel = [], raw } = {}) {
   const { setup } = await import("../../src/setup/setup.ts");
   const path = home ? join(home, ".config/routr/config.json") : join(scratch("setup-run"), "config.json");
   if (home) {
@@ -179,14 +179,14 @@ async function runSetup({ home, registerTeam, install, config, args = [], answer
   const queue = [...answers];
   // Skip optional questions unless the scenario supplies answers.
   const question = async (q) => { asked.push(q.trim()); if (q.startsWith("Export OpenTelemetry to your own endpoint?")) return otel.length ? otel.shift() : "n"; if (q.startsWith("Do you have another")) return ""; if (skipLevelModels && q.includes(": set a model per work level?")) return ""; if (!queue.length) throw new Error(`unexpected question: ${q.trim()}`); return queue.shift(); };
-  const r = await setup([...(home ? [] : ["--config", path]), "--json", ...args], { registerTeam, inspect, question, interactive: true, env,
+  const r = await setup([...(home ? [] : ["--config", path]), "--json", ...args], { installer, inspect, question, interactive: true, env,
     accountSignIn: async () => ({ state: "no" }), accountLogin: async () => started.push("login"), accountOpen: async () => started.push("open"),
     install: install ?? (() => installs.push(1)), share: (on) => shared.push(on), key: async () => { keys.push(1); return { ok: false, error: "none given" }; }, hasKey: (p) => keysSaved.includes(p), print, efforts, ...(isStandalone ? { isStandalone } : {}) });
   const saved = existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : null;
   return { r, asked, saved, shared, installs, keys, started, left: queue.length };
 }
 
-test("installed setup fills local team registrations only for selected signed-in defaults", async () => {
+const teamSetup = (title, check) => test(title, async () => {
   const env = process.env, before = new Map(["HOME", "USERPROFILE", "ROUTR_HOME"].map(k => [k, env[k]]));
   const calls = [];
   try {
@@ -198,66 +198,123 @@ test("installed setup fills local team registrations only for selected signed-in
       }
       env.HOME = env.USERPROFILE = home;
       delete env.ROUTR_HOME;
-      const registerTeam = async name => {
-        calls.push(name);
+      options.prepare?.(home);
+      const installer = async name => ({ configure: async (action, { fromSetup }) => {
+        calls.push([name, action, fromSetup]);
+        if (!fromSetup) return { ok: true, text: action };
         return { ok: name === "codex", text: name === "codex" ? "review /hooks" : "check settings" };
-      };
+      } });
       calls.length = 0;
-      return (await runSetup({ home, args, registerTeam, isStandalone: () => true, found: ["claude", "codex", "grok"], ...options })).r;
+      return (await runSetup({ home, args, installer, isStandalone: () => true, found: ["claude", "codex", "grok"], ...options })).r;
     };
-    const first = await run(["--yes", "--reserve", "codex=20%"]);
-    expect(calls).toEqual(["claude", "codex"]);
-    expect(first.skipped.join(" ")).toContain("check settings");
-    expect(first.did.join(" ")).toContain("review /hooks");
-    await run(["--yes", "--no-teams"]);
-    expect(calls).toEqual([]);
-    await run(["--yes", "--disable", "claude"]);
-    expect(calls).toEqual(["codex"]);
-    await run(["--yes"], { found: ["claude"], signedOut: ["codex"] });
-    expect(calls).toEqual(["claude"]);
-    await run(["--yes"], { isStandalone: () => false });
-    expect(calls).toEqual([]);
     const config = { telemetry: false, subscriptions: { claude: { hardest_work: "strong", reserve: 0.25 }, codex: { hardest_work: "strong", reserve: 0.2 } } };
-    await run(["--yes", "--reserve", "codex=20%"], { config });
-    expect(calls).toEqual([]);
-    await run(["--yes"], { config });
-    expect(calls).toEqual(["claude", "codex"]);
-    const said = [];
-    const rerun = { config, found: ["codex"], print: line => said.push(line) };
-    if (process.platform !== "win32") {
-      const options = { ...rerun, unsafeParent: true };
-      expect((await run(["--yes"], options)).skipped.join(" ")).toContain("~/.local");
-      expect((await run([], { ...options, answers: ["7"] })).ok).toBe(true);
-      expect(said.join(" ")).toContain("~/.local");
-      expect(calls).toEqual([]);
-    }
-    const skipped = await run([], { ...rerun, answers: ["8"] });
-    expect(skipped.ok).toBe(true);
-    expect(skipped.skipped).toContain("nothing changed");
-    expect(calls).toEqual([]);
-    const reviewedSkip = await run([], { ...rerun, answers: ["7", "2"] });
-    expect(reviewedSkip.ok).toBe(true);
-    expect(reviewedSkip.skipped).toContain("nothing changed");
-    expect(calls).toEqual([]);
-    const withEdit = await run([], { ...rerun, answers: ["3", "2", "7", "2"] });
-    expect(withEdit.ok).toBe(true);
-    expect(withEdit.did).toContain('changed update_channel set to "beta"');
-    expect(calls).toEqual([]);
-    const quit = await run([], { ...rerun, answers: ["7", "4"] });
-    expect(quit.ok).toBe(false);
-    expect(calls).toEqual([]);
-    expect(reviewed(said)).toContain("register user hooks");
-    await run([], { ...rerun, answers: ["7", "1"] });
-    expect(calls).toEqual(["codex"]);
-    const failed = await run(["--yes"], { config, skill: [], install: () => ({ failed: [{ where: "fixture", error: "failed" }] }) });
-    expect(failed.ok).toBe(false);
-    expect(calls).toEqual([]);
-    expect(failed.skipped.filter(line => line.includes("routr setup again"))).toHaveLength(2);
-    expect((await run(["--show", "--no-teams"])).ok).toBe(false);
-    expect(calls).toEqual([]);
+    await check(run, calls, config);
   } finally {
     for (const [k, v] of before) if (v === undefined) delete env[k]; else env[k] = v;
   }
+});
+
+teamSetup("installed setup fills local team registrations only for selected signed-in defaults", async (run, calls, config) => {
+  const first = await run(["--yes", "--reserve", "codex=20%"]);
+  expect(calls).toEqual([["claude", "enable", true], ["codex", "enable", true]]);
+  expect(first.skipped.join(" ")).toContain("check settings");
+  expect(first.did.join(" ")).toContain("review /hooks");
+  await run(["--yes", "--no-teams"]);
+  expect(calls).toEqual([]);
+  await run(["--yes", "--disable", "claude"]);
+  expect(calls).toEqual([["codex", "enable", true]]);
+  await run(["--yes"], { found: ["claude"], signedOut: ["codex"] });
+  expect(calls).toEqual([["claude", "enable", true]]);
+  await run(["--yes", "--reserve", "codex=20%"], { config });
+  expect(calls).toEqual([]);
+  await run(["--yes"], { config });
+  expect(calls).toEqual([["claude", "enable", true], ["codex", "enable", true]]);
+  const said = [];
+  const rerun = { config, found: ["codex"], print: line => said.push(line) };
+  if (process.platform !== "win32") {
+    const options = { ...rerun, unsafeParent: true };
+    expect((await run(["--yes"], options)).skipped.join(" ")).toContain("~/.local");
+    expect((await run([], { ...options, answers: ["8"] })).ok).toBe(true);
+    expect(said.join(" ")).toContain("~/.local");
+    expect(reviewed(said)).toMatch(/Local teams +Codex needs attention/);
+    expect(calls).toEqual([]);
+  }
+  const skipped = await run([], { ...rerun, answers: ["9"] });
+  expect(skipped.ok).toBe(true);
+  expect(skipped.skipped).toContain("nothing changed");
+  expect(calls).toEqual([]);
+  const reviewedSkip = await run([], { ...rerun, answers: ["8", "2"] });
+  expect(reviewedSkip.ok).toBe(true);
+  expect(reviewedSkip.skipped).toContain("nothing changed");
+  expect(calls).toEqual([]);
+  const withEdit = await run([], { ...rerun, answers: ["3", "2", "8", "2"] });
+  expect(withEdit.ok).toBe(true);
+  expect(withEdit.did).toContain('changed update_channel set to "beta"');
+  expect(calls).toEqual([]);
+  const quit = await run([], { ...rerun, answers: ["8", "4"] });
+  expect(quit.ok).toBe(false);
+  expect(calls).toEqual([]);
+  expect(reviewed(said)).toContain("local teams on");
+  await run([], { ...rerun, answers: ["8", "1"] });
+  expect(calls).toEqual([["codex", "enable", true]]);
+  const failed = await run(["--yes"], { config, skill: [], install: () => ({ failed: [{ where: "fixture", error: "failed" }] }) });
+  expect(failed.ok).toBe(false);
+  expect(calls).toEqual([]);
+  expect(failed.skipped.filter(line => line.includes("routr setup again"))).toHaveLength(2);
+  expect((await run(["--show", "--no-teams"])).ok).toBe(false);
+  expect(calls).toEqual([]);
+});
+
+teamSetup("guided setup leaves a harness whose team change did not finish alone and says so", async (run, calls, config) => {
+  const said = [];
+  const saved = await run([], { config, print: line => said.push(line), answers: ["7", "1", "b", "8", "1"], prepare: home => {
+    const dir = join(home, ".local/state/routr/teams");
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    writeFileSync(join(dir, "claude-install.json"), "{}", { mode: 0o600 });
+  } });
+  expect(reviewed(said)).toMatch(/Local teams +Claude Code needs attention · Codex on when you save/);
+  expect(reviewed(said)).toContain("routr team disable claude");
+  expect(calls).toEqual([["codex", "enable", true]]);
+  expect(saved.ok).toBe(true);
+});
+
+teamSetup("guided setup reviews a team removal alongside a due registration and applies both only on save", async (run, calls, config) => {
+  const said = [];
+  const options = { config, print: line => said.push(line), prepare: home => {
+    const dir = join(home, ".local/state/routr/teams");
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    writeFileSync(join(dir, "claude-automatic.json"), JSON.stringify({ generation: "a".repeat(32) }), { mode: 0o600 });
+  } };
+  const review = ["7", "1", "2", "b", "8"];
+  await run([], { ...options, answers: [...review, "3"] });
+  expect(calls).toEqual([]);
+  await run([], { ...options, answers: ["7", "2", "2", "b", "8", "1"] });
+  expect(calls).toEqual([["codex", "disable", false]]);
+  const saved = await run([], { ...options, answers: [...review, "1"] });
+  expect(reviewed(said)).toMatch(/Local teams +Claude Code on · Codex on when you save/);
+  expect(reviewed(said)).toContain("Claude Code · local teams off");
+  expect(reviewed(said)).toContain("review with /hooks");
+  expect(calls).toEqual([["claude", "disable", false], ["codex", "enable", true]]);
+  expect(saved.did).toContain("Claude Code · disable");
+});
+
+teamSetup("a person can turn teams back on after disabling them", async (run, calls, config) => {
+  await run([], { config, found: ["codex"], prepare: home => {
+    const dir = join(home, ".local/state/routr/teams");
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    writeFileSync(join(dir, "codex-manual"), "");
+  }, answers: ["7", "1", "1", "b", "8", "1"] });
+  expect(calls).toEqual([["codex", "enable", false]]);
+});
+
+teamSetup("source setup explains skipped registration once when teams are due", async (run, calls) => {
+  const skipped = async (args, options) => (await run(["--yes", ...args], { isStandalone: () => false, ...options })).skipped.filter(line => line.includes("source checkout"));
+  const lines = await skipped([]);
+  expect(lines).toHaveLength(1);
+  expect(lines[0]).toContain("installed routr");
+  expect(calls).toEqual([]);
+  expect(await skipped(["--no-teams"])).toEqual([]);
+  expect(await skipped([], { found: ["grok"], signedOut: ["codex"] })).toEqual([]);
 });
 
 // The guided flow, answered line by line (the tui's accessible mode takes the same answers a screen reader user types).
@@ -309,13 +366,13 @@ test("guided setup, run again: the per-level question names the table already sa
   const config = { telemetry: false, subscriptions: { grok: { hardest_work: "standard", reserve: 0.1, default_model: "one", by_level: { basic: { model: "one" }, standard: { model: "two" } } } } };
   const opts = { config, found: ["grok"], models: { grok: ["one", "two"] }, skipLevelModels: false };
   // Subscriptions → Grok Build → Models by work level (6th) → Enter (No) → Back twice → Exit.
-  const kept = await runSetup({ ...opts, answers: ["", "", "6", "", "b", "b", "7"] });
+  const kept = await runSetup({ ...opts, answers: ["", "", "6", "", "b", "b", "8"] });
   const asked = kept.asked.find((s) => s.includes("per work level?"));
   expect(asked).toStartWith("Grok Build: change its models per work level?");
   expect(asked).toContain("now basic one, standard two; No keeps them");
   expect([kept.left, kept.saved, kept.asked.some((s) => s.includes("set a model per work level?"))]).toEqual([0, config, false]);
   // Yes walks the levels from what is saved: basic changed to the second model, standard kept with Enter.
-  const changed = await runSetup({ ...opts, answers: ["", "", "6", "y", "3", "", "b", "b", "7"] });
+  const changed = await runSetup({ ...opts, answers: ["", "", "6", "y", "3", "", "b", "b", "8"] });
   expect([changed.left, changed.saved.subscriptions.grok.by_level]).toEqual([0, { basic: { model: "two" }, standard: { model: "two" } }]);
 });
 
@@ -528,7 +585,7 @@ test("guided and unattended setup leave out signed-out harnesses and give the si
   const flag = await runSetup({ config, found: ["claude"], args: ["--yes", "--account", `claude-work=${folder}`] });
   expect([flag.r.ok, flag.started, flag.saved]).toEqual([false, [], config]);
   expect(flag.r.error).toContain("claude auth login");
-  const declined = await runSetup({ config, found: ["claude"], answers: ["1", "2", "work", folder, "n", "b", "8"] });
+  const declined = await runSetup({ config, found: ["claude"], answers: ["1", "2", "work", folder, "n", "b", "9"] });
   expect([declined.r.ok, declined.left, declined.started, declined.saved]).toEqual([true, 0, [], config]);
 });
 
@@ -538,7 +595,7 @@ test("one set up but signed out is never asked anything and is not turned on, an
   const config = { telemetry: false, subscriptions: { grok: { hardest_work: "standard", reserve: 0.1, use: "normal" }, kiro: { hardest_work: "standard", reserve: 0.1, enabled: false }, codex: { hardest_work: "strong", reserve: 0.2 } } };
   // Walk through everything (5th with telemetry answered): Kiro, off, is a greyed row; Codex, on, can be turned off; Enter
   // keeps things; only Grok Build's settings are walked; then Save (nothing changed, so none is offered: Exit).
-  const x = await runSetup({ config, found: ["grok"], signedOut: ["kiro", "codex"], efforts, answers: ["5", "", "", "", "", "", "", "7"] });
+  const x = await runSetup({ config, found: ["grok"], signedOut: ["kiro", "codex"], efforts, answers: ["5", "", "", "", "", "", "", "8"] });
   expect(x.left).toBe(0);
   const list = x.asked.find((a) => a.startsWith("Which subscriptions"));
   expect(list).toContain("[-] Kiro (not signed in: run `kiro-cli login`)");
@@ -549,7 +606,7 @@ test("one set up but signed out is never asked anything and is not turned on, an
   expect(x.r.skipped).toEqual(["nothing changed"]); // both are set up: nothing was left out
   // "Subscriptions" on one signed out says what to run and opens nothing.
   const said = [];
-  const one = await runSetup({ config, found: ["grok"], signedOut: ["kiro", "codex"], efforts, answers: ["", "1", "b", "7"], print: (t) => said.push(t) }); // Codex, told, back, Exit
+  const one = await runSetup({ config, found: ["grok"], signedOut: ["kiro", "codex"], efforts, answers: ["", "1", "b", "8"], print: (t) => said.push(t) }); // Codex, told, back, Exit
   expect(one.left).toBe(0);
   expect(one.asked.find((a) => a.startsWith("Subscriptions"))).toContain("Codex (model left to the lead agent · strong work · reserve 20% · not signed in: run `codex-cli login`)");
   expect(said.join("\n")).toContain("Codex: not signed in: run `codex-cli login`, then change its settings here.");
@@ -563,7 +620,7 @@ test("one set up but signed out is never asked anything and is not turned on, an
   const off = await runSetup({ config, found: ["grok"], signedOut: ["codex"], args: ["--yes", "--disable", "codex", "--hardest", "codex=standard"] });
   expect(off.saved.subscriptions.codex).toMatchObject({ enabled: false, hardest_work: "standard" });
   // A person who exits without a change still hears about one not set up, as an agent's run does.
-  const quiet = await runSetup({ config, found: ["grok"], signedOut: ["agy"], answers: ["7"] }); // Exit
+  const quiet = await runSetup({ config, found: ["grok"], signedOut: ["agy"], answers: ["8"] }); // Exit
   expect(quiet.r.skipped).toEqual(["Antigravity left out: not signed in: run `agy-cli login`, then routr setup again", "nothing changed"]);
 });
 
@@ -571,7 +628,7 @@ test("setup, run again: a menu to change one thing, then save and exit, and only
   const config = { subscriptions: { agy: { hardest_work: "standard", reserve: 0.1 }, grok: { hardest_work: "standard", reserve: 0.1, default_model: "m" } } };
   // Change one subscription → Grok Build → Hardest work (3rd, after model and effort) → strong; Back to the subscriptions
   // (7th), Back to the menu (3rd); then Save and exit (8th), with no second question.
-  const x = await runSetup({ config, answers: ["", "", "3", "3", "7", "3", "8"] });
+  const x = await runSetup({ config, answers: ["", "", "3", "3", "7", "3", "9"] });
   expect(x.asked[0]).toMatch(/^What would you like to do\?/);
   expect(x.saved.subscriptions.grok).toEqual({ hardest_work: "strong", reserve: 0.1, default_model: "m" });
   expect(x.saved.subscriptions.agy).toEqual({ hardest_work: "standard", reserve: 0.1 });
@@ -582,14 +639,14 @@ test("setup, run again: a menu to change one thing, then save and exit, and only
 
 test("setup, run again: Exit changes nothing, and exiting without saving after a change writes nothing", async () => {
   const config = { telemetry: true, subscriptions: { agy: { hardest_work: "strong", reserve: 0.3 } } };
-  const done = await runSetup({ config, found: ["agy"], answers: ["7"] }); // one, choose, channel, decision model, all, OpenTelemetry, Exit
+  const done = await runSetup({ config, found: ["agy"], answers: ["8"] }); // one, choose, channel, decision model, all, OpenTelemetry, Local teams, Exit
   expect(done.saved).toEqual(config);
   expect(done.r.skipped).toContain("nothing changed");
-  const quit = await runSetup({ config, found: ["agy"], answers: ["", "", "2", "1", "b", "b", "8"] }); // agy → hardest → basic, Esc twice, Exit without saving (8th)
+  const quit = await runSetup({ config, found: ["agy"], answers: ["", "", "2", "1", "b", "b", "9"] }); // agy → hardest → basic, Esc twice, Exit without saving (9th)
   expect(quit.r).toMatchObject({ ok: false, cancelled: true });
   expect(quit.saved).toEqual(config);
   // An existing subscription with no effort set is not given one behind the person's back.
-  const plain = await runSetup({ config: { telemetry: false, subscriptions: { codex: { hardest_work: "strong", reserve: 0.2 } } }, found: ["codex"], answers: ["7"] });
+  const plain = await runSetup({ config: { telemetry: false, subscriptions: { codex: { hardest_work: "strong", reserve: 0.2 } } }, found: ["codex"], answers: ["8"] });
   expect(plain.asked[0]).toContain("Exit"); // nothing pending: no "Save and exit (1 change)"
   expect(plain.saved.subscriptions.codex.default_effort).toBeUndefined();
 });
@@ -597,11 +654,11 @@ test("setup, run again: Exit changes nothing, and exiting without saving after a
 test("setup: a harness whose list is a sample (Claude Code's aliases) takes an id it does not list, typed or by flag", async () => {
   const config = { telemetry: false, subscriptions: { claude: { hardest_work: "strong", reserve: 0.25, default_model: "opus" } } };
   // Change one → Claude (only one) → Everyday model → a full name → offered "as typed", chosen by its number → Esc twice → Save and exit.
-  const x = await runSetup({ config, found: ["claude"], models: { claude: ["fable", "opus", "sonnet"] }, answers: ["", "", "", "claude-fable-5", "1", "b", "b", "7"] });
+  const x = await runSetup({ config, found: ["claude"], models: { claude: ["fable", "opus", "sonnet"] }, answers: ["", "", "", "claude-fable-5", "1", "b", "b", "8"] });
   expect(x.asked.some((a) => a.includes("claude-fable-5 (as typed)"))).toBe(true);
   expect(x.saved.subscriptions.claude.default_model).toBe("claude-fable-5");
   // Opened again, the saved id is just current: off a sample list is not gone.
-  const again = await runSetup({ config: x.saved, found: ["claude"], models: { claude: ["fable", "opus", "sonnet"] }, answers: ["", "", "", "b", "b", "b", "7"] });
+  const again = await runSetup({ config: x.saved, found: ["claude"], models: { claude: ["fable", "opus", "sonnet"] }, answers: ["", "", "", "b", "b", "b", "8"] });
   const shown = again.asked.find((a) => a.startsWith("Claude Code: everyday model"));
   expect(shown).toContain("claude-fable-5 (current)");
   expect(shown).not.toContain("not in the harness's list now");
@@ -695,11 +752,11 @@ test("the decision model: --decision writes it, a key is the person's to set, an
   expect(same.r.skipped).toContain("config " + same.r.config + " already covers every harness found: kept as it is"); // no change, nothing written
   // At a terminal: the menu's Decision model (4th, after the update channel) → Cloudflare Clef (2nd), then Save (7th); the
   // key is asked for because none is saved.
-  const menu = await runSetup({ config, found: ["agy"], answers: ["4", "2", "1", "7"], env });
+  const menu = await runSetup({ config, found: ["agy"], answers: ["4", "2", "1", "8"], env });
   expect(menu.asked[1]).toMatch(/^Which decision model reads each brief\?/);
   expect(menu.saved.decision).toEqual([{ provider: "cloudflare", model: null }]);
   expect(menu.keys).toEqual([1]);
-  const saved = await runSetup({ config, found: ["agy"], answers: ["4", "2", "1", "7"], keysSaved: ["cloudflare"] });
+  const saved = await runSetup({ config, found: ["agy"], answers: ["4", "2", "1", "8"], keysSaved: ["cloudflare"] });
   expect(saved.keys).toEqual([]);                                                      // a key already saved is not asked for again
   expect((await runSetup({ config, found: ["agy"], args: ["--yes", "--decision", "cloudflare"] })).r.skipped.join(" ")).toContain("the user runs routr key set cloudflare in their own terminal");
 });
@@ -711,14 +768,14 @@ const PROVIDER_ORDER = PN.flatMap((p) => MH(p).map((m) => `${p}:${m}`));
 test("guided setup reports a saved key even when the settings change is cancelled", async () => {
   const cf = { telemetry: false, decision: { provider: "cloudflare" }, subscriptions: { agy: { hardest_work: "standard", reserve: 0.1 } } };
   // The provider that failed, then another model on it: its key is asked once, not twice.
-  const x = await runSetup({ config: cf, found: ["agy"], keyWorks: false, answers: ["3", "1", "7"] }); // Clef Flash; then Save on the menu
+  const x = await runSetup({ config: cf, found: ["agy"], keyWorks: false, answers: ["3", "1", "8"] }); // Clef Flash; then Save on the menu
   expect(x.keys).toEqual([1]);
   expect(x.saved.decision).toEqual([{ provider: "cloudflare", model: "clef-flash" }]);
   // Leaving without saving after a key was typed says the settings were not changed, not that nothing was written.
   const savedKey = async () => ({ ok: true, file: "/k/env", works: true });
   const { setup } = await import("../../src/setup/setup.ts");
   const dir = scratch("stop"), path = join(dir, "config.json"); writeFileSync(path, JSON.stringify(cf));
-  const queue = ["3", "1", "8"]; // Clef Flash; then Exit without saving (the menu has a pending change)
+  const queue = ["3", "1", "9"]; // Clef Flash; then Exit without saving (the menu has a pending change)
   const inspect = async () => ({ harnesses: { agy: { installed: true, signed_in: true, models: [] } }, config: { path, exists: true, subscriptions: ["agy"], off: [] }, skill: [{ where: "~/.agents/skills/routr", version: "0.0.0-dev" }, { name: "routr-orchestrate", where: "~/.agents/skills/routr-orchestrate", version: "0.0.0-dev" }], decision: [{ provider: "cloudflare", works: false }], next_steps: [] });
   const stop = await setup(["--config", path, "--json"], { inspect, question: async () => queue.shift() ?? "", interactive: true, env: {}, install: () => {}, share: () => {}, key: savedKey, hasKey: () => false, print: () => {} });
   expect(stop).toMatchObject({ ok: false, cancelled: true });
@@ -743,7 +800,7 @@ test("setup distinguishes missing, unsupported and unavailable local decision mo
     const said = [];
     const gguf = PROVIDER_ORDER.indexOf("ollama:clef-flash:9b-q8_0") + 1, other = PROVIDER_ORDER.indexOf("ollama:clef-flash:9b-mxfp8") + 1;
     if (other > 0) { // Apple Silicon offers both builds: pick the unpulled MLX one first, then the pulled GGUF one from the menu
-      await runSetup({ config: cf, found: ["agy"], keyWorks: false, env: { OLLAMA_HOST: `127.0.0.1:${server2.port}` }, answers: [String(other), "1", "4", String(gguf), "1", "7"], print: (t) => said.push(t) });
+      await runSetup({ config: cf, found: ["agy"], keyWorks: false, env: { OLLAMA_HOST: `127.0.0.1:${server2.port}` }, answers: [String(other), "1", "4", String(gguf), "1", "8"], print: (t) => said.push(t) });
       expect(said.join("\n")).toContain("clef-flash:9b-mxfp8 is not pulled yet");
       expect(said.join("\n")).toContain("clef-flash:9b-q8_0 is pulled and Ollama is running");
     }
@@ -996,12 +1053,12 @@ test("an agent changing a setting through the real CLI: --show prints the settin
 test("setup, run again: a harness that lists no effort levels is asked for one in words, and an empty answer keeps none", async () => {
   const config = { telemetry: false, subscriptions: { grok: { hardest_work: "standard", reserve: 0.1, default_model: "m" } } };
   // Grok Build → Everyday effort (2nd) → two words (asked again) → xhigh → Back → Back → Save and exit.
-  const x = await runSetup({ config, found: ["grok"], answers: ["", "", "2", "x high", "XHigh", "7", "2", "7"] });
+  const x = await runSetup({ config, found: ["grok"], answers: ["", "", "2", "x high", "XHigh", "7", "2", "8"] });
   expect(x.asked.filter((a) => a.startsWith("Grok Build: everyday effort"))).toHaveLength(2);
   expect(x.saved.subscriptions.grok).toEqual({ hardest_work: "standard", reserve: 0.1, default_model: "m", default_effort: "xhigh" });
   expect(x.r.did.join(" ")).toContain("grok.default_effort");
   // Enter on the question with none set: none is set.
-  const kept = await runSetup({ config, found: ["grok"], answers: ["", "", "2", "", "7", "2", "7"] });
+  const kept = await runSetup({ config, found: ["grok"], answers: ["", "", "2", "", "7", "2", "8"] });
   expect(kept.asked.filter((a) => a.startsWith("Grok Build: everyday effort"))).toHaveLength(1);
   expect((kept.saved ?? config).subscriptions.grok).toEqual(config.subscriptions.grok);
   expect(kept.r.did.join(" ")).not.toContain("default_effort");
@@ -1054,24 +1111,24 @@ test("guided account-use selection pins the inferred default on existing account
   const config = { telemetry: false, subscriptions: { claude: { hardest_work: "strong", reserve: 0.2 } } };
   for (const [usage, answer, use] of [["unknown", "1", "first"], ["unknown", "2", "normal"], ["metered", "3", "fallback"]]) {
     // Change one -> Claude -> Account use (fifth field) -> explicit selection -> back twice -> Save.
-    const x = await runSetup({ config, found: ["claude"], usage: { claude: usage }, answers: ["", "", "5", answer, "b", "b", "7"] });
+    const x = await runSetup({ config, found: ["claude"], usage: { claude: usage }, answers: ["", "", "5", answer, "b", "b", "8"] });
     expect(x.saved.subscriptions.claude.use).toBe(use);
     expect(x.saved.subscriptions.claude.use ?? "normal").toBe(use);
     expect(x.r.did.join(" ")).toContain("claude.use set to");
   }
-  const untouched = await runSetup({ config, found: ["claude"], answers: ["7"] });
+  const untouched = await runSetup({ config, found: ["claude"], answers: ["8"] });
   expect(untouched.saved).toEqual(config);
 });
 
 test("guided setup asks for a launch share only for a metered account that takes turns with another of the same use", async () => {
   const config = { telemetry: false, subscriptions: { claude: { hardest_work: "strong", reserve: 0, use: "normal" }, codex: { hardest_work: "strong", reserve: 0, use: "normal" } } };
   // Change one -> Claude -> Launch share (sixth field) -> 3 (the fourth option, after "no share", 1 and 2) -> back twice -> Save.
-  const x = await runSetup({ config, found: ["claude", "codex"], usage: { claude: "metered", codex: "metered" }, answers: ["", "", "6", "4", "b", "b", "7"] });
+  const x = await runSetup({ config, found: ["claude", "codex"], usage: { claude: "metered", codex: "metered" }, answers: ["", "", "6", "4", "b", "b", "8"] });
   expect(x.asked.some((a) => a.startsWith("Claude Code: launch share"))).toBe(true);
   expect(x.saved.subscriptions.claude.share).toBe(3);
   expect(x.r.did.join(" ")).toContain("claude.share set to 3");
   // "no share" removes it again.
-  const off = await runSetup({ config: x.saved, found: ["claude", "codex"], usage: { claude: "metered", codex: "metered" }, answers: ["", "", "6", "1", "b", "b", "7"] });
+  const off = await runSetup({ config: x.saved, found: ["claude", "codex"], usage: { claude: "metered", codex: "metered" }, answers: ["", "", "6", "1", "b", "b", "8"] });
   expect(off.saved.subscriptions.claude).not.toHaveProperty("share");
   // First run: both metered accounts start normal and confirm it in the walk; the share is asked after it.
   const first = await runSetup({ found: ["claude", "codex"], usage: { claude: "metered", codex: "metered" }, answers: ["", "", "", "", "2", "", "", "", "2", "4", "", "n", ""] });
@@ -1083,17 +1140,17 @@ test("guided setup asks for a launch share only for a metered account that takes
   expect(walked.saved.subscriptions.claude.use).toBe("fallback");
   expect(walked.asked.join("\n")).not.toContain(": launch share");
   // billing says metered, but windows arrived: the ranking reads included, so the share would do nothing and is not offered.
-  const windows = await runSetup({ config: { ...config, subscriptions: { ...config.subscriptions, claude: { ...config.subscriptions.claude, billing: "metered" } } }, found: ["claude", "codex"], usage: { claude: "included", codex: "metered" }, answers: ["", "", "b", "b", "7"] });
+  const windows = await runSetup({ config: { ...config, subscriptions: { ...config.subscriptions, claude: { ...config.subscriptions.claude, billing: "metered" } } }, found: ["claude", "codex"], usage: { claude: "included", codex: "metered" }, answers: ["", "", "b", "b", "8"] });
   expect(windows.asked.join("\n")).not.toContain("Launch share");
   // Asked wherever the ranking gives it turns: beside a subscription of another harness, and among fallback accounts. Not
   // when no other account has its use.
   const both = (use) => Object.fromEntries(["claude", "codex"].map((n) => [n, { ...config.subscriptions[n], use }])), apart = { ...config.subscriptions, codex: { ...config.subscriptions.codex, use: "fallback" } };
   for (const [usage, subs, offered] of [[{ claude: "metered", codex: "included" }, config.subscriptions, true], [{ claude: "metered", codex: "metered" }, both("fallback"), true], [{ claude: "metered", codex: "metered" }, apart, false], [{ claude: "metered", codex: "included" }, apart, false]]) {
-    const y = await runSetup({ config: { ...config, subscriptions: subs }, found: ["claude", "codex"], usage, answers: ["", "", "b", "b", "7"] });
+    const y = await runSetup({ config: { ...config, subscriptions: subs }, found: ["claude", "codex"], usage, answers: ["", "", "b", "b", "8"] });
     expect([usage, y.asked.join("\n").includes("Launch share")]).toEqual([usage, offered]);
   }
   // An account that is signed out takes no work, so none takes turns with it.
-  const out = await runSetup({ config, found: ["claude"], signedOut: ["codex"], usage: { claude: "metered" }, answers: ["", "", "b", "b", "7"] });
+  const out = await runSetup({ config, found: ["claude"], signedOut: ["codex"], usage: { claude: "metered" }, answers: ["", "", "b", "b", "8"] });
   expect(out.asked.some((a) => a.includes("Account use"))).toBe(true); expect(out.asked.join("\n")).not.toContain("Launch share");
 });
 
@@ -1126,7 +1183,7 @@ test("changing the model resets incompatible effort by flag and on the guided sc
   expect(moved.r.did.join(" ")).toContain("m2 does not take xhigh");
   // Codex → Everyday model → m2 (listed 3rd after "leave it" and m1), Back, Back, Save and exit (7th).
   const said = [];
-  const x = await runSetup({ config, found: ["codex"], models: { codex: ["m1", "m2"] }, efforts, answers: ["", "", "", "3", "b", "b", "7"], print: (t) => said.push(t) });
+  const x = await runSetup({ config, found: ["codex"], models: { codex: ["m1", "m2"] }, efforts, answers: ["", "", "", "3", "b", "b", "8"], print: (t) => said.push(t) });
   expect(x.saved.subscriptions.codex).toMatchObject({ default_model: "m2", default_effort: "medium" });
   expect(x.asked.find((a) => a.startsWith("What would you like to do?") && a.includes("Save and exit"))).toContain("Save and exit (2 changes)");
   expect((await runSetup({ args: ["--show", "--force"] })).r.error).toContain("--show only reads");
@@ -1150,7 +1207,7 @@ test("the update channel is a setting: --channel writes it, says what happens ne
   expect(bad.saved).toEqual(config);
   // At a terminal: the menu's Update channel (3rd) → Beta (2nd), then Save and exit (7th), shown in the review first.
   const said = [];
-  const menu = await runSetup({ config, found: ["agy"], answers: ["3", "2", "7"], print: (t) => said.push(t) });
+  const menu = await runSetup({ config, found: ["agy"], answers: ["3", "2", "8"], print: (t) => said.push(t) });
   expect(menu.left).toBe(0);
   expect(said.join("\n")).toMatch(/update channel: stable \S+ beta/); // The review of what is saved
   expect(menu.saved).toEqual({ ...config, update_channel: "beta" });
@@ -1168,7 +1225,7 @@ test("doctor reports both skills with their versions, setup repairs a missing on
   expect(render(r)).toContain("routr-orchestrate skill not installed for your agents: run `routr skill install`");
   expect(nextSteps(r)).toContain("Install the routr skills that match this routr: routr skill install");
   // A person who leaves setup unchanged still gets the missing skill installed (it is not a setting).
-  const kept = await runSetup({ config: { telemetry: false, subscriptions: { agy: { hardest_work: "standard", reserve: 0.1 } } }, found: ["agy"], skill: r.skill, answers: ["7"] });
+  const kept = await runSetup({ config: { telemetry: false, subscriptions: { agy: { hardest_work: "standard", reserve: 0.1 } } }, found: ["agy"], skill: r.skill, answers: ["8"] });
   expect(kept.installs).toEqual([1]);
   expect(kept.r.did).toContain("installed the routr skills 0.0.0 for your agents"); // the base version
   // The real thing, in a scratch home: both skills in every folder, read by doctor, then removed by uninstall.
@@ -1257,7 +1314,7 @@ test("a model id that ends in an effort is its effort: setup keeps no everyday e
   // A plain id takes a level, unchecked: Grok Build lists none.
   expect((await run(["--effort", "grok=low"], grok({}))).saved.subscriptions.grok.default_effort).toBe("low");
   // Guided: with such a model the effort is not asked, and none is saved.
-  const x = await runSetup({ config: grok({ default_model: "grok-4.7-high" }), found: ["grok"], answers: ["", "", "2", "7", "2", "7"] });
+  const x = await runSetup({ config: grok({ default_model: "grok-4.7-high" }), found: ["grok"], answers: ["", "", "2", "7", "2", "8"] });
   expect(x.asked.filter((a) => a.startsWith("Grok Build: everyday effort"))).toEqual([]);
   expect(x.asked.join("\n")).toContain("Everyday effort (high, from the model id)");
   expect((x.saved ?? grok({ default_model: "grok-4.7-high" })).subscriptions.grok).not.toHaveProperty("default_effort");

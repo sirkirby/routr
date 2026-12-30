@@ -39,7 +39,7 @@ type Options = {
   print?(text: string): void; efforts?(name: string, model?: string): Promise<string[] | null> | undefined;
   accountSignIn?(a: Account): ReturnType<typeof signIn>; accountLogin?(a: Account): ReturnType<typeof attended>;
   accountOpen?(a: Account): ReturnType<typeof attended>; ui?(): ReturnType<typeof createUI>; isStandalone?: typeof standalone;
-  registerTeam?(name: string): Promise<{ ok: boolean; text: string }>;
+  installer?(name: string): Promise<Pick<import("../teams/leads.ts").Installer, "configure">>;
   otelStart?: typeof startOtelSender; otelHome?: string; writeConfig?: typeof writeJsonAtomic;
 };
 const message = (e: unknown) => e instanceof Error ? e.message : String(e);
@@ -217,16 +217,15 @@ function saidInList(rebuild: { file: Row & { subscriptions: Row }; said: string[
 }
 
 // `name`: a lead harness, by its key in the lead table, which names its installer.
-async function registerLocalTeam(name: string) {
-  const installer = await (await import("../teams/leads.ts")).leadHarness(name)!.installer();
-  return installer.configure("enable", { fromSetup: true });
+async function teamInstaller(name: string) {
+  return (await import("../teams/leads.ts")).leadHarness(name)!.installer();
 }
 
 // `deps` are seams so a test can drive a whole run, questions and all, without a terminal, the machine's harnesses, the
 // network, or the user's own files: what is installed (`inspect`), the person's answers (`question`, read line by line
 // in the tui's accessible mode, or `ui`, a ready-made tui), each harness's effort levels (`efforts`), and each step that
 // writes outside the config (the skill, the telemetry state, the key), and whether a provider's key is saved (`hasKey`).
-export async function setup(args: string[], { registerTeam = registerLocalTeam, inspect: look = inspect, question, interactive: tty = Boolean(process.stdin.isTTY), env = process.env,
+export async function setup(args: string[], { installer = teamInstaller, inspect: look = inspect, question, interactive: tty = Boolean(process.stdin.isTTY), env = process.env,
   install = installSkill, share: shareOn = setTelemetry, key = setKey, hasKey = (provider) => { try { secretsFor(provider, { env }); return true; } catch { return false; } }, print = console.log, efforts: levelsOf = (n, model) => HARNESSES[n].efforts?.(model), accountSignIn = (a) => signIn(a, { fresh: true }),
   // The harness's own sign-in, and the harness itself, in the person's terminal: for an account they add in guided setup.
   // The folder is made first: Codex refuses to sign in to one that does not exist (measured 2026-11-12, codex-cli 0.167.0).
@@ -430,15 +429,26 @@ export async function setup(args: string[], { registerTeam = registerLocalTeam, 
   const forced = forcedRun && rebuild && baseline ? rebuildChanges(saidInList(rebuild, baseline, renamed), baseline!.config, r) : [];
   // Full setup covers default signed-in accounts. A targeted settings edit
   // on an existing installation must not change a harness's configuration.
-  const teams: string[] = [];
-  if ((!flagged || !r.config.exists) && !args.includes("--config") && !args.includes("--no-teams") &&
-    !routrHomeSet() && isStandalone()) {
-    const { registrationDue } = await import("./team-choice.ts");
+  const teams = new Map<string, ReturnType<typeof import("./team-choice.ts").teamState>>();
+  const skipTeams = args.includes("--no-teams") ? "Skipped with --no-teams. Run routr setup without that flag."
+    : args.includes("--config") ? "--config names another file. Run routr setup without --config."
+    : routrHomeSet() ? "ROUTR_HOME is set. Unset it and run routr setup again."
+    : undefined;
+  const fromSource = !isStandalone();
+  const teamProblems = new Map<string, string>();
+  const unavailable = skipTeams ?? (fromSource ? "Running from a source checkout. Run setup with an installed routr." : undefined);
+  if ((!flagged || !r.config.exists) && !skipTeams && !(fromSource && guidedRun && config)) {
+    const { teamState } = await import("./team-choice.ts");
     const { TeamFolderError } = await import("../teams/store.ts");
     for (const n of (await import("../teams/leads.ts")).leadHarnesses()) {
       if (!r.harnesses[n]?.installed || !r.harnesses[n].signed_in) continue;
-      try { if (registrationDue(n)) teams.push(n); }
-      catch (error) { skipped.push(error instanceof TeamFolderError ? error.message : `Could not check ${n} team settings. Run routr team status ${n}.`); }
+      try { teams.set(n, teamState(n)); }
+      catch (error) {
+        // Its state could not be read: setup leaves it alone and says why, once when the folder they share is the cause.
+        const said = error instanceof TeamFolderError ? error.message : `Could not check ${n} team settings. Run routr team status ${n}.`;
+        teams.set(n, "needs attention"); teamProblems.set(n, said);
+        if (!skipped.includes(said)) skipped.push(said);
+      }
     }
   }
   let choices = null;
@@ -471,7 +481,7 @@ export async function setup(args: string[], { registerTeam = registerLocalTeam, 
       if (d === CANCEL) { return stopped(); }
       if (Array.isArray(d)) { decision = d; for (const entry of d) await keyFor(entry); }
     }
-    choices = await guided({ ui, r, teams, config: rebuild ? baseline!.config : config, rebuild, efforts: levelsOf, telemetry: !telemetryAsked && !envOff(env), decided: decision ?? null,
+    choices = await guided({ ui, r, teams: unavailable ? undefined : teams, problems: teamProblems, unavailable, config: rebuild ? baseline!.config : config, rebuild, efforts: levelsOf, telemetry: !telemetryAsked && !envOff(env), decided: decision ?? null,
       accounts: {
         check: async (n, folder) => cannotAdd(n, { ...accountName(n)!, folder, dir: configDirOf(folder)! }, "add it again"),
         keep: (n, folder) => { pending[n] = { ...accountName(n)!, folder, dir: configDirOf(folder)! }; released.delete(n); },
@@ -487,7 +497,7 @@ export async function setup(args: string[], { registerTeam = registerLocalTeam, 
       } });
     if (choices === CANCEL) { return stopped(); }
     if (choices.deferTeams) {
-      teams.length = 0;
+      teams.clear();
       skipped.push("Skipped team registration this time. Run routr setup again to review it.");
     }
     if (!choices.write) {
@@ -649,13 +659,15 @@ export async function setup(args: string[], { registerTeam = registerLocalTeam, 
   if (channelMoved) did.push(channelNote(channel!, ROUTR_VERSION, isStandalone(), updatesOff({ auto_update: config.auto_update !== false }, { isStandalone, env }))); // what happens next; setup itself updates nothing
   skipped.push(...leftOut(Object.keys(config.subscriptions ?? {}))); // as the file now stands: an entry a flag or an answer made is in it
 
-  for (const n of teams) {
-    if (!config.subscriptions[n] || config.subscriptions[n].enabled === false) continue;
-    if (skillFailures.length) {
+  for (const [n, state] of teams) {
+    const choice = choices?.teamChoices.get(n);
+    if (!choice && (state !== "not registered yet" || !config.subscriptions[n] || config.subscriptions[n].enabled === false)) continue;
+    if (fromSource) { skipped.push("Local teams skipped. " + unavailable); break; }
+    if (choice !== "off" && skillFailures.length) {
       skipped.push(`${HARNESSES[n].label} · team registration deferred. Repair the skills and run routr setup again.`);
       continue;
     }
-    const result = await registerTeam(n);
+    const result = await (await installer(n)).configure(choice === "off" ? "disable" : "enable", { fromSetup: !choice });
     (result.ok ? did : skipped).push(HARNESSES[n].label + " · " + result.text);
   }
 
