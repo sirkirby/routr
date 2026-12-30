@@ -492,7 +492,6 @@ export async function guided({ ui, r, config, teams = new Map(), problems = new 
   const teamSummary = () => unavailable ?? (leads.length ? leads.map(teamLabel).join(" · ")
     : `not available: needs ${leadHarnesses().map(n => H(n).label).join(" or ")} installed and signed in on its default account`);
   const askTeams = async () => {
-    if (!leads.length) { ui.note("Local teams", [teamSummary()]); return; }
     for (let n: string | typeof BACK | typeof CANCEL = leads[0]!;;) {
       n = await ui.select<string | typeof BACK>({ message: "Local teams", initial: n, options: [
         ...leads.map(name => ({ value: name, label: teamLabel(name) })), { value: BACK, label: "Back" }] });
@@ -591,7 +590,8 @@ export async function guided({ ui, r, config, teams = new Map(), problems = new 
         { value: "decision", label: "Decision model", hint: decisionLabel(answers.decision ?? decisionNow) },
         { value: "all", label: "Walk through everything" },
         { value: "otel", label: "OpenTelemetry export", hint: "send to your own endpoint (routr setup --otel-off stops it)" },
-        { value: "teams", label: "Local teams", hint: `leads and workers in one Git project exchange questions · ${teamSummary()}` },
+        // With no lead harness to choose for, "Your settings" already says why: an item here could only repeat it.
+        ...(leads.length ? [{ value: "teams", label: "Local teams", hint: `leads and workers in one Git project exchange questions · ${teamSummary()}` }] : []),
         pending ? { value: "save", label: `${registering ? "Review changes" : "Save and exit"} (${pending} change${pending === 1 ? "" : "s"})` } : { value: "done", label: "Exit" },
         ...(pending ? [pending === registering && proposedOnly() ? { value: "defer", label: "Exit and skip teams this time" }
           : { value: "quit", label: "Exit without saving" }] : [])] });
