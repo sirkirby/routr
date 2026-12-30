@@ -1,18 +1,58 @@
 const $=s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
 const paths={
+ system:'M3 4h18v12H3zM12 16v4M8 20h8',chevron:'m6 9 6 6 6-6',
+ light:'M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5',
+ dark:'M20.8 13A9 9 0 0 1 11 3.2 9 9 0 1 0 20.8 13Z',
  arrow:"M4 12h16m-6-6 6 6-6 6",left:"M20 12H4m6-6-6 6 6 6",external:"M6 18 18 6H7m11 0v11",down:"M12 3v12m-5-5 5 5 5-5M4 17v4h16v-4",search:"M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0Zm-2 5 6 6",menu:"M3 7h18M3 17h18",close:"m6 6 12 12M18 6 6 18",book:"M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14",pause:"M8 5v14M16 5v14",play:"M6 4v16l13-8Z",check:"m5 12 5 5L20 6",lock:"M5 10h14v11H5zM8 10V7a4 4 0 1 1 8 0v3M12 14v3",sliders:"M3 7h4m4 0h10M3 17h10m4 0h4M7 5h4v4H7zM13 15h4v4h-4z",copy:"M9 9h11v12H9zM15 6V3H4v12h2",message:"M3 4h18v13H9l-6 4zM8 9h8M8 13h5",branch:"M6 8v8m12-8c0 6-12 2-12 8M9 5a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM21 5a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM9 19a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z",terminal:"m4 6 6 6-6 6m9-1h7",info:"M12 11v6m0-10v.3M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0Z",github:"M9 22v-4c-4 1-4-2-6-2m12 6v-3.5c0-1-.2-1.8-1-2.4 3.3-.4 6.5-1.5 6.5-7 0-1.4-.5-2.6-1.5-3.6.2-.8.5-2.1-.2-3.5-1.6 0-3.5 1.1-4.2 1.7a13 13 0 0 0-5.2 0C8.6 3.1 6.8 2 5.2 2 4.5 3.4 4.8 4.7 5 5.5a5 5 0 0 0-1.5 3.6c0 5.5 3.2 6.6 6.5 7-.8.6-1 1.5-1 2.4"};
 const icon=(n,w=18)=>`<svg aria-hidden="true" width="${w}" height="${w}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${n==='pause'?3:1.8}" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[n]}"/></svg>`;
 $$('[data-icon]').forEach(i=>i.innerHTML=icon(i.dataset.icon,i.classList.contains('git')?22:18));
+const appearance=$('.appearance'),summary=$('.appearance summary');
+function reflectAppearance(){
+ const choice=document.documentElement.dataset.theme||'system';
+ $('#modeIcon').innerHTML=icon(choice,19);
+ const label='Appearance · '+choice[0].toUpperCase()+choice.slice(1);
+ summary.title=label;summary.setAttribute('aria-label',label);
+ $$('[data-choice]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.choice===choice));
+}
+function closeAppearance(){appearance.open=false;summary.focus({preventScroll:true})}
+appearance.addEventListener('click',e=>{
+ const choice=e.target.closest('[data-choice]')?.dataset.choice;
+ if(!choice)return;
+ applyAppearance(choice);
+ try{
+  if(choice==='system')localStorage.removeItem(appearanceKey);
+  else localStorage.setItem(appearanceKey,choice);
+ }catch{/* The selection still applies in this tab. */}
+ reflectAppearance();closeAppearance();
+});
+appearance.addEventListener('keydown',e=>{
+ if(e.key==='Escape'&&appearance.open){e.preventDefault();closeAppearance();return}
+ if(e.key!=='ArrowDown'&&e.key!=='ArrowUp')return;
+ e.preventDefault();
+ appearance.open=true;
+ const items=$$('[data-choice]'),index=items.indexOf(document.activeElement);
+ const next=e.key==='ArrowDown'?index+1:(index<=0?items.length-1:index-1);
+ items[next%items.length].focus();
+});
+for(const type of ['click','focusin'])document.addEventListener(type,e=>{
+ if(appearance.open&&!appearance.contains(e.target))appearance.open=false;
+});
+window.addEventListener('storage',e=>{
+ if((e.key===appearanceKey||e.key===null)&&e.storageArea===localStorage){
+  applyAppearance(e.newValue);reflectAppearance();
+ }
+});
+reflectAppearance();
 const colors={claude:'#ff956a',codex:'#72d5ff',grok:'#c9b6ff',agy:'#79a1ff',kiro:'#ba9aff'};
 const glyphs={
  claude:Array.from({length:12},(_,i)=>`<path transform="rotate(${i*30} 16 16)" d="M14.2 16 14.9 ${i%2?1:3} 18 2 17.6 16Z" fill="currentColor"/>`).join(''),
  codex:'<path d="M15 2Q16 1.5 18 2.6l10 6q1 .7 1 2v11q0 1.4-1.7 2.4L17 30q-1 .6-2.5-.1l-10-6Q3 23 3 21V10q0-1 1.6-2Z" fill="none" stroke="currentColor" stroke-width="2.6"/><path d="m9.5 12 4 4-4 4M16 20h6" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" fill="none"/>',
  grok:'<path fill="currentColor" d="M2 30 28 2l-7 12ZM7 23a12 12 0 0 1 14-18l-2 3A9 9 0 0 0 9 20ZM25 9a12 12 0 0 1-14 18l2-3a9 9 0 0 0 10-12Z"/>',
  agy:'<path d="M2 25Q8 24 12 10Q16-2 20 10Q24 24 30 25" stroke="currentColor" stroke-width="4.3" stroke-linecap="round" fill="none"/>',
- kiro:'<path d="M4 27V15a12 12 0 0 1 24 0v12l-6-3-6 4-6-4Z" fill="currentColor"/><path d="M13 13v4m7-4v4" stroke="#0c1627" stroke-width="3.4" stroke-linecap="round"/>'
+ kiro:'<path d="M4 27V15a12 12 0 0 1 24 0v12l-6-3-6 4-6-4Z" fill="currentColor"/><path d="M13 13v4m7-4v4" stroke="var(--kiro-eyes)" stroke-width="3.4" stroke-linecap="round"/>'
 };
 const glyph=n=>glyphs[n]??'<path d="m6 8 8 8-8 8m10 0h10" stroke="currentColor" fill="none" stroke-width="3"/>';
-const logo=(n,size=26)=>`<svg width="${size}" height="${size}" aria-hidden="true" viewBox="0 0 32 32" color="${colors[n]??'#c6dbed'}">${glyph(n)}</svg>`;
+const logo=(n,size=26)=>`<svg width="${size}" height="${size}" aria-hidden="true" viewBox="0 0 32 32" class="harness h-${n}">${glyph(n)}</svg>`;
 $('#brands').innerHTML=registry.map(h=>`<span>${logo(h.id,28)}${h.label}</span>`).join('');
 const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const steps=[
@@ -23,7 +63,6 @@ const steps=[
  ['Verify','Both workers report back. The lead runs the regression test.']
 ];
 let step=0, playing=!reduced, timer;
-const currentVariant=()=>['A','B','C'].includes(new URL(location.href).searchParams.get('variant'))?new URL(location.href).searchParams.get('variant'):'A';
 function circuit(){
 const port=(x,y,i,name)=>`<g transform="translate(${x},${y})" color="${colors[i]}">
 <rect x="-37" y="-37" width="74" height="74" rx="19" fill="#07121e" stroke="currentColor" stroke-opacity=".25"/>
@@ -33,7 +72,7 @@ const port=(x,y,i,name)=>`<g transform="translate(${x},${y})" color="${colors[i]
 <text y="62" class="nname">${name}</text></g>`;
 const trace=(d,k,c)=>`<g class="trace ${k}" color="${c}"><path d="${d}" stroke="currentColor" stroke-opacity=".26" stroke-width="2"/><path class="light" d="${d}" stroke="currentColor" stroke-width="2"/>
 <path class="spark" d="${d}" pathLength="100" stroke="#ecffff" stroke-width="3.3" stroke-dasharray="5 95"/></g>`;
-const sub=(y,c)=>[-1,1].map(sign=>`${trace('M501 '+y+'H527Q543 '+y+' 543 '+(y+15*sign)+'Q543 '+(y+28*sign)+' 558 '+(y+28*sign)+'H580','native',c)}
+const sub=(y,c)=>[-1,1].map(sign=>`${trace('M501 '+y+'H527Q543 '+y+' 543 '+(y+15*sign)+'Q543 '+(y+28*sign)+' 558 '+(y+28*sign)+'H580',c===colors.grok?'native violet':'native',c)}
 <g transform="translate(599,${y+28*sign})" color="${c}"><circle r="18" stroke="currentColor" stroke-opacity=".67" fill="#0e2034"/><path d="m-7 -5 5 5-5 5M1 5h6" stroke="currentColor" stroke-linecap="round" stroke-width="2.3"/></g>`).join('');
 const pins=[0,90,180,270].map(a=>`<g transform="rotate(${a})">${Array.from({length:9},(_,i)=>`<path d="M${i*11-44} -60v-10" stroke="#589da7" stroke-width="5" stroke-linecap="round"/><path d="M${i*11-44} -62v-6" stroke="#bcfff9" stroke-width="2" stroke-linecap="round"/>`).join('')}</g>`).join('');
 return `<svg class="circuit" viewBox="0 0 660 351" role="img" aria-label="Claude Code leads a team with Codex and Grok Build workers. The branches illustrate native subagents where available. Tasks travel out and questions and results travel back. With permission, workers can exchange notes.">
@@ -70,11 +109,8 @@ const badge=`<a class="badge" href="#teams"><b>${icon('branch',14)}</b> Explore 
 const calls=`<div class="calls"><a class="cta" href="#install">${icon('down')} Install routr</a><a class="secondary" href="#docs/start">${icon('book')} Read the docs</a></div><div class="os">macOS <b>·</b> Linux <b>·</b> Windows</div>`;
 const demo=()=>`<div class="demo"><div class="board">${circuit()}</div><div class="playback"><div class="track">${steps.map(([s],i)=>`<button data-step="${i}">${s}</button>`).join('')}<button id="play"></button></div><div class="caption"></div></div></div>`;
 const aCopy=`<div class="leadcopy">${badge}<h1>One lead agent.<br><em>Every subscription.</em></h1><p>Give your coding agent a plan. routr helps it choose the right account for each task, steer workers as they go and verify the result.</p>${calls}</div>`;
-function VariantA(){return aCopy+demo()}
-function VariantB(){return `<div class="btitle">${badge}<h1>Watch one task <em>move through a team.</em></h1><p>Follow a nightly export fix from the first handoff to a passing test.</p></div><div class="walk"><div class="walksteps">${steps.map(([s,t],i)=>`<button data-step="${i}"><span>0${i+1}</span><strong>${s}</strong><small>${t}</small></button>`).join('')}</div><div class="demowide"><div class="board">${circuit()}</div><div class="walkfoot"><button id="play"></button> Example · Nightly export <a class="more" href="#install">Install routr ${icon('arrow')}</a></div></div></div>`}
-function VariantC(){return `<div class="termintro">${badge}<h1>Give your agent <em>a team.</em></h1><p>Your plan, split across the coding subscriptions you already use.</p></div><div class="shell panel"><div class="panelhead"><span>${icon('terminal')} Example session</span><button id="play"></button></div><div class="log"><strong><b>❯</b> Use routr to fix the nightly export timeout and verify the fix.</strong>${steps.map(([s,t],i)=>`<button data-step="${i}"><b>${['↗','?','⇄','⑂','✓'][i]} ${s}</b><span>${t}</span></button>`).join('')}</div></div>${calls}<div class="undergraph"><div><div class="eyebrow">Under the hood</div><h2>One connected<br><em>workflow.</em></h2></div><div class="board">${circuit()}</div></div>`}
 function renderHero(){
- const v=currentVariant();$('#hero').className='wrap '+v;$('#hero').innerHTML=({A:VariantA,B:VariantB,C:VariantC})[v]();
+ $('#hero').innerHTML=aCopy+demo();
  $$('[data-step]').forEach(b=>b.onclick=()=>{playing=false;showStep(+b.dataset.step)});
  $('#play').onclick=()=>{playing=!playing;showStep(step)};
  showStep(step);
@@ -84,7 +120,7 @@ function showStep(i){
  const el=$('#hero');el.dataset.scene=step;el.classList.toggle('paused',!playing);
  $$('[data-step]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.step===step));
  $('#play').innerHTML=icon(playing?'pause':'play',16);$('#play').setAttribute('aria-label',playing?'Pause example':'Play example');
- if($('.caption'))$('.caption').textContent=steps[i][1];
+ $('.caption').textContent=steps[i][1];
  if(playing)timer=setTimeout(()=>{if(!document.hidden&&$('#hero').getBoundingClientRect().bottom>0&&!$('#landing').hidden)showStep((step+1)%steps.length);else showStep(step)},5400);
 }
 renderHero();
@@ -250,7 +286,7 @@ function diagram(i,{worker,peer,lead}){
  const other=leads.find(l=>l!==lead);
  const at=(x,y)=>`style="left:${x}%;top:${y}%"`;
  const node=(h,name,x,y,primary=false)=>`<div class="actor ${primary?'primary':''}" ${at(x,y)}>
- <b style="--ink:${colors[h?.id]||'var(--mint)'}">${h?logo(h.id,26):icon('terminal',21)}</b>
+ <b>${h?logo(h.id,26):icon('terminal',21)}</b>
  <div><small>${name}</small><strong>${h?.label||'Subagent'}</strong></div></div>`;
  const label=(x,y,caption,words,kind='')=>`<div class="utterance ${kind}" ${at(x,y)}><small>${caption}</small>${words}</div>`;
  const wire=(path,kind='')=>`<path class="wire ${kind}" d="${path}"/>${kind==='link'?'':`<path d="${path}" pathLength="100" class="pulse ${kind}"/>`}`;
@@ -497,7 +533,8 @@ document.addEventListener('keydown',e=>{
  if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'){e.preventDefault();search();return}
  if(!finder.open)return;
  const list=[input,...$$('#hits a')],i=list.indexOf(document.activeElement);
- if(e.key==='Enter'&&i===0&&list[1])list[1].click();
+ // Closing the dialog restores focus to the opener. Consume Enter before it can reopen search.
+ if(e.key==='Enter'&&i===0&&list[1]){e.preventDefault();list[1].click()}
  if(['ArrowUp','ArrowDown'].includes(e.key)){e.preventDefault();list[(i+(e.key==='ArrowUp'?-1:1)+list.length)%list.length].focus()}
 });
 const menu=$('.mobile');
@@ -552,4 +589,3 @@ function updateContents(){
 }
 addEventListener('scroll',updateContents,{passive:true});addEventListener('hashchange',route);
 route();
-/*SWITCH*/

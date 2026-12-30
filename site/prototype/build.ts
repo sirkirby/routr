@@ -1,4 +1,4 @@
-// Local, disposable design study. Which introduction best explains the team? ?variant=A, B, C
+// Local circuit design study.
 // From this worktree: bun --no-env-file site/prototype/build.ts [--serve]
 import {resolve, relative, dirname} from 'node:path';
 import {execFileSync} from 'node:child_process';
@@ -88,8 +88,7 @@ for(const [group,id,label,file] of pages){
 const inline=(v:unknown)=>JSON.stringify(v).replaceAll('<','\\u003c');
 const mark='data:image/png;base64,'+Buffer.from(await Bun.file(resolve(root,'assets/icons/mark-only/routr-mark-only-128.png')).arrayBuffer()).toString('base64');
 const css=await read('site/prototype/style.css');
-const switcher=await read('site/prototype/switcher.js');
-const app='const pages='+inline(data)+',notes='+inline(notes)+',registry='+inline(harnessList)+';\n'+(await read('site/prototype/app.js')).replace('/*SWITCH*/',()=>process.env.NODE_ENV==='production'?'':switcher);
+const app='const pages='+inline(data)+',notes='+inline(notes)+',registry='+inline(harnessList)+';\n'+await read('site/prototype/app.js');
 const bundle=(await read('site/prototype/index.html')).replaceAll('@@MARK@@',mark).replace('/*STYLE*/',()=>css).replace('/*APP*/',()=>app);
 async function publish(){
  const path=out+'/index.html';

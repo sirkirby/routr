@@ -1,18 +1,18 @@
 # routr.build 1.0 local prototype
 
-This disposable design study is for comparing introductions to routing, local teams and native subagents. The design is open for review. Keep this branch out of the Pages deployment.
+The circuit (A) is the selected design for the local prototype. Keep this branch out of the Pages deployment.
 
 From this worktree, run `bun --no-env-file site/prototype/build.ts --serve` to rebuild and serve on http://127.0.0.1:4187/. Omit `--serve` to write just the self-contained HTML at `dist/routr-prototype/index.html`. It can be opened directly.
 
-Use the bottom bar or arrow keys to compare `?variant=A` (circuit), `?variant=B` (walkthrough) and `?variant=C` (terminal). Close the bar to see the design without it. The small control at bottom right brings it back. Both hide once the introduction scrolls out of view.
+The header’s **Appearance** control offers System, Light and Dark. System follows the browser’s color scheme and is the default. A small script before the styles reads the local override. Choosing System removes it. Changes sync across tabs on the same origin. If storage is unavailable, a choice lasts for this page view.
 
-The landing page shares the examples, installation flow, navigation and documentation across all three options. The scenarios and balances are illustrative. No harness, model or installer runs. The copy controls copy real commands.
+The homepage and documentation share a CSS palette and the same appearance control. The scenarios and balances are illustrative. No harness, model or installer runs. The copy controls copy real commands.
 
 The circuit keeps Claude Code as the lead and uses Codex and Grok Build as workers. The stripe, routing selector and team examples read the CLI’s harness registry and lead list at build time. A new harness gets a neutral mark and sample balance until someone supplies an illustration and example. The native subagent example is conditional on the harness supporting delegation.
 
 ## Review the interactions
 
-Open [Routing](http://127.0.0.1:4187/#how) and try three sample briefs. The highlighted path connects Jev’s illustrative assessment to the accounts and the lead’s choice. Change the level, model or harness for this task. Use **Sample settings** to change each subscription’s hardest work and model presets. The example assumes signed-in plans at the same priority with known usable capacity after reserves. Toggle Codex 1’s reserve to see Codex 2 take its place on Strong work. No settings persist. Both model menus use the same illustrative family labels. Keep version numbers in dated records and exact command examples.
+Open [Routing](http://127.0.0.1:4187/#how) and try three sample briefs. The highlighted path connects Jev’s illustrative assessment to the accounts and the lead’s choice. Change the level, model or harness for this task. Use **Sample settings** to change each subscription’s hardest work and model presets. The example assumes signed-in plans at the same priority with known usable capacity after reserves. Toggle Codex 1’s reserve to see Codex 2 take its place on Strong work. Sample routing edits stay in memory. Both model menus use the same illustrative family labels. Keep version numbers in dated records and exact command examples.
 
 Open [Local teams](http://127.0.0.1:4187/#teams) and change the relationship. The four diagrams show a question and reply, permission for two workers to exchange notes, independent leads in linked worktrees and delegation inside a harness. The diagrams animate on entry.
 

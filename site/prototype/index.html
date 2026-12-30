@@ -1,6 +1,16 @@
 <!doctype html>
-<!-- Local prototype only. Compare A Circuit, B Walkthrough and C Terminal with ?variant=. -->
+<!-- Local prototype only. Circuit design. -->
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<script>
+// Apply an explicit choice before the first paint. CSS follows the system when no override is set.
+const appearanceKey='routr.appearance';
+function applyAppearance(mode){
+ if(mode==='dark'||mode==='light')document.documentElement.dataset.theme=mode;
+ else delete document.documentElement.dataset.theme;
+}
+try{applyAppearance(localStorage.getItem(appearanceKey))}catch{/* Private storage may be unavailable. */}
+</script>
 <meta name="robots" content="noindex,nofollow"><title>routr · Local prototype</title>
 <link rel="icon" href="@@MARK@@"><style>/*STYLE*/</style></head>
 <body>
@@ -8,7 +18,15 @@
 <header><div class="wrap bar">
 <a class="brand" href="#home" aria-label="routr home"><img src="@@MARK@@" width="37" height="37" alt="">rout<b>r</b></a>
 <nav id="nav"><a href="#how">How it works</a><a href="#docs/teams">Local teams</a><a href="#docs/start">Docs</a><a href="#docs/releases">Releases</a></nav>
-<div class="utilities"><button class="search" title="Search documentation" aria-label="Search documentation" data-icon="search"></button><a href="https://github.com/sirkirby/routr" class="git" aria-label="GitHub repository" data-icon="github"></a><a class="smallcta" href="#install">Get started <i data-icon="arrow"></i></a><button class="mobile" aria-label="Menu" aria-controls="nav" aria-expanded="false" data-icon="menu"></button></div>
+<div class="utilities"><button class="search" title="Search documentation" aria-label="Search documentation" data-icon="search"></button><details class="appearance">
+<summary aria-label="Appearance"><i id="modeIcon"></i><i data-icon="chevron"></i></summary>
+<div role="group" aria-label="Appearance">
+<button data-choice="system"><i data-icon="system"></i>System<i data-icon="check"></i></button>
+<button data-choice="light"><i data-icon="light"></i>Light<i data-icon="check"></i></button>
+<button data-choice="dark"><i data-icon="dark"></i>Dark<i data-icon="check"></i></button>
+</div>
+</details>
+<a href="https://github.com/sirkirby/routr" class="git" aria-label="GitHub repository" data-icon="github"></a><a class="smallcta" href="#install">Get started <i data-icon="arrow"></i></a><button class="mobile" aria-label="Menu" aria-controls="nav" aria-expanded="false" data-icon="menu"></button></div>
 </div></header>
 <main id="content" tabindex="-1">
 <div id="landing">
