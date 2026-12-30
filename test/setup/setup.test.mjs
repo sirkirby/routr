@@ -264,6 +264,19 @@ teamSetup("installed setup fills local team registrations only for selected sign
   expect(calls).toEqual([]);
 });
 
+teamSetup("guided setup leaves a harness whose team change did not finish alone and says so", async (run, calls, config) => {
+  const said = [];
+  const saved = await run([], { config, print: line => said.push(line), answers: ["7", "1", "b", "8", "1"], prepare: home => {
+    const dir = join(home, ".local/state/routr/teams");
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    writeFileSync(join(dir, "claude-install.json"), "{}", { mode: 0o600 });
+  } });
+  expect(reviewed(said)).toMatch(/Local teams +Claude Code needs attention · Codex on when you save/);
+  expect(reviewed(said)).toContain("routr team disable claude");
+  expect(calls).toEqual([["codex", "enable", true]]);
+  expect(saved.ok).toBe(true);
+});
+
 teamSetup("guided setup reviews a team removal alongside a due registration and applies both only on save", async (run, calls, config) => {
   const said = [];
   const options = { config, print: line => said.push(line), prepare: home => {

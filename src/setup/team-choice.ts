@@ -20,10 +20,10 @@ export function teamState(name: string) {
   const { dir, recorded, enabled } = installationStatus(ownRoot(), name);
   // A later enable leaves the remembered disable in place. The live switch wins.
   if (enabled) return "on";
-  // A receipt with the switch off: a registration or a removal that stopped part-way. Only the installer can say
-  // which, so setup leaves it alone unless the person chooses.
-  if (stat(join(dir, name + "-install.json"))) return "unfinished";
-  return recorded || stat(manual(dir, name)) ? "off" : "not registered yet";
+  // A receipt or a switch file with participation off is a registration or a removal that stopped part-way: a
+  // finished removal deletes both. The harness's own team command resumes it, so setup changes nothing for it.
+  if (recorded || stat(join(dir, name + "-install.json"))) return "needs attention";
+  return stat(manual(dir, name)) ? "off" : "not registered yet";
 }
 
 export function registrationDue(name: string) {

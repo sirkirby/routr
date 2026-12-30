@@ -34,7 +34,7 @@ type Actions = {
   open?(name: string, folder: string): Promise<unknown>; signIn?(name: string, folder: string): Promise<unknown>;
 };
 type TeamChoice = "on" | "off";
-type Guide = { teams?: ReadonlyMap<string, ReturnType<typeof import("./team-choice.ts").teamState>>; unavailable?: string; ui: UI; r: import("./doctor.ts").Report; config: File | null; telemetry?: boolean; decided?: Choice[] | null;
+type Guide = { teams?: ReadonlyMap<string, ReturnType<typeof import("./team-choice.ts").teamState>>; problems?: ReadonlyMap<string, string>; unavailable?: string; ui: UI; r: import("./doctor.ts").Report; config: File | null; telemetry?: boolean; decided?: Choice[] | null;
   accounts?: Actions | null; rebuild?: Parameters<typeof rebuildChanges>[0] | null;
   efforts(name: string, model?: string): Promise<string[] | null> | undefined };
 type Change = keyof ReturnType<typeof draftChanges>["writes"];
@@ -77,7 +77,7 @@ export async function askDecision(ui: UI, now: Choice | Choice[]): Promise<Navig
 // rebuild baseline, what setup writes when nothing is answered (setup.ts). Every question is walked, as on a first run, and starts from
 // the baseline, every change is a change from it, and the review says first what the rebuild itself changes from the
 // file, then what was answered.
-export async function guided({ ui, r, config, teams = new Map(), unavailable, efforts, telemetry = false, decided = null, accounts: acct = null, rebuild = null }: Guide): Promise<Selections | typeof CANCEL> {
+export async function guided({ ui, r, config, teams = new Map(), problems = new Map(), unavailable, efforts, telemetry = false, decided = null, accounts: acct = null, rebuild = null }: Guide): Promise<Selections | typeof CANCEL> {
   const file = config?.subscriptions ?? {};
   // An extra account is a subscription here like any other, named <harness>-<name> and asked the same questions. What
   // it has now is its harness's settings with its own over them, as the config is read, so only a setting the person
@@ -493,14 +493,17 @@ export async function guided({ ui, r, config, teams = new Map(), unavailable, ef
     : `not available: needs ${leadHarnesses().map(n => H(n).label).join(" or ")} installed and signed in on its default account`);
   const askTeams = async () => {
     if (!leads.length) { ui.note("Local teams", [teamSummary()]); return; }
-    for (;;) {
-      const n = await ui.select<string | typeof BACK>({ message: "Local teams", initial: leads[0], options: [
+    for (let n: string | typeof BACK | typeof CANCEL = leads[0]!;;) {
+      n = await ui.select<string | typeof BACK>({ message: "Local teams", initial: n, options: [
         ...leads.map(name => ({ value: name, label: teamLabel(name) })), { value: BACK, label: "Back" }] });
       if (n === CANCEL || n === BACK) return n;
+      // Setup proposes and changes nothing for a harness whose state it could not read or whose last change did not
+      // finish: that harness's own team command says what is wrong, and finishes a removal.
+      if (teams.get(n) === "needs attention") { ui.note(`Local teams for ${label(n)}`, [problems.get(n) ?? `A change to its team registration did not finish. Run routr team disable ${n}: it removes what is left or says what to check. Then turn it on here.`]); continue; }
       const review = leadHarness(n)?.review;
       const choice = await ui.select<TeamChoice | typeof BACK>({ message: `Local teams for ${label(n)}`, initial: teamOutcome(n) === "off" ? "off" : "on", options: [
         { value: "on", label: "On", hint: `routr's hooks and tool server in its settings${review ? ` (${review})` : ""}` },
-        { value: "off", label: "Off", hint: teams.get(n) === "unfinished" ? "removes what the unfinished change left in its settings" : "stays off on later setup runs" }, { value: BACK, label: "Back" }] });
+        { value: "off", label: "Off", hint: "stays off on later setup runs" }, { value: BACK, label: "Back" }] });
       if (choice === CANCEL) return CANCEL;
       if (choice === BACK) continue;
       // The state it already has is no change; anything else is the person's own choice, applied when they save.
@@ -521,7 +524,7 @@ export async function guided({ ui, r, config, teams = new Map(), unavailable, ef
     for (const n of teamChanges()) {
       const review = leadHarness(n)?.review;
       const action = teamOutcome(n) === "off"
-        ? teams.get(n) === "not registered yet" ? "off: remembers your choice without registering" : "off: removes routr's hooks and tool server from its settings"
+        ? teams.get(n) === "on" ? "off: removes routr's hooks and tool server from its settings" : "off: remembers your choice without registering"
         : `on: adds routr's hooks and tool server to its settings${review ? ` (${review})` : ""}`;
       out.push(`${label(n)} · local teams ${action}`);
     }

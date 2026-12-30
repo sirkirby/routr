@@ -2096,13 +2096,13 @@ The installed `routr setup` (also `doctor --fix`) registers the user hooks and M
 enabled default Claude Code and Codex account found signed in. This applies on first setup, including
 with flags, and on full setup runs, including `--yes`. The guided review lists team changes before saving.
 With an existing config, **Local teams** shows each installed, signed-in default lead harness as **on**,
-**off** or **not registered yet**, or **unfinished** when a registration or a removal stopped part-way. An
-explicit choice applies on save independently of subscription routing.
+**off** or **not registered yet**, or **needs attention** when a registration or a removal stopped part-way or
+its team state cannot be read. An explicit choice applies on save independently of subscription routing.
 Turning teams off removes routr's hooks and tool server and remembers the choice even if nothing was registered.
 Setup reports successes in `did` and problems in `skipped`. A problem with one registration leaves the other
-eligible. Setup proposes nothing for an **unfinished** harness: resolve the problem, then choose **Off** for it
-under **Local teams** and save, or run `routr team disable <harness>`, and turn it on again afterwards. When
-the team state cannot be read, **Local teams** gives the reason and offers no choice in that run.
+eligible. Setup proposes and changes nothing for a harness that **needs attention**; choosing it under
+**Local teams** gives the reason. For a change that stopped part-way, run `routr team disable <harness>`,
+which removes what is left or says what to check, then turn it on again.
 
 - `--no-teams` skips registration for this run. It leaves existing connections alone.
   When setup proposes a registration and you chose nothing under **Local teams** in this run, the guided
@@ -2112,7 +2112,7 @@ the team state cannot be read, **Local teams** gives the reason and offers no ch
 - Reading settings, editing an existing config with setting flags, using `--config` or setting `ROUTR_HOME`
   skips registration. Setup from source and background updates also skip it. The menu explains unavailable
   settings. Without a menu, setup from source reports once in `skipped` when registration would be due.
-- Without an explicit choice, setup leaves recorded registrations alone, including unfinished changes. After a successful withdrawal
+- Without an explicit choice, setup leaves recorded registrations alone, and it never changes one whose last change did not finish. After a successful withdrawal
   the choice stays in local team state until uninstall. Choose **On** in setup or use `routr team enable` to turn it back on.
   Changing a subscription's routing preferences does not disconnect an existing team.
 
