@@ -2151,7 +2151,9 @@ no harness and exits 1. All of these skip tracing, updates and advice.
   leaves the other's disable to finish. Each harness keeps its own setting. An interruption or ambiguous edit can
   leave participation off with settings still present. If withdrawal is unconfirmed, participation may still be
   on: wait and retry. Disablement preserves local correspondence and project exclusions.
-  - Claude Code: restore edited entries and run disable again. After an uncertain removal, inspect any
+  Extra settings on either registered server, including remembered tool approvals, survive repeated enable
+  and are removed with the server on disable.
+  - Claude Code: restore changed commands, arguments or hook groups and run disable again. After an uncertain removal, inspect any
     remaining registration and remove only entries you can verify before retrying.
   - Codex: if a write was interrupted, check the registration and remove only entries you recognize before
     retrying. Checking a nonempty user configuration requires the default Codex sign-in. An absent file or one

@@ -11,7 +11,7 @@ import { run, standalone } from "../platform/processes.ts";
 import { compareVersions, isVersion } from "../platform/version.ts";
 import { home, lockIsStale, lockOwned, lockToken, ownRoot, releaseFileLock, routrHomeSet, takeLock, UNINSTALL_LOCK, writeJsonAtomic } from "../platform/state-files.ts";
 import { automatic, checkTeamAccess, finishTeamRemoval, installationStatus, retryBusy, teamDirectory, TeamFolderError } from "../teams/store.ts";
-import { checkSettingsSize, requireSafe, snapshot, stat, teamServer } from "./team-files.ts";
+import { checkSettingsSize, matchesServer, requireSafe, snapshot, stat, teamServer } from "./team-files.ts";
 import { referencesTeam, serverPlan, teamSettings } from "./claude-settings.ts";
 
 const receipt = "claude-install.json", changing = "claude-install.lock";
@@ -125,7 +125,7 @@ export async function configureClaude(action: string, { fromSetup = false, binar
         requireSafe(await mcp(["add", "--scope", "user", "--transport", "stdio", "routr", "--", binary, "team", "claude-mcp"]));
         owned();
         const after = read();
-        requireSafe(isDeepStrictEqual(after.server, next.server));
+        requireSafe(next.server && matchesServer(after.server, next.server));
         save("server", next.receipt);
         requireSafe(before.raw === after.raw);
         save("writing", next.receipt);

@@ -213,14 +213,15 @@ that exclusion for new sessions. While still signed in, disable each registered 
 `routr team disable` covers both. Read each harness's line: one can fail while the other finishes.
 Repeat exclusions after moving or recloning a project. Uninstall deletes messages and exclusions.
 
-For either harness, a renamed server can block removal. Verify the team command, restore the
+For either harness, enabling again keeps extra server settings. Disabling removes them with the server,
+including any remembered Codex tool approvals. A renamed server can block removal. Verify the team command, restore the
 registered name or remove only the verified entry, then retry disablement. Setup keeps the harness off.
 
 If Claude Code disablement fails, check whether withdrawal succeeded. Retry after other settings changes finish.
 Check that the default Claude account is signed in. The user MCP entry named `routr` runs the installed binary
 with arguments `team claude-mcp`. The separate SessionStart, UserPromptSubmit, PreToolUse and SessionEnd command groups
 run it with `team claude-hook`. Only PreToolUse has the matcher `^mcp__routr__`.
-Restore modified entries or have the person remove only the registrations they recognize as Routr's.
+Restore changed commands, arguments or hook groups or have the person remove only verified Routr entries.
 After an uncertain removal, have the person verify any remaining entries before manually removing them.
 Keep unrelated entries intact. Run `routr team disable claude` again once those registrations are gone.
 

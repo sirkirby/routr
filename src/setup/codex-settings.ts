@@ -7,7 +7,7 @@ import { fields } from "../platform/fields.ts";
 import { powerShellQuote, quote } from "../platform/herdr.ts";
 import { run } from "../platform/processes.ts";
 import { home, realOr, writeJsonAtomic } from "../platform/state-files.ts";
-import { referencesCommand, object, requireSafe, snapshot, stat, teamServer } from "./team-files.ts";
+import { matchesServer, referencesHook, object, requireSafe, snapshot, stat, teamServer } from "./team-files.ts";
 
 type Data = Record<string, unknown>;
 export type CodexCall = (method: string, params: Data) => Promise<unknown>;
@@ -50,7 +50,7 @@ const related = (input: unknown) => {
   requireSafe(object(input) && typeof handler.type === "string" &&
     (handler.type !== "command" || typeof handler.command === "string"));
   return [handler.command, handler.commandWindows, handler.command_windows,
-    ...(Array.isArray(handler.args) ? handler.args : [])].some(v => typeof v === "string" && referencesCommand(v, /codex-hook/i));
+    ...(Array.isArray(handler.args) ? handler.args : [])].some(v => typeof v === "string" && referencesHook(v, handler.args, "codex-hook"));
 };
 
 export function hasCodexHook(input: unknown) {
@@ -109,7 +109,7 @@ export async function codexPlan(call: CodexCall, file: string, binary: string, e
   requireSafe(!hasCodexHook(where === "json" ? config.hooks : json.data.hooks));
   const registered = teamServer(config.mcp_servers, "codex-mcp", binary, original);
   const installed = registered !== undefined;
-  requireSafe(!installed || isDeepStrictEqual(registered, server));
+  requireSafe(!installed || matchesServer(registered, server));
   const edits: { keyPath: string; value: unknown; mergeStrategy: "replace" }[] = [
     { keyPath: "mcp_servers.routr", value: installed ? null : server, mergeStrategy: "replace" },
   ];

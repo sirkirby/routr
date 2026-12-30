@@ -21,7 +21,7 @@ function scenario(title, body) {
       delete env.CODEX_HOME;
       mkdirSync(folder, { mode: 0o700 });
       writeFileSync(file, "model='fixture'\n", { mode: 0o600 });
-      const neighbor = { hooks: [{ type: "command", command: "another" }] };
+      const neighbor = { hooks: [{ type: "command", command: "~/.codex-hooks/notify.sh" }] };
       const config = { mcp_servers: { neighbor: { command: "untouched" } },
         hooks: { SessionStart: [neighbor], state: { private: { trusted_hash: "personal" } } } };
       const original = structuredClone(config);
@@ -72,7 +72,10 @@ scenario("one versioned batch adds the Codex entries and leaves trust and the ot
   expect(f.config.hooks.PreToolUse[0].matcher).toBe("^mcp__routr__");
   expect(f.config.hooks.SessionEnd[0].hooks[0].timeout).toBe(3);
   expect(f.config.hooks.UserPromptSubmit[0].hooks[0].command).toContain("team codex-hook");
+  const preferences = { tools: { wait: { approval_mode: "approve" } }, startup_timeout_sec: 30, enabled: false };
+  Object.assign(f.config.mcp_servers.routr, preferences);
   expect((await f.run("enable")).ok).toBe(true);
+  expect(f.config.mcp_servers.routr).toMatchObject(preferences);
   expect((await f.run("status")).ok).toBe(true);
   expect(f.updates).toHaveLength(1);
   expect(JSON.stringify(f.updates)).not.toContain("personal");
@@ -172,6 +175,12 @@ scenario("disable withdraws before inspecting edited entries and preserves neigh
   expect(f.on()).toBe(false);
   expect(f.updates).toHaveLength(1);
   group.hooks[0].timeout = 3;
+  const server = f.config.mcp_servers.routr;
+  for (const change of [{ command: "another" }, { args: [...server.args, "extra"] }]) {
+    f.config.mcp_servers.routr = { ...server, ...change };
+    expect((await f.run("disable")).ok).toBe(false);
+  }
+  f.config.mcp_servers.routr = server;
   const extra = { hooks: [{ type: "command", command: "keep" }] };
   f.config.hooks.SessionEnd.push(extra);
   expect((await f.run("disable")).ok).toBe(true);

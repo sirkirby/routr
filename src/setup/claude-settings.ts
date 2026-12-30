@@ -2,7 +2,7 @@
 // The caller supplies only the named MCP entry and the saved Routr receipt.
 // Even identical entries without a receipt belong to the person.
 import { basename, isAbsolute, normalize } from "node:path";
-import { referencesCommand } from "./team-files.ts";
+import { matchesServer, referencesHook } from "./team-files.ts";
 import { isDeepStrictEqual } from "node:util";
 
 const events = ["SessionStart", "UserPromptSubmit", "PreToolUse", "SessionEnd"] as const;
@@ -18,10 +18,7 @@ function group(binary: string, event: Event) {
     hooks: [{ type: "command", command: binary, args: ["team", "claude-hook"], timeout: 5 }] };
 }
 function related(h: Data) {
-  if (h.type !== "command" || typeof h.command !== "string") return false;
-  if (referencesCommand(h.command, /\broutr(?:\.exe)?\s+team\s+claude-hook\b/i)) return true;
-  return /(?:^|[/\\])routr(?:\.exe)?$/i.test(h.command) && Array.isArray(h.args) &&
-    h.args[0] === "team" && h.args[1] === "claude-hook";
+  return h.type === "command" && typeof h.command === "string" && referencesHook(h.command, h.args, "claude-hook");
 }
 // Used after a receipt was lost. A reference is enough to stop
 // uninstall but never enough to claim ownership or remove anything.
@@ -55,7 +52,7 @@ export function serverPlan(input: Pick<Input, "binary" | "server" | "receipt">) 
     basename(binary) !== (process.platform === "win32" ? "routr.exe" : "routr")) refuse();
   const server = { type: "stdio", command: binary, args: ["team", "claude-mcp"], env: {} };
   const prior = input.receipt === undefined ? undefined : proof(input.receipt, binary);
-  if (prior ? !isDeepStrictEqual(input.server, server) : input.server !== undefined) refuse();
+  if (prior ? !matchesServer(input.server, server) : input.server !== undefined) refuse();
 
   return { server, prior };
 }
