@@ -17,7 +17,7 @@ try{applyAppearance(localStorage.getItem(appearanceKey))}catch{/* Private storag
 <a href="#content" class="skip">Skip to content</a>
 <header><div class="wrap bar">
 <a class="brand" href="#home" aria-label="routr home"><img src="@@MARK@@" width="37" height="37" alt="">rout<b>r</b></a>
-<nav id="nav"><a href="#how">How it works</a><a href="#docs/teams">Local teams</a><a href="#docs/start">Docs</a><a href="#docs/releases">Releases</a></nav>
+<nav id="nav"><a href="#how">How it works</a><a href="#docs/start">Docs</a><a href="#docs/releases">Releases</a></nav>
 <div class="utilities"><button class="search" title="Search documentation" aria-label="Search documentation" data-icon="search"></button><details class="appearance">
 <summary aria-label="Appearance"><i id="modeIcon"></i><i data-icon="chevron"></i></summary>
 <div role="group" aria-label="Appearance">
@@ -81,13 +81,13 @@ try{applyAppearance(localStorage.getItem(appearanceKey))}catch{/* Private storag
 </form></dialog>
 <div class="tint">
 <section id="teams" class="wrap">
-<div class="eyebrow">Local teams · Design preview</div>
+<div class="eyebrow">Communication</div>
 <h2>Agents can <em>ask each other.</em></h2>
-<p class="dek">Start or resume a session in any supported harness and ask it to orchestrate. That session leads the team. Everyone works in one Git project on your machine, even across linked worktrees.</p>
+<p class="dek">A worker finds a retry in the export code. Does the timeout start over? It can ask the lead while it works, then share the answer with the test writer if the lead allows it.</p>
 <div class="conversation">
 <div id="channels" aria-label="Example conversations" role="group"></div>
 <div class="panel chatbox"><div class="chatselect"><label for="examples">Lead → worker</label><select id="examples"></select></div><div id="chat" aria-live="polite"></div></div></div>
-<div class="under"><span><i data-icon="lock"></i> Mail stays in local files. A message grants no approval.</span><a class="more" href="#docs/teams">How local teams work <i data-icon="arrow"></i></a></div>
+<div class="under"><span><i data-icon="lock"></i> Agents coordinate on your machine, within one Git project.</span><a class="more" href="#docs/teams">How agents coordinate <i data-icon="arrow"></i></a></div>
 </section></div>
 <section class="wrap proof" id="verify">
 <div class="eyebrow">Steering &amp; verification</div>
@@ -109,7 +109,7 @@ try{applyAppearance(localStorage.getItem(appearanceKey))}catch{/* Private storag
 <div class="installgrid"><div><div class="options installtabs"><button>macOS / Linux</button><button>PowerShell</button><button>Upgrade</button></div>
 <div id="installinfo"></div></div>
 <div class="first"><h3>Preview the workflow</h3>
-<p>Give a session in your Git project a plan. Claude Code and Codex are recommended leads. Any supported harness can take the role.</p>
+<p>Start or resume a session in any supported harness and ask it to orchestrate. Claude Code and Codex are recommended leads.</p>
 <div class="codebox"><code>You are the orchestrator. Have one worker fix the nightly export timeout and another test the retry limit. Check both results.</code><button class="copy" aria-label="Copy example prompt" data-icon="copy"></button></div>
 <p>Watch workers in Herdr tabs or panes, or run them headless and follow along with <code>routr top</code>.</p>
 <a class="more" href="#docs/start">Read the quickstart <i data-icon="arrow"></i></a></div></div>
@@ -119,7 +119,7 @@ try{applyAppearance(localStorage.getItem(appearanceKey))}catch{/* Private storag
 </div>
 </main>
 <footer><div class="wrap foot"><div><a class="brand" href="#home"><img src="@@MARK@@" width="32" height="32" alt="">rout<b>r</b></a><p>Open source · MIT License</p></div>
-<div><strong>Product</strong><a href="#how">Routing</a><a href="#teams">Team examples</a><a href="#verify">Steering &amp; review</a><a href="#docs/releases">Releases</a></div>
+<div><strong>Product</strong><a href="#how">Routing</a><a href="#teams">Communication</a><a href="#verify">Steering &amp; review</a><a href="#docs/releases">Releases</a></div>
 <div><strong>Documentation</strong><a href="#docs/start">Quickstart</a><a href="#docs/setup">Settings</a><a href="#docs/commands">Commands</a><a href="#docs/help">Troubleshooting</a></div>
 <div><strong>Project</strong><a href="#docs/guarantees">Guarantees</a><a href="#docs/evidence">Evidence</a><a href="#docs/harnesses">Harness notes</a><a href="https://github.com/sirkirby/routr">GitHub ↗</a></div>
 </div></footer>

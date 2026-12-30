@@ -24,4 +24,4 @@ This gives advice. The parent decides whether to spawn, selects model and effort
 
 Claude Code, Codex, Grok Build, Antigravity and Kiro have different native subagent controls. Availability depends on the harness, version and session. Grok Build’s subagent path hasn’t been verified through routr. Kiro chooses what runs.
 
-Ask the parent worker for the results of any subagent checks. If you need a separate report, ask your lead for a fresh worker to review the change. [See local teams](teams.md).
+Ask the parent worker for the results of any subagent checks. If you need a separate report, ask your lead for a fresh worker to review the change. [How agents coordinate](teams.md).

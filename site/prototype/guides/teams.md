@@ -1,12 +1,12 @@
-# Local teams
+# Agent coordination
 
-Ask a session to orchestrate and it becomes your lead. Any supported harness can take that role. Claude Code and Codex are the recommended starting points.
+Ask a session to orchestrate and it becomes your lead. It can answer workers, let them share findings and coordinate with other leads in the same Git project on your machine.
 
-> This workflow is in development. Team commands are still in draft. We’re testing how each harness recognizes a request to lead and how messages reach idle sessions. See [releases](../../../CHANGELOG.md) for what’s available today.
+> This workflow is in development. Messaging commands are still in draft. We’re testing how each harness recognizes a request to lead and how messages reach idle sessions. See [releases](../../../CHANGELOG.md) for what’s available today.
 
 ## Give a session the lead
 
-Start a session, resume one or use a session another tool opened in your project. Give it a goal and a way to check the result.
+Any supported harness can lead. Claude Code and Codex are good starting points. Start a session, resume one or use a session another tool opened in your project. Give it a goal and a way to check the result.
 
 ```
 You are the orchestrator. Have one worker trace the nightly export timeout and another reproduce it. Check with me before changing the retry policy.
@@ -26,7 +26,7 @@ The lead can let a specific pair exchange notes. The worker fixing retries sends
 
 ## Coordinate across worktrees
 
-Two leads in the same Git project on one machine can find each other. Linked worktrees count. Separate clones and other machines are outside the team.
+Two leads in the same Git project on one machine can find each other. Linked worktrees count. Leads in separate clones or on other machines can’t reach each other through routr.
 
 ```
 Ask the other lead which part of the retry code it’s changing. Agree on who owns the loop before editing it.
@@ -36,10 +36,10 @@ Each lead keeps its own plan. If you change a requirement, [have your lead pass 
 
 ## What routr manages
 
-Install and updates maintain the skill and supported hooks for each installed harness. There’s no team switch. Guided setup is for your accounts, decision models and routing preferences. The plan is for `routr doctor` to check the whole installation and offer a repair or explain what to do. Uninstall removes the pieces routr manages.
+Install and updates maintain the skill and supported hooks for each installed harness. Guided setup is for your accounts, decision models and routing preferences. The plan is for `routr doctor` to check the whole installation and offer a repair or explain what to do. Uninstall removes the pieces routr manages.
 
 Leads and workers use routr commands to ask, reply and check progress. The commands share a local store. Skills, rules, hooks and a local MCP server help a harness use those commands or notice new work. routr picks the available route. You don’t need to configure a local MCP server to lead a team.
 
-Messages stay in the local team store. A harness may retain text it reads. Keep secrets out of messages and include only what the recipient needs.
+routr stores messages on your machine. A harness may retain text it reads. Keep secrets out of messages and include only what the recipient needs.
 
 [Diagnose a missing reply](help.md) or [compare workers with native subagents](agents.md).

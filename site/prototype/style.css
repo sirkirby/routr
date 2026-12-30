@@ -58,7 +58,7 @@ i[data-icon],button[data-icon],.git,.search,.mobile,#play,.copy{display:inline-g
 svg{flex-shrink:0}
 .wrap{max-width:1232px;width:88%;margin:auto}
 header{position:sticky;top:0;background:color-mix(in srgb,var(--bg) 94%,transparent);z-index:9;border-bottom:1px solid var(--edge);backdrop-filter:blur(22px)}
-.bar,nav,.utilities,.brand,.smallcta,.calls,.cta,.secondary,.badge,.more,.line,.under,.under>span,.brands,.brands span,.options,#reserve,.eyebrow,.os,.track,.query,.crumb,.searchbox{display:flex;align-items:center}
+.bar,nav,.utilities,.brand,.smallcta,.calls,.cta,.secondary,.more,.line,.under,.under>span,.brands,.brands span,.options,#reserve,.eyebrow,.os,.track,.query,.crumb,.searchbox{display:flex;align-items:center}
 .bar{height:79px;gap:clamp(26px,5vw,86px)}
 .brand{font:700 34px/1 var(--mono);letter-spacing:-2.8px;color:var(--fg);width:max-content}.brand b{color:var(--mint)}.brand img{margin-right:10px;border-radius:10px}
 nav{gap:clamp(20px,2.7vw,42px);font-size:14px;color:var(--ink);font-weight:520}
@@ -74,9 +74,6 @@ h1 em,h2 em{font-family:var(--head);font-size:1.04em;font-style:italic;font-weig
 h1 em{white-space:nowrap}#install h2 em,#teams h2 em{margin-left:.075em}h2{font-size:clamp(40px,4.05vw,58px)}
 p{color:var(--sub);letter-spacing:-.012em}
 .leadcopy p,.dek{max-width:41ch;font-size:clamp(17px,1.38vw,20px);line-height:1.62;margin:21px 0 31px}
-.badge{gap:10px;font-size:13px;font-weight:520;margin-bottom:28px;color:var(--teal-ink);width:fit-content}
-.badge b{font:600 12px var(--mono);letter-spacing:-.015em;padding:4px 8px;border-radius:5px;background:var(--soft-teal);border:1px solid var(--teal-border);color:var(--mint)}
-.badge svg{color:var(--mint)}
 .calls{gap:14px;flex-wrap:wrap}
 .cta,.secondary{padding:0 21px;border-radius:8px;height:50px;gap:10px;justify-content:center;font-size:15px;font-weight:610;letter-spacing:-.015em}
 .cta{background:var(--mint);color:var(--on-accent);box-shadow:0 3px 0 var(--accent-edge),inset 0 1px #fff6}
@@ -114,7 +111,7 @@ section.wrap{padding-block:clamp(84px,7.5vw,118px)}
 .eyebrow{font:550 12px var(--mono);color:var(--mint);text-transform:uppercase;letter-spacing:.13em;gap:11px;margin-bottom:27px}
 .eyebrow:before{content:"";height:1px;width:26px;background:currentColor}
 .more{gap:10px;width:fit-content;color:var(--mint);font-size:15px;font-weight:570;letter-spacing:-.015em}
-.more:hover{color:var(--fg)}.more svg,.badge svg{transition:transform .2s}.more:hover svg,.badge:hover svg{transform:translateX(3px)}
+.more:hover{color:var(--fg)}.more svg{transition:transform .2s}.more:hover svg{transform:translateX(3px)}
 .panel{background:linear-gradient(120deg,var(--surface),var(--card) 80%);border:1px solid var(--line);border-radius:17px;overflow:hidden;box-shadow:0 22px 45px light-dark(#22334712,#02091622),inset 0 1px #c1edff08}
 .line,.under{justify-content:space-between}
 .under>span{gap:11px}
@@ -249,7 +246,7 @@ section.wrap{padding-block:73px}
 .wrap,.reading .wrap{width:90%}.utilities{gap:15px}.smallcta{font-size:13px;gap:6px}
 #hero{padding:42px 0 28px;gap:32px}
 h1{font-size:10.65vw}h1 em{font-size:1.055em}
-h2{font-size:38px}.badge{margin-bottom:20px}
+h2{font-size:38px}
 .leadcopy p{font-size:16px;margin:17px 0 23px}.os{margin-top:18px;font-size:11px}
 .cta,.secondary{padding:0 14px;height:46px;font-size:14px;gap:8px}
 .board{width:106%;margin-left:-3%}.roles{font-size:17.4px;letter-spacing:1px}.nname{font-size:21px}

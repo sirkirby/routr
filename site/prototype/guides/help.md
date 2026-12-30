@@ -1,10 +1,10 @@
-# Team questions
+# Missing messages
 
-Local teams are in development. For a problem with a released version, start with [troubleshooting](../../../docs/troubleshooting.md).
+This guide covers the messaging preview. For a problem with a released version, start with [troubleshooting](../../../docs/troubleshooting.md).
 
 ## My leads cannot see each other
 
-Check that both sessions are on this machine in the same Git project. Linked worktrees share a project. Separate clones have separate teams. Ask each session to orchestrate and describe what it’s working on. A resumed session can lead too.
+Check that both sessions are on this machine in the same Git project. Linked worktrees share a project. Sessions in separate clones can’t see each other. Ask each session to orchestrate and describe what it’s working on. A resumed session can lead too.
 
 ## A worker needs an answer
 
@@ -18,4 +18,4 @@ Tell their lead which two workers should communicate and what to share. For exam
 
 Check [worker progress](watch.md) before starting a replacement. Ask the recipient to check for messages. How an idle lead resumes work is still being tested across harnesses. If it looks like an installation issue, start with `routr doctor`.
 
-[How local teams work](teams.md)
+[How agents coordinate](teams.md)

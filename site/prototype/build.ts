@@ -15,7 +15,7 @@ const pages=[
  ['','install','Install & upgrade'],
  ['','setup','Setup & settings','docs/setup.md'],
  ['','releases','Releases','CHANGELOG.md'],
- ['Workflows','teams','Local teams'],
+ ['Workflows','teams','Agent coordination'],
  ['','agents','Workers & subagents'],
  ['','accounts','Multiple accounts'],
  ['','watch','Follow the work'],
@@ -30,7 +30,7 @@ const pages=[
  ['Research','evidence','Decision models','docs/evidence.md'],
  ['','harnesses','Harness notes','docs/harnesses.md'],
  ['Help','help','Troubleshooting','docs/troubleshooting.md'],
- ['','team-help','Team questions',guide('help')],
+ ['','team-help','Missing messages',guide('help')],
  ['','agent-install','Install with an agent','INSTALL.md'],
 ];
 for(const row of pages)row[3]??=guide(row[1]);
@@ -78,7 +78,7 @@ for(const [group,id,label,file] of pages){
  const md=draft?await read(file):published(file);
  let html=markdown(md,file);
  if(id==='releases'){
-  html='<h1>Releases</h1><p>Choose a version for upgrade instructions, changes and verification notes. The <a href="#docs/teams">local teams preview</a> is still in development.</p>';
+  html='<h1>Releases</h1><p>Choose a version for upgrade instructions, changes and verification notes.</p>';
  }
  if(id==='setup')html=html.replace('<p>It writes <code>~/.config/routr/config.json','<h3 id="configuration-file">Configuration file</h3><p>It writes <code>~/.config/routr/config.json');
  if(id==='agent-install')html=html.replace(/<p><strong>(\d+)\. ([^<]+)\.<\/strong>/g,'<h2 id="step-$1">$1. $2</h2><p>');

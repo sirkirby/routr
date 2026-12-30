@@ -105,10 +105,9 @@ ${port(76,176,'claude','Claude Code')}${port(463,93,'codex','Codex')}${port(463,
 </g>
 <g class="bubble" transform="translate(371 137)"><rect x="-18" y="-15" width="36" height="30" rx="10" fill="#ffc398"/><path d="M4 10v11l10-9" fill="#ffc398"/><text y="7" fill="#271413" font-size="20" font-weight="800">?</text></g>
 </g></svg>`}
-const badge=`<a class="badge" href="#teams"><b>${icon('branch',14)}</b> Preview local teams ${icon('arrow',15)}</a>`;
 const calls=`<div class="calls"><a class="cta" href="#install">${icon('down')} Install routr</a><a class="secondary" href="#docs/start">${icon('book')} Read the docs</a></div><div class="os">macOS <b>·</b> Linux <b>·</b> Windows</div>`;
 const demo=()=>`<div class="demo"><div class="board">${circuit()}</div><div class="playback"><div class="track">${steps.map(([s],i)=>`<button data-step="${i}">${s}</button>`).join('')}<button id="play"></button></div><div class="caption"></div></div></div>`;
-const aCopy=`<div class="leadcopy">${badge}<h1>One lead agent.<br><em>Every subscription.</em></h1><p>Give your coding agent a plan. routr helps it choose the right account for each task, steer workers as they go and verify the result.</p>${calls}</div>`;
+const aCopy=`<div class="leadcopy"><h1>One lead agent.<br><em>Every subscription.</em></h1><p>Give your coding agent a plan. routr runs on your machine and helps your lead choose accounts, coordinate workers and verify the result.</p>${calls}</div>`;
 function renderHero(){
  $('#hero').innerHTML=aCopy+demo();
  $$('[data-step]').forEach(b=>b.onclick=()=>{playing=false;showStep(+b.dataset.step)});
@@ -457,7 +456,7 @@ function install(i){
  press($$('.installtabs button'),i);
  const intro=i===2?'Read the release notes before updating. Your settings carry over.':'Start with a supported coding CLI installed and signed in. Run the installer in an interactive terminal for guided setup.';
  $('#installinfo').innerHTML=`<p>${intro}</p><div class="codebox"><code>${commands[i]}</code><button aria-label="Copy command" class="copy">${icon('copy')}</button></div>
- <p>${i===2?'Updates follow your selected release channel.':'The installer downloads the stable release.'} The team workflow shown here is still in development.</p>
+ <p>${i===2?'Updates follow your selected release channel.':'The installer downloads the stable release.'} The messaging shown in these examples is still in development.</p>
  <a class="more" href="#docs/${i===2?'releases':'install'}">${i===2?'Read upgrade notes':'Full installation guide'} ${icon('arrow')}</a>`;
 }
 $$('.installtabs button').forEach((b,i)=>b.onclick=()=>install(i));install(navigator.platform.startsWith('Win')?1:0);
@@ -519,7 +518,7 @@ function results(){
  $('#hits').innerHTML='<small>'+(q?'Search results':'Start here')+'</small>'+matches.map(m=>{
  const t=m.text.trim().replace(/\s+/g,' '),i=t.toLowerCase().indexOf(q), j=Math.max(0,i-35);
  return `<a href="${m.url}"><strong>${escape(m.title)}</strong> ${m.page===m.title?'':'<small>'+m.page+'</small>'}<span>${j?'…':''}${escape(t.slice(j,j+118))}${t.length>j+118?'…':''}</span></a>`;
- }).join('')+(matches.length?'':'<p>No matching sections. Try “local teams” or “reserve”.</p>');
+ }).join('')+(matches.length?'':'<p>No matching sections. Try “agent coordination” or “reserve”.</p>');
  $('#hits').scrollTop=0;
 }
 function search(){sample.close();drawer.close();source.close();input.value='';results();finder.showModal();input.focus()}
@@ -549,8 +548,8 @@ function route(){
  document.body.classList.toggle('reading',docs); $('#landing').hidden=docs;$('#docs').hidden=!docs;
  const note=notes.find(n=>n.id===id);
  if(!note&&/^v\d+\.\d+\.\d+$/.test(id))return location.replace(link(historyPage));
- const tab=note||id==='release'||id==='releases'?'releases':id==='teams'?'teams':'start';
- $$('#nav a').forEach(a=>a.classList.toggle('here',a.hash===(docs?'#docs/'+tab:'#'+part)));
+ const tab=note||id==='release'||id==='releases'?'releases':'start';
+ $$('#nav a').forEach(a=>a.classList.toggle('here',a.hash===(docs?'#docs/'+tab:['teams','verify'].includes(part)?'#how':'#'+part)));
  if(!docs){
  document.title='routr · One lead agent. Every subscription.';const target=part&&document.getElementById(part);
  if(target)target.scrollIntoView();else window.scrollTo(0,0);return
@@ -566,7 +565,7 @@ function route(){
  const article=$('.prose');article.innerHTML=page.html;
  if(page.edition)article.insertAdjacentHTML('afterbegin',`<div class="edition">${page.edition}</div>`);
  if(page===historyPage)releaseList(article);
- if(page.id==='teams')article.querySelector('p').insertAdjacentHTML('afterend','<a class="more" href="#teams">Try the team examples '+icon('arrow')+'</a>');
+ if(page.id==='teams')article.querySelector('p').insertAdjacentHTML('afterend','<a class="more" href="#teams">Try the communication examples '+icon('arrow')+'</a>');
  $('#contents').hidden=page===historyPage;
  article.querySelectorAll('pre').forEach(p=>p.insertAdjacentHTML('beforeend',`<button class="copy" aria-label="Copy code">${icon('copy')}</button>`));
  headings=$$('.prose h2,.prose h3').filter(h=>h.id);

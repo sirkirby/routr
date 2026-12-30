@@ -1,6 +1,8 @@
 # Quickstart
 
-This walkthrough previews local teams. The [installer](install.md) downloads the stable release. Check [release notes](../../../CHANGELOG.md) for the workflow your version supports.
+Give your lead a small investigation. In this example, two workers track down a timeout and compare what they find before anyone changes the code.
+
+> This walkthrough previews messaging that’s still in development. The [installer](install.md) downloads the stable release. Check [release notes](../../../CHANGELOG.md) for what your version supports.
 
 ## 1. Install routr
 
@@ -25,10 +27,12 @@ Review the changes before saving. A key you enter is saved immediately, even if 
 Start or resume a session in a Git project. Claude Code and Codex are recommended, and any supported harness can lead. Give it a small task you can check. Real workers use your subscriptions.
 
 ```
-You are the orchestrator. Investigate the nightly export timeout. Have one worker trace the failure and another check test coverage. Report the evidence before changing anything.
+You are the orchestrator. Investigate the nightly export timeout. Have one worker trace the failure and another check test coverage. Let them share the failing test case. Report the evidence before changing anything.
 ```
 
-The lead asks routr to size the work and rank eligible accounts. It can accept the suggestion or change the work level, model or effort. [How local teams work](teams.md).
+The lead asks routr to size the work and rank eligible accounts. It can accept the suggestion or change the work level, model or effort.
+
+If the first worker finds that retries reset the clock, it can send the failing case to the test writer. If the intended timeout is unclear, either worker can ask the lead. [See how agents coordinate](teams.md).
 
 ## 4. Follow the work
 

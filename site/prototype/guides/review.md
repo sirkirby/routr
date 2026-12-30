@@ -12,7 +12,7 @@ The lead inspects the work in progress and passes the new limit to both workers.
 
 ## When a change takes effect
 
-In the [team preview](teams.md), workers can check for messages and answer during a task. The timing depends on the harness.
+The [coordination example](teams.md) shows workers checking messages and answering during a task. The timing depends on the harness.
 
 For a worker launched with advice, the stable `routr send` command passes along a follow-up or correction. This can start another turn and use subscription capacity. The table describes that command for headless workers.
 
