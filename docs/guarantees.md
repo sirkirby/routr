@@ -1049,8 +1049,12 @@ unverified team references, disablement and uninstall report the problem and lea
 A successful withdrawal invalidates old session access at the next operation, even after re-enabling.
 
 For Codex, setup or `routr team enable` registers Codex leads. The app server writes the named server
-and four hook groups in the default user's `config.toml` with a version check. It can reformat the
-edited tables. An occupied server name, a conflicting hook or an unexpected registration stops setup.
+in the default user's `config.toml` with a version check. It can reformat the edited tables.
+The four hook groups go where your Codex hooks already are, since Codex warns at each start when one
+folder has hooks in both files: in `hooks.json` when it has hooks and `config.toml` has none, written
+by routr with two-space indentation, and otherwise in `config.toml`, written by the app server in the
+same step. They stay where they were put until you turn Codex teams off.
+An occupied server name, a conflicting hook or an unexpected registration stops setup.
 Routr never grants hook trust or changes tool permissions. Disable Codex participation before moving
 the binary or uninstalling it. Routr keeps a record of an unfinished removal and blocks uninstall
 until it can confirm the entries are gone. It never retries an uncertain deletion automatically.

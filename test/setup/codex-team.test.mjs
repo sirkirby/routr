@@ -75,6 +75,27 @@ scenario("one versioned batch adds the Codex entries and leaves trust and the ot
   expect(await teamUninstallBlock(f.root)).toBeUndefined();
 });
 
+scenario("hooks join the person's own in hooks.json, so Codex reads one hook file", async f => {
+  const separate = join(f.folder, "hooks.json"), theirs = { hooks: { SessionStart: f.config.hooks.SessionStart }, note: "kept" };
+  delete f.config.hooks.SessionStart;
+  delete f.original.hooks.SessionStart;
+  writeFileSync(separate, JSON.stringify(theirs), { mode: 0o640 });
+  const read = () => JSON.parse(readFileSync(separate, "utf8"));
+  expect((await f.run("enable")).text).toContain("/hooks");
+  expect(f.updates[0].edits.map(e => e.keyPath)).toEqual(["mcp_servers.routr"]);
+  expect(f.config.hooks).toEqual(f.original.hooks);
+  expect(read().hooks.SessionStart).toEqual([theirs.hooks.SessionStart[0], { hooks: [{ type: "command", command: codexHookCommand(f.binary, process.platform === "win32"), timeout: 5 }] }]);
+  expect(Object.keys(read().hooks)).toEqual(["SessionStart", "UserPromptSubmit", "PreToolUse", "SessionEnd"]);
+  if (process.platform !== "win32") expect(statSync(separate).mode & 0o777).toBe(0o640);
+  // A hook the person adds to config.toml later moves nothing: the receipt says where routr's are.
+  f.config.hooks.Stop = [theirs.hooks.SessionStart[0]];
+  expect((await f.run("status")).ok).toBe(true);
+  expect((await f.run("disable")).ok).toBe(true);
+  expect(read()).toEqual(theirs);
+  expect(f.config.mcp_servers).toEqual(f.original.mcp_servers);
+  expect(await teamUninstallBlock(f.root)).toBeUndefined();
+});
+
 scenario("an existing entry, conflicting hook or different config layer prevents registration", async f => {
   const check = async () => {
     expect((await f.run("enable")).ok).toBe(false);

@@ -2097,7 +2097,8 @@ enabled default Claude Code and Codex account found signed in. This applies on f
 with flags, and on full setup runs, including `--yes`. The guided review lists team changes before saving.
 With an existing config, **Local teams** shows each installed, signed-in default lead harness as **on**,
 **off** or **not registered yet**, or **needs attention** when a registration or a removal stopped part-way or
-its team state cannot be read. An explicit choice applies on save independently of subscription routing.
+its team state cannot be read. With no such harness, or in a run that cannot change teams, **Your settings** gives
+the reason and the menu has no **Local teams** item. An explicit choice applies on save independently of subscription routing.
 Turning teams off removes routr's hooks and tool server and remembers the choice even if nothing was registered.
 Setup reports successes in `did` and problems in `skipped`. A problem with one registration leaves the other
 eligible. Setup proposes and changes nothing for a harness that **needs attention**; choosing it under
@@ -2137,9 +2138,10 @@ no harness and exits 1. All of these skip tracing, updates and advice.
     and fails enable. Removal has no version minimum. New eligible sessions in Git projects join automatically
     unless excluded.
   - Codex: Codex can create a missing user `config.toml` in its existing default directory. It writes a user MCP
-    entry named `routr` with arguments `team codex-mcp` and forwards `ROUTR_WORKER`. It adds command groups for
-    SessionStart, UserPromptSubmit, PreToolUse and SessionEnd. Only PreToolUse has a matcher, `^mcp__routr__`.
-    Review the commands in Codex with `/hooks` and start a new session.
+    entry named `routr` with arguments `team codex-mcp` and forwards `ROUTR_WORKER`. Command groups for
+    SessionStart, UserPromptSubmit, PreToolUse and SessionEnd are added to the user's `hooks.json` when it
+    has hooks and `config.toml` has none, and to `config.toml` otherwise. Only PreToolUse has a matcher,
+    `^mcp__routr__`. Review the commands in Codex with `/hooks` and start a new session.
 - `routr team disable` first withdraws each harness's automatic participation, then removes only verified
   registrations. It never asks whether a harness is installed or signed in first, and one harness's failure
   leaves the other's disable to finish. Each harness keeps its own setting. An interruption or ambiguous edit can

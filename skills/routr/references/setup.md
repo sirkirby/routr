@@ -172,7 +172,7 @@ Run doctor again, then one real call, and show the user the result:
 With an existing config, have the person run `routr setup` and choose **Local teams** to see which
 signed-in default accounts are on, off or not registered yet. They can turn each on or off, review
 and save. One that needs attention is left alone: choosing it says why and what to run. Off removes routr's hooks and tool server or keeps an unregistered harness out. It persists
-until they turn it back on. Use an installed routr. A source checkout skips registration.
+until they turn it back on. Use an installed routr. From a source checkout the menu has no **Local teams**: **Your settings** says why.
 
 Full setup registers missing user hooks and a user MCP server automatically for enabled, signed-in default Claude Code
 and Codex accounts unless disabled. Mention this when explaining setup. It registers none with `--config` or with `ROUTR_HOME`
@@ -192,7 +192,7 @@ Routr accepts group-writable paths and refuses world-writable ones. Keep the tea
 For Codex leads, check `routr team status codex`. If requested, run `routr team enable codex` with the
 installed binary and default signed-in Codex account. Leave trust to the person. Ask them to review the four
 commands in Codex with `/hooks` and start a new session. Codex may repeat the prompt on every start until
-trusted. It can warn that hooks load from both `hooks.json` and `config.toml`. Routr uses `config.toml`.
+trusted. Routr adds them to the user's `hooks.json` when it has hooks and `config.toml` has none, else to `config.toml`.
 A successful status checks registration only.
 Use `routr team disable codex` before uninstalling. If withdrawal is unconfirmed, wait and retry.
 If participation is off but removal failed, check the user server named `routr` and

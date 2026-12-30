@@ -1,4 +1,5 @@
-// Only Codex writes its config. Routr owns a separate receipt and switch.
+// Only Codex writes its config. Routr writes hooks.json when the person's hooks are there, and owns a separate
+// receipt and switch.
 // Withdraw first on disable. An interrupted add never proves ownership.
 import { registrationDue, rememberDisable } from "./team-choice.ts";
 import { readFileSync, unlinkSync } from "node:fs";
@@ -69,9 +70,11 @@ export async function configureCodex(action: string, { fromSetup = false, binary
       const before = snapshot(proof);
       const saved = before.data.empty;
       const empty = Array.isArray(saved) ? codexEvents.filter(name => saved.includes(name)) : [];
-      const ready = { version: 1, binary, stage: "ready", empty };
+      // Where the receipt says routr's hooks went. A new registration takes the plan's answer.
+      const place = before.data.hooks === "json" || before.data.hooks === "toml" ? before.data.hooks : undefined;
+      const ready = { version: 1, binary, stage: "ready", empty, hooks: place };
       const original = before.data.binary;
-      if (before.raw) requireSafe(typeof original === "string" && original && ["adding", "ready", "removing"]
+      if (before.raw) requireSafe(place && typeof original === "string" && original && ["adding", "ready", "removing"]
         .some(stage => isDeepStrictEqual(before.data, { ...ready, binary: original, stage })));
       const removed = async () => {
         await retryBusy(() => {
@@ -90,8 +93,8 @@ export async function configureCodex(action: string, { fromSetup = false, binary
       const adding = action === "enable" && !before.raw;
       const file = userFile(root, adding);
       requireSafe(await check());
-      const plan = await codexPlan(call, file, binary, empty, original);
-      if (!before.raw) ready.empty = plan.empty;
+      const plan = await codexPlan(call, file, binary, empty, original, place);
+      if (!before.raw) { ready.empty = plan.empty; ready.hooks = plan.place; }
       const record = (stage: string) => {
         owned();
         requireSafe(!stat(proof + ".tmp." + process.pid));
@@ -99,7 +102,7 @@ export async function configureCodex(action: string, { fromSetup = false, binary
       };
       const verify = (allowAbsent = false) => {
         owned();
-        requireSafe(file === userFile(root, allowAbsent) && !hasCodexHook(snapshot(join(config, "hooks.json"), "~/.codex/hooks.json").data.hooks));
+        requireSafe(file === userFile(root, allowAbsent));
       };
       verify(adding);
       requireSafe(before.raw === snapshot(proof).raw);
@@ -111,7 +114,7 @@ export async function configureCodex(action: string, { fromSetup = false, binary
         requireSafe(action === "enable" && !plan.installed && !automatic(undefined, "codex"));
         record("adding");
         await plan.apply();
-        requireSafe((await codexPlan(call, file, binary)).installed);
+        requireSafe((await codexPlan(call, file, binary, [], undefined, plan.place)).installed);
         verify();
         record("ready");
         await retryBusy(() => { owned(); automatic(true, "codex"); });
@@ -123,7 +126,7 @@ export async function configureCodex(action: string, { fromSetup = false, binary
         requireSafe(isDeepStrictEqual(before.data, ready));
         record("removing");
         await plan.apply();
-        requireSafe(!(await codexPlan(call, file, binary)).installed);
+        requireSafe(!(await codexPlan(call, file, binary, [], undefined, plan.place)).installed);
         verify();
       }
       return await removed();

@@ -1440,6 +1440,15 @@ four hooks. With an existing `hooks.json`, Codex also warned that hooks loaded f
 After manual trust, a signed-in session listed its tools, read the roster and read a Claude lead's
 project notice. Disable left an empty `[hooks]` table and Codex's own trust records.
 
+On 2026-12-30 on macOS, Codex 0.180.0 listed that warning for a person whose `hooks.json` held six
+hooks of another tool and whose `config.toml` held routr's four: its app server's `hooks/list`
+answered with the warning and all ten hooks, and the Codex app showed it as an issue with the user's
+hooks. Codex's hook discovery warns when one folder's `hooks.json` and `config.toml` both hold hook
+events, and loads both. After a local build of this change turned Codex teams off and on, routr's four
+groups were in `hooks.json` after the other tool's, `config.toml` held the server and no hook events,
+and `hooks/list` answered with no warning. Codex keys trust by file and position, so the four read as
+changed or untrusted until reviewed again.
+
 On 2026-12-26, PowerShell on macOS rejected a quoted executable followed by the two hook arguments
 without a call operator. Its parser accepted the generated Windows command with a literal path
 containing spaces and both straight and typographic apostrophes. Codex CLI 0.180.0 derives its
