@@ -1451,8 +1451,10 @@ changed or untrusted until reviewed again.
 The same day, in a scratch `CODEX_HOME`, `hooks/list` answered: for a `hooks.json` with a top-level key
 other than `description` and `hooks`, no hook from it and a parse warning; for a valid `hooks.json`
 beside a `config.toml` whose only hook event has a name Codex does not know, the `hooks.json` hook and
-no warning; for a hook in each file, both hooks and the two-file warning. Routr reads the place for its
-hooks from this answer, and uses `config.toml` when Codex gives none.
+no warning; for a hook in each file, both hooks and the two-file warning; for a `hooks.json` whose only
+group has no handler, no hook, and the two-file warning once `config.toml` held a hook. Routr reads the
+place for its hooks from this answer, and uses `config.toml` when Codex gives none: in that last case,
+and with a Codex that does not answer, routr's hooks in `config.toml` bring the warning.
 
 On 2026-12-26, PowerShell on macOS rejected a quoted executable followed by the two hook arguments
 without a call operator. Its parser accepted the generated Windows command with a literal path

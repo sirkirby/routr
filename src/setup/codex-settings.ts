@@ -126,14 +126,15 @@ export async function codexPlan(call: CodexCall, file: string, binary: string, e
     if (where === "toml") edits.push({ keyPath: "hooks." + name, value, mergeStrategy: "replace" });
     else if (value) kept[name] = value; else delete kept[name];
   }
+  // Before anything is recorded or written: a hooks.json too large with routr's groups added is refused whole.
+  const next = { ...json.data, hooks: kept };
+  if (where === "json" && !installed) checkSettingsSize(next);
   return {
     installed,
     place: where,
     empty: codexEvents.filter(name => Array.isArray(hooks[name]) && hooks[name].length === 0),
     // Codex's write goes first: one refused for its version leaves nothing behind in hooks.json.
     async apply() {
-      const next = { ...json.data, hooks: kept };
-      if (where === "json") checkSettingsSize(next);
       const written = fields(await call("config/batchWrite", { edits, expectedVersion: layer.version, reloadUserConfig: false }));
       requireSafe(written.status === "ok" && written.filePath === file && !written.overriddenMetadata);
       if (where !== "json") return;

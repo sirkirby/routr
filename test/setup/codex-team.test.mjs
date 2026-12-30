@@ -86,7 +86,8 @@ scenario("one versioned batch adds the Codex entries and leaves trust and the ot
 
 scenario("hooks join the person's own in hooks.json, so Codex reads one hook file", async f => {
   const separate = join(f.folder, "hooks.json");
-  const theirs = { description: "kept", hooks: { SessionStart: [...f.config.hooks.SessionStart, { matcher: "x" }], Stop: [{ hooks: [{ type: "mcp", input: { ratio: 0.5 } }] }] } };
+  const theirs = { description: "kept", hooks: { SessionStart: [...f.config.hooks.SessionStart, { matcher: "x" },
+    { hooks: [{ type: "mcp_tool", server: "theirs", tool: "note", input: { ratio: 0.5 } }] }] } };
   delete f.config.hooks.SessionStart;
   delete f.original.hooks.SessionStart;
   writeFileSync(separate, JSON.stringify(theirs), { mode: 0o640 });
@@ -96,6 +97,7 @@ scenario("hooks join the person's own in hooks.json, so Codex reads one hook fil
   expect((await f.run("enable")).ok).toBe(true);
   expect(read()).toEqual(theirs);
   expect(f.config.hooks.SessionStart).toHaveLength(1);
+  expect(f.config.hooks.SessionStart[0].hooks[0].command).toContain("team codex-hook");
   expect((await f.run("disable")).ok).toBe(true);
   expect(f.config).toEqual(f.original);
   f.updates.length = 0;
@@ -104,7 +106,7 @@ scenario("hooks join the person's own in hooks.json, so Codex reads one hook fil
   expect(f.updates[0].edits.map(e => e.keyPath)).toEqual(["mcp_servers.routr"]);
   expect(f.config.hooks).toEqual(f.original.hooks);
   expect(read().hooks.SessionStart).toEqual([...theirs.hooks.SessionStart, { hooks: [{ type: "command", command: codexHookCommand(f.binary, process.platform === "win32"), timeout: 5 }] }]);
-  expect(Object.keys(read().hooks)).toEqual(["SessionStart", "Stop", "UserPromptSubmit", "PreToolUse", "SessionEnd"]);
+  expect(Object.keys(read().hooks)).toEqual(["SessionStart", "UserPromptSubmit", "PreToolUse", "SessionEnd"]);
   if (process.platform !== "win32") expect(statSync(separate).mode & 0o777).toBe(0o640);
   // A hook the person adds to config.toml later moves nothing: the receipt says where routr's are.
   f.config.hooks.Stop = [theirs.hooks.SessionStart[0]];
