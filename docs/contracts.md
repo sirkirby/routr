@@ -857,8 +857,8 @@ that folder is, and `next` has a `do` step with the `herdr pane close` template 
 stopped in, which routr leaves. Where the earlier harness still sits in that pane under the worker's name, launch first
 asks herdr to take that name off it (`steps` add `earlier_pane` when herdr did): herdr gives a name to one agent at a
 time and would refuse this launch's start. An agent that has another name by then keeps it. herdr changes no
-name while it still calls that agent's start pending, right after its question is answered: launch asks again for up
-to six seconds. A `--pane` launch that adopts an agent sends its task only while the pane still
+name while it still calls that agent's start pending, right after its question is answered: launch asks again for a few
+seconds, looking at the pane again each time. A `--pane` launch that adopts an agent sends its task only while the pane still
 holds the terminal herdr named when launch judged that agent, when herdr names the terminal both times: otherwise it
 fails with "pane <pane> changed hands while launch was looking at it; nothing was sent". A task herdr refused to type
 (`agent_blocked`: the agent was already at a question) was not sent: the launch is `needs_input` with `why` "<harness>

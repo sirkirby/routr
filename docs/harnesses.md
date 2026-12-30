@@ -818,7 +818,8 @@ routr follows a pane worker by two values in herdr's own answers, and by herdr's
   Code's folder question and herdr refused the start.
   For about a second after the folder question was answered, while herdr's state for the agent still said blocked,
   the rename answered `agent_launch_pending` ("agent name cannot change while startup is pending"); a second later,
-  with the state idle, it succeeded. Launch asks again for up to six seconds on that answer.
+  with the state idle, it succeeded. On that answer launch asks again half a second apart while six seconds have
+  not passed, after another look at the pane each time.
   With that change, in the same session the same day, twice (once launching again at once after the answer, once six
   seconds later): the second launch cleared the name, started Claude Code in a new pane and handed over the task,
   and cleanup removed the worktree and closed its workspace, the first pane with it.
