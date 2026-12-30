@@ -98,14 +98,19 @@ const briefs=[
  ['Prevent <mark>silent data loss</mark> when two export retries run at the same time.','A race can lose records without an error. A shallow fix would be hard to spot.']
 ];
 // All sample subscriptions are signed in, with known room after reserves and the same use.
-// The model table is personal configuration. No part of the ranking reads it.
+// Version-free sample presets in Basic, Standard, Strong order. Extra choices need no default slot.
+// These display labels never enter account ranking or a harness command.
 const examples={
- codex:{room:[68,49],max:2,models:['GPT-6 Luna · low','GPT-6 Luna · medium','GPT-6.1 Sol · high']},
- agy:{room:[78],max:1,models:['Gemini 3.8 Flash · low','Gemini 4 Neon · medium','Gemini 4 Argon · low']},
- grok:{room:[44],max:2,models:['Grok 4.7 · low','Grok 4.7 · medium','Grok 4.7 · high']},
- kiro:{room:[86],max:0,models:['Auto','Auto','Auto']},
- claude:{room:[32],max:2,models:['Haiku','Sonnet · medium','Opus · high']}
+ codex:{room:[68,49],max:2,models:['Luna · low','Sol · medium','Astra · high']},
+ agy:{room:[78],max:1,models:['Helium · low','Neon · medium','Carbon · high']},
+ grok:{room:[44],max:2,models:['Grok · low','Grok · medium','Grok · high'],extra:['Claude Sonnet','Claude Opus']},
+ kiro:{room:[86],max:0,models:Array(3).fill('Auto · multi-model')},
+ claude:{room:[32],max:2,models:['Haiku','Sonnet · medium','Opus · high'],extra:['Fable']}
 };
+function modelChoices(id){
+ const {models=[],extra=[]}=examples[id]??{};
+ return [...new Set([...models,...extra])];
+}
 const order=Object.keys(examples);
 const workers=[...registry].sort((a,b)=>(order.indexOf(a.id)+1||99)-(order.indexOf(b.id)+1||99));
 const leads=registry.filter(h=>h.lead);
@@ -176,7 +181,7 @@ function drawLab(){
  });
  $('#proposal').textContent=accepted?'Lead accepted':changed?'Lead’s choice':'routr suggests';
  const picker=$('#modelPick');
- const models=selected?[...new Set([preset,...(examples[selected.id]?.models||[])])]:[];
+ const models=selected?[...new Set([preset,...modelChoices(selected.id)])]:[];
  const description=modelOverride?'Lead’s model':preset==='Lead chooses'?'No preset':'Your preset';
  $('#result').innerHTML=selected?`<div>${logo(selected.id,28)} ${selected.name}</div><small>${levels[level]} · ${description}</small>`:'<div>Hold the work</div><small>No eligible accounts</small>';
  picker.hidden=!selected;
@@ -216,7 +221,7 @@ let draft;
 const opts=list=>list.map((name,i)=>`<option value="${i}">${name}</option>`).join('');
 selector.innerHTML=opts(accounts.map(a=>a.name));limit.innerHTML=opts(levels);
 function editSample(){
- const a=draft[+selector.value],choices=[...new Set([...(examples[a.id]?.models||[]),'Lead chooses'])];
+ const a=draft[+selector.value],choices=[...modelChoices(a.id),'Lead chooses'];
  limit.value=a.max;
  $('#presets').innerHTML=levels.map(name=>`<label>${name}<select>${opts(choices)}</select></label>`).join('');
  $$('#presets select').forEach((s,i)=>{

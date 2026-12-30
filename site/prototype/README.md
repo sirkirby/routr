@@ -12,7 +12,7 @@ The circuit keeps Claude Code as the lead and uses Codex and Grok Build as worke
 
 ## Review the interactions
 
-Open [Routing](http://127.0.0.1:4187/#how) and try three sample briefs. The highlighted path connects Jev’s illustrative assessment to the accounts and the lead’s choice. Change the level, model or harness for this task. Use **Sample settings** to change each subscription’s hardest work and model presets. The example assumes signed-in plans at the same priority with known usable capacity after reserves. Toggle Codex 1’s reserve to see Codex 2 take its place on Strong work. No settings persist.
+Open [Routing](http://127.0.0.1:4187/#how) and try three sample briefs. The highlighted path connects Jev’s illustrative assessment to the accounts and the lead’s choice. Change the level, model or harness for this task. Use **Sample settings** to change each subscription’s hardest work and model presets. The example assumes signed-in plans at the same priority with known usable capacity after reserves. Toggle Codex 1’s reserve to see Codex 2 take its place on Strong work. No settings persist. Both model menus use the same illustrative family labels. Keep version numbers in dated records and exact command examples.
 
 Open [Local teams](http://127.0.0.1:4187/#teams) and change the relationship. The four diagrams show a question and reply, permission for two workers to exchange notes, independent leads in linked worktrees and delegation inside a harness. The diagrams animate on entry.
 
