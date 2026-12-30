@@ -90,44 +90,147 @@ function showStep(i){
 renderHero();
 document.onvisibilitychange=()=>showStep(step);
 const press=(list,i)=>list.forEach((b,j)=>b.setAttribute('aria-pressed',i===j));
-const levels=[
- ['Set the export timeout to 30 seconds.', 'Basic'],
- ['Find and fix the nightly export timeout.', 'Standard'],
- ['Prevent data loss when exports retry.', 'Strong']
+const levels=['Basic','Standard','Strong'];
+// Illustrative briefs and plan readings. The lead can reassess a brief without changing Jev’s original reading.
+const briefs=[
+ ['Update the export labels in all five locales using the <mark>approved translations</mark>.','The wording and files are specified. The worker can follow an exact list.'],
+ ['<mark>Find out why</mark> the nightly export times out and add a regression test.','The worker needs to investigate the failure and choose a fix.'],
+ ['Prevent <mark>silent data loss</mark> when two export retries run at the same time.','A race can lose records without an error. A shallow fix would be hard to spot.']
 ];
-// Only illustrative balances and model preferences live here. The CLI owns names, account support and lead roles.
+// All sample subscriptions are signed in, with known room after reserves and the same use.
+// The model table is personal configuration. No part of the ranking reads it.
 const examples={
- codex:{balances:[68,42],models:['GPT-6 Luna · low','GPT-6 Luna · medium','GPT-6.1 Sol · high']},
- agy:{balances:[59]},
- grok:{balances:[51],models:['Grok 4.7 · low','Grok 4.7 · medium','Grok 4.7 · high']},
- kiro:{balances:[36],models:['Auto','Auto','Auto']},
- claude:{balances:[24],models:['Haiku','Sonnet · medium','Opus · high']}
+ codex:{room:[68,49],max:2,models:['GPT-6 Luna · low','GPT-6 Luna · medium','GPT-6.1 Sol · high']},
+ agy:{room:[78],max:1,models:['Gemini 3.8 Flash · low','Gemini 4 Neon · medium','Gemini 4 Argon · low']},
+ grok:{room:[44],max:2,models:['Grok 4.7 · low','Grok 4.7 · medium','Grok 4.7 · high']},
+ kiro:{room:[86],max:0,models:['Auto','Auto','Auto']},
+ claude:{room:[32],max:2,models:['Haiku','Sonnet · medium','Opus · high']}
 };
 const order=Object.keys(examples);
 const workers=[...registry].sort((a,b)=>(order.indexOf(a.id)+1||99)-(order.indexOf(b.id)+1||99));
 const leads=registry.filter(h=>h.lead);
 const labels=list=>new Intl.ListFormat('en').format(list.map(h=>h.label));
 $('#leadNames').textContent=labels(leads);
-const pick=$('#pick');
-pick.innerHTML=workers.map(h=>`<option value="${h.id}">${h.label}</option>`).join('');
-pick.value=workers.find(h=>!h.lead)?.id??workers[0].id;
-let level=1,reserve=false;
-function drawLab(){
- const [task,work]=levels[level],chosen=pick.value;
- const items=workers.flatMap(h=>{
-  const balances=examples[h.id]?.balances??[33];
-  return balances.slice(0,h.multiple?2:1).map((value,i)=>({id:h.id,name:h.label+(h.multiple&&balances.length>1?' '+(i+1):''),value:h.id==='codex'&&!i&&reserve?0:value}));
- });
- const selected=items.find(item=>item.id===chosen&&item.value>0);
- press($$('.lab .options button'),level);
- $('#brief').innerHTML=`<b>❯</b> ${task}`;
- $('#balances').innerHTML=items.map(it=>`<div class="balance ${it===selected?'chosen':''}">${logo(it.id,20)}<strong>${it.name}</strong><div><i style="width:${it.value}%"></i></div><small>${it.value?it.value+'% usable':'At reserve'}</small></div>`).join('');
- $('#reserve').hidden=chosen!=='codex';
- $('#reserve').setAttribute('aria-checked',reserve);
- $('#result').innerHTML=`<span>${icon('arrow')} ${selected.name}</span><small>${work} · ${examples[chosen]?.models?.[level]??'Lead chooses model'}</small>`;
+function sampleAccounts(){
+ return workers.flatMap(h=>{
+  const {room,max,models}=examples[h.id]??{room:[33],max:1,models:Array(3).fill('Lead chooses')};
+  return room.slice(0,h.multiple?2:1).map((value,i)=>({
+   id:h.id,name:h.label+(h.multiple&&room.length>1?' '+(i+1):''),value,max,models:[...models]
+  }));
+ }).sort((a,b)=>b.value-a.value);
 }
-$$('.lab .options button').forEach((b,i)=>b.onclick=()=>{level=i;drawLab()});
-pick.onchange=drawLab;$('#reserve').onclick=()=>{reserve=!reserve;drawLab()};drawLab();
+let accounts=sampleAccounts(),brief=2,level=2,reserve=false,override=null,modelOverride=null,accepted=false;
+const lab=$('.lab'),rows=$('#balances'),accept=$('#accept');
+const capacity=a=>reserve&&a.name==='Codex 1'?0:a.value;
+const fits=(a,l)=>a.max>=l&&capacity(a)>0;
+rows.innerHTML=accounts.map((a,i)=>`<button class="candidate" style="--row:${i}" aria-pressed="false">
+ ${logo(a.id,22)}<strong>${a.name}</strong><div class="gauge"><i></i></div><small class="room"></small><small class="cap"></small><span class="place"></span></button>`).join('');
+const rowButtons=$$('.candidate');
+function routeWires(){
+ const svg=$('#traces'),bounds=svg.getBoundingClientRect();
+ if(!bounds.width||!bounds.height)return;
+ const point=(node,side)=>{
+  const rect=node.getBoundingClientRect();
+  return [rect[side]-bounds.left,rect.y+rect.height/2-bounds.y];
+ };
+ const stacked=matchMedia('(max-width:860px)').matches;
+ const start=point($('#sizer'),'right'),finish=point($('#outcome'),'left');
+ const line=([x,y],[u,v],kind)=>{
+  const side=kind.includes('final')?1:-1;
+  const dx=side*Math.min(11,bounds.width*.024);
+  const d=stacked?`M${x} ${y} q${-dx} 0 ${-dx} 9 V${v-9} q0 9 ${dx} 9`:`M${x} ${y} C${x+(u-x)*.58} ${y} ${u-(u-x)*.58} ${v} ${u} ${v}`;
+  return `<path class="${kind}" d="${d}"/>${kind==='cut'?'':`<path class="glint ${kind}" pathLength="100" d="${d}"/>`}`;
+ };
+ svg.innerHTML=rowButtons.map(r=>line(start,point(r,stacked?'right':'left'),r.classList.contains('out')?'cut':r.classList.contains('chosen')?'selected':'possible')).join('')+
+ rowButtons.filter(r=>r.classList.contains('chosen')).map(r=>line(point(r,stacked?'left':'right'),finish,'selected final')).join('');
+}
+function animateLab(){
+ lab.classList.remove('flow');
+ routeWires();
+ if(!reduced){void lab.offsetWidth;lab.classList.add('flow')}
+}
+function drawLab(){
+ const eligible=accounts.filter(a=>fits(a,level)),best=eligible[0];
+ if(!eligible.some(a=>a.id===override))override=null;
+ const selected=eligible.find(a=>a.id===override)||best;
+ const advice=accounts.find(a=>fits(a,brief));
+ const preset=selected?.models[level];
+ const changed=level!==brief||selected!==best||!!modelOverride;
+ press($$('#tasks button'),brief);press($$('#assessments button'),level);
+ $('#brief').innerHTML=briefs[brief][0];$('#why').textContent=briefs[brief][1];
+ $('#sized').innerHTML=`${levels[brief]} <i class="strength" aria-hidden="true">${levels.map((_,i)=>`<i class="${i<=brief?'lit':''}"></i>`).join('')}</i>`;
+ $('#eligible').textContent=eligible.length+' of '+accounts.length+' eligible';
+ $('#reserve').setAttribute('aria-checked',reserve);
+ rowButtons.forEach((b,i)=>{
+  const a=accounts[i],rank=eligible.indexOf(a)+1,chosen=a===selected;
+  const blocked=a.max<level,firstForHarness=eligible.find(x=>x.id===a.id);
+  const reason=!capacity(a)&&!blocked?'At reserve':levels[a.max]+' max';
+  b.classList.toggle('out',!rank);b.classList.toggle('chosen',chosen);
+  b.disabled=!rank||firstForHarness!==a||accepted;
+  b.title=!rank?(blocked?'Above the work limit for '+a.name:'No room after reserve'):firstForHarness!==a?firstForHarness.name+' comes first on this harness':chosen?'Selected for this example':'Choose '+a.name;
+  b.setAttribute('aria-pressed',chosen);
+  b.querySelector('.room').textContent=capacity(a)+'%';
+  b.querySelector('.gauge i').style.width=capacity(a)+'%';
+  b.querySelector('.cap').textContent=reason;
+  b.querySelector('.place').innerHTML=chosen?icon('check',17):rank?'#'+rank:'×';
+ });
+ $('#proposal').textContent=accepted?'Lead accepted':changed?'Lead’s choice':'routr suggests';
+ const picker=$('#modelPick');
+ const models=selected?[...new Set([preset,...(examples[selected.id]?.models||[])])]:[];
+ const description=modelOverride?'Lead’s model':preset==='Lead chooses'?'No preset':'Your preset';
+ $('#result').innerHTML=selected?`<div>${logo(selected.id,28)} ${selected.name}</div><small>${levels[level]} · ${description}</small>`:'<div>Hold the work</div><small>No eligible accounts</small>';
+ picker.hidden=!selected;
+ picker.disabled=accepted||models.length<2;
+ picker.innerHTML=models.map(model=>`<option>${model}</option>`).join('');
+ picker.value=modelOverride||preset||'';
+ picker.onchange=()=>{modelOverride=picker.value===preset?null:picker.value;drawLab()};
+ $('#outcome').classList.toggle('empty',!selected);
+ $('#assess').textContent=level===brief?'Lead’s work level':'Lead’s level · '+levels[brief]+' → '+levels[level];
+ $$('#assessments button').forEach(b=>b.disabled=accepted);
+ accept.disabled=!selected;
+ accept.innerHTML=accepted?'Reconsider':(changed?'Use this route':'Accept suggestion')+' '+icon('arrow',17);
+ $('#accountWhy').textContent=!selected?'No account has room at this level. The lead can hold the work or ask you.':
+  accepted?`The lead picked ${selected.name} for ${levels[level]} work. This example starts no worker.`:
+  modelOverride?`For ${levels[level]} work on ${selected.name}, the lead chose ${modelOverride} for this task. Your saved settings stay the same.`:
+  changed?`${advice?'routr suggested '+advice.name+' for '+levels[brief]+' work.':'No account qualified for '+levels[brief]+' work.'} The lead chose ${levels[level]} on ${selected.name}.`:
+  best.name==='Codex 2'&&reserve?'Codex 1 reached its reserve. Codex 2 has the most usable room left for '+levels[level]+' work.':
+  `${best.name} has the most usable room for ${levels[level]} work. ${accounts[0]!==best?accounts[0].name+' has more room, but its limit is '+levels[accounts[0].max]+'.':'These plans have the same priority.'}`;
+ animateLab();
+}
+function refreshRoute(){modelOverride=null;accepted=false;drawLab()}
+function assess(l){level=l;override=null;refreshRoute()}
+$$('#tasks button').forEach((b,i)=>b.onclick=()=>{brief=i;assess(i)});
+$$('#assessments button').forEach((b,i)=>b.onclick=()=>assess(i));
+rowButtons.forEach((b,i)=>b.onclick=()=>{override=accounts[i].id;refreshRoute()});
+$('#reserve').onclick=()=>{reserve=!reserve;refreshRoute()};
+accept.onclick=()=>{accepted=!accepted;drawLab()};
+$('#reroute').hidden=reduced;
+$('#reroute').onclick=animateLab;
+drawLab();
+new ResizeObserver(routeWires).observe($('.journey'));
+const enterLab=new IntersectionObserver(([e])=>{if(e.isIntersecting){animateLab();enterLab.disconnect()}},{threshold:.34});
+enterLab.observe(lab);
+// Keep edits in a draft until applied. The dialog never writes to routr or to disk.
+const sample=$('#sample'),selector=$('#settingAccount'),limit=$('#limit');
+let draft;
+const opts=list=>list.map((name,i)=>`<option value="${i}">${name}</option>`).join('');
+selector.innerHTML=opts(accounts.map(a=>a.name));limit.innerHTML=opts(levels);
+function editSample(){
+ const a=draft[+selector.value],choices=[...new Set([...(examples[a.id]?.models||[]),'Lead chooses'])];
+ limit.value=a.max;
+ $('#presets').innerHTML=levels.map(name=>`<label>${name}<select>${opts(choices)}</select></label>`).join('');
+ $$('#presets select').forEach((s,i)=>{
+  s.disabled=i>a.max;s.value=choices.indexOf(a.models[i]);s.onchange=()=>a.models[i]=choices[+s.value];
+ });
+}
+selector.onchange=editSample;limit.onchange=()=>{draft[+selector.value].max=+limit.value;editSample()};
+$('#configure').onclick=()=>{
+ draft=structuredClone(accounts);selector.value=Math.max(0,rowButtons.findIndex(r=>r.classList.contains('chosen')));
+ editSample();sample.showModal();
+};
+$('#dismiss').onclick=()=>sample.close();
+$('#defaults').onclick=()=>{draft=sampleAccounts();editSample()};
+$('#preferences').onsubmit=e=>{e.preventDefault();accounts=draft;sample.close();refreshRoute()};
 // Illustrate the same exchanges with different participants. Only registered lead harnesses can occupy a lead slot.
 const teams=workers.filter(w=>!w.lead).concat(workers.filter(w=>w.lead)).map((worker,i,list)=>{
  const peer=list[(i+1)%list.length];
@@ -380,7 +483,7 @@ function results(){
  }).join('')+(matches.length?'':'<p>No matching sections. Try “team status” or “reserve”.</p>');
  $('#hits').scrollTop=0;
 }
-function search(){drawer.close();source.close();input.value='';results();finder.showModal();input.focus()}
+function search(){sample.close();drawer.close();source.close();input.value='';results();finder.showModal();input.focus()}
 input.oninput=results;
 for(const d of [finder,drawer,source])d.onclick=e=>{if(e.target===d||e.target.closest('[data-close],a'))d.close()};
 document.addEventListener('keydown',e=>{

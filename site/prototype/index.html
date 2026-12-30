@@ -14,22 +14,53 @@
 <div id="landing">
 <div class="aurora"><div id="hero" class="wrap"></div></div>
 <div class="wrap"><div class="brands" id="brands"></div></div>
-<section class="wrap split" id="how">
-<div class="intro"><div class="eyebrow">Routing</div>
-<h2>Which account<br><em>has room?</em></h2>
-<p>Describe the task. By default, TypeSafe’s Jev reads the brief and suggests a work level. Your lead picks the harness, model and effort.</p>
-<p>routr ranks accounts using their reported capacity, your reserves and the order you set. Try Antigravity or Grok Build. Then choose Codex and put the first subscription at its reserve to see the second take over.</p>
-<a class="more" href="#docs/ranking">How ranking works <i data-icon="arrow"></i></a></div>
-<div class="panel lab">
-<div class="panelhead"><span><i data-icon="sliders"></i> Try routing a task</span><small>Sample accounts</small></div>
-<div class="labbody">
-<div class="options" aria-label="Work level" role="group"><button>Basic</button><button>Standard</button><button>Strong</button></div>
+<section class="wrap" id="how">
+<div class="eyebrow">Routing</div>
+<h2>Size the work. <em>Pick the worker.</em></h2>
+<p class="dek">Jev, the default System One model, estimates how hard the task is. routr ranks accounts by your settings and available capacity. The lead can accept your preset or adjust the level, model or effort.</p>
+<div class="lab panel">
+<div class="labbar"><span>Try a brief</span><div id="tasks" role="group" aria-label="Example briefs"><button>Update labels</button><button>Trace a timeout</button><button>Protect data</button></div>
+<button id="configure"><i data-icon="sliders"></i> Sample settings</button></div>
+<div class="journey">
+<svg id="traces" aria-hidden="true"></svg>
+<div class="sizing"><h3><b>01</b> Size the brief</h3>
 <div id="brief"></div>
-<div class="line"><label for="pick">Worker harness</label><select id="pick"></select></div>
+<div id="sizer">
+<div class="jevcpu" aria-hidden="true"><svg viewBox="0 0 56 56" fill="none"><g stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M7 29h3m5-9v16m6-9v4m7-20v34m7-26v18m7-13v8m6-4h1"/></g></svg></div>
+<div><small>Jev · System One</small><strong id="sized"></strong></div>
+</div>
+<p id="why"></p>
+</div>
+<div class="ranking"><h3><b>02</b> Rank accounts <small id="eligible"></small></h3>
 <div id="balances"></div>
-<button role="switch" aria-checked="false" id="reserve">Put Codex 1 at reserve <span></span></button>
-</div><div id="result" aria-live="polite"></div></div>
+<button role="switch" aria-checked="false" id="reserve"><span></span> Put Codex 1 at reserve</button>
+</div>
+<div class="choice"><h3><b>03</b> Your lead decides</h3>
+<div id="outcome">
+<div id="proposal"></div>
+<div id="result" role="status"></div>
+<select id="modelPick" aria-label="Model and effort for this task"></select>
+</div>
+<div class="leadctrl">
+<span id="assess">Lead’s work level</span>
+<div class="options" id="assessments" role="group" aria-labelledby="assess"><button>Basic</button><button>Standard</button><button>Strong</button></div>
+<button id="accept"></button>
+</div></div>
+</div>
+<div class="reason"><i data-icon="info"></i><span id="accountWhy"></span><button id="reroute">↻ Replay</button></div>
+</div>
+<div class="under"><span><i data-icon="sliders"></i> Percentages show room after reserves. Try another level, harness or model.</span><a href="#docs/ranking" class="more">How routing works <i data-icon="arrow"></i></a></div>
 </section>
+<dialog id="sample" aria-labelledby="sampleTitle">
+<form id="preferences">
+<div class="line"><h3 id="sampleTitle">Sample settings</h3><button type="button" id="dismiss" aria-label="Close sample settings" data-icon="close"></button></div>
+<p>Set each account’s work limit and preferred model for each level. This example keeps every subscription in the same priority group.</p>
+<label>Subscription<select id="settingAccount"></select></label>
+<label>Hardest work<select id="limit"></select></label>
+<fieldset><legend>Model and effort by work level</legend><div id="presets"></div></fieldset>
+<p>These choices only affect this page. Use <code>routr setup</code> to configure your own accounts.</p>
+<div class="line"><button id="defaults" type="button">Reset examples</button><button class="cta">Apply settings</button></div>
+</form></dialog>
 <div class="tint">
 <section id="teams" class="wrap">
 <div class="eyebrow">Local teams</div>
