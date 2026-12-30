@@ -173,9 +173,11 @@ set otherwise, saving reports that harness's registration as skipped.
 - New Claude registrations require Claude Code 2.1.139 or later for separate hook arguments.
   If routr cannot confirm the version, check `claude --version`, update if needed and retry.
 - In Codex, review the four commands with `/hooks` and start a fresh session. If you continue without
-  trusting them, Codex may ask again at each start. Routr adds them to your `hooks.json` when your Codex
-  hooks are there, and to `config.toml` otherwise, so Codex reads your hooks from one file. If you later
-  add hooks to the other file and Codex warns that it loads hooks from both, turn Codex teams off and on again.
+  trusting them, Codex may ask again at each start. Codex warns when it loads hooks from both `hooks.json`
+  and `config.toml`. Routr adds its four to `hooks.json` when Codex loads your hooks from there and none
+  from `config.toml`, and to `config.toml` otherwise, so routr does not cause that warning. They stay in
+  that file. If you move your own hooks later, turn Codex teams off and on again to move routr's. With hooks
+  of your own in both files the warning is yours to settle. Do not edit `hooks.json` while setup saves.
 - On Unix, you must own your harness settings, their folders and the team store's parent folders.
   Routr accepts group-writable paths and refuses world-writable ones. The team store itself stays private.
 

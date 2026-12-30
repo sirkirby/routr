@@ -2139,8 +2139,8 @@ no harness and exits 1. All of these skip tracing, updates and advice.
     unless excluded.
   - Codex: Codex can create a missing user `config.toml` in its existing default directory. It writes a user MCP
     entry named `routr` with arguments `team codex-mcp` and forwards `ROUTR_WORKER`. Command groups for
-    SessionStart, UserPromptSubmit, PreToolUse and SessionEnd are added to the user's `hooks.json` when it
-    has hooks and `config.toml` has none, and to `config.toml` otherwise. Only PreToolUse has a matcher,
+    SessionStart, UserPromptSubmit, PreToolUse and SessionEnd are added to the user's `hooks.json` when Codex
+    loads the person's hooks from it and none from `config.toml`, and to `config.toml` otherwise. Only PreToolUse has a matcher,
     `^mcp__routr__`. Review the commands in Codex with `/hooks` and start a new session.
 - `routr team disable` first withdraws each harness's automatic participation, then removes only verified
   registrations. It never asks whether a harness is installed or signed in first, and one harness's failure

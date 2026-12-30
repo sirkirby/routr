@@ -192,7 +192,7 @@ Routr accepts group-writable paths and refuses world-writable ones. Keep the tea
 For Codex leads, check `routr team status codex`. If requested, run `routr team enable codex` with the
 installed binary and default signed-in Codex account. Leave trust to the person. Ask them to review the four
 commands in Codex with `/hooks` and start a new session. Codex may repeat the prompt on every start until
-trusted. Routr adds them to the user's `hooks.json` when it has hooks and `config.toml` has none, else to `config.toml`.
+trusted. Routr adds them to the user's `hooks.json` when Codex loads their hooks only from there, else to `config.toml`.
 A successful status checks registration only.
 Use `routr team disable codex` before uninstalling. If withdrawal is unconfirmed, wait and retry.
 If participation is off but removal failed, check the user server named `routr` and

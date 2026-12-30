@@ -579,8 +579,8 @@ passes was given to the installed Codex in an empty `CODEX_HOME` (`codex <overri
   new repository with no question, and did its task.
 - `codex app-server`, which routr's headless workers and its reads run, checks the keys too: it ended on a made-up one
   and answered `initialize` with each of routr's own, the read's whole command line included.
-- `--profile <name>` reads `<name>.config.toml` from the user's `CODEX_HOME`. routr does not use it: it writes only in
-  its own folders, and the file would have to be in the user's.
+- `--profile <name>` reads `<name>.config.toml` from the user's `CODEX_HOME`. routr does not use it: a launch writes
+  only in routr's own folders, and the file would have to be in the user's.
 
 So routr keeps `-c` for these keys, and passes no other key with it. When Codex gives one of them a flag, or takes
 `-c` away, this table says what has to move.
@@ -1448,6 +1448,11 @@ events, and loads both. After a local build of this change turned Codex teams of
 groups were in `hooks.json` after the other tool's, `config.toml` held the server and no hook events,
 and `hooks/list` answered with no warning. Codex keys trust by file and position, so the four read as
 changed or untrusted until reviewed again.
+The same day, in a scratch `CODEX_HOME`, `hooks/list` answered: for a `hooks.json` with a top-level key
+other than `description` and `hooks`, no hook from it and a parse warning; for a valid `hooks.json`
+beside a `config.toml` whose only hook event has a name Codex does not know, the `hooks.json` hook and
+no warning; for a hook in each file, both hooks and the two-file warning. Routr reads the place for its
+hooks from this answer, and uses `config.toml` when Codex gives none.
 
 On 2026-12-26, PowerShell on macOS rejected a quoted executable followed by the two hook arguments
 without a call operator. Its parser accepted the generated Windows command with a literal path

@@ -6,7 +6,7 @@ import { HARNESSES } from "../harnesses/harnesses.ts";
 import { fields } from "../platform/fields.ts";
 import { powerShellQuote, quote } from "../platform/herdr.ts";
 import { run } from "../platform/processes.ts";
-import { home, writeJsonAtomic } from "../platform/state-files.ts";
+import { home, realOr, writeJsonAtomic } from "../platform/state-files.ts";
 import { checkSettingsSize, referencesCommand, object, requireSafe, snapshot, stat, teamServer } from "./team-files.ts";
 
 type Data = Record<string, unknown>;
@@ -70,10 +70,20 @@ function safeNumbers(value: unknown): boolean {
 }
 
 // Codex reads a person's hooks from hooks.json and from config.toml, and warns at every start when one folder has
-// hooks in both. So routr's four go where the person's already are: hooks.json when it has hooks and config.toml
-// has none, otherwise config.toml. The receipt keeps which, since a later hook of theirs can change the answer.
+// hooks in both. So routr's four go where the person's already are: hooks.json when Codex loads their hooks from
+// there and none from config.toml, otherwise config.toml. Codex says which it loads (hooks/list): a hooks.json
+// it rejects, or an event it does not know, holds no hook for it. A Codex without that answer gets config.toml.
+// The receipt keeps the place, since a later hook of theirs can change the answer.
 export type HookPlace = "json" | "toml";
-const hasHooks = (hooks: unknown) => Object.values(fields(hooks)).some(list => Array.isArray(list) && list.length > 0);
+async function hookPlace(call: CodexCall, file: string, separate: string): Promise<HookPlace> {
+  const listed = fields(await call("hooks/list", { cwds: [home()] }).catch(() => undefined)).data;
+  const from = new Set((Array.isArray(listed) ? listed : []).flatMap(entry => {
+    const hooks = fields(entry).hooks;
+    return Array.isArray(hooks) ? hooks.map(fields).filter(hook => hook.source === "user" && typeof hook.sourcePath === "string")
+      .map(hook => realOr(String(hook.sourcePath))) : [];
+  }));
+  return from.has(realOr(separate)) && !from.has(realOr(file)) ? "json" : "toml";
+}
 
 // Never interpret a matching entry as proof that we installed it. Only the
 // caller holding a completed receipt may request removal.
@@ -94,7 +104,7 @@ export async function codexPlan(call: CodexCall, file: string, binary: string, e
   const config = fields(layer.config);
   const separate = join(dirname(file), "hooks.json"), json = snapshot(separate, "~/.codex/hooks.json");
   requireSafe((config.hooks === undefined || object(config.hooks)) && (json.data.hooks === undefined || object(json.data.hooks)));
-  const where: HookPlace = place ?? (hasHooks(json.data.hooks) && !hasHooks(config.hooks) ? "json" : "toml");
+  const where = place ?? await hookPlace(call, file, separate);
   const hooks = fields(where === "json" ? json.data.hooks : config.hooks), kept = { ...hooks };
   requireSafe(!hasCodexHook(where === "json" ? config.hooks : json.data.hooks));
   const registered = teamServer(config.mcp_servers, "codex-mcp", binary, original);
@@ -107,7 +117,9 @@ export async function codexPlan(call: CodexCall, file: string, binary: string, e
     if (!codexEvents.includes(event)) requireSafe(!hasCodexHook({ [event]: value }));
   for (const { name, group } of groups) {
     const list = hooks[name] === undefined ? [] : hooks[name];
-    requireSafe(Array.isArray(list) && safeNumbers(list) && list.every(item => object(item) && Array.isArray(fields(item).hooks)));
+    // Codex reads a group with no hooks as an empty one. What is read from hooks.json is already known to be written back as it was.
+    requireSafe(Array.isArray(list) && (where === "json" || safeNumbers(list)) &&
+      list.every(item => object(item) && (fields(item).hooks === undefined || Array.isArray(fields(item).hooks))));
     const rest = list.filter(item => !isDeepStrictEqual(item, group));
     requireSafe(list.length === rest.length + Number(installed) && !hasCodexHook({ [name]: rest }));
     const value = installed ? (rest.length || empty.includes(name) ? rest : null) : [...list, group];
@@ -120,12 +132,12 @@ export async function codexPlan(call: CodexCall, file: string, binary: string, e
     empty: codexEvents.filter(name => Array.isArray(hooks[name]) && hooks[name].length === 0),
     // Codex's write goes first: one refused for its version leaves nothing behind in hooks.json.
     async apply() {
+      const next = { ...json.data, hooks: kept };
+      if (where === "json") checkSettingsSize(next);
       const written = fields(await call("config/batchWrite", { edits, expectedVersion: layer.version, reloadUserConfig: false }));
       requireSafe(written.status === "ok" && written.filePath === file && !written.overriddenMetadata);
       if (where !== "json") return;
-      const next = { ...json.data, hooks: kept };
       requireSafe(snapshot(separate, "~/.codex/hooks.json").raw === json.raw && !stat(separate + ".tmp." + process.pid));
-      checkSettingsSize(next);
       writeJsonAtomic(separate, next, { userFile: true, preserveOnError: true, mkdir: false, indent: 2 });
     },
   };
