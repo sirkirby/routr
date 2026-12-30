@@ -7,7 +7,7 @@ import { fields } from "../platform/fields.ts";
 import { powerShellQuote, quote } from "../platform/herdr.ts";
 import { run } from "../platform/processes.ts";
 import { home, realOr, writeJsonAtomic } from "../platform/state-files.ts";
-import { checkSettingsSize, referencesCommand, object, requireSafe, snapshot, stat, teamServer } from "./team-files.ts";
+import { referencesCommand, object, requireSafe, snapshot, stat, teamServer } from "./team-files.ts";
 
 type Data = Record<string, unknown>;
 export type CodexCall = (method: string, params: Data) => Promise<unknown>;
@@ -126,9 +126,6 @@ export async function codexPlan(call: CodexCall, file: string, binary: string, e
     if (where === "toml") edits.push({ keyPath: "hooks." + name, value, mergeStrategy: "replace" });
     else if (value) kept[name] = value; else delete kept[name];
   }
-  // Before anything is recorded or written: a hooks.json too large with routr's groups added is refused whole.
-  const next = { ...json.data, hooks: kept };
-  if (where === "json" && !installed) checkSettingsSize(next);
   return {
     installed,
     place: where,
@@ -139,7 +136,7 @@ export async function codexPlan(call: CodexCall, file: string, binary: string, e
       requireSafe(written.status === "ok" && written.filePath === file && !written.overriddenMetadata);
       if (where !== "json") return;
       requireSafe(snapshot(separate, "~/.codex/hooks.json").raw === json.raw && !stat(separate + ".tmp." + process.pid));
-      writeJsonAtomic(separate, next, { userFile: true, preserveOnError: true, mkdir: false, indent: 2 });
+      writeJsonAtomic(separate, { ...json.data, hooks: kept }, { userFile: true, preserveOnError: true, mkdir: false, indent: 2 });
     },
   };
 }
