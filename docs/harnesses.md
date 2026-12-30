@@ -809,6 +809,13 @@ routr follows a pane worker by two values in herdr's own answers, and by herdr's
   `w1:p2` was closed, the next two panes were `w1:p3` and `w1:p4`. Across a restart of that server it is not measured.
   The same for a terminal of herdr-core: on hc 0.1.23, addresses went on counting up (`t155` to `t159`) after
   earlier ones were removed, in one run of the core; across a restart of the core it is not measured.
+- An agent's name is one agent's at a time. Measured 2026-12-30 on herdr 0.9.5, macOS, in a session of its own:
+  with a Claude Code agent idle under a name in one pane, `agent start` under that name in a second pane answered
+  `agent_name_taken`, naming the first pane; once the first pane was closed, the same start succeeded. So a launch
+  that takes over the name of a worker stopped at a startup question closes the pane routr opened for it first. Found
+  when a Codex lead followed launch's own next step after Claude Code's folder question and herdr refused the start.
+  With that change, in the same session the same day: the second launch closed the first pane, started Claude Code
+  in a new one and handed over the task, and cleanup removed the worktree with no workspace open for it. One run.
 - `state_change_seq`, in `agent get`: herdr keeps one counter for a session, and each time an agent's state changes
   (`idle`, `working`, `blocked`, or none it knows) it adds one and stamps the terminal with the new value. `done` is
   `idle` the person has not looked at yet: looking at a pane changes no state and moves no number. herdr's own

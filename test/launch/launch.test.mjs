@@ -1969,7 +1969,7 @@ test("an adopted agent gets the task only while its pane still holds the termina
   expect(existsSync(join(process.env.HOME, ".local/state/routr/workers", "piece-q"))).toBe(false);
 });
 
-test("a launch stopped at a startup question gives its name to a fresh launch into the same folder, which keeps its worktree and says its pane is left", async () => {
+test("a launch stopped at a startup question gives its name to a fresh launch into the same folder, which keeps its worktree and closes the pane that launch opened", async () => {
   const here = process.cwd(), dir = join(process.env.HOME, ".local/state/routr/workers", "piece-r");
   const stoppedAt = (turns) => {
     rmSync(dir, { recursive: true, force: true }); mkdirSync(dir, { recursive: true });
@@ -1977,7 +1977,7 @@ test("a launch stopped at a startup question gives its name to a fresh launch in
       worktree: { branch: "piece-r", path: here, source: "/repo", folder: "1:2:3" }, pane: "w1:p7", pane_terminal: "term_w1p7", pane_opened: true, herdr_socket: "/tmp/herdr-a.sock" }));
     if (turns) writeFileSync(join(dir, "pane.json"), JSON.stringify(turns));
   };
-  const at = (status) => fakeHerdr({ reply: (a) => (a[0] === "agent" && a[1] === "get" && a[2] === "w1:p7" ? (status ? herdrOK({ agent: { agent: "claude", agent_status: status, terminal_id: "term_w1p7" } }) : herdrError("agent_not_found"))
+  const at = (status, more = () => undefined) => fakeHerdr({ reply: (a) => more(a) ?? (a[0] === "agent" && a[1] === "get" && a[2] === "w1:p7" ? (status ? herdrOK({ agent: { agent: "claude", agent_status: status, terminal_id: "term_w1p7" } }) : herdrError("agent_not_found"))
     : a[0] === "pane" && a[1] === "list" ? herdrOK({ panes: [{ pane_id: "w1:p7", terminal_id: "term_w1p7" }] }) : undefined) });
   const go = (f, cwd = here) => relaunch([...named("piece-r"), "--cwd", cwd, "--task", "Task"], inSession(f));
   const stopped = { turns: 0, owed: false, sent: false, seq: null, startup: true };
@@ -1989,12 +1989,15 @@ test("a launch stopped at a startup question gives its name to a fresh launch in
     expect([JSON.stringify(turns), status, r.state, r.error]).toEqual([JSON.stringify(turns), status, "failed", "a worker named piece-r runs in pane w1:p7; wait for it (routr wait --name piece-r), then finish it with routr cleanup --worker piece-r, or choose another --name"]);
     expect(f.calls.some((a) => a[1] === "split")).toBe(false);
   }
-  // Stopped at its question and idle since: the fresh launch takes over, keeps the worktree, and says the pane is left.
+  // Stopped at its question and idle since: the fresh launch takes over and keeps the worktree. herdr gives a name to
+  // one agent, so the start is refused until the pane the earlier harness sits in is closed: launch closes it first.
   stoppedAt(stopped);
-  const r = await go(at("idle"));
+  let open = true;
+  const r = await go(at("idle", (a) => (a[0] === "pane" && a[1] === "close" && a[2] === "w1:p7" ? (open = false, herdrOK({ type: "ok" }))
+    : a[0] === "agent" && a[1] === "start" && open ? herdrError("agent_name_taken") : undefined)));
   expect(r).toMatchObject({ ok: true, state: "prompted", pane: "w1:p2", worker: { name: "piece-r" } });
+  expect(r.steps).toContainEqual({ step: "earlier_pane", ok: true, detail: "Closed pane w1:p7, where the earlier launch of piece-r stopped before it had a task" });
   expect(workerFile("piece-r")).toMatchObject({ pane: "w1:p2", pane_opened: true, worktree: { branch: "piece-r", path: here } });
-  expect(instructions(r)).toContain("Pane w1:p7, where the earlier launch of piece-r stopped, is left as it is: close it once nothing in it is needed. herdr pane close w1:p7");
   // The question just answered: herdr's state still says blocked, and its reading of the screen says idle.
   for (const [reads, state] of [["idle", "prompted"], ["blocked", "failed"]]) {
     stoppedAt(stopped);
