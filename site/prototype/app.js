@@ -98,18 +98,19 @@ const briefs=[
  ['Prevent <mark>silent data loss</mark> when two export retries run at the same time.','A race can lose records without an error. A shallow fix would be hard to spot.']
 ];
 // All sample subscriptions are signed in, with known room after reserves and the same use.
-// Version-free sample presets in Basic, Standard, Strong order. Extra choices need no default slot.
+// Sample presets run Basic to Strong. Menus show Strong first, with optional alternatives in each tier.
 // These display labels never enter account ranking or a harness command.
 const examples={
  codex:{room:[68,49],max:2,models:['Luna · low','Sol · medium','Astra · high']},
  agy:{room:[78],max:1,models:['Helium · low','Neon · medium','Carbon · high']},
- grok:{room:[44],max:2,models:['Grok · low','Grok · medium','Grok · high'],extra:['Claude Sonnet','Claude Opus']},
+ grok:{room:[44],max:2,models:['Grok · low','Grok · medium','Grok · high'],extra:{strong:'Claude Opus',standard:'Claude Sonnet'}},
  kiro:{room:[86],max:0,models:Array(3).fill('Auto · multi-model')},
- claude:{room:[32],max:2,models:['Haiku','Sonnet · medium','Opus · high'],extra:['Fable']}
+ claude:{room:[32],max:2,models:['Haiku','Sonnet · medium','Opus · high'],extra:{strong:'Fable'}}
 };
 function modelChoices(id){
- const {models=[],extra=[]}=examples[id]??{};
- return [...new Set([...models,...extra])];
+ const {models=[],extra={}}=examples[id]??{};
+ const [basic,standard,strong]=models;
+ return [...new Set([extra.strong,strong,extra.standard,standard,extra.basic,basic].filter(Boolean))];
 }
 const order=Object.keys(examples);
 const workers=[...registry].sort((a,b)=>(order.indexOf(a.id)+1||99)-(order.indexOf(b.id)+1||99));
@@ -181,7 +182,7 @@ function drawLab(){
  });
  $('#proposal').textContent=accepted?'Lead accepted':changed?'Lead’s choice':'routr suggests';
  const picker=$('#modelPick');
- const models=selected?[...new Set([preset,...modelChoices(selected.id)])]:[];
+ const models=selected?[...new Set([...modelChoices(selected.id),preset])]:[];
  const description=modelOverride?'Lead’s model':preset==='Lead chooses'?'No preset':'Your preset';
  $('#result').innerHTML=selected?`<div>${logo(selected.id,28)} ${selected.name}</div><small>${levels[level]} · ${description}</small>`:'<div>Hold the work</div><small>No eligible accounts</small>';
  picker.hidden=!selected;
