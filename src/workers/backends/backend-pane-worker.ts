@@ -414,10 +414,10 @@ export async function claimPaneName(o: LaunchArgs, { run, env = process.env, ran
     // not passed, each time after another look at the pane.
     let unnamed = false;
     const until = now && sleep ? now() + 6000 : 0, mine = (s: Seen) => s.state === "in_pane" && s.pane === latest.pane && s.named === o.name;
-    for (let look = latest, first = true; mine(look); look = await observePane(w, { run, env, ms: 2000 }), first = false) {
+    for (let look = latest, first = true; mine(look) && (first || (now && now() < until)); look = await observePane(w, { run, env, ms: 2000 }), first = false) {
       const r = await call(run, ["agent", "rename", look.pane!, "--clear"], 2000, first ? ran : undefined);
       unnamed = r.ok;
-      if (r.ok || r.data?.error?.code !== "agent_launch_pending" || !now || !sleep || now() + 500 > until) break;
+      if (r.ok || r.data?.error?.code !== "agent_launch_pending" || !now || !sleep) break;
       await sleep(500);
     }
     return { prior: w, dir: null, token: null, left: seen.pane, ...(unnamed ? { unnamed } : {}) };
