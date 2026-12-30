@@ -917,9 +917,9 @@ test("guided setup, first run: with the harness signed out on its default folder
 });
 
 test("guided setup: an account can have no model where its harness has one, and keeps an answer that matched its harness's old value", async () => {
-  const none = await guidedRun({ config: { subscriptions: { claude: { ...BASE, accounts: { work: WORK } } } }, answers: ["1", "2", "1", "1", "b", "b", "8"] });
+  const none = await guidedRun({ config: { subscriptions: { claude: { ...BASE, accounts: { work: WORK } } } }, answers: ["1", "2", "1", "1", "b", "b", "9"] });
   expect([none.r.ok, none.left, none.saved.claude.accounts.work]).toEqual([true, 0, { folder: WORK, default_model: null }]);
-  const kept = await guidedRun({ config: { subscriptions: { claude: { ...BASE, accounts: { work: WORK } } } }, answers: ["1", "1", "1", "m2", "b", "2", "1", "m-own", "b", "b", "8"] });
+  const kept = await guidedRun({ config: { subscriptions: { claude: { ...BASE, accounts: { work: WORK } } } }, answers: ["1", "1", "1", "m2", "b", "2", "1", "m-own", "b", "b", "9"] });
   expect([kept.r.ok, kept.left, kept.saved.claude.default_model, kept.saved.claude.accounts.work]).toEqual([true, 0, "m2", { folder: WORK, default_model: "m-own" }]);
   // Read back, each is what the person chose.
   const path = configFile({ claude: { ...BASE, share: 3, accounts: { a: { folder: WORK, default_model: null, share: null }, b: OUT } } }), subs = loadConfig(path).config.subscriptions;
@@ -930,7 +930,7 @@ test("guided setup can remove an inherited per-level model from just one account
   const by_level = { basic: { model: "m-own", effort: "low" } };
   const config = { subscriptions: { claude: { ...BASE, hardest_work: "basic", by_level, accounts: { work: WORK } } } };
   // Subscriptions, extra account, Models by work level, yes, no entry, back twice, save.
-  const g = await guidedRun({ config, skipLevelModels: false, answers: ["1", "2", "6", "y", "1", "b", "b", "8"] });
+  const g = await guidedRun({ config, skipLevelModels: false, answers: ["1", "2", "6", "y", "1", "b", "b", "9"] });
   expect([g.r.ok, g.left, g.saved.claude.by_level, g.saved.claude.accounts.work]).toEqual([true, 0, by_level, { folder: WORK, by_level: null }]);
   expect(g.said).toMatch(/Claude Code · work: basic model m-own @ low (→|->) no entry/); // the arrow is plain where the terminal draws no symbols
   expect(g.asked.filter((q) => q.includes("effort for basic work"))).toEqual([]);
@@ -938,7 +938,7 @@ test("guided setup can remove an inherited per-level model from just one account
 
 test("guided setup offers per-level models when adding an extra account that inherits its everyday model", async () => {
   const config = { subscriptions: { claude: { ...BASE } } };
-  const g = await guidedRun({ config, skipLevelModels: false, answers: ["1", "2", "work", WORK, "1", "y", "3", "2", "", "", "b", "8"] });
+  const g = await guidedRun({ config, skipLevelModels: false, answers: ["1", "2", "work", WORK, "1", "y", "3", "2", "", "", "b", "9"] });
   expect([g.r.ok, g.left, g.saved.claude]).toEqual([true, 0, { ...BASE, accounts: { work: { folder: WORK, hardest_work: "basic", by_level: { basic: { model: "m2", effort: "low" } } } } }]);
 });
 
@@ -964,14 +964,14 @@ test("guided setup --force: a harness and its account, both off and signed out, 
 test("guided setup: a new account beside a metered one is asked its launch share, a folder another account lists is refused, and leaving without saving writes nothing", async () => {
   const config = { subscriptions: { claude: { hardest_work: "strong", reserve: 0.1, share: 3, accounts: { work: WORK } } } };
   // Subscriptions, + Add (after Claude Code and its account), name, folder, three settings, its share, back, Exit without saving.
-  const quit = await guidedRun({ config, classes: { claude: "metered", "claude-work": "metered" }, answers: ["1", "3", "w2", "/acct/w2", "", "", "", "", "b", "9"] });
+  const quit = await guidedRun({ config, classes: { claude: "metered", "claude-work": "metered" }, answers: ["1", "3", "w2", "/acct/w2", "", "", "", "", "b", "10"] });
   expect([quit.r.ok, quit.r.cancelled, quit.left, quit.saved]).toEqual([false, true, 0, config.subscriptions]);
   expect(quit.asked).toContainEqual(expect.stringContaining("Claude Code · w2: launch share"));
-  const same = await guidedRun({ config, answers: ["1", "3", "w2", WORK, "b", "8"] });
+  const same = await guidedRun({ config, answers: ["1", "3", "w2", WORK, "b", "9"] });
   expect([same.r.ok, same.left, same.saved]).toEqual([true, 0, config.subscriptions]);
   expect(same.said).toContain("Claude Code · w2: its folder is claude-work's too, and one folder is one account");
   // Two added in one run may not share a folder either: the second is refused, and only the first is written.
-  const twice = await guidedRun({ config, answers: ["1", "3", "one", "/acct/same", "", "", "", "4", "two", "/acct/same", "b", "8"] });
+  const twice = await guidedRun({ config, answers: ["1", "3", "one", "/acct/same", "", "", "", "4", "two", "/acct/same", "b", "9"] });
   expect([twice.r.ok, twice.left, twice.saved.claude.accounts]).toEqual([true, 0, { work: WORK, one: "/acct/same" }]);
   expect(twice.said).toContain("Claude Code · two: its folder is claude-one's too, and one folder is one account");
 });
@@ -980,19 +980,19 @@ test("guided setup's Subscriptions list is where an account is added, changed an
   const config = { subscriptions: { claude: { ...BASE } } };
   // Subscriptions, + Add another Claude Code account, name, folder (signed in already: no sign-in is offered), hardest
   // kept, reserve 25%, fallback, back, save.
-  const add = await guidedRun({ config, answers: ["1", "2", "work", WORK, "", "4", "3", "b", "8"] });
+  const add = await guidedRun({ config, answers: ["1", "2", "work", WORK, "", "4", "3", "b", "9"] });
   expect([add.r.ok, add.left, add.logins, add.opens]).toEqual([true, 0, [], []]);
   expect(add.asked).toContainEqual(expect.stringContaining("Claude Code: a name for this account"));
   expect(add.asked.filter((q) => q.startsWith("Claude Code · work"))).toEqual(["Claude Code · work: the hardest work routr may send there", expect.stringContaining("Claude Code · work: set a model per work level?"), expect.stringContaining("Claude Code · work: reserve"), "Claude Code · work: how may routr use this account?"]);
   expect(add.saved.claude).toEqual({ ...BASE, accounts: { work: { folder: WORK, reserve: 0.25, use: "fallback" } } }); // only what was made to differ is its own
   // Run again: it is a line of the list with its folder, a setting changed there is written under it, and it can be removed.
   const withWork = { subscriptions: add.saved };
-  const change = await guidedRun({ config: withWork, answers: ["1", "2", "3", "1", "b", "b", "8"] });
+  const change = await guidedRun({ config: withWork, answers: ["1", "2", "3", "1", "b", "b", "9"] });
   expect([change.r.ok, change.left, change.saved.claude.accounts.work]).toEqual([true, 0, { folder: WORK, reserve: 0.25, use: "fallback", hardest_work: "basic" }]);
   const list = await guidedRun({ config: withWork, answers: ["1"] }).catch((e) => String(e.message));
   expect(list).toContain(`2. Claude Code · work (${WORK}) (`);
   expect(list).toContain("3. + Add another Claude Code account");
-  const gone = await guidedRun({ config: withWork, answers: ["1", "2", "7", "y", "b", "8"] }); // its settings, Remove this account, yes
+  const gone = await guidedRun({ config: withWork, answers: ["1", "2", "7", "y", "b", "9"] }); // its settings, Remove this account, yes
   expect([gone.r.ok, gone.left, gone.saved.claude]).toEqual([true, 0, BASE]);
   expect(gone.said).toContain(`Claude Code · work: removed from routr (its folder ${WORK} is left as it is)`);
 });
@@ -1001,31 +1001,31 @@ test("guided setup reads a use, hardest work or reserve an account does not hold
   const line = (g, what) => (g.said.match(new RegExp(`Claude Code · work: ${what} \\S+ (→|->) \\S+`, "g")) ?? []).map((l) => l.replace(" -> ", " → "));
   // Its use opened and kept at normal, then its harness moved to fallback: normal is now the account's own.
   const nulls = (o) => ({ subscriptions: { claude: { ...BASE, accounts: { work: { folder: WORK, ...o } } } } });
-  const moved = await guidedRun({ config: nulls({ use: null }), answers: ["1", "2", "5", "", "b", "1", "5", "3", "b", "b", "8"] });
+  const moved = await guidedRun({ config: nulls({ use: null }), answers: ["1", "2", "5", "", "b", "1", "5", "3", "b", "b", "9"] });
   expect([moved.r.ok, moved.left, moved.saved.claude.use, moved.saved.claude.accounts.work, line(moved, "account use")]).toEqual([true, 0, "fallback", { folder: WORK, use: "normal" }, ["Claude Code · work: account use fallback → normal"]]);
   // Left alone, the null stays in the file and nothing is said of it.
-  const alone = await guidedRun({ config: nulls({ use: null, reserve: null, hardest_work: null }), answers: ["1", "1", "4", "4", "b", "b", "8"] }); // Claude Code's reserve to 25%
+  const alone = await guidedRun({ config: nulls({ use: null, reserve: null, hardest_work: null }), answers: ["1", "1", "4", "4", "b", "b", "9"] }); // Claude Code's reserve to 25%
   expect([alone.r.ok, alone.left, alone.saved.claude.reserve, alone.saved.claude.accounts.work]).toEqual([true, 0, 0.25, { folder: WORK, use: null, reserve: null, hardest_work: null }]);
   expect(alone.said).not.toContain("Claude Code · work:");
   // Its harness holds null too, which routr reads as strong work and 0% and a save leaves: the account is asked and
   // compared with those, so nothing is said of it, and 0% chosen for it (the 1st) is what it read already.
   const both = { subscriptions: { claude: { default_model: "m-own", hardest_work: null, reserve: null, accounts: { work: { folder: WORK, hardest_work: null, reserve: null } } } } };
-  for (const answers of [["1", "1", "5", "3", "b", "b", "8"], ["1", "2", "4", "1", "b", "1", "5", "3", "b", "b", "8"]]) { // Claude Code to fallback use; before it, the account's reserve
+  for (const answers of [["1", "1", "5", "3", "b", "b", "9"], ["1", "2", "4", "1", "b", "1", "5", "3", "b", "b", "9"]]) { // Claude Code to fallback use; before it, the account's reserve
     const g = await guidedRun({ config: both, answers });
     expect([g.r.ok, g.left, g.saved.claude]).toEqual([true, 0, { ...both.subscriptions.claude, use: "fallback" }]);
     expect(g.said).not.toContain("Claude Code · work:");
   }
   // A reserve in quotes is not held either: under a harness read at 0%, 25% for the account (the 4th) is a change from 0%.
-  const quoted = await guidedRun({ config: { subscriptions: { claude: { default_model: "m-own", hardest_work: "strong", reserve: null, accounts: { work: { folder: WORK, reserve: "0.25" } } } } }, answers: ["1", "2", "4", "4", "b", "b", "8"] });
+  const quoted = await guidedRun({ config: { subscriptions: { claude: { default_model: "m-own", hardest_work: "strong", reserve: null, accounts: { work: { folder: WORK, reserve: "0.25" } } } } }, answers: ["1", "2", "4", "4", "b", "b", "9"] });
   expect([quoted.r.ok, quoted.left, quoted.saved.claude.reserve, quoted.saved.claude.accounts.work, line(quoted, "reserve")]).toEqual([true, 0, null, { folder: WORK, reserve: 0.25 }, ["Claude Code · work: reserve 0% → 25%"]]);
   // A key of the account's that is no setting is carried as it is, whatever its name.
   const odd = { subscriptions: { claude: { ...BASE, accounts: { work: { folder: WORK, ["__proto__"]: null } } } } }; // computed: a key of its own, as JSON reads it
-  const kept = await guidedRun({ config: odd, answers: ["1", "1", "5", "3", "b", "b", "8"] });
+  const kept = await guidedRun({ config: odd, answers: ["1", "1", "5", "3", "b", "b", "9"] });
   expect([kept.r.ok, kept.left, JSON.stringify(kept.saved.claude.accounts)]).toEqual([true, 0, JSON.stringify(odd.subscriptions.claude.accounts)]);
   // An account added under a harness whose hardest work is no level starts its first question from the strong routr
   // reads there: Enter takes it, and nothing of its own is written.
   const level = { subscriptions: { claude: { ...BASE, hardest_work: "advanced" } } };
-  const added = await guidedRun({ config: level, answers: ["1", "2", "work", WORK, "", "", "", "b", "8"] });
+  const added = await guidedRun({ config: level, answers: ["1", "2", "work", WORK, "", "", "", "b", "9"] });
   expect([added.r.ok, added.left, added.saved.claude]).toEqual([true, 0, { ...level.subscriptions.claude, accounts: { work: WORK } }]);
   expect(added.said).not.toContain("Claude Code · work: hardest work");
   // A rebuild: Claude Code's reserve goes back to the suggested 25%, which the account read until it is given 0% (the 1st).
@@ -1037,15 +1037,15 @@ test("guided setup reads a use, hardest work or reserve an account does not hold
 test("guided setup signs a new account in and opens its harness once, in the terminal, only on the person's yes", async () => {
   const config = { subscriptions: { claude: { ...BASE } } };
   // The folder is not signed in: yes to signing in, yes to opening Claude Code once, then its settings.
-  const yes = await guidedRun({ config, answers: ["1", "2", "max2", OUT, "y", "y", "", "", "", "b", "8"] });
+  const yes = await guidedRun({ config, answers: ["1", "2", "max2", OUT, "y", "y", "", "", "", "b", "9"] });
   expect([yes.r.ok, yes.left, yes.logins, yes.opens]).toEqual([true, 0, [{ CLAUDE_CONFIG_DIR: OUT }], [OUT]]);
   expect(yes.saved.claude.accounts).toEqual({ max2: OUT });
   // No to signing in: nothing is started, the command is said, and nothing is added.
-  const no = await guidedRun({ config, answers: ["1", "2", "max2", OUT, "n", "b", "8"] });
+  const no = await guidedRun({ config, answers: ["1", "2", "max2", OUT, "n", "b", "9"] });
   expect([no.r.ok, no.left, no.logins, no.opens, no.saved]).toEqual([true, 0, [], [], config.subscriptions]);
   expect(no.said).toContain(`Claude Code · max2: not signed in: run \`claude auth login\` with CLAUDE_CONFIG_DIR set to ${OUT}, then add it again`);
   // A sign-in that did not take (closed, or another account's): checked again, refused the same way, never opened.
-  const failed = await guidedRun({ config, loginWorks: false, answers: ["1", "2", "max2", OUT, "y", "b", "8"] });
+  const failed = await guidedRun({ config, loginWorks: false, answers: ["1", "2", "max2", OUT, "y", "b", "9"] });
   expect([failed.r.ok, failed.left, failed.logins.length, failed.opens, failed.saved]).toEqual([true, 0, 1, [], config.subscriptions]);
   expect(failed.said).toContain(`Claude Code · max2: ${OUT} is still not signed in, so it was not added. Choose "+ Add another Claude Code account" again to try once more.`);
   // A flag run never signs in: it refuses with the command.
@@ -1097,7 +1097,7 @@ test("guided setup adds no account for a harness while its saved accounts hold o
   expect(loadConfig(configFile(config.subscriptions)).config.subscriptions["claude-work"]).toBeUndefined();
   const told = "Claude Code: your settings file holds an account of it that routr cannot use, so no account is added here until that entry is corrected or deleted in the file (routr doctor says why)";
   // Subscriptions (Claude Code, its account home, Back: no line to add one), Claude Code's use to fallback, Back, Back, Save.
-  const listed = await guidedRun({ config, leftOut: ["claude-work"], answers: ["1", "1", "5", "3", "b", "b", "8"] });
+  const listed = await guidedRun({ config, leftOut: ["claude-work"], answers: ["1", "1", "5", "3", "b", "b", "9"] });
   expect([listed.r.ok, listed.left, listed.saved.claude]).toEqual([true, 0, { ...config.subscriptions.claude, use: "fallback" }]);
   expect(listed.shown.find((q) => q.startsWith("Subscriptions")).split("\n").map((l) => l.trim().replace(/ \(.*/, ""))).toEqual(["Subscriptions", "1. Claude Code", "2. Claude Code · home", "3. Back", "Number [Enter = 1]"]);
   expect(listed.shown[0]).toContain("1. Subscriptions (change a subscription's settings)");
@@ -1109,11 +1109,11 @@ test("guided setup adds no account for a harness while its saved accounts hold o
   // `accounts` that is no object at all: the same, where a name taken as one of its keys reached a save that threw.
   for (const accounts of ["x", [], ""]) {
     const text = { subscriptions: { claude: { ...BASE, accounts } } };
-    const t = await guidedRun({ config: text, leftOut: ["claude-0"], answers: ["1", "2", "8"] }); // Subscriptions, Back (the 2nd: no line to add one), Exit
+    const t = await guidedRun({ config: text, leftOut: ["claude-0"], answers: ["1", "2", "9"] }); // Subscriptions, Back (the 2nd: no line to add one), Exit
     expect([t.r.ok, t.left, t.saved, t.said.includes(told)]).toEqual([true, 0, text.subscriptions, true]);
   }
   // With every saved account read, one is added as before, under any name the file does not hold.
-  const g = await guidedRun({ config: { subscriptions: { claude: { ...BASE, accounts: { home: OUT } } } }, signedOut: ["claude-home"], answers: ["1", "3", "constructor", WORK, "", "", "", "b", "8"] });
+  const g = await guidedRun({ config: { subscriptions: { claude: { ...BASE, accounts: { home: OUT } } } }, signedOut: ["claude-home"], answers: ["1", "3", "constructor", WORK, "", "", "", "b", "9"] });
   expect([g.r.ok, g.left, g.saved.claude.accounts, g.said.includes(told)]).toEqual([true, 0, { home: OUT, constructor: WORK }, false]);
 });
 
@@ -1126,7 +1126,7 @@ test("guided setup draws no row for a settings entry under a name that is no har
     // The config loader leaves the entry at the top out, and reads the account under `accounts` whatever its name.
     expect(loadConfig(configFile(config.subscriptions)).config.subscriptions["claude-work"]).toMatchObject({ harness: "claude", default_model: "m2" });
     // Subscriptions, Claude Code, its use to fallback, Back, Back, Save.
-    const g = await guidedRun({ config, answers: ["1", "1", "5", "3", "b", "b", "8"] });
+    const g = await guidedRun({ config, answers: ["1", "1", "5", "3", "b", "b", "9"] });
     expect([g.r.ok, g.left, g.saved]).toEqual([true, 0, { ...config.subscriptions, claude: { ...config.subscriptions.claude, use: "fallback" } }]);
     expect(g.shown.find((q) => q.startsWith("Subscriptions")).split("\n").map((l) => l.trim().replace(/ \(.*/, "")))
       .toEqual(["Subscriptions", "1. Claude Code", "2. Claude Code · work", "3. + Add another Claude Code account", "4. Back", "Number [Enter = 1]"]);
@@ -1134,7 +1134,7 @@ test("guided setup draws no row for a settings entry under a name that is no har
   }
   // A name the file holds at the top is free, as the entry there is no subscription: + Add another, the name work,
   // then back at its folder, Back, Exit.
-  const named = await guidedRun({ config: { subscriptions: { claude: BASE, "claude-work": top } }, answers: ["1", "2", "work", "b", "3", "8"] });
+  const named = await guidedRun({ config: { subscriptions: { claude: BASE, "claude-work": top } }, answers: ["1", "2", "work", "b", "3", "9"] });
   expect([named.r.ok, named.said.includes("claude-work is already a subscription"), named.asked.filter((q) => q.startsWith("Its folder")).length]).toEqual([true, false, 1]);
 });
 
@@ -1292,19 +1292,19 @@ test("a harness command run in the person's terminal gets the account's folder, 
 
 test("guided setup: an account that is not signed in can be signed in from the list, or removed", async () => {
   const config = { subscriptions: { claude: { ...BASE, accounts: { out: OUT } } } };
-  const fix = await guidedRun({ config, signedOut: ["claude-out"], answers: ["1", "2", "1", "y", "2", "3", "1", "b", "b", "8"] }); // Sign in now, open it once, then its settings open: hardest work, basic
+  const fix = await guidedRun({ config, signedOut: ["claude-out"], answers: ["1", "2", "1", "y", "2", "3", "1", "b", "b", "9"] }); // Sign in now, open it once, then its settings open: hardest work, basic
   // Signed in from the list, it is offered its first run as one being added is.
   expect([fix.r.ok, fix.left, fix.logins, fix.opens, fix.saved.claude.accounts.out]).toEqual([true, 0, [{ CLAUDE_CONFIG_DIR: OUT }], [OUT], { folder: OUT, hardest_work: "basic" }]);
-  const shut = await guidedRun({ config, signedOut: ["claude-out"], answers: ["1", "2", "1", "n", "b", "8"] });
+  const shut = await guidedRun({ config, signedOut: ["claude-out"], answers: ["1", "2", "1", "n", "b", "9"] });
   expect([shut.left, shut.opens]).toEqual([0, []]);
   expect(shut.said).toContain("Claude Code · out: not opened. A worker there stops at Claude Code's first-run questions until someone answers them once.");
-  const drop = await guidedRun({ config, signedOut: ["claude-out"], answers: ["1", "2", "2", "y", "b", "8"] }); // Remove this account, yes
+  const drop = await guidedRun({ config, signedOut: ["claude-out"], answers: ["1", "2", "2", "y", "b", "9"] }); // Remove this account, yes
   expect([drop.r.ok, drop.left, drop.logins, drop.saved.claude]).toEqual([true, 0, [], BASE]);
 });
 
 test("after a sign-in run from guided setup, leaving without saving says the sign-in happened", async () => {
   const config = { subscriptions: { claude: { ...BASE } } };
-  const quit = await guidedRun({ config, answers: ["1", "2", "max2", OUT, "y", "n", "", "", "", "b", "9"] }); // signed in, not opened, then Exit without saving
+  const quit = await guidedRun({ config, answers: ["1", "2", "max2", OUT, "y", "n", "", "", "", "b", "10"] }); // signed in, not opened, then Exit without saving
   expect([quit.r.ok, quit.r.cancelled, quit.left, quit.saved]).toEqual([false, true, 0, config.subscriptions]);
   expect(quit.r.error).toBe(`setup stopped: your settings were not changed (ran Claude Code's sign-in for ${OUT}: that folder and what it signed in stay)`);
 });
@@ -1329,7 +1329,7 @@ test("the terminal UI hands the keyboard to another program: raw mode off and in
 
 test("a sign-in run twice for one folder, spelled two ways, is said once", async () => {
   const config = { subscriptions: { claude: { ...BASE } } };
-  const twice = await guidedRun({ config, loginWorks: false, answers: ["1", "2", "max2", OUT, "y", "2", "max2", `${OUT}/.`, "y", "b", "8"] });
+  const twice = await guidedRun({ config, loginWorks: false, answers: ["1", "2", "max2", OUT, "y", "2", "max2", `${OUT}/.`, "y", "b", "9"] });
   expect([twice.left, twice.logins.length]).toEqual([0, 2]);
   expect(twice.said.split("ran Claude Code's sign-in for ").length - 1).toBe(1);
 });
@@ -1357,7 +1357,7 @@ test("an account whose harness is no longer on this machine is still in doctor's
   const out = JSON.parse(Bun.spawnSync([process.execPath, SCRIPT, "setup", "--yes", "--json", "--config", path, "--remove-account", "claude-work"], { env }).stdout.toString());
   expect([out.ok, JSON.parse(readFileSync(path, "utf8")).subscriptions.claude.accounts]).toEqual([true, undefined]);
   // In the guided list it is shown with why, and offered removal, never a sign-in.
-  const g = await guidedRun({ config: { subscriptions: { claude: { ...BASE, accounts: { work: WORK } } } }, installed: false, answers: ["1", "2", "1", "y", "b", "8"] });
+  const g = await guidedRun({ config: { subscriptions: { claude: { ...BASE, accounts: { work: WORK } } } }, installed: false, answers: ["1", "2", "1", "y", "b", "9"] });
   expect([g.r.ok, g.left, g.logins, g.saved.claude.accounts]).toEqual([true, 0, [], undefined]);
   expect(g.asked).toContain("Claude Code · work: `claude` was not found on this machine");
 }, 60_000); // starts doctor and setup, each a process with harness probes: slow on Windows
@@ -1366,20 +1366,20 @@ test("guided setup: an account that walks its harness's table and changes nothin
   const config = { subscriptions: { claude: { ...BASE, by_level: { basic: { model: "m-own" } }, accounts: { work: { folder: WORK, hardest_work: "basic" } } } } };
   // The account (2nd) → Models by work level (6th) → Yes → its basic model and effort left as they are → Back. Then the
   // harness → the same setting → Yes → basic and standard left, strong set to the second model → Back twice → Save.
-  const g = await guidedRun({ config, skipLevelModels: false, answers: ["", "2", "6", "y", "", "", "b", "1", "6", "y", "", "", "", "3", "", "b", "b", "8"] });
+  const g = await guidedRun({ config, skipLevelModels: false, answers: ["", "2", "6", "y", "", "", "b", "1", "6", "y", "", "", "", "3", "", "b", "b", "9"] });
   expect([g.r.ok, g.left]).toEqual([true, 0]);
   expect(g.saved.claude.by_level).toEqual({ basic: { model: "m-own" }, strong: { model: "m2" } });
   // Nothing of its own was answered: no table is written for it, so it reads the harness's, the new level included.
   expect(g.saved.claude.accounts.work).toEqual({ folder: WORK, hardest_work: "basic" });
   // One that does change a level keeps the table it then has as its own.
-  const own = await guidedRun({ config, skipLevelModels: false, answers: ["", "2", "6", "y", "3", "", "b", "b", "8"] });
+  const own = await guidedRun({ config, skipLevelModels: false, answers: ["", "2", "6", "y", "3", "", "b", "b", "9"] });
   expect([own.r.ok, own.left, own.saved.claude.accounts.work.by_level]).toEqual([true, 0, { basic: { model: "m2" } }]);
 });
 
 test("flag and guided saves keep unrecognized values alongside a real model change", async () => {
   const other = { empty: null, text: "other", count: 42, list: ["future", { option: true }] };
   const config = { subscriptions: { claude: BASE, ...other } };
-  for (const flow of [{ args: ["--yes", "--model", "claude=m2"], answers: [] }, { answers: ["1", "1", "1", "m2", "b", "b", "8"] }]) {
+  for (const flow of [{ args: ["--yes", "--model", "claude=m2"], answers: [] }, { answers: ["1", "1", "1", "m2", "b", "b", "9"] }]) {
     const g = await guidedRun({ config, ...flow });
     expect([g.r.ok, g.left, g.saved]).toEqual([true, 0, { claude: { ...BASE, default_model: "m2" }, ...other }]);
   }
