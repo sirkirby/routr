@@ -7,7 +7,7 @@
 <a href="#content" class="skip">Skip to content</a>
 <header><div class="wrap bar">
 <a class="brand" href="#home" aria-label="routr home"><img src="@@MARK@@" width="37" height="37" alt="">rout<b>r</b></a>
-<nav id="nav"><a href="#how">How it works</a><a href="#teams">Local teams</a><a href="#docs/start">Docs</a><a href="#docs/release">What’s new</a></nav>
+<nav id="nav"><a href="#how">How it works</a><a href="#docs/teams">Local teams</a><a href="#docs/start">Docs</a><a href="#docs/releases">Releases</a></nav>
 <div class="utilities"><button class="search" title="Search documentation" aria-label="Search documentation" data-icon="search"></button><a href="https://github.com/sirkirby/routr" class="git" aria-label="GitHub repository" data-icon="github"></a><a class="smallcta" href="#install">Get started <i data-icon="arrow"></i></a><button class="mobile" aria-label="Menu" aria-controls="nav" aria-expanded="false" data-icon="menu"></button></div>
 </div></header>
 <main id="content" tabindex="-1">
@@ -18,34 +18,35 @@
 <div class="intro"><div class="eyebrow">Routing</div>
 <h2>Which account<br><em>has room?</em></h2>
 <p>Describe the task. By default, TypeSafe’s Jev reads the brief and suggests a work level. Your lead picks the harness, model and effort.</p>
-<p>routr ranks accounts using their reported capacity, your reserves and the order you set. Set quota aside for your own use, or make one account a fallback when the others run low.</p>
+<p>routr ranks accounts using their reported capacity, your reserves and the order you set. Try Antigravity or Grok Build. Then choose Codex and put the first subscription at its reserve to see the second take over.</p>
 <a class="more" href="#docs/ranking">How ranking works <i data-icon="arrow"></i></a></div>
 <div class="panel lab">
 <div class="panelhead"><span><i data-icon="sliders"></i> Try routing a task</span><small>Sample accounts</small></div>
 <div class="labbody">
 <div class="options" aria-label="Work level" role="group"><button>Basic</button><button>Standard</button><button>Strong</button></div>
 <div id="brief"></div>
-<div class="line"><label for="pick">Lead chooses</label><select id="pick"><option>Codex</option><option>Claude Code</option></select></div>
+<div class="line"><label for="pick">Worker harness</label><select id="pick"></select></div>
 <div id="balances"></div>
 <button role="switch" aria-checked="false" id="reserve">Put Codex 1 at reserve <span></span></button>
 </div><div id="result" aria-live="polite"></div></div>
 </section>
 <div class="tint">
 <section id="teams" class="wrap">
-<div class="eyebrow">Local teams · New in 1.0</div>
+<div class="eyebrow">Local teams</div>
 <h2>Agents can <em>ask each other.</em></h2>
-<p class="dek">With local teams enabled in one Git project on your machine, Claude Code and Codex leads can exchange messages across worktrees. A worker on any supported harness can ask its lead for help.</p>
+<p class="dek">In the same Git project on your machine, participating <span id="leadNames"></span> leads can coordinate across worktrees. Any supported harness can join as a worker.</p>
 <div class="conversation">
 <div id="channels" aria-label="Example conversations" role="group"></div>
-<div id="chat" class="panel" aria-live="polite"></div></div>
+<div class="panel chatbox"><div id="chat"></div><div class="chatselect"><label for="examples">Example team</label><select id="examples"></select></div></div></div>
 <div class="under"><span><i data-icon="lock"></i> Mail stays in local files. A message grants no approval.</span><a class="more" href="#docs/teams">Set up local teams <i data-icon="arrow"></i></a></div>
 </section></div>
 <section class="wrap split proof" id="verify">
-<div class="intro"><div class="eyebrow">Verification</div><h2>Your lead<br><em>checks the work.</em></h2>
-<p>routr compares the worker’s report with the brief and flags gaps. Your lead inspects the changes, runs the checks and decides whether to send the work back.</p>
-<a class="more" href="#docs/evidence">Explore the evidence <i data-icon="arrow"></i></a></div>
+<div class="intro"><div class="eyebrow">Steering &amp; verification</div><h2>Change course<br><em>mid-task.</em></h2>
+<p>Tell your lead when a requirement changes. It can inspect progress, pass the change to the workers and ask them to confirm before they finish.</p>
+<p>When the reports come in, routr flags gaps against the brief. Your lead checks the changes and runs the tests.</p>
+<a class="more" href="#docs/review">How steering and review work <i data-icon="arrow"></i></a></div>
 <div class="panel check">
-<div class="panelhead"><span><i data-icon="check"></i> Nightly export</span><small>Example review</small></div>
+<div class="panelhead"><span><i data-icon="check"></i> Nightly export</span><small>Example · <span id="stage"></span></small></div>
 <div id="review" aria-live="polite"></div>
 </div></section>
 <section id="install" class="wrap">
@@ -63,10 +64,11 @@
 </div>
 </main>
 <footer><div class="wrap foot"><div><a class="brand" href="#home"><img src="@@MARK@@" width="32" height="32" alt="">rout<b>r</b></a><p>Open source · MIT License</p></div>
-<div><strong>Product</strong><a href="#how">Routing</a><a href="#teams">Local teams</a><a href="#verify">Verification</a><a href="#docs/release">What’s new</a></div>
+<div><strong>Product</strong><a href="#how">Routing</a><a href="#teams">Team examples</a><a href="#verify">Steering &amp; review</a><a href="#docs/releases">Releases</a></div>
 <div><strong>Documentation</strong><a href="#docs/start">Quickstart</a><a href="#docs/setup">Settings</a><a href="#docs/commands">Commands</a><a href="#docs/help">Troubleshooting</a></div>
 <div><strong>Project</strong><a href="#docs/guarantees">Guarantees</a><a href="#docs/evidence">Evidence</a><a href="#docs/harnesses">Harness notes</a><a href="https://github.com/sirkirby/routr">GitHub ↗</a></div>
 </div></footer>
+<dialog id="markdown" aria-label="Markdown source"><div class="query"><strong>Markdown</strong><button data-close>Close</button></div><pre tabindex="0" aria-label="Markdown text"></pre></dialog>
 <dialog id="finder" aria-label="Search documentation"><div class="query"><i data-icon="search"></i><input aria-label="Search documentation" placeholder="Search documentation…" type="search" autocomplete="off"><button data-close>Esc</button></div><div id="hits"></div></dialog>
 <dialog id="drawer" aria-label="Documentation menu"><div class="line">Documentation<button aria-label="Close" data-close data-icon="close"></button></div><div></div></dialog>
 <script>/*APP*/</script></body></html>

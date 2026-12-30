@@ -9,11 +9,13 @@ function cycle(by){
  renderHero();label();route();
 }
 label();
+// Only the hero varies. Leave the shared examples clear of floating controls.
+new IntersectionObserver(([entry])=>document.body.classList.toggle('past-hero',!entry.isIntersecting)).observe($('#hero'));
 const controls=$$('#study button');
 controls[0].onclick=()=>cycle(-1);controls[1].onclick=()=>cycle(1);
 controls[2].onclick=()=>{$('#study').hidden=true;$('#restore').hidden=false};
 $('#restore').onclick=()=>{$('#study').hidden=false;$('#restore').hidden=true};
 addEventListener('keydown',e=>{
- if(e.altKey||e.metaKey||e.ctrlKey||e.shiftKey||e.target.closest('input,textarea,select,[contenteditable],dialog')||!['ArrowLeft','ArrowRight'].includes(e.key)||$('#study').hidden||$('#landing').hidden||$('dialog[open]'))return;
+ if(e.altKey||e.metaKey||e.ctrlKey||e.shiftKey||e.target.closest('input,textarea,select,[contenteditable],dialog')||!['ArrowLeft','ArrowRight'].includes(e.key)||document.body.classList.contains('past-hero')||$('#study').hidden||$('#landing').hidden||$('dialog[open]'))return;
  cycle(e.key==='ArrowLeft'?-1:1)
 });

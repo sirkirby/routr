@@ -77,7 +77,7 @@ section.wrap{padding-block:clamp(84px,7.5vw,118px)}
 .panelhead,.line,#result,.under,#reserve{justify-content:space-between}
 .panelhead{height:64px;border-bottom:1px solid var(--edge);padding:0 27px;font-weight:570;letter-spacing:-.025em}
 .panelhead span,#result span,.under>span{gap:11px}
-.panelhead svg,.checkrow svg,.under>span svg{color:var(--mint)}
+.panelhead svg,.checkrow svg:not([color]),.under>span svg{color:var(--mint)}
 small{font:12px/1.5 var(--mono);color:#9fb6cb;letter-spacing:0}
 .labbody{padding:24px 27px 16px}
 .options{background:#06111c;border:1px solid var(--edge);border-radius:9px;padding:4px}
@@ -110,7 +110,7 @@ select{background:#0d1f30;border:1px solid #324e64;padding:7px 10px;color:var(--
 .explain{font-size:14px;padding:18px 28px;border-top:1px solid var(--edge);color:var(--sub);background:#0d1e2e}
 .explain a,code{color:var(--mint)}code,pre{font: .9em/1.55 var(--mono);overflow-wrap:anywhere}
 .under{margin-top:37px;gap:20px;flex-wrap:wrap}.under>span{color:var(--sub);font-size:14px}
-.checkrow{padding-block:28px}.checkrow svg{margin-top:4px}.pending svg{color:#ffbd87}
+.checkrow{padding-block:28px}.checkrow svg{margin-top:4px}
 #review button{padding:20px 28px;border-top:1px solid var(--edge);width:100%}
 #install{border-top:1px solid var(--edge)}
 .installgrid{display:grid;grid-template-columns:1fr 1fr;gap:8%;margin-top:40px}
@@ -139,7 +139,7 @@ footer{background:#050e18;border-top:1px solid var(--edge)}
 #study small{color:#4c5872;font:500 11px var(--mono);margin-right:9px}
 #study button,#restore{height:30px;width:30px;display:grid;place-items:center;border-radius:50%}
 #study button:hover,#restore:hover{background:#cddce7;color:#05182a}#restore{right:18px}
-.reading :is(#study,#restore){display:none}
+:is(.reading,.past-hero) :is(#study,#restore){display:none}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 /* Documentation */
 .reading .wrap{max-width:1460px;width:94%}
@@ -262,3 +262,36 @@ section.wrap{padding-block:60px}
 .log{padding:16px;font-size:13px}.log button{grid-template-columns:1fr;font-size:13px}.walkfoot,.walkfoot a{font-size:12px}
 }
 @media(max-width:370px){.utilities{gap:11px}.bar{gap:8px}.smallcta svg,#channels svg,.calls svg{display:none}.cta,.secondary{padding:0 13px}.panelhead small{font-size:10px}.track button:not(#play){font-size:11px}.track{gap:3px}.brands{gap:14px}.brands span{font-size:14px}.walkfoot{flex-wrap:wrap}.prose h1{font-size:30px}}
+
+.chatselect,.filter,.source,#versions a div{display:flex;align-items:center;gap:10px}
+.chatselect{justify-content:space-between;flex-wrap:wrap;padding:15px 28px;color:var(--sub);border-top:1px solid var(--edge);font-size:14px}
+.chatselect select{max-width:100%}
+#stage{display:inline;color:var(--mint)}
+.source{color:var(--mint);margin-left:auto;gap:6px}
+#markdown{width:min(94%,880px)}
+#markdown .query{justify-content:space-between;font:14px var(--mono);overflow-wrap:anywhere}
+#markdown pre{white-space:pre-wrap;color:#dfe8f6;font:14px/1.65 var(--mono);margin:0;max-height:68vh;overflow:auto;padding:20px}
+.crumb .back{display:inline}
+.changes{border:1px solid var(--edge);border-radius:10px;padding:15px 20px;margin:22px 0}
+.changes summary{cursor:pointer;color:var(--mint);font-weight:540}
+.prose .releaseStamp{color:var(--mint);font:14px var(--mono)}
+.filter{padding:11px 15px;border-radius:10px;background:#0e2032;border:1px solid #304a63;color:var(--sub);margin:28px 0 12px}
+.filter:focus-within{border-color:var(--mint)}
+.filter input{border:none;outline:0;color:var(--fg);font-size:15px;background:none;flex:1;min-width:0}
+.filter input::placeholder{color:var(--muted)}
+#versions a{display:block;padding:21px 5px;border-bottom:1px solid var(--edge);color:var(--fg);text-decoration:none}
+#versions a:hover{background:#0b1928;color:var(--mint)}
+#versions a div{justify-content:space-between;line-height:1.5}
+#versions a div:first-child{justify-content:flex-start;margin-bottom:6px;font:14px var(--mono);color:var(--mint)}
+#versions small{margin-left:auto;font:12px var(--mono)}
+#versions span{font:12px system-ui;color:#b3eae4;padding:2px 7px;background:#173739;border-radius:5px}
+@media(max-width:600px){
+ .chatselect{padding:15px}
+ .check .panelhead small{font-size:0}
+ #stage{font-size:11px}
+ #versions a div{gap:6px}
+ #versions small,#versions span{font-size:11px}
+ .filter{padding:11px 8px;gap:6px}
+ .filter input{font-size:13px}
+ .filter small{font-size:11px}
+}
