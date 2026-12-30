@@ -816,9 +816,12 @@ routr follows a pane worker by two values in herdr's own answers, and by herdr's
   `agent get` by its pane. So a launch that takes over the name of a worker stopped at a startup question clears the
   name of the agent in that worker's pane first, when `agent get` for the pane names it so (`name`, null once cleared). Found when a Codex lead followed launch's own next step after Claude
   Code's folder question and herdr refused the start.
-  With that change, in the same session the same day: the second launch cleared the name, started Claude Code in a
-  new pane and handed over the task, and cleanup removed the worktree and closed its workspace, the first pane with
-  it. One run.
+  For about a second after the folder question was answered, while herdr's state for the agent still said blocked,
+  the rename answered `agent_launch_pending` ("agent name cannot change while startup is pending"); a second later,
+  with the state idle, it succeeded. Launch asks again for up to six seconds on that answer.
+  With that change, in the same session the same day, twice (once launching again at once after the answer, once six
+  seconds later): the second launch cleared the name, started Claude Code in a new pane and handed over the task,
+  and cleanup removed the worktree and closed its workspace, the first pane with it.
 - `state_change_seq`, in `agent get`: herdr keeps one counter for a session, and each time an agent's state changes
   (`idle`, `working`, `blocked`, or none it knows) it adds one and stamps the terminal with the new value. `done` is
   `idle` the person has not looked at yet: looking at a pane changes no state and moves no number. herdr's own

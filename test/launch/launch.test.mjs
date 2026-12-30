@@ -1992,10 +1992,11 @@ test("a launch stopped at a startup question gives its name to a fresh launch in
     expect(f.calls.some((a) => a[1] === "split")).toBe(false);
   }
   // Stopped at its question and idle since: the fresh launch takes over, keeps the worktree, and says the pane is left.
-  // As herdr: a name is one agent's, so the start is refused until the name is taken off the agent in that pane.
+  // As herdr: a name is one agent's, so the start is refused until the name is taken off the agent in that pane,
+  // which herdr refuses for a moment after the question is answered.
   stoppedAt(stopped);
-  let held = true;
-  const r = await go(at("idle", (a) => (a[0] === "agent" && a[1] === "rename" && a[2] === "w1:p7" && a[3] === "--clear" ? (held = false, herdrOK({}))
+  let held = true, pending = 1;
+  const r = await go(at("idle", (a) => (a[0] === "agent" && a[1] === "rename" && a[2] === "w1:p7" && a[3] === "--clear" ? (pending-- > 0 ? herdrError("agent_launch_pending") : (held = false, herdrOK({})))
     : a[0] === "agent" && a[1] === "start" && held ? herdrError("agent_name_taken") : undefined)));
   expect(r).toMatchObject({ ok: true, state: "prompted", pane: "w1:p2", worker: { name: "piece-r" } });
   expect(workerFile("piece-r")).toMatchObject({ pane: "w1:p2", pane_opened: true, worktree: { branch: "piece-r", path: here } });

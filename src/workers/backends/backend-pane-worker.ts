@@ -184,7 +184,7 @@ async function startPane(o: LaunchArgs, out: LaunchResult, { id, args, ledger, a
       const retryArgs = ledger ? args.map((arg, i) => (args[i - 1] === "--ledger" ? ledger! : arg)) : args;
       outcome = await launchPane(retryArgs, o, out, { id, run, sleep, now, env, ready, settings, prompt, p, planFor, checkListed,
         claim: async () => {
-          claimed = await claimPaneName(o, { run, env, ran: out.ran, cwd: out.cwd });
+          claimed = await claimPaneName(o, { run, env, ran: out.ran, cwd: out.cwd, sleep });
           if (claimed.unnamed) out.steps.push({ step: "earlier_pane", ok: true, detail: `Took the name ${o.name} off the agent in pane ${claimed.left}, where the earlier launch stopped before it had a task: herdr gives a name to one agent` });
         },
         paned: async (pane: string, adoptedTerminal: string | null, adopted: boolean) => {
@@ -372,7 +372,7 @@ export async function retirePane(store: ReturnType<typeof recordStore>, prior: S
 // then it is removed here, under its lock; or this launch is for the very pane it runs in (`--pane`, finishing a
 // launch that stopped at a question), and then it stays until this launch's record replaces it. Answers
 // `{ prior, dir, token }`: the record that gave way, and the folder taken when one was.
-export async function claimPaneName(o: LaunchArgs, { run, env = process.env, ran, cwd }: Read & {cwd: string}): Promise<Claim> {
+export async function claimPaneName(o: LaunchArgs, { run, env = process.env, ran, cwd, sleep }: Read & { cwd: string; sleep?: (ms: number) => Promise<unknown> }): Promise<Claim> {
   const store = recordStore(), found = store.read(o.name), taken = (why: string) => new Error(`a worker named ${o.name} ${why}, or choose another --name`);
   const exists = taken(`exists; finish it with routr cleanup --worker ${o.name}`);
   const take = (prior: Claim['prior']) => { try { return { prior, ...reserve(o.name) }; } catch (e) { if (fields(e).code === "EEXIST") throw exists; throw e; } };
@@ -409,7 +409,15 @@ export async function claimPaneName(o: LaunchArgs, { run, env = process.env, ran
     // start of this launch's is refused (herdr 0.9.5, `agent_name_taken`, 2026-12-30). The name is taken off that
     // agent, which changes nothing else of it: routr follows a worker by its terminal, and the pane stays for the
     // lead to close. An agent that has another name by now keeps it. Where herdr refuses, the start answers for it.
-    const unnamed = latest.state === "in_pane" && latest.named === o.name && (await call(run, ["agent", "rename", latest.pane, "--clear"], 5000, ran)).ok;
+    // For a second or so after a startup question is answered herdr still calls the start pending and changes no
+    // name (`agent_launch_pending`, measured the same day): asked again for up to six seconds.
+    let unnamed = false;
+    if (latest.state === "in_pane" && latest.named === o.name) for (let i = 0; i < 12 && !unnamed; i++) {
+      const r = await call(run, ["agent", "rename", latest.pane, "--clear"], 5000, i ? undefined : ran);
+      unnamed = r.ok;
+      if (r.ok || r.data?.error?.code !== "agent_launch_pending" || !sleep) break;
+      await sleep(500);
+    }
     return { prior: w, dir: null, token: null, left: seen.pane, ...(unnamed ? { unnamed } : {}) };
   }
   if (seen.state === "in_pane") throw taken(`runs in pane ${seen.pane}; wait for it (routr wait --name ${o.name}), then finish it with routr cleanup --worker ${o.name}`);

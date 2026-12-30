@@ -18,7 +18,7 @@ const absolutePath = (s: unknown): s is string => typeof s === "string" && s.len
 const folder = (s: unknown): s is string => absolutePath(s) && s.length <= 512;
 export const herdrId = (s: unknown): s is string => typeof s === "string" && s.length > 0;
 const id = herdrId;
-const knownErrors = new Set(["timeout", "agent_not_running", "agent_not_found", "agent_not_ready", "agent_prompt_stalled", "server_not_running", "agent_blocked", "pane_not_found"]);
+const knownErrors = new Set(["timeout", "agent_not_running", "agent_not_found", "agent_not_ready", "agent_prompt_stalled", "server_not_running", "agent_blocked", "pane_not_found", "agent_launch_pending"]);
 export function processFailure(tool: "git" | "herdr", args: string[], code: string, missing = false) {
   const command = args.slice(0, 2).join(" ");
   const call = `${tool} ${command}`;
