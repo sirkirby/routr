@@ -1073,7 +1073,9 @@ A prompt can signal a change. An idle session may miss it until its next prompt.
 
 The Claude Code team endpoints themselves leave harness settings alone. They require
 participation for this Git project and a matching interactive session: a hook and a server that the same
-Claude Code process started for the same session, in this checkout, with no worker marker. Any terminal
+Claude Code process started for the same session, in this checkout, with no worker marker. The checkout is
+matched by its top folder, so a session whose shell has moved into one of its subfolders is still that lead;
+one that has moved into another checkout, a linked worktree or a nested repository, is not. Any terminal
 serves, and routr asks nothing of it, a herdr pane and a herdr-core terminal included: the rule is the
 same everywhere. Whether the session is interactive is what Claude Code says in the
 environment it gives both: routr has no second source for it, and a print-mode run is

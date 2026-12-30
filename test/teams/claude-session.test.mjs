@@ -1,5 +1,6 @@
 import { expect } from "bun:test";
-import { readFileSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { claudeSession } from "../../src/teams/claude-session.ts";
 import { messageKey } from "../../src/teams/mail.ts";
 import { alpha, test } from "./fixture.mjs";
@@ -45,8 +46,10 @@ test("an expired start cannot admit a lead", async () => {
   expect(await (await open()).connect()).toBeUndefined();
 });
 
-test("a startup and approval in separate processes reach exactly one server and end with the harness", async () => {
-  const { cwd, home, env, clock, api, start, end, event } = await setup();
+// Claude Code runs a hook where the session's shell last moved to: the approval and the end come from a subfolder.
+test("a startup and approval in separate processes reach exactly one server and end with the harness, also from a subfolder", async () => {
+  const { cwd, home, env, clock, api, start, end, event } = await setup(), sub = join(cwd, "sub");
+  mkdirSync(sub);
   const script = `import { claudeSession } from ${JSON.stringify(new URL("../../src/teams/claude-session.ts", import.meta.url).href)};
     const endpoint = await claudeSession(process.cwd(), { clock: () => ${clock()} });
     const send = x => console.log(JSON.stringify(x ?? null));
@@ -61,9 +64,9 @@ test("a startup and approval in separate processes reach exactly one server and 
       else send(await server.invoke("requests", input));
     }`;
   const children = [];
-  function spawn() {
+  function spawn(at = cwd) {
     const child = Bun.spawn([process.execPath, "--no-env-file", "-e", script], {
-      cwd, env: { ...env, HOME: home, USERPROFILE: home, ROUTR_HOME: home, PATH: process.env.PATH },
+      cwd: at, env: { ...env, HOME: home, USERPROFILE: home, ROUTR_HOME: home, PATH: process.env.PATH },
       stdin: "pipe", stdout: "pipe", stderr: "inherit", timeout: 10000,
     });
     children.push(child);
@@ -87,11 +90,11 @@ test("a startup and approval in separate processes reach exactly one server and 
     expect(attempts.filter(Boolean)).toHaveLength(1);
     const selected = attempts[0] ? left : right;
     const sent = api.message(alpha, { key: messageKey(clock()), request: true, text: "hidden", to: attempts.find(Boolean) });
-    const callId = await spawn()(event("requests"));
+    const callId = await spawn(sub)({ ...event("requests"), cwd: sub });
     expect((await selected({ callId })).map(m => m.message_id)).toEqual([sent.message_id]);
     expect(await selected({ callId })).toBeNull();
     const late = await spawn()(event("requests"));
-    await spawn()(end);
+    await spawn(sub)({ ...end, cwd: sub });
     expect(await selected({ callId: late })).toBeNull();
     expect(api.status(alpha, sent.message_id).recipients[0].read).toBe(false);
     expect(api.roster(alpha)).toHaveLength(2);

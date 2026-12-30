@@ -30,12 +30,12 @@ export function codexSession(cwd: string, { env = process.env, clock = Date.now 
   // must spend or discard it, even if the mailbox is busy. The permit proof
   // still binds the exact member and current installation generation.
   function correlation(session: string, turn: unknown, call: unknown) {
-    if (token(turn) && token(call)) return hash(harness, project.project, project.path, session, turn, call).slice(0, 32);
+    if (token(turn) && token(call)) return hash(harness, project.project, project.checkout, session, turn, call).slice(0, 32);
   }
   function binding(s: State, session: string) {
     const generation = chosen(s, harness)?.generation;
     if (!generation || worker()) return;
-    const route = hash(harness, generation, project.project, project.path, session);
+    const route = hash(harness, generation, project.project, project.checkout, session);
     const who: Caller = { harness, session, instance: route, role: "lead" };
     return { route, who };
   }

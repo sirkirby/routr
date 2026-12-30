@@ -36,16 +36,16 @@ export async function claudeSession(cwd: string, { env = process.env, clock = Da
   // server only. The hook must instead pass the direct event checks.
   const server = () => !envOn(env, "CLAUDE_CODE_CHILD_SESSION");
   if (!isAbsolute(cwd) || !session || parent <= 1 || !independent()) return;
-  const project = projectStore(cwd, clock, harness), { path } = project;
+  const project = projectStore(cwd, clock, harness), { path, checkout } = project;
   // A hook's first look shares the three seconds its later steps have, so a busy project ends it there.
   const generation = await retryBusy(() => project.edit(s => choice(s, harness)?.generation), opening ? { until: deadline, signal: opening } : "mail",
     opening ? undefined : async () => performance.now() < opened + 3000);
   if (!generation) return;
   const origin = { harness, session };
-  const route = createHash("sha256").update(JSON.stringify([project.project, generation, path, session, parent])).digest("hex");
+  const route = createHash("sha256").update(JSON.stringify([project.project, generation, checkout, session, parent])).digest("hex");
   // Both hook and server must be children of this exact Claude process.
   // Only a matched clear may change the hook session while the server lives.
-  const terminal = createHash("sha256").update(JSON.stringify([project.project, generation, path, parent])).digest("hex");
+  const terminal = createHash("sha256").update(JSON.stringify([project.project, generation, checkout, parent])).digest("hex");
   const hookOwner = (s: State) => s.members.find(m => !m.worker && m.harness === harness && approvalRoute(m) === route);
   const bound = () => process.ppid === parent && env.CLAUDE_CODE_SESSION_ID === session && independent();
   const chosen = (s: State) => bound() && choice(s, harness)?.generation === generation ? choice(s, harness) : undefined;

@@ -5,6 +5,7 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
+- A Claude Code or Codex lead keeps its team tools, its mail notices and a clean exit from the team after its shell moves into a subfolder of the checkout. Before, every team tool answered "Local request unavailable" until the shell moved back, and quitting there left the lead and its workers in the team. (#371)
 - Launch again after a worker stopped at a startup question in a herdr pane now starts: the idle harness in the first pane kept the worker's name in herdr, which refused the second start. routr takes the name off that agent first. (#370)
 - See and change local teams for each signed-in lead harness in `routr setup`. (#368)
 - Add routr's Codex team hooks to your `hooks.json` when your Codex hooks are only there, instead of always to `config.toml`, which made Codex warn about hooks in two files. `routr setup` lists Local teams in its menu only when there is a harness to choose for. (#369)
