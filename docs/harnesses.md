@@ -1181,6 +1181,14 @@ build recorded whether `CLAUDE_CODE_CHILD_SESSION` was nonempty in each process.
 and absent from the server. There was no prompt. The marker alone cannot distinguish a native subagent event
 from a direct hook event. This observation covers one launch and one harness version.
 
+### Where Claude Code runs a session's hooks
+
+On 2026-12-30, Claude Code 2.1.358 on macOS, a print-mode session in a scratch repository with a logging hook
+on four events: after the session's shell ran `cd sub`, the next `PreToolUse` hooks and the `SessionEnd` hook
+ran with `sub` as their own folder, and each event's `cwd` named `sub` too. Before the `cd`, both were the
+folder the session started in. One run. Not measured: Codex, an interactive session, a folder outside the
+project.
+
 ## Local team registration in Claude Code
 
 The [Claude Code changelog](https://code.claude.com/docs/en/changelog) records the addition of

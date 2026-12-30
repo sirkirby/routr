@@ -5,7 +5,7 @@ import { lstatSync, mkdirSync, readFileSync, unlinkSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fields } from "../platform/fields.ts";
-import { localProject, outsideGit, stillInProject } from "../platform/git-checkout.ts";
+import { localCheckout, outsideGit, stillInProject } from "../platform/git-checkout.ts";
 import { folderId, ownRoot, realPath, STATE_DIR, underGuard, writeJsonAtomic } from "../platform/state-files.ts";
 import { leadHarness, leadHarnesses } from "./leads.ts";
 import { chosen, followInstallation, validLeads, validStart, withdraw, type Participation } from "./participation.ts";
@@ -198,10 +198,10 @@ export function projectIfAny(cwd: string, clock = Date.now, harness: string) {
   try { return projectStore(cwd, clock, harness); } catch (error) { if (error instanceof TeamError && error.cause instanceof NoProject) return null; throw error; }
 }
 function openProject(cwd: string, clock: () => number, harness: string) {
-  const home = ownRoot(), root = STATE_DIR(), path = realPath(cwd), found = localProject(path);
+  const home = ownRoot(), root = STATE_DIR(), path = realPath(cwd), found = localCheckout(path);
   // No project where the folder is in no checkout at all. A checkout Git could not describe just now is a failure.
   if (!found) throw outsideGit(path) ? new NoProject("no project") : new Error("project unavailable");
-  const project = found, dir = directory(home, root), identity = folderId(dir, { link: true }), file = join(dir, project + ".json");
+  const { project, root: checkout } = found, dir = directory(home, root), identity = folderId(dir, { link: true }), file = join(dir, project + ".json");
   // Both choices serialize with project publication under the original guard.
   const control = switches(dir);
   // A damaged switch blocks its own harness. Other participants treat it as
@@ -296,7 +296,7 @@ function openProject(cwd: string, clock: () => number, harness: string) {
     }
     return result;
   }
-  return { edit, root, project, path };
+  return { edit, root, project, path, checkout };
 }
 
 // A worker's command and its lead's tool can meet at the guard. Retry only a
