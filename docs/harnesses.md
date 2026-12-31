@@ -1545,6 +1545,31 @@ output were copied to files by a pipe around it.
   Codex home, where it offers no tools.
 - Not run: Linux and Windows, and a Codex session in its terminal interface.
 
+### Claude Code: events from an MCP server
+
+On 2026-12-31 on macOS arm64 with Claude Code 2.1.358 in a tab of the Herdr app, started with
+`CLAUDE_CODE_EXPERIMENTAL_MCP_EVENTS=1` and `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=0` in its environment, with
+scratch settings and a throwaway stdio server on revision `2026-07-28` that declared the events extension
+(`io.modelcontextprotocol/events`) and offered one event type. One run. routr's own server offers no events.
+
+- **Subscribing.** The session had a tool of its own to list a server's events and subscribe to one. Asked to
+  list, Claude Code sent the server `events/list`. Asked to subscribe, it showed the person a question naming
+  the event and its description, to allow or refuse. Once allowed, it sent `events/stream` with a null
+  cursor, and that request's client capabilities named the events extension, which its earlier requests did
+  not. The server answered with `notifications/events/active`.
+- **An event gave an idle session a turn.** The server sent `notifications/events/event` 40 seconds after the
+  session's last turn ended: the session's prompt hook ran with a notice that one event waited, the session
+  read it with a tool of its own and answered. Two more events two seconds apart both arrived.
+- **A notice that events may have been missed** reached the session twice. The server's heartbeats carried a
+  null cursor after events that carried one, which may be why. Not looked into.
+- **`/clear` ended the subscription.** The server got `notifications/cancelled` naming the stream's request,
+  and an event sent after it reached no session.
+- Not tried: a permission mode in which Claude Code asks nothing, where its documentation says a session
+  cannot subscribe; its documented stop after 20 answers with no message from the person; `/resume`; an
+  event while the session works; Linux and Windows.
+- Codex CLI 0.180.0, in the run recorded above, did not name the events extension among its client's
+  abilities.
+
 ### Team workers in a pane, a tab and headless
 
 On 2026-12-28 on macOS arm64, a local build in which every worker a lead launches joins its team ran with a
