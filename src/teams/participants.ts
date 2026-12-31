@@ -1,5 +1,4 @@
-// A lead has one address per harness session in a project. Its optional hook and server
-// bindings prove tool calls, never ownership of a different address.
+// A lead has one address per harness session in a project. A server can hold it across /clear.
 // A worker is the run launch recorded for its lead: its name and that record's id, which launch
 // puts in the worker's environment and every worker command checks against the record.
 import { createHash, randomUUID } from "node:crypto";
@@ -50,7 +49,7 @@ export function validPlace(value: unknown): value is Place {
   return exact(p, ["in", "id", ...(p.session ? ["session"] : []), ...(p.pid ? ["pid", p.in === "pane" ? "terminal" : "created"] : [])]);
 }
 // A lead holding its own tool server can keep its address through a /clear.
-// Until the names are settled, cleared names the successor and hook is its approval route.
+// Until the names are settled, cleared names the successor and hook is its current route.
 // A worker has no session of its own here, and no harness: its key is its run.
 export type Member = { watcher?: Watcher; place?: Place; notified?: number; turnEnd?: true; listeners?: Listener[]; id: string; route?: string; hook?: string; pause?: string; harness?: string; roster?: string; cleared?: string; session: string; instance: string | null; retired: string[]; seen: number;
   description: string; status: "open" | "detached" | "conflict" | "ended"; worker: Worker | null };
@@ -82,8 +81,7 @@ function validMember(value: unknown): value is Member {
     m.session === runKey(w.run) && m.instance === null && Array.isArray(m.retired) && !m.retired.length &&
     timestamp(m.seen) && m.description === "" && (m.status === "open" || m.status === "ended");
   if (!shellHarness(m.harness) || Object.hasOwn(m, "route") && (!leadHarness(m.harness) || !digest(m.route) || m.status === "ended")) return false;
-  // A lead that holds its server keeps its server route. After /clear only the
-  // current hook route can approve a call. A paused address never accepts calls.
+  // The server route survives /clear. A paused address never accepts calls.
   const lead = held(m) && digest(m.route) && (m.status === "open" || m.status === "detached");
   if (Object.hasOwn(m, "hook") && (!lead || !digest(m.hook) || m.hook === m.route)) return false;
   if (Object.hasOwn(m, "cleared") && (!m.hook || !digest(m.cleared) || m.cleared === m.session)) return false;
@@ -189,13 +187,10 @@ export function sessionMember(members: Member[], origin: Origin) {
 // All entry points resolve the same address inside their guarded edit. Compaction
 // retains only replay digests, never an address with mail or a worker still referring to it.
 // A /clear alias wins over the ended placeholder kept for that name by older versions.
-export function findOrMake(s: { members: Member[] }, origin: Origin, now: number, { serverRoute }: { serverRoute?: string } = {}) {
+export function findOrMake(s: { members: Member[] }, origin: Origin, now: number) {
   if (!shellHarness(origin.harness)) return;
   const key = sessionKey(origin);
-  // A server may only take up a binding its hook already made. In particular a
-  // shared server must never register a session just because a call names it.
   const original = s.members.find(m => m.session === key && m.harness === origin.harness);
-  if (serverRoute !== undefined) return original?.route === serverRoute && !original.pause ? original : undefined;
   // The session before /clear can resume independently. Give the successor
   // its current hook route and name, leaving its address and live instance intact.
   if (original?.cleared && original.hook) {
@@ -211,14 +206,14 @@ export function findOrMake(s: { members: Member[] }, origin: Origin, now: number
   if (me.status !== "open") {
     me.instance = null;
     // Keep the detached route for a reconnect. A null instance means the
-    // shell is back and mail can reach it, but no server may use old grants.
+    // shell is back and mail can reach it, but the old connection is gone.
     if (me.status !== "detached") me.status = "open";
   }
   if (now >= me.seen) me.seen = now;
   return me;
 }
 
-// A new connection gets a fresh proof, even on the same route after a resume.
+// A new connection gets a fresh instance, even on the same route after a resume.
 // The hook can bind a route before its server arrives.
 export function bind(me: Member, route: string, connection?: string) {
   if (me.route !== route) {
@@ -230,14 +225,14 @@ export function bind(me: Member, route: string, connection?: string) {
   if (connection) me.instance = instance(connection);
 }
 
-// A matched clear hands approval to the successor immediately.
-export const approvalRoute = (m: Member) => m.hook ?? m.route;
+// After a matched clear the successor owns the hook route.
+export const hookRoute = (m: Member) => m.hook ?? m.route;
 
 // A connected server holds an address and a unique instance across /clear.
 // Its original session name can now belong to a different lead.
-export function active(members: Member[], participant: string, who: Caller, now: number) {
+export function connectionMember(members: Member[], participant: string, who: Caller, now: number) {
   const m = members.find(m => m.id === participant && m.harness === who.harness);
-  if (!m || m.instance !== instance(who.instance) || m.status !== "open") throw new Error("inactive");
+  if (!m || m.instance !== instance(who.instance) || m.status !== "open" && !m.pause) throw new Error("inactive");
   if (now < m.seen) throw new Error("clock changed");
   return m;
 }
@@ -260,7 +255,7 @@ export function keepClearedName(members: Member[], me: Member) {
   me.session = me.cleared;
   delete me.cleared;
 }
-// A session end revokes the binding. Its workers still own their runs
+// A session end clears the route and retires the lead. Its workers still own their runs
 // and open questions, so a resume needs no guess about which runs to enrol.
 export function end(members: Member[], me: Member) {
   delete me.route;
@@ -281,9 +276,8 @@ export function enrol(members: Member[], me: Member, spec: Run, now: number, arc
   const key = runKey(spec.run), prior = members.find((m) => m.session === key);
   if (prior) {
     if (prior.worker?.name !== spec.name) throw new Error("retired");
-    // A launch over this run by another lead (a second launch into its pane): the worker is no longer the first
-    // lead's, and its mail and grants with that lead cannot follow it to another. It leaves the team, and the
-    // launching lead's waits follow it by the record its launch wrote.
+    // When another lead launches into the same pane, the worker leaves the first team.
+    // Its mail and peer pairs stay there. The new lead's waits follow the launch record.
     if (prior.worker.owner !== me.id) { if (prior.status !== "ended") end(members, prior); return; }
     // Ended while its record was away (a second launch into its pane replaces it, and a lead operation in
     // between sees none): launch enrols only a worker whose record stands, so it is back, under its address.

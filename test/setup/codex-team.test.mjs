@@ -5,7 +5,7 @@ import { scratch } from "../helpers.mjs";
 import { codexHookCommand } from "../../src/setup/codex-settings.ts";
 import { configureCodex } from "../../src/setup/codex-install.ts";
 import { configureClaude } from "../../src/setup/claude-install.ts";
-import { automatic, teamDirectory } from "../../src/teams/store.ts";
+import { teamDirectory } from "../../src/teams/store.ts";
 
 function scenario(title, body) {
   test(title, async () => {
@@ -50,14 +50,14 @@ function scenario(title, body) {
       };
       const run = (action, opts = {}) => configureCodex(action, { binary, check: async () => true, call, ...opts });
       await body({ run, config, original, updates, call, root, folder, layer, binary, loads,
-        proof: join(teamDirectory(), "codex-install.json"), on: () => automatic(undefined, "codex") });
+        proof: join(teamDirectory(), "codex-install.json") });
     } finally {
       for (const [k, v] of prior) { if (v === undefined) delete env[k]; else env[k] = v; }
     }
   });
 }
 
-scenario("one versioned batch adds the Codex entries and leaves trust and the other harness alone", async f => {
+scenario("one versioned batch adds the Codex entries and leaves trust alone", async f => {
   f.config.hooks.SessionEnd = [];
   f.original.hooks.SessionEnd = [];
   const unrelated = async (method, params) => {
@@ -66,11 +66,9 @@ scenario("one versioned batch adds the Codex entries and leaves trust and the ot
     return result;
   };
   expect((await f.run("wire", { call: unrelated })).ok).toBe(true);
-  expect(f.on()).toBe(true);
-  expect(automatic(undefined, "claude")).toBe(false);
   expect(f.config.mcp_servers.routr).toEqual({ command: f.binary, args: ["team", "codex-mcp"], env_vars: ["ROUTR_WORKER"] });
   expect(f.config.hooks.SessionStart[0]).toEqual(f.original.hooks.SessionStart[0]);
-  expect(f.config.hooks.PreToolUse[0].matcher).toBe("^mcp__routr__");
+  expect(f.config.hooks.PreToolUse).toBeUndefined();
   expect(f.config.hooks.SessionEnd[0].hooks[0].timeout).toBe(3);
   expect(f.config.hooks.UserPromptSubmit[0].hooks[0].command).toContain("team codex-hook");
   const preferences = { tools: { wait: { approval_mode: "approve" } }, startup_timeout_sec: 30, enabled: false };
@@ -81,7 +79,6 @@ scenario("one versioned batch adds the Codex entries and leaves trust and the ot
   expect(JSON.stringify(f.updates)).not.toContain("personal");
   expect(readFileSync(f.proof, "utf8")).not.toContain("personal");
   expect((await f.run("remove")).ok).toBe(true);
-  expect(f.on()).toBe(false);
   expect(f.config).toEqual(f.original);
   expect(f.updates).toHaveLength(2);
 });
@@ -108,7 +105,7 @@ scenario("hooks join the person's own in hooks.json, so Codex reads one hook fil
   expect(f.updates[0].edits.map(e => e.keyPath)).toEqual(["mcp_servers.routr"]);
   expect(f.config.hooks).toEqual(f.original.hooks);
   expect(read().hooks.SessionStart).toEqual([...theirs.hooks.SessionStart, { hooks: [{ type: "command", command: codexHookCommand(f.binary, process.platform === "win32"), timeout: 5 }] }]);
-  expect(Object.keys(read().hooks)).toEqual(["SessionStart", "UserPromptSubmit", "PreToolUse", "SessionEnd", "Stop"]);
+  expect(Object.keys(read().hooks)).toEqual(["SessionStart", "UserPromptSubmit", "SessionEnd", "Stop"]);
   if (process.platform !== "win32") expect(statSync(separate).mode & 0o777).toBe(0o640);
   // A hook the person adds to config.toml later moves nothing: the receipt says where routr's are.
   f.config.hooks.Stop = [theirs.hooks.SessionStart[0]];
@@ -160,7 +157,6 @@ scenario("a hooks.json edit during the Codex server write survives and the next 
 scenario("an existing entry, conflicting hook or different config layer prevents registration", async f => {
   const check = async () => {
     expect((await f.run("wire")).ok).toBe(false);
-    expect(f.on()).toBe(false);
     expect(f.updates).toEqual([]);
   };
   expect((await f.run("wire", { check: async () => false })).ok).toBe(false);
@@ -187,7 +183,6 @@ scenario("a lost batch reply resumes with the recorded Codex command and argumen
   } });
   expect(attempt.ok).toBe(false);
   expect(JSON.stringify(attempt)).not.toContain("private-value");
-  expect(f.on()).toBe(false);
   const server = f.config.mcp_servers.routr;
   server.enabled = false;
   server.args.push("--other");
@@ -196,7 +191,6 @@ scenario("a lost batch reply resumes with the recorded Codex command and argumen
   server.args.pop();
   expect((await f.run("wire")).ok).toBe(true);
   expect(f.config.mcp_servers.routr.enabled).toBe(false);
-  expect(f.on()).toBe(true);
   expect(f.updates).toHaveLength(1);
   expect((await f.run("remove")).ok).toBe(true);
   expect(f.config).toEqual(f.original);
@@ -206,7 +200,6 @@ scenario("a stale version prevents publication and removal clears the empty atte
   const answer = await f.run("wire", { call: (method, params) => method === "config/batchWrite"
     ? { error: "personal" } : f.call(method, params) });
   expect(answer.ok).toBe(false);
-  expect(f.on()).toBe(false);
   expect(f.config).toEqual(f.original);
   expect((await f.run("remove")).ok).toBe(true);
   expect(f.updates).toHaveLength(0);
@@ -217,7 +210,6 @@ scenario("uninstall refuses edited entries and preserves neighboring hooks", asy
   const group = f.config.hooks.SessionEnd[0];
   group.hooks[0].timeout = 1;
   expect((await f.run("remove")).ok).toBe(false);
-  expect(f.on()).toBe(true);
   expect(f.updates).toHaveLength(1);
   group.hooks[0].timeout = 3;
   const command = group.hooks[0].command;
@@ -237,12 +229,10 @@ scenario("uninstall refuses edited entries and preserves neighboring hooks", asy
   expect(f.config.hooks.SessionEnd).toEqual([extra]);
 });
 
-scenario("losing a receipt cannot authorize removal or leave a registered binary unprotected", async f => {
+scenario("wiring cannot adopt a server after losing its receipt", async f => {
   expect((await f.run("wire")).ok).toBe(true);
   unlinkSync(f.proof);
-  writeFileSync(join(f.folder, "config.toml"), '[mcp_servers.routr]\nargs = ["team", "codex-mcp"]\n');
-  expect((await f.run("remove")).ok).toBe(false);
-  expect(f.on()).toBe(true);
+  expect((await f.run("wire")).ok).toBe(false);
   expect(f.updates).toHaveLength(1);
 });
 
@@ -283,7 +273,6 @@ scenario("a Codex removal with no reply can resume in either direction and still
   Object.assign(f.config, structuredClone(before));
   expect((await f.run("wire")).ok).toBe(true);
   expect(f.config).toEqual(before);
-  expect(f.on()).toBe(true);
   expect((await interrupt()).ok).toBe(false);
   expect((await f.run("remove")).ok).toBe(true);
   expect(f.config).toEqual(f.original);
@@ -296,7 +285,6 @@ scenario("offline cleanup also checks the separate hook file", async f => {
   writeFileSync(join(f.folder, "hooks.json"), fixture);
   unlinkSync(join(f.folder, "config.toml"));
   expect((await f.run("remove")).ok).toBe(false);
-  expect(f.on()).toBe(true);
   unlinkSync(join(f.folder, "hooks.json"));
   expect((await f.run("remove")).ok).toBe(true);
 });
@@ -374,9 +362,8 @@ scenario("a renamed Codex server blocks removal after the hooks disappear", asyn
   f.config.mcp_servers = { ...unrelated, renamed: server };
   f.config.hooks = structuredClone(f.original.hooks);
   expect((await f.run("remove")).ok).toBe(false);
-  expect(f.on()).toBe(true);
   unlinkSync(f.proof);
-  expect((await f.run("remove")).ok).toBe(false);
+  expect((await f.run("wire")).ok).toBe(false);
   expect(f.updates).toHaveLength(1);
   expect(f.config.mcp_servers).toEqual({ ...unrelated, renamed: server });
   delete f.config.mcp_servers.renamed;
@@ -395,7 +382,6 @@ scenario("a renamed server in another Codex layer keeps the uninstall guard", as
     return result;
   };
   expect((await f.run("remove", { call })).ok).toBe(false);
-  expect(f.on()).toBe(true);
   expect(f.updates).toHaveLength(1);
   expect(f.config.mcp_servers.routr).toEqual(server);
   other.config.mcp_servers.renamed = { ...server, command: "unrelated" };

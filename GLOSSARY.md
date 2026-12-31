@@ -23,7 +23,7 @@ A registration receipt records which entries routr can update or remove.
 
 **Hook trust**
 Whether Codex allows routr's registered hooks to run. The person decides in Codex.
-This is separate from a hook approving one team tool call.
+Team commands and local MCP tools work without hook trust.
 
 **Listener**
 A lead's running `routr wait --mail` command. It ends on unread mail in the current Git project or news
@@ -57,8 +57,8 @@ session's subscription and has no ledger row)
 **Team worker**:
 A worker in its lead's local team: one its lead's launch started and recorded, in a pane, a tab or
 headless, on any harness. It asks its lead and reads its mail with routr commands, under the name and record
-id launch gave it, until it is cleaned up or its lead is taken out of the team. A lead whose session ended is still its lead:
-it can return.
+id launch gave it, while its record and team membership stand. A lead whose session ended is still
+its lead and can return.
 _Avoid_: enrolled worker
 
 **Peer note**

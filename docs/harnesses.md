@@ -1430,6 +1430,49 @@ question sent before `/clear`. The sender read the answer. The participant kept 
 a second clear. After exit, a separate `--continue` session received the guidance and had no team
 tools. Whether the harness lists a tool does not by itself establish access.
 
+### Claude Code and Codex leads: tools without hooks, reconnect, clear and resume
+
+On 2026-12-31 on macOS arm64, local builds of the change that removed hook-issued approvals (#384) ran with
+Claude Code 2.1.358 and Codex CLI 0.180.0 in tabs of the Herdr app (herdr-core 0.1.23), with a temporary routr
+state folder, a scratch Git project and the hooks and server given to each session on its command line. Each
+line is one run unless it says otherwise. No worker was started.
+
+- **Tools without hooks, Claude Code.** With routr's server and no routr hook, the `roster` tool and
+  `routr team` in the shell gave one address. A question from a second lead was typed into the terminal as a
+  notice; the lead read it and replied with the tools, and the asker read the answer.
+- **Tools without hooks, Codex.** With hooks off, `roster` was refused with the hint to run `routr team` and no
+  lead was made. After `routr team` in the session's shell, `roster`, `describe` and `wait` were served under
+  that address, and `wait` returned at once.
+- **Reconnect.** `/mcp`, routr, Reconnect, twice in one Claude Code session: 13 tools each time and the same
+  address. With an earlier commit of the change, the second reconnect left the server connected with no tools.
+- **Clear with hooks.** One address by tool and by command before and after `/clear`, also when the shell had
+  moved into a linked worktree inside the project before the clear. With an earlier commit that counted the
+  checkout, the same steps gave the tools one address and the shell another. Claude Code put the shell back
+  in the project folder after the clear.
+- **Clear without hooks.** The tools kept the earlier address and `routr team` made a new one. After
+  Reconnect, the server ran under the new session name and the tools had the shell's address.
+- **The name a server is started with.** `CLAUDE_CODE_SESSION_ID` in the server process was the shell's after
+  a fresh start, after `claude --continue` and after `claude --resume` with a session chosen in the picker
+  within about eight seconds (five runs). With the picker left open longer (three runs), the server was
+  started while it was still open, in the run that was timed between 10 and 15 seconds after launch, under
+  the name the process started with. It kept that name after a session was chosen, while hooks and shell had
+  the resumed session's name. Claude Code's
+  documentation says a server "retains the ID it was spawned with" and that after `--continue` or `--resume`
+  without an ID it "may receive the initial startup ID instead". After Reconnect the server had the shell's name.
+- **Resume through the picker, server under the startup name.** The tools answered for a second, empty lead
+  made under the startup name, and `routr team` in the shell for the resumed lead. After Reconnect both gave
+  the resumed lead's address.
+- **`/resume` inside a session.** Claude Code kept the server process and its name, and its hooks ended the
+  lead of the session left. `routr team` gave the address of the session resumed.
+- **Existing stores.** A copy of twelve project stores written by `main` opened with the change: `routr doctor`
+  read them without writing, and a `routr team` wrote one back with members, mail and pairs unchanged.
+
+On the same day on Ubuntu 24.04 arm64 with Claude Code 2.1.346 and Codex CLI 0.177.4, in an account with other
+hooks in both harnesses: a build of `main` placed five routr hook groups in each; a build of the change
+reported both as outdated in `routr doctor`, then left four in each, removed its two switch files and kept
+every other hook. A second run changed no file. Not run: these flows with a signed-in session on Linux or
+Windows, a clear whose session-end hook does not finish, and Claude Code's teammate processes.
+
 ### Team workers in a pane, a tab and headless
 
 On 2026-12-28 on macOS arm64, a local build in which every worker a lead launches joins its team ran with a

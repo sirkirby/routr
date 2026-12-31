@@ -1,6 +1,7 @@
 // Hook stdin is one document. MCP stdin is newline-delimited JSON. Never
 // write diagnostics or unrelated CLI output to either protocol's stdout.
 import type { Readable } from "node:stream";
+import { fields } from "../platform/fields.ts";
 import { envOn } from "../platform/worker-env.ts";
 import type { Loaded, Options } from "./leads.ts";
 import { protocol } from "./protocol.ts";
@@ -16,7 +17,9 @@ const worker = (options?: Options) => envOn(options?.env ?? process.env, "ROUTR_
 // One hook event of a lead harness, on standard input: `lead` is its entry of the lead table, loaded.
 export async function teamHook(lead: Loaded, cwd: string, input: Readable, write: Write, options?: Options) {
   return readHook(input, write, async (event, deliver) => {
-    if (worker(options)) return;
+    // Ignore events from older registrations before opening a project or touching the store.
+    const name = fields(event).hook_event_name;
+    if (worker(options) || name !== "SessionStart" && name !== "UserPromptSubmit" && name !== "SessionEnd" && name !== "Stop") return;
     return lead.endpoints.hook(cwd, event, deliver, options);
   });
 }
@@ -31,22 +34,22 @@ async function readHook(input: Readable, write: Write, respond: (event: unknown,
     }
     const event = decode(Buffer.concat(chunks));
     await respond(event, result => write(JSON.stringify(result) + "\n"));
-  } catch { /* No hook response means no new authority. */ }
+  } catch { /* An unreadable event gets no response. */ }
 }
 
 // The tool server of a lead harness, on standard input and output.
 export async function teamServer(lead: Loaded, cwd: string, input: Readable, write: Write, options?: Options) {
-  return stdio(input, write, async (signal) => {
+  return stdio(input, write, async () => {
     let server;
-    try { if (!worker(options)) server = await lead.endpoints.server(cwd, options, signal); } catch { /* no lead here */ }
+    try { if (!worker(options)) server = await lead.endpoints.server(cwd, options); } catch { /* no lead here */ }
     return protocol(server, lead.shared);
   });
 }
-async function stdio(input: Readable, write: Write, open: (signal: AbortSignal) => Promise<ReturnType<typeof protocol>>) {
+async function stdio(input: Readable, write: Write, open: () => Promise<ReturnType<typeof protocol>>) {
   // Keep reading while a request waits for startup or the mailbox.
-  // Pausing reads inside a request also delays EOF, which revokes authority.
+  // Reading EOF promptly lets us cancel pending work when the client disconnects.
   const controller = new AbortController(), { signal } = controller;
-  const opening = open(signal);
+  const opening = open();
   let closed = false, count = 0, bytes = 0, pending = Promise.resolve();
   // Only one write may be pending. Let EOF release the queue even when a
   // client has stopped draining its output pipe.

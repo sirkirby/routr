@@ -3,13 +3,11 @@ import { protocol } from "../../src/teams/protocol.ts";
 import { claudeSession, endpoints } from "../../src/teams/claude-session.ts";
 import { teamHook } from "../../src/teams/stdio.ts";
 import { loadLead } from "../../src/teams/leads.ts";
-import { automatic } from "../../src/teams/store.ts";
 import { Readable } from "node:stream";
 import { fixture, test } from "./fixture.mjs";
 
 async function project() {
   const { cwd, peer, clock } = fixture();
-  automatic(true, "claude");
   let n = 0;
   return async function lead(path = cwd) {
     const session = crypto.randomUUID();
@@ -23,22 +21,17 @@ async function project() {
     await rpc("initialize", { protocolVersion: "2025-11-25", clientInfo: { name: "test", version: "1" }, capabilities: {} });
     await server.respond({ jsonrpc: "2.0", method: "notifications/initialized" });
     const tools = (await rpc("tools/list", {})).result.tools.map(t => t.name);
-    async function approve(name, args = {}, extra = {}) {
-      const r = await hook({ hook_event_name: "PreToolUse", tool_name: "mcp__routr__" + name, tool_input: args, ...extra });
-      return r?.hookSpecificOutput.updatedInput;
-    }
-    async function invoke(name, args) {
+    async function use(name, args = {}) {
       const r = await rpc("tools/call", { name, arguments: args });
       if (r?.result && !r.result.isError) return JSON.parse(r.result.content[0].text);
     }
-    const use = async (name, args = {}) => invoke(name, await approve(name, args) ?? args);
     // As the harness runs it at each prompt: the whole hook command, with the person's prompt on its input.
     async function prompt(fail = false) {
       const said = [], write = async line => { if (fail) throw new Error("closed"); said.push(line); };
       await teamHook(await loadLead("claude"), dir, Readable.from([Buffer.from(JSON.stringify({ session_id: session, cwd: dir, hook_event_name: "UserPromptSubmit", prompt: "the person's own words" }))]), write, { env, clock });
       return said.join("");
     }
-    return { env, use, approve, invoke, tools, startup, prompt, close: server.close, end: () => hook({ hook_event_name: "SessionEnd" }) };
+    return { env, use, tools, startup, prompt, close: server.close, end: () => hook({ hook_event_name: "SessionEnd" }) };
   };
 }
 
@@ -77,19 +70,12 @@ test("independent leads can find each other, coordinate a change and privately r
   expect(await a.use("inbox")).toEqual([]);
 });
 
-test("a hook binds the exact audience, body, request and retry key, and retries never expand a broadcast", async () => {
+test("retries never expand a broadcast and a withdrawn message cannot be read", async () => {
   const lead = await project(), a = await lead(), b = await lead("linked");
   const { key } = await a.use("roster");
   const { participant, key: other } = await b.use("roster");
   const args = { key, to: "project", text: "Tag pending", request: false };
   expect(await a.use("message", { ...args, to: "team" })).toBeUndefined();
-  expect(await a.approve("message", args, { agent_id: "child" })).toBeUndefined();
-  for (const change of [{ key: other }, { request: true }, { to: participant }, { text: "override" }]) {
-    const grant = await a.approve("message", args);
-    expect(grant.callId).toBeString();
-    expect(await a.invoke("message", { ...grant, ...change })).toBeUndefined();
-    expect(await a.invoke("message", grant)).toBeUndefined();
-  }
   expect(await b.use("inbox")).toEqual([]);
   const saved = await a.use("message", args);
   const c = await lead();
@@ -104,9 +90,8 @@ test("a hook binds the exact audience, body, request and retry key, and retries 
   expect((await b.use("read", id)).correspondence).toBe("Tag pending");
   const pending = await a.use("message", { ...args, key: other, request: true, to: participant });
   const question = { message_id: pending.message_id };
-  const before = await b.approve("read", question);
   expect((await a.use("cancel", question)).recipients[0].withdrawn).toBe(true);
-  expect(await b.invoke("read", before)).toBeUndefined();
+  expect(await b.use("read", question)).toBeUndefined();
 });
 
 test("senders can distinguish an outstanding question from an unavailable recipient", async () => {
@@ -143,9 +128,8 @@ test("a wait follows a lead joining and reports new mail once, without its text"
   expect(JSON.stringify(next)).not.toContain("Ready?");
   expect((await a.use("inbox"))[0].read).toBe(false);
   expect((await a.use("wait", next.selection)).messages).toEqual([]);
-  // What a wait may be asked is fixed: nothing else is approved.
   for (const args of [{ timeout_ms: -1 }, { timeout_ms: 5001 }, { timeout_ms: 0.5 }, { roster_key: "wrong" }, { runs: [] }])
-    expect(await a.approve("wait", args)).toBeUndefined();
+    expect(await a.use("wait", args)).toBeUndefined();
 });
 
 test("a session that stops qualifying during a wait leaves the next presentation for the lead", async () => {
@@ -153,26 +137,23 @@ test("a session that stops qualifying during a wait leaves the next presentation
   const owner = await lead("linked");
   const { participant } = await owner.use("roster");
   const key = (await sender.use("roster")).key;
-  const approved = await owner.approve("wait", { timeout_ms: 3000 });
-  const waiting = owner.invoke("wait", approved);
+  const waiting = owner.use("wait", { timeout_ms: 3000 });
   await Bun.sleep(100);
   owner.env.CLAUDE_CODE_ENTRYPOINT = "sdk-cli";
   const letter = await sender.use("message", { key, to: participant, request: true, text: "Can I merge?" });
   expect(await waiting).toBeUndefined();
   owner.env.CLAUDE_CODE_ENTRYPOINT = "cli";
-  expect(await owner.invoke("wait", approved)).toBeUndefined();
   expect((await owner.use("wait")).messages.map(m => m.message_id)).toEqual([letter.message_id]);
 });
 
 test("an idle check reaches its timeout and closing a connection withdraws a pending wait", async () => {
   const lead = await project();
   const owner = await lead("linked");
-  const granted = await owner.approve("wait", { timeout_ms: 300 }), began = performance.now();
-  const idle = await owner.invoke("wait", granted);
+  const began = performance.now();
+  const idle = await owner.use("wait", { timeout_ms: 300 });
   expect(performance.now() - began).toBeGreaterThanOrEqual(300);
   expect(idle).toEqual({ messages: [] });
-  const approved = await owner.approve("wait", { timeout_ms: 4000 });
-  const wait = owner.invoke("wait", approved);
+  const wait = owner.use("wait", { timeout_ms: 4000 });
   await Bun.sleep(100);
   const closing = performance.now();
   await owner.close();

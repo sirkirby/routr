@@ -1,5 +1,5 @@
 // Claude owns its user server registry. Only its CLI modifies that file.
-// Keep a small receipt outside both files and enable participation last.
+// Keep a small receipt outside both files.
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { HARNESSES } from "../harnesses/harnesses.ts";

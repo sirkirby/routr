@@ -87,7 +87,7 @@ setting, and everything setup asks and writes, is in [docs/setup.md](docs/setup.
 
 Install, every update, first and full setup and `routr doctor --fix` refresh the skills and register
 [local team](#local-teams) hooks and a user MCP server for enabled, signed-in default Claude Code and Codex
-accounts. Review the commands in Codex with `/hooks` and start a fresh session.
+accounts. To use the hooks in Codex, review them with `/hooks` and start a fresh session.
 
 Later, ask your agent to change a setting ("switch Grok Build to Grok 4.7", "stop using Antigravity"): nearly every
 setting has a command, and the skill tells it which, and how to change the few that do not.
@@ -144,7 +144,10 @@ The agents working in one Git project on your machine can write to each other.
   questions for the person until the terminal is idle and any quiet period has ended. Senders see
   the expected route in `wake`.
   [Harness notes](docs/harnesses.md#lead-commands) cover the prototype trials and their limits.
-- **A message approves nothing.** Each lead still follows its own person. There is no mail service: routr keeps the
+- **Local MCP tools share the lead's mailbox.** In Claude Code they need nothing first. In Codex, run
+  `routr team` once in the session's shell if the session has not joined the project yet. Neither needs
+  a hook to use the tools.
+- **A message grants no authority.** Each lead still follows its own person. There is no mail service: routr keeps the
   messages as files in its state folder on your machine, where a notice expires after seven days and a question
   after thirty at most.
 

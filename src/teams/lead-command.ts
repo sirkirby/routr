@@ -66,7 +66,7 @@ export async function leadCommand(cmd: Command, args: string[], { env = process.
   if (typeof call === "string") return refusal(cmd, call);
   if (!call || call.name === "wait") return usage();
   try {
-    const project = projectIfAny(cwd, clock, "project");
+    const project = projectIfAny(cwd, clock);
     if (!project) return refusal(cmd, "no Git project here. Run this in your project's checkout");
     const place = await location(env, origin, clients);
     const saved = await retryBusy(() => project.edit((s, now) => {

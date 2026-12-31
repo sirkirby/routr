@@ -339,7 +339,7 @@ export const COMMANDS = {
   },
   team: {
     name: "team",
-    description: `list this lead, other project leads and your workers. Each lead has place (pane, terminal or null) and listening when a listener is live. Leads show as stale after 30 minutes away and leave the list after 24 hours. A Codex lead can see a /hooks review reminder in warnings.`,
+    description: `list this lead, other project leads and your workers. Each lead has place (pane, terminal or null) and listening when a listener is live. Leads show as stale after 30 minutes away and leave the list after 24 hours. Local MCP tools use the same address without hooks. If Codex hasn't joined this project yet, run this command once in the session's shell. A Codex lead can see a /hooks review reminder in warnings.`,
     contract: { fields: ["participant", "members", "described", "allowed"] },
     args: [{ name: teamUsage, description: "publish one line (200 bytes), pair two worker addresses or serve a harness", required: false }],
     flags: [
