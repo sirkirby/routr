@@ -53,6 +53,10 @@ test("routr update reports a real swap as an update and reinstalls the skill (th
   // Each start of the new binary has a limit: a hang must not keep the update lock (held by a live pid) forever.
   const { ASK_BINARY_MS, SKILL_INSTALL_MS } = await import("../../src/setup/update.ts");
   expect(calls).toEqual([[self, ["--version"], ASK_BINARY_MS, "SIGKILL"], [self, ["skill", "install"], SKILL_INSTALL_MS, "SIGKILL"]]);
+  // A custom settings run must not accidentally wire the default accounts after the swap.
+  writeFileSync(self, "OLD");
+  await update({ base: "http://fake.invalid/r", self, fetchFn, spawn, isStandalone: () => true, configPath: "other.json" });
+  expect(calls.at(-1)[1]).toEqual(["skill", "install", "--config", "other.json"]);
   // A failure after the swap is still an update, and says so.
   writeFileSync(self, "OLD");
   const bad = await update({ base: "http://fake.invalid/r", self, fetchFn, spawn: () => { throw new Error("spawn broke"); }, isStandalone: () => true });
@@ -114,15 +118,34 @@ test("an update never replaces a binary that is already as new as the download, 
   expect((await run("0.5.2", true)).bin).toBe("NEW-BINARY");               // --force installs it anyway
 });
 
+test("a newer installer can extend wiring or change its shape without failing the swap or losing skills", async () => {
+  const { update, updateRecord } = await import("../../src/setup/update.ts");
+  const self = join(scratch("future-wiring"), "routr");
+  const future = [{ harness: "codex", checked: ["skill", "hooks", "trust"], state: "untrusted", next: "Review hooks." }];
+  for (const wiring of [future, { changed: true }, [{ ...future[0], checked: [1] }]]) {
+    writeFileSync(self, "OLD");
+    const result = await update({ current: "0.5.0", self, fetchFn: await fakeGitHub([]), isStandalone: () => true,
+      spawn: (_, args) => ({ status: 0, stdout: args[0] === "--version" ? "" : JSON.stringify({ installed: [{ where: "/skill" }], wiring }) }) });
+    expect(result).toMatchObject({ ok: true, updated: true, skill_reinstalled: true, skill: { installed: ["/skill"] } });
+    expect(result.wiring).toEqual(wiring === future ? future : undefined);
+    expect(updateRecord(result, "stable").wiring).toEqual(result.wiring);
+  }
+});
+
 test("an update reports which skills were reinstalled, kept and failed, from the installer's JSON", async () => {
   const { update } = await import("../../src/setup/update.ts");
   const self = join(scratch("upd-skill"), "routr"); writeFileSync(self, "OLD");
   const keptWhy = "/h/.claude/skills/routr has files routr didn't write (mine.md): remove them or the folder, then run `routr skill install`";
-  const installer = { ok: true, installed: [{ skill: "routr", where: "/h/.agents/skills/routr", how: "written" }], kept: [{ skill: "routr", where: "/h/.claude/skills/routr", why: keptWhy }] };
+  const wiring = [{ harness: "codex", checked: ["skill", "hooks", "mcp"], state: "needs_you", why: "Signed out.", next: "Check sign-in." }];
+  const installer = { ok: true, wiring, installed: [{ skill: "routr", where: "/h/.agents/skills/routr", how: "written" }], kept: [{ skill: "routr", where: "/h/.claude/skills/routr", why: keptWhy }] };
   const r = await update({ channel: "stable", current: "0.5.0", self, base: undefined, fetchFn: await fakeGitHub([]),
     spawn: (f, a) => ({ status: 0, stdout: a[0] === "--version" ? "" : JSON.stringify(installer, null, 1) }), isStandalone: () => true });
   expect(r).toMatchObject({ ok: true, updated: true, skill_reinstalled: false,
     skill: { installed: ["/h/.agents/skills/routr"], kept: [{ where: "/h/.claude/skills/routr", why: keptWhy }], failed: [] } });
+  expect(r.wiring).toEqual(wiring);
+  const record = (await import("../../src/setup/update.ts")).updateRecord(r, "stable");
+  expect(record.wiring).toEqual(wiring);
+  expect(record.note).toContain("Check sign-in.");
   expect(r.skill_repair).toContain(`/h/.claude/skills/routr (${keptWhy})`);
   expect(r.note).toContain("skills: 1 installed, 1 kept, 0 failed");
   // Everything installed: reinstalled, nothing to repair.

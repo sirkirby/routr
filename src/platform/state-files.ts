@@ -250,11 +250,11 @@ function holdGuard(file: string, { alive = processAlive, rename = renameSync } =
   finally { if (claim) dropOwn(claim, token); }
 }
 // A status observation only. A caller that needs exclusion must take the guard.
-export function guardActive(file: string) {
-  const guard = file + ".takeover";
-  try { return existsSync(guard) && !lockIsStale(guard); }
-  catch { return existsSync(guard); }
+export function lockActive(file: string) {
+  try { return existsSync(file) && !lockIsStale(file); }
+  catch { return existsSync(file); }
 }
+export const guardActive = (file: string) => lockActive(file + ".takeover");
 
 // `fn` under the lock's guard, run only while the guard at its path is still the one published for it; false when the
 // guard cannot be had. One try unless `wait`: a command never waits on a lock (a release that finds the guard busy

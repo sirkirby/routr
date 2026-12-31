@@ -25,7 +25,7 @@ const body = (text) => text.replace(/^---\n[\s\S]*?\n---\n/, "");
 // deciding which this is.
 const UNNAMED = {
   feedback: "a note from the person to the maintainers, in their words",
-  uninstall: "the person removes routr",
+  "uninstall --json": "for scripts; the person previews removal in a terminal",
   "launch --continue": "routr's own: an agent runs it only in the rerun a launch's `next` writes out",
   "share --out": "the person keeps a copy of what telemetry would send",
   "key --no-verify": "keys are set by the person, in their own terminal",
@@ -39,7 +39,7 @@ const UNNAMED = {
   "top --cwd": "the person runs top beside the lead; its default is the repository it runs in",
   "board --cwd": "its default is the repository it runs in, which is where a lead runs it",
   "telemetry --config": "telemetry is the person's to turn on or off",
-  "skill --dry-run": "an agent runs `routr skill install` only to repair the link doctor names",
+  "skill --dry-run": "the guide uses skill install for repair, not to preview destinations",
 };
 // Commands as written for an agent to run: code spans, and the lines of code blocks (indented, or fenced as a shell or
 // with no language), with a line continued by `\` joined to the next and a leading `$ ` dropped.
@@ -132,7 +132,6 @@ test("the harnesses and decision models in the guides are the ones routr has", (
 
 test("the defaults the settings guide states are the ones routr uses", () => {
   const s = guide("routr/references/settings.md");
-  expect(s).toContain("`--no-teams`");
   expect(s).toContain(`**\`risk_above\`** (${DEFAULTS.risk_above})`);
   expect(s).toContain(`**\`fallback_level\`** (\`${DEFAULTS.fallback_level}\`)`);
   expect(s).toContain(`**\`cause_repeat_days\`** (${DEFAULTS.cause_repeat_days})`);

@@ -201,7 +201,20 @@ export function staged(dest: string, fill: (tmp: string) => void) {
 // merges it (the person decides what to keep). Returns that folder's extra entries, or none.
 const extrasIn = (path: string, skill: Skill) => { try { return lstatSync(path).isDirectory() ? extraFiles(path, skill) : []; } catch { return []; } };
 
-// Each skill the same way: written to ~/.agents/skills/<name>, then linked (copied on Windows) into each harness's folder
+// Compare every file, including the manifest. A matching version alone misses
+// a damaged guide or another development build with the same version.
+function current(dir: string, skill: Skill, receipt: string) {
+  try {
+    return Object.entries({ ...FILES[skill], [MANIFEST]: receipt }).every(([rel, text]) => {
+      const file = join(dir, rel);
+      if (linkAbove(dir, rel)) return false;
+      const info = lstatSync(file);
+      return info.isFile() && info.size === Buffer.byteLength(text) && readFileSync(file).equals(Buffer.from(text));
+    });
+  } catch { return false; }
+}
+
+// Each skill goes to the shared folder, then to each harness's own folder
 // that is set up. Only what is absent or routr's (and holds nothing else) is written; the rest is reported in `kept`,
 // a failure in `failed`.
 export function installSkill({ home = userHome(), dryRun = false, accounts = [] }: { home?: string; dryRun?: boolean; accounts?: Folder[] } = {}) {
@@ -213,7 +226,8 @@ export function installSkill({ home = userHome(), dryRun = false, accounts = [] 
     if (extra.length) { kept.push({ skill, where: shared.path, why: hasExtras(shared.path, extra) }); continue; }
     const receipt = JSON.stringify({ skill, version: ROUTR_VERSION, files: Object.keys(FILES[skill]) }, null, 1) + "\n";
     try {
-      if (!dryRun) {
+      const same = shared.state === "ours" && current(shared.path, skill, receipt);
+      if (!dryRun && !same) {
         ensureParent(shared.path);
         // routr's files and its manifest, in the same staged write: the folder is routr's exactly when it is complete.
         staged(shared.path, (tmp) => {
@@ -221,7 +235,7 @@ export function installSkill({ home = userHome(), dryRun = false, accounts = [] 
           writeInside(tmp, MANIFEST, receipt);
         });
       }
-      done.push({ skill, where: shared.path, how: "written" });
+      done.push({ skill, where: shared.path, how: same ? "unchanged" : "written" });
     } catch (e) { failed.push({ skill, where: shared.path, error: String(fields(e).message ?? e).slice(0, 160) }); continue; }
     // Read each harness's place again now that routr's shared copy is in place: a link to it is routr's only from here.
     for (const p of places.slice(0, -1).filter((x) => x.set).map((x) => (dryRun ? x : { ...x, state: owner(home, skill, x.path) }))) {
@@ -230,6 +244,10 @@ export function installSkill({ home = userHome(), dryRun = false, accounts = [] 
       if (more.length) { kept.push({ skill, where: p.path, why: hasExtras(p.path, more) }); continue; }
       if (dryRun) { done.push({ skill, where: p.path, how: `for ${p.label}` }); continue; }
       try {
+        if (p.state === "ours" && (lstatSync(p.path).isSymbolicLink() || current(p.path, skill, receipt))) {
+          done.push({ skill, where: p.path, how: `unchanged for ${p.label}` });
+          continue;
+        }
         ensureParent(p.path);
         // A link keeps one copy; Windows often refuses links without admin rights, so copy there (staged, like the shared
         // one, with its manifest: routr's files only, written afresh, never through a link). A copy routr made stays a copy.

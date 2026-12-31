@@ -184,8 +184,8 @@ export function sessionMember(members: Member[], origin: Origin) {
 // All entry points resolve the same address inside their guarded edit. Compaction
 // retains only replay digests, never an address with mail or a worker still referring to it.
 // A /clear alias wins over the ended placeholder kept for that name by older versions.
-export function findOrMake(s: { members: Member[]; excluded?: true }, origin: Origin, now: number, { serverRoute }: { serverRoute?: string } = {}) {
-  if (s.excluded || !shellHarness(origin.harness)) return;
+export function findOrMake(s: { members: Member[] }, origin: Origin, now: number, { serverRoute }: { serverRoute?: string } = {}) {
+  if (!shellHarness(origin.harness)) return;
   const key = sessionKey(origin);
   // A server may only take up a binding its hook already made. In particular a
   // shared server must never register a session just because a call names it.

@@ -129,7 +129,7 @@ test("sessions do nothing off, and queue only under the consent they started wit
   writeFileSync(f.configPath, "{}"); session.queue("traces", body);
   writeFileSync(f.configPath, JSON.stringify({ otel: { ...f.config.otel, consent: "abcdef1234567890abcdef1234567890" } })); session.queue("traces", body);
   expect(readdirSync(join(f.root, "traces"))).toEqual(files);
-  mkdirSync(join(f.home, ".local/state/routr"), { recursive: true }); writeFileSync(join(f.home, ".local/state/routr/uninstalling"), "1");
+  mkdirSync(join(f.home, ".local/state/routr"), { recursive: true }); writeFileSync(join(f.home, ".local/state/routr/uninstalling"), String(process.pid));
   writeFileSync(f.configPath, JSON.stringify(f.config)); session.queue("traces", body);
   expect(readdirSync(join(f.root, "traces"))).toEqual(files);
   rmSync(f.root, { recursive: true }); session.queue("traces", body);
@@ -540,7 +540,7 @@ test("status exposes a missing queue after reinstall and ordinary setup repairs 
   const r = await setup(["--yes", "--json", "--config", f.configPath], { inspect, interactive: false, env: {}, otelHome: f.home });
   expect(r.ok).toBe(true); expect(otel.otelStatus(f.config, {}, f.opts)).toMatchObject({ can_queue: true, queue_error: null });
   expect(loadConfig(f.configPath).config.otel.consent).toBe(before);
-  rmSync(f.root, { recursive: true }); mkdirSync(join(f.home, ".local/state/routr"), { recursive: true }); writeFileSync(join(f.home, ".local/state/routr/uninstalling"), "1");
+  rmSync(f.root, { recursive: true }); mkdirSync(join(f.home, ".local/state/routr"), { recursive: true }); writeFileSync(join(f.home, ".local/state/routr/uninstalling"), String(process.pid));
   await setup(["--yes", "--json", "--config", f.configPath], { inspect, interactive: false, env: {}, otelHome: f.home });
   expect(existsSync(f.root)).toBe(false);
 });

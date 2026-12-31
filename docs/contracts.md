@@ -711,8 +711,7 @@ adds it to the team of the [lead](#lead-commands) whose shell ran the launch, th
 as its record is written: before a terminal opens or a headless worker's harness starts, and for a pane once
 the launch has left the pane. A team store busy with another command can take about a second of the launch's
 time then. `team` is null with `--isolated`, on a dry run, when no worker was started, when the start
-failed (`state: "failed"`: a record kept for cleanup is in no team), from a shell that is not such a lead's,
-or in an excluded project. The launch command's current folder selects the project. The worker's folder
+failed (`state: "failed"`: a record kept for cleanup is in no team), or from a shell that is not such a lead's. The launch command's current folder selects the project. The worker's folder
 can be in another project or outside Git. With `--pane`
 it is null for a pane of the lead's own. A launch into the pane routr opened for the same worker (the rerun
 after `needs_input`, or a task given later) decides as a first launch does, by the id that pane's shell was
@@ -1302,7 +1301,7 @@ Wait writes no ledger line. The OpenTelemetry queue exception still applies when
 
 **Listening for mail.** Add `--mail` in a lead's shell in a Git checkout. As with `routr inbox`, the
 command finds or creates this lead only in the current project. It refuses a worker shell, ambiguous
-or missing session, missing or excluded project or an unavailable mailbox. It listens even without
+or missing session, missing project or an unavailable mailbox. It listens even without
 workers and returns on unread mail, including mail already waiting, or on the worker news below.
 A listener keeps waiting when workers go idle without news. It checks again each time for workers
 the lead has launched or sent another turn since it started. With `--name` it follows only those names,
@@ -2137,8 +2136,8 @@ The first command finds or creates the lead. Subfolders and linked worktrees sha
 A resumed session keeps its address, its workers with standing launch records and retained mail,
 including their open questions. After a matched Claude Code `/clear`, the new session keeps those and
 the original one gets its own address if resumed. An ended address compacted after all references
-to it disappeared is replaced on return. Hooks and tool servers are optional.
-A worker shell, missing or conflicting session names, no project or an excluded project refuse the command.
+to it disappeared is replaced on return. Lead commands work without hooks or a tool server.
+A worker shell, missing or conflicting session names, or no project refuse the command.
 `--lead-session` does not supply team identity. Each command prints the five shared JSON fields and
 exits 0 on success or 1 with `ok: false` and `error` on refusal. None runs advice, updates or tracing.
 
@@ -2184,88 +2183,60 @@ even if typing fails. No route proves a read or an answer. Use `routr message st
 
 ## Local team settings
 
-The installed `routr setup` (also `doctor --fix`) registers the user hooks and MCP server below for each
-enabled default Claude Code and Codex account found signed in. This applies on first setup, including
-with flags, and on full setup runs, including `--yes`. The guided review lists team changes before saving.
-With an existing config, **Local teams** shows each installed, signed-in default Claude Code or Codex account as **on**,
-**off** or **not registered yet**, or **needs attention** when a registration or a removal stopped part-way or
-its team state cannot be read. With no such harness, or in a run that cannot change teams, **Your settings** gives
-the reason and the menu has no **Local teams** item. An explicit choice applies on save independently of subscription routing.
-Turning teams off removes routr's hooks and tool server and remembers the choice even if nothing was registered.
-Setup reports successes in `did` and problems in `skipped`. A problem with one registration leaves the other
-eligible. Setup proposes and changes nothing for a harness that **needs attention**; choosing it under
-**Local teams** gives the reason. For a change that stopped part-way, run `routr team disable <harness>`,
-which removes what is left or says what to check, then turn it on again.
+The installers and every updater run `routr skill install` on the new binary. It installs both skills
+and checks hooks and the local user MCP server for each supported harness independently. First setup
+(even with flags), full setup (guided or `--yes`) and `routr doctor --fix` run the same wiring step.
+A settings flag on an existing config skips registration. So do `--config`, `ROUTR_HOME`, a source
+checkout and `skill install --dry-run`. Skills still follow the usual folder rules.
 
-- `--no-teams` skips registration for this run. It leaves existing connections alone.
-  When setup proposes a registration and you chose nothing under **Local teams** in this run, the guided
-  review offers **Skip teams this time** and saves other changes. With only such registrations pending on a
-  repeat run, **Exit and skip teams this time** finishes successfully without saving them. A choice you made
-  under **Local teams** is changed there, or dropped with **Exit without saving**.
-- Reading settings, editing an existing config with setting flags, using `--config` or setting `ROUTR_HOME`
-  skips registration. Setup from source and background updates also skip it. The menu explains unavailable
-  settings. Without a menu, setup from source reports once in `skipped` when registration would be due.
-- Without an explicit choice, setup leaves recorded registrations alone, and it never changes one whose last change did not finish. After a successful withdrawal
-  the choice stays in local team state until uninstall. Choose **On** in setup or use `routr team enable` to turn it back on.
-  Changing a subscription's routing preferences does not disconnect an existing team.
+`skill install` keeps its `installed` array of `{ skill, where, how }` including unchanged copies,
+optional `kept` and `failed`, and its exit status (1 for a failed skill write, 0 otherwise).
+Check `wiring` even on exit 0. It is the same array in setup's JSON and, after a swap, in the
+update result and background update log. Each shared skill placement appears once in `installed`.
+An updater keeps unfamiliar part and state names. An unreadable `wiring` section is omitted without
+changing the swap or skill result. Older updaters may only report the skills.
+Each row names the `harness`, `checked` parts (`skill`, and where applicable `hooks` and `mcp`),
+and one `state`:
 
-These settings actions take no flags. `status`, `enable` and `disable` cover optional hooks and MCP servers
-for Claude Code and Codex. Lead commands work with either setting. Name one after the action (`claude` or `codex`) to act on it alone. Each
-harness answers in a line of its own that starts with its name: what it found or did on standard output, or
-guidance on standard error where it failed. The exit is 0 when no harness failed and 1 otherwise. `exclude` and
-`include` take no harness. With `ROUTR_HOME` set, every settings action answers with one line on standard error that names
-no harness and exits 1. All of these skip tracing, updates and advice.
+- `wired` changed a skill or registration. `next` can give a review step.
+- `unchanged` leaves matching files, receipts and the installation generation alone.
+- `skipped` gives `why` a registration was left alone. A missing harness or a subscription turned off
+  in settings gets no new registration. Turning off routing leaves existing registrations in place.
+  Routr also respects a harness setting that disables all hooks and skips registration while another
+  run holds the lock. Setup omits absent harnesses from its notes and names the harness in each other note.
+- `needs_you` gives `why` and `next`. One harness can finish while another needs attention.
+  Doctor shows these actions in the last automatic update's result. If a command gave no answer,
+  `routr doctor --fix` tries again and so does the next update. To retry an interrupted uninstall,
+  run `routr uninstall` again. For a settings problem, check the default folder, use a
+  regular local settings file instead of a link, or resolve the named server or hook conflict as directed.
 
-- `routr team status` checks each harness's setting and recorded registration. It makes no claim about the
-  current project, a session, hook trust, tool permissions or reachability.
-  - Claude Code: it never starts the harness.
-  - Codex: where a registration is recorded it asks Codex to verify the entries.
-- `routr team enable` registers each harness found installed and signed in on its default account with the
-  installed executable, as full setup does, and one you disabled earlier too. With no harness named, a harness
-  that is not ready is left as it is and its line says why; the exit is 1 only when a registration failed or no
-  harness was ready. With a harness named, one that is not ready is a failure. Repeat enablement checks the entries.
-  - Claude Code: it registers one user MCP server named `routr` and appends separate SessionStart,
-    UserPromptSubmit, PreToolUse and SessionEnd command groups. Before adding these it requires
-    `claude --version` to report at least 2.1.139. An older or unknown version skips registration during setup
-    and fails enable. Removal has no version minimum. New eligible sessions in Git projects join automatically
-    unless excluded.
-  - Codex: Codex can create a missing user `config.toml` in its existing default directory. It writes a user MCP
-    entry named `routr` with arguments `team codex-mcp` and forwards `ROUTR_WORKER`. Command groups for
-    SessionStart, UserPromptSubmit, PreToolUse and SessionEnd are added to the user's `hooks.json` when Codex
-    loads the person's hooks from it and none from `config.toml`, and to `config.toml` otherwise. Only PreToolUse has a matcher,
-    `^mcp__routr__`. Review the commands in Codex with `/hooks` and start a new session.
-- `routr team disable` first withdraws each harness's automatic participation, then removes only verified
-  registrations. It never asks whether a harness is installed or signed in first, and one harness's failure
-  leaves the other's disable to finish. Each harness keeps its own setting. An interruption or ambiguous edit can
-  leave participation off with settings still present. If withdrawal is unconfirmed, participation may still be
-  on: wait and retry. Disablement preserves local correspondence and project exclusions.
-  Extra settings on either registered server, including remembered tool approvals, survive repeated enable
-  and are removed with the server on disable.
-  - Claude Code: restore changed commands, arguments or hook groups and run disable again. After an uncertain removal, inspect any
-    remaining registration and remove only entries you can verify before retrying.
-  - Codex: if a write was interrupted, check the registration and remove only entries you recognize before
-    retrying. Checking a nonempty user configuration requires the default Codex sign-in. An absent file or one
-    containing only comments and whitespace allows local cleanup after sign-out.
-- `routr team exclude` withdraws the current project, including linked worktrees, for every harness.
-  `routr team include` clears that exclusion. Neither changes the global setting. Exclude
-  again after moving the common Git directory or recloning.
+Registration requires a signed-in default account. No question, login or decision-model call is part
+of wiring. Both harnesses use a user MCP entry named `routr` and separate SessionStart, UserPromptSubmit,
+PreToolUse and SessionEnd command groups. Only PreToolUse has a matcher, `^mcp__routr__`.
 
-Uninstall, including its dry run, refuses while any harness's registration is recorded or setup is running, and
-names the harness. Uninstall removes local correspondence and project exclusions, even without `--purge`.
+- Claude Code needs `CLAUDE_CONFIG_DIR` unset and `claude --version` of at least 2.1.139.
+  Claude manages the server through its CLI. Removal has no version minimum.
+- Codex needs the default `CODEX_HOME`. Its app server can create a missing user `config.toml` and
+  writes the server with arguments `team codex-mcp`, forwarding `ROUTR_WORKER`. The groups go to
+  `hooks.json` when Codex loads user hooks from there alone and to `config.toml` otherwise.
+  Review the commands with `/hooks` and start a new session.
 
-For either harness, a renamed server pointing to the same Routr team command can prevent cleanup.
-Restore its registered name or remove the entry yourself after verifying it, then retry disablement.
-Successful cleanup clears the pending removal and preserves your choice to keep that harness off.
-
-Use the default home without `ROUTR_HOME`. Claude registration needs `CLAUDE_CONFIG_DIR` unset. Project exclusion and inclusion work with alternate Claude accounts. Codex needs its default `CODEX_HOME`. None of these actions starts an idle session.
+`routr uninstall --dry-run` includes hooks and MCP entries it can remove in `would_remove`.
+Uninstall checks all registrations first, then removes verified entries before deleting the binary and
+state, including correspondence even without `--purge`. It reports completed removals in `removed`.
+Removal needs no sign-in. If a harness command is missing from PATH, routr removes the verified hooks
+it writes directly. Preview and removal both return `manual`, a list of steps for entries left to you.
+With the command available, a conflict stops removal. Restore a renamed server or changed hook or remove only
+entries you have verified, then retry. Extra server preferences survive updates and go with the server
+on uninstall. See [ownership and recovery](guarantees.md#local-team-connections).
 
 ## Codex team endpoints
 
-The two Codex commands are harness endpoints. Claude Code enablement gives Codex no access. Neither registers a hook, trusts a command, starts
+The two Codex commands are harness endpoints. Neither registers a hook, trusts a command, starts
 a session or turns on participation. They share the Claude Code endpoints' standard streams,
 size and queue limits, argument errors, MCP protocol version and ten-second approval lifetime.
 
-- `routr team codex-hook` consumes one event. In an enabled Git project a `SessionStart` with
+- `routr team codex-hook` consumes one event. In a Git project a `SessionStart` with
   source `startup` or `resume` finds or registers the session's lead. The session must have a UUID and the event directory must
   match the current checkout. A known worker, explicit child or fork cannot join this way.
   The startup response reports a count of other leads. A `UserPromptSubmit` can signal changes to
@@ -2285,7 +2256,7 @@ size and queue limits, argument errors, MCP protocol version and ten-second appr
 
 ## Claude Code team endpoints
 
-These two harness processes speak their own protocols on standard input and output. Neither enables a project.
+These two harness processes speak their own protocols on standard input and output.
 Both take exactly one word after `routr team`, accept no flags and skip tracing, updates and advice.
 Bad arguments exit 2 with fixed usage on standard error. A hook event or MCP line is limited to 64 KiB of UTF-8.
 

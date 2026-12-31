@@ -28,7 +28,7 @@
 // too), with the entry's `refusal`: { headline, tail, extra, indent, beforeUpdate } for a JSON answer, or "screen" for
 // text on stderr and exit 2. `indent` is how the entry's JSON answer is printed.
 import { HARDEST, list, RESERVE } from "./wording.ts";
-import { accountSkillFolders, HARNESSES, KINDS, TAKES_EFFORT } from "../harnesses/harnesses.ts";
+import { HARNESSES, KINDS, TAKES_EFFORT } from "../harnesses/harnesses.ts";
 import { leadHarness, leadHarnesses, loadLead } from "../teams/leads.ts";
 import { NAME_RULE } from "../workers/worker-record.ts";
 import { LEVELS } from "../advice/questions.ts";
@@ -40,8 +40,7 @@ type Help = { label: string; shortLabel: string; skills?: unknown; openList?: un
 const registry: Record<string, Help> = HARNESSES;
 const having = (test: (h: Help) => unknown) => KINDS.filter((n) => test(registry[n]));
 const labels = (kinds: string[], key: "label" | "shortLabel" = "label") => kinds.map((n) => registry[n][key]);
-// The team command, for the lead harnesses of the lead table: a setting covers each of them, or the one named.
-const teamUsage = `describe <text>|peers <a> <b>|status|enable|disable [${leadHarnesses().join("|")}]|exclude|include|${leadHarnesses().flatMap((h) => [h + "-hook", h + "-mcp"]).join("|")}`;
+const teamUsage = `describe <text>|peers <a> <b>|${leadHarnesses().flatMap((h) => [h + "-hook", h + "-mcp"]).join("|")}`;
 const FRESH = having((h) => h.usage.check);
 // The harnesses with a skills folder of their own, in the order help has always named them (a test holds it to the registry).
 export const OWN_SKILL_FOLDERS = "Claude Code, Kiro, Antigravity";
@@ -319,7 +318,7 @@ export const COMMANDS = {
   },
   update: {
     name: "update",
-    description: "replace this routr with the newest release on your update channel now (checksum verified) and reinstall the skill. routr also does this by itself in the background at most once a day; \"auto_update\": false in the config turns that off. The channel is a setting, stable unless you choose beta: routr setup --channel beta|stable",
+    description: "replace this routr with the newest release on your update channel now (checksum verified) and refresh skills, hooks and local MCP entries. routr also does this by itself in the background at most once a day; \"auto_update\": false in the config turns that off. The channel is a setting, stable unless you choose beta: routr setup --channel beta|stable",
     flags: [
       { name: "--check", description: "only say whether a newer release exists", required: false },
       { name: "--force", description: "install the channel's newest release even if this one is current or newer (back to stable from a beta)", required: false },
@@ -329,14 +328,17 @@ export const COMMANDS = {
       const u = await import("../setup/update.ts");
       if (args.includes("--background")) { await u.backgroundUpdate(); return 0; } // the daily job routr starts itself
       // By hand under the daily job's lock too (lockedUpdate): never two swaps at once.
-      const r = await u.lockedUpdate({ checkOnly: args.includes("--check"), force: args.includes("--force") }); await print(r); return okCode(r);
+      const config = args.indexOf("--config");
+      const r = await u.lockedUpdate({ checkOnly: args.includes("--check"), force: args.includes("--force"),
+        ...(config >= 0 && { configPath: args[config + 1] ?? "" }) });
+      await print(r); return okCode(r);
     },
   },
   team: {
     name: "team",
-    description: `list this lead, other project leads and your workers. Each lead has place (pane, terminal or null) and listening when a listener is live. Leads show as stale after 30 minutes away and leave the list after 24 hours. status, enable and disable control optional hooks and tool servers (${list(labels(leadHarnesses()), "and")}), or the one named after them (${leadHarnesses().join(", ")}). Enable registers the ones found installed and signed in; disable removes checked entries. Exclude and include apply to one Git project and its worktrees`,
+    description: `list this lead, other project leads and your workers. Each lead has place (pane, terminal or null) and listening when a listener is live. Leads show as stale after 30 minutes away and leave the list after 24 hours.`,
     contract: { fields: ["participant", "members", "described", "allowed"] },
-    args: [{ name: teamUsage, description: "publish one line (200 bytes), pair two worker addresses, change a setting or serve a harness", required: false }],
+    args: [{ name: teamUsage, description: "publish one line (200 bytes), pair two worker addresses or serve a harness", required: false }],
     flags: [
       { name: "--allow", description: "allow notes between these workers with peers", required: false },
       { name: "--revoke", description: "stop notes between these workers with peers", required: false },
@@ -353,9 +355,8 @@ export const COMMANDS = {
       // Loaded before standard input is touched.
       const lead = harness ? await loadLead(harness) : undefined;
       if (!lead) {
-        const code = await (await import("../setup/team-control.ts")).teamCommand(args);
-        if (code === undefined) console.error("usage: routr team [" + teamUsage + "] (peers requires --allow or --revoke)");
-        return code ?? 2;
+        console.error("usage: routr team [" + teamUsage + "] (peers requires --allow or --revoke)");
+        return 2;
       }
       const { teamHook, teamServer } = await import("../teams/stdio.ts");
       const serve = endpoint === "hook" ? teamHook : teamServer;
@@ -381,11 +382,11 @@ export const COMMANDS = {
   },
   skill: {
     name: "skill",
-    description: `\`routr skill install\` writes routr's two skills into ~/.agents/skills (read by ${list(labels(having((h) => !h.skills)), "and")}) and links them into the skills folder of each other harness set up here (${OWN_SKILL_FOLDERS}), and of each extra account of one: the routr skill, and routr-orchestrate, which you type to start a session as the orchestrator (\`/routr-orchestrate <plan>\`; \`$routr-orchestrate\` in Codex). It replaces only routr's own copies: a skill or link of the same name that routr did not write is kept, and listed`,
-    args: [{ name: "install", description: "install or update the skills", required: true }],
+    description: `\`routr skill install\` writes routr's two skills into ~/.agents/skills (read by ${list(labels(having((h) => !h.skills)), "and")}) and links them into the skills folder of each other harness set up here (${OWN_SKILL_FOLDERS}), and of each extra account of one: the routr skill, and routr-orchestrate, which you type to start a session as the orchestrator (\`/routr-orchestrate <plan>\`; \`$routr-orchestrate\` in Codex). It replaces only routr's own copies: a skill or link of the same name that routr did not write is kept, and listed. Also refreshes hooks and the user MCP server for signed-in ${list(labels(leadHarnesses()), "and")}`,
+    args: [{ name: "install", description: "refresh skills, hooks and local MCP entries", required: true }],
     flags: [{ name: "--dry-run", description: "show where it would be written", required: false }],
     reach: "first", word: "install", exit: "ok", indent: 1, trace: NOT_TRACED, autoUpdate: false, decisionModel: null, advice: false,
-    run: async ({ args, loadConfig }: First) => (await import("../setup/skill-install.ts")).installSkill({ dryRun: args.includes("--dry-run"), accounts: accountSkillFolders(loadConfig().config) }),
+    run: async ({ args, loadConfig }: First) => (await import("../setup/wiring.ts")).wire(loadConfig().config, { args }),
   },
   key: {
     name: "key",
@@ -402,7 +403,7 @@ export const COMMANDS = {
   },
   setup: {
     name: "setup",
-    description: "do what doctor says is missing: write your settings for the harnesses found, and choose a first decision model and optional backup, and ask for their keys. Full setup registers local team hooks and tools for supported signed-in harnesses unless previously disabled. At a terminal it is a guided screen (run again: a menu to change one thing or turn hooks and tools on or off per harness; nothing is written until you review it); an agent passes --yes. Run it again with a flag to change one setting. Unknown flags are refused before any changes; saving removes obsolete account settings",
+    description: "do what doctor says is missing: write your settings for the harnesses found, and choose a first decision model and optional backup, and ask for their keys. First and full setup refresh skills, hooks and local MCP entries for supported signed-in harnesses. At a terminal it is a guided screen (run again: a menu to change one thing; nothing is written until you review it); an agent passes --yes. Run it again with a flag to change one setting. Unknown flags are refused before any changes; saving removes obsolete account settings",
     flags: [
       { name: "--yes", description: "ask nothing: take the defaults and the flags given (the way an agent runs it)", required: false },
       { name: "--model", arg: "<subscription>=<model id>", description: `your everyday model on a subscription, from the harness's live list (${having((h) => h.openList).map((n) => `${registry[n].label} also ${registry[n].openList}`).join("; ")}); repeatable. Also changes it on an existing config`, required: false, repeatable: true },
@@ -421,7 +422,6 @@ export const COMMANDS = {
       { name: "--otel-off", description: "turn OpenTelemetry export off; the detached sender removes old batches. Cannot be combined with --otel-endpoint", required: false },
       { name: "--decision", arg: "<provider>[:<model>],...", description: "ordered decision models (for example typesafe,cloudflare:clef-flash); first answer wins. Local Ollama models run after all hosted entries because they may need to load. Hosted attempts have an 8 s cut within one overall deadline (10 s hosted-only, 30 s with local). Choices: typesafe (Jev, the default), cloudflare (Clef on your Cloudflare account; cloudflare:clef-flash is its smaller model), openai (GPT-6 Luna on your OpenAI account), or ollama (Clef Flash on this machine, free). Only models routr has measured (docs/evidence.md); the key is set apart, by the person, with routr key set", required: false },
       { name: "--show", arg: null, description: "print your settings and OpenTelemetry delivery status as routr reads them, and change nothing (asks no harness)", required: false },
-      { name: "--no-teams", description: "skip automatic local team registration for this setup run, keeping existing choices", required: false },
       { name: "--no-statusline", description: "does nothing: setup no longer sets Claude's statusline (accepted for older scripts)", required: false },
       { name: "--force", description: "rewrite an existing config (the old one is kept as config.json.bak)", required: false },
       { name: "--config", arg: "<path>", description: "path to config file", required: false, default: "~/.config/routr/config.json" },
@@ -439,7 +439,7 @@ export const COMMANDS = {
   },
   uninstall: {
     name: "uninstall",
-    description: "remove routr from this machine: the binary, both skills (routr and routr-orchestrate) and their links, the cache, and a `routr statusline` entry in Claude Code's settings (an older routr's setup set one), and routr's own state including local team messages and exclusions. Keeps your config, key, and ledger unless you say otherwise. First run routr team disable for registered local teams. Removes nothing while a worker is still here (finish each with `routr cleanup --worker`), nor with --purge while a worktree a headless launch made is. Shows the plan and asks first",
+    description: "remove routr from this machine: the binary, both skills (routr and routr-orchestrate) and their links, the cache, and a `routr statusline` entry in Claude Code's settings (an older routr's setup set one), and routr's own state including local team messages. Keeps your config, key, and ledger unless you say otherwise. Checks and removes registered hooks and user MCP entries by receipt first, even when signed out. Lists manual steps for missing harness commands. Removes nothing while a worker is still here (finish each with `routr cleanup --worker`), nor with --purge while a worktree a headless launch made is. Shows the plan and asks first",
     flags: [
       { name: "--purge", description: "also remove your config, your decision provider's key, and ledger (everything in ~/.local/share/routr)", required: false },
       { name: "--yes", description: "ask nothing (needed when there is no terminal)", required: false },

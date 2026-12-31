@@ -2,9 +2,9 @@
 // whether it counts in the ledger or is findable in the OpenTelemetry launch index. A headless or terminal worker's
 // record keeps its launch too (its `launch` field, as `currentLaunch` gives it), read through `launchContext`.
 import { randomUUID } from "node:crypto";
-import { existsSync, lstatSync, readdirSync, unlinkSync } from "node:fs";
+import { lstatSync, readdirSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
-import { STATE_DIR, UNINSTALL_LOCK } from "../platform/state-files.ts";
+import { lockActive, STATE_DIR, UNINSTALL_LOCK } from "../platform/state-files.ts";
 
 // A launch id is a random (version 4) UUID, lowercase as node makes it: its answer's `launch_id`, its record template's
 // `--launch`, its trace's `routr.launch.id`, and the file name in the launch index.
@@ -41,8 +41,9 @@ export const takesOver = ({ state, finishes }: { state: unknown; finishes?: unkn
 export const findableByRerun = ({ state, started, finishes }: { state: unknown; started?: unknown; finishes?: unknown }) => Boolean(started) && (delivered(state) || state === "needs_input") && (!finishes || takesOver({ state, finishes }));
 
 // ---- launch state files ---------------------------------------------------------------------------------------------
-// routr is being uninstalled: from the moment its lock is there, no store writes in its state folder.
-export const uninstalling = (home?: string) => existsSync(UNINSTALL_LOCK(home));
+// routr is being uninstalled: while a live run holds its lock, no store writes in its state folder. A lock whose owner has
+// exited (an uninstall that was killed) stops nothing: the next uninstall reclaims it.
+export const uninstalling = (home?: string) => lockActive(UNINSTALL_LOCK(home));
 // A store may write: routr is not being uninstalled and its state folder is a real folder, never a link (writes and the
 // sweep would act outside routr's folders).
 export function storeWritable(home?: string) { try { return !uninstalling(home) && lstatSync(STATE_DIR(home)).isDirectory(); } catch { return false; } }

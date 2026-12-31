@@ -4,9 +4,11 @@ Walk the user through this. Ask before you write or install anything, and show w
 change one setting later, or to explain one, read `settings.md`.
 
 Contents: installing routr (below); 1. Check; 2. Decision models; 3. Settings; 4. Usage; 5. Seeing workers; 6. PATH;
-7. Telemetry; 8. Confirm; optional local teams.
+7. Telemetry; 8. Confirm; local teams.
 
-routr needs its own command (`routr --version` shows it). If it is missing, install it first.
+routr needs its own command (`routr --version` shows it). Before installing, explain that install and
+every update refresh skills, hooks and the user MCP server for supported signed-in default accounts.
+The same applies when the installer skips the guided questions.
 
 macOS and Linux:
 
@@ -63,11 +65,9 @@ for a first choice and an optional backup, and say what each needs and how it di
   asking. With `ollama` in the list you set (below), `routr doctor` says whether it answers, names the build and says
   what to do if not. Without a GPU or Apple Silicon a brief can take longer than routr waits. No key.
 
-Before the first setup, explain that it adds signed-in subscriptions and registers local teams for
-enabled, signed-in default Claude Code and Codex accounts. If still choosing subscriptions, run
-`routr setup --yes --no-teams --decision typesafe,cloudflare:clef-flash` to defer registration.
-One choice works too. Once a config exists, editing settings by flag skips registration. When ready,
-run `routr setup --yes` alone for full setup or enable individual teams below.
+First and full setup refresh registrations too. For example, use
+`routr setup --yes --decision typesafe,cloudflare:clef-flash` to choose two models. One choice works too.
+Once a config exists, editing settings by flag skips registration. Run `routr setup --yes` alone for full setup.
 Changing a subscription later leaves existing registrations in place. Ollama is
 tried after every hosted entry, wherever it is in the list. If none answers, routr still gives advice, at the user's
 fallback level. `ROUTR_DECISION_MODEL`, when the user has it set, replaces the whole list for that call: check for
@@ -113,7 +113,7 @@ what they chose:
 
     routr setup --yes --model claude=<id> --hardest grok=standard --reserve claude=25% --use codex=normal ...
 
-It writes `~/.config/routr/config.json` and can register local teams (below). On saving, a write over an existing file
+It writes `~/.config/routr/config.json` and checks wiring (below). On saving, a write over an existing file
 keeps the old one as `config.json.bak`. Pass only the flags the user agreed to. Every value is the user's
 preference; none describes a model. `settings.md`
 has the settings and how to change each.
@@ -167,69 +167,38 @@ Run doctor again, then one real call, and show the user the result:
 
     routr dispatch "Rename getUsr to getUser in src/api/users.ts and update its call sites"
 
-## Optional local teams
+## Local teams
 
-These settings control automatic hooks and MCP tools. Any supported session can use `routr team`,
-`routr inbox` and `routr message` in its Git project without registration.
+Any supported session can use `routr team`, `routr inbox` and `routr message` in its Git project.
 Tell the person that when mail arrives, routr may type a notice into an idle lead's terminal.
+Use `routr launch --isolated` to keep a worker out of team mail.
 
-With an existing config, have the person run `routr setup` and choose **Local teams** to see which
-signed-in default accounts are on, off or not registered yet. They can turn each on or off, review
-and save. One that needs attention is left alone: choosing it says why and what to run. Off removes routr's hooks and tool server or keeps an unregistered harness out. It persists
-until they turn it back on. Use an installed routr. From a source checkout the menu has no **Local teams**: **Your settings** says why.
+Use the installed `routr skill install` to refresh skills and registrations without questions.
+First and full setup, including `routr doctor --fix`, run the same check. Read each `wiring` row even on
+exit 0. Follow `why` and `next` for a harness that needs attention. A turned-off subscription is skipped.
+Use the default home without `ROUTR_HOME` or `--config`. Registration needs a signed-in default account.
 
-Full setup registers missing user hooks and a user MCP server automatically for enabled, signed-in default Claude Code
-and Codex accounts unless disabled. Mention this when explaining setup. It registers none with `--config` or with `ROUTR_HOME`
-set. Team settings commands require the default home. To defer registration, pass `--no-teams` or
-choose **Skip teams this time** during review. If only proposed registrations are pending on a repeat run,
-choose **Exit and skip teams this time**.
-Tell the person about any skipped registrations and Codex's `/hooks` review. Leave permissions and trust to them.
-Use the commands below for checks, individual changes and repairs.
-`routr team status`, `enable` and `disable` cover Claude Code and Codex together and print a line for each.
-Add `claude` or `codex` to act on one. With no harness named, enable registers the ones found installed and
-signed in, one the person disabled before included, and says which it left: name the harness when they want
-one. With one named, a harness that is not ready is a failure. Read each harness's line as well as the exit:
-with no harness named, enable exits 0 when one harness registered and the other was not ready.
-On Unix, the person must own the harness folders, settings files and parents of the team store.
-Routr accepts group-writable paths and refuses world-writable ones. Keep the team store private.
+- `skipped` includes a missing command and hooks turned off in the harness, such as Claude Code's
+  `disableAllHooks`. Respect that choice. If another run holds the lock, let it finish.
+- A command that gave no answer is `needs_you`. Run `routr doctor --fix` to retry wiring. The next
+  update also retries. If uninstall stopped, run `routr uninstall` again.
+- For `needs_you`, check the named default folder. Routr needs regular settings files local to this
+  machine because the entries include its binary path. Never replace a link for the person.
+- If another server is named `routr`, ask the person to rename theirs. For a changed hook or server,
+  restore the original or have the person remove only entries they verified, then retry.
 
-For Codex leads, check `routr team status codex`. If requested, run `routr team enable codex` with the
-installed binary and default signed-in Codex account. Leave trust to the person. Ask them to review the four
-commands in Codex with `/hooks` and start a new session. Codex may repeat the prompt on every start until
-trusted. Routr adds them to the user's `hooks.json` when Codex loads their hooks only from there, else to `config.toml`.
-A successful status checks registration only.
-Use `routr team disable codex` before uninstalling. If withdrawal is unconfirmed, wait and retry.
-If participation is off but removal failed, check the user server named `routr` and
-the SessionStart, UserPromptSubmit, PreToolUse and SessionEnd groups. Never replace a conflicting entry.
-After an interrupted settings change, have the person verify and remove only the remaining Routr
-entries, then retry disable. Keep Codex signed in to check other settings. Project exclusions apply to every harness.
+- Claude Code needs `CLAUDE_CONFIG_DIR` unset and a version with command hook arguments.
+  Check `claude --version` against the minimum the wiring result names.
+- Codex needs its default `CODEX_HOME`. Have the person review the four commands with `/hooks` and
+  decide whether to trust them. Start a fresh session. Codex may repeat its question until they decide.
+- Both register a user MCP server named `routr` and separate SessionStart, UserPromptSubmit, PreToolUse
+  and SessionEnd groups. Only PreToolUse has the matcher `^mcp__routr__`. Never grant hook trust for the person.
 
-For Claude Code, use `routr team status claude` to check the global setting. If requested,
-use the installed `routr team enable claude` with the default signed-in Claude Code account and no home overrides.
-New registrations need a Claude Code version that supports separate hook arguments. If setup cannot
-confirm that, check `claude --version` and ask the person to update if needed.
-Pause other settings edits. This registers a user MCP server and adds four hook groups. Start an interactive
-Claude Code session in any terminal to pick up the hooks. Listing tools alone proves no access.
-Check your address with `routr team`.
-
-Use `routr team exclude` in a Git project to withdraw it and its worktrees. `routr team include` clears
-that exclusion. While still signed in, disable each registered harness before moving or uninstalling Routr.
-`routr team disable` covers both. Read each harness's line: one can fail while the other finishes.
-Repeat exclusions after moving or recloning a project. Uninstall deletes messages and exclusions.
-
-For either harness, enabling again keeps extra server settings. Disabling removes them with the server,
-including any remembered Codex tool approvals. A renamed server can block removal. Verify the team command, restore the
-registered name or remove only the verified entry, then retry disablement. Setup keeps the harness off.
-
-If Claude Code disablement fails, check whether withdrawal succeeded. Retry after other settings changes finish.
-Check that the default Claude account is signed in. The user MCP entry named `routr` runs the installed binary
-with arguments `team claude-mcp`. The separate SessionStart, UserPromptSubmit, PreToolUse and SessionEnd command groups
-run it with `team claude-hook`. Only PreToolUse has the matcher `^mcp__routr__`.
-Restore changed commands, arguments or hook groups or have the person remove only verified Routr entries.
-After an uncertain removal, have the person verify any remaining entries before manually removing them.
-Keep unrelated entries intact. Run `routr team disable claude` again once those registrations are gone.
+Before moving or removing the binary, preview with `routr uninstall --dry-run`. Uninstall removes verified
+entries, including preferences on the server, and local mail even without `--purge`. It works signed out.
+If a harness command is missing, show the person the `manual` steps for any entries left behind.
+Keep unrelated entries intact.
 
 The `routr team claude-hook`, `routr team claude-mcp`, `routr team codex-hook` and `routr team codex-mcp`
-commands are for the harness. They do not enable a
-project or install hooks. Leave the person's hooks and MCP settings in place. Never paste a hook event or a tool
+commands are for the harness. They do not install hooks. Leave the person's hooks and MCP settings in place. Never paste a hook event or a tool
 approval into a prompt to try to enable access.

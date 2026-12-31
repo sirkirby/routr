@@ -8,13 +8,13 @@ import { fields } from "../platform/fields.ts";
 import { localCheckout, outsideGit, projectOnDisk, stillInProject } from "../platform/git-checkout.ts";
 import { folderId, ownRoot, readJsonFile, realPath, STATE_DIR, underGuard, writeJsonAtomic } from "../platform/state-files.ts";
 import { leadHarness, leadHarnesses } from "./leads.ts";
-import { chosen, followInstallation, validLeads, validStart, withdraw, type Participation } from "./participation.ts";
+import { chosen, followInstallation, validLeads, validStart, type Participation } from "./participation.ts";
 import { activePermits, permitReserve, validPermits, type Permit } from "./permits.ts";
 import { validPairs, type Pair } from "./peers.ts";
 import { expire, mailReserve, validMail, type Message } from "./mail.ts";
 import { digest, exact, expirePaused, identifier, newId, memberReserve, takeRetired, timestamp, validMembers, type Archived, type Member } from "./participants.ts";
 
-// leads: the project's choice to take part, for each lead harness whose teams are on, by its key in the lead table.
+// Leads track the installation generation per harness. An old exclusion is readable but has no effect.
 export type State = { format: 1; excluded?: true; leads?: Record<string, Participation>; archive?: string; prunedThrough?: number; project: string; members: Member[]; messages: Message[]; pairs: Pair[]; permits?: Permit[] };
 const limit = 8 * 1024 * 1024;
 const stat = (path: string) => lstatSync(path, { throwIfNoEntry: false });
@@ -58,7 +58,7 @@ function valid(value: unknown, project: string): value is State {
     keys.push("prunedThrough");
   }
   if (Object.hasOwn(s, "excluded")) {
-    if (s.excluded !== true || Object.hasOwn(s, "leads")) return false;
+    if (s.excluded !== true) return false;
     keys.push("excluded");
   }
   let leads: State["leads"];
@@ -126,8 +126,7 @@ function installation(file: string) {
 // Global installation changes never enumerate projects. The only shared
 // critical section with mail is the final check and atomic publication.
 export const teamDirectory = () => directory(ownRoot(), STATE_DIR());
-// Each lead harness has a switch of its own: whether its teams are on, on this machine. Every change of one,
-// and every publication that depends on one, takes the same guard.
+// Changes to a harness installation and every publication that depends on it take the same guard.
 function setting(dir: string, harness: string) {
   if (!leadHarness(harness)) throw new Error("no lead harness");
   return join(dir, harness + "-automatic.json");
@@ -171,17 +170,6 @@ export function finishTeamRemoval(harness: string) {
     if (stat(file)) unlinkSync(file);
     return true;
   })) throw new TeamError("busy");
-}
-
-export function excludeProject(cwd: string, exclude: boolean, clock = Date.now) {
-  return projectStore(cwd, clock, "project").edit(s => {
-    if (exclude === true) {
-      withdraw(s);
-      s.excluded = true;
-    } else if (exclude === false) delete s.excluded;
-    else throw new Error();
-    return !!s.excluded;
-  });
 }
 
 export type Project = ReturnType<typeof projectStore>;

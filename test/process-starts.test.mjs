@@ -146,7 +146,7 @@ const ALLOWED = [
   ["platform/herdr.ts", "herdr clients", 'via("herdr", args, { stdio: ["ignore", "pipe", "pipe"] })', 1],
   ["platform/hc.ts", "hc and herdr-app clients", 'start(cmd, args, { detached: handoff, stdio: ["ignore", "pipe", "pipe"] })', 1],
   ["setup/update.ts", "updater version inspection and confirmation", 'spawn(self, ["--version"], { encoding: "utf8", timeout: ASK_BINARY_MS, killSignal: "SIGKILL" })', 2],
-  ["setup/update.ts", "updater skill install", 'spawn(self, ["skill", "install"], { encoding: "utf8", timeout: SKILL_INSTALL_MS, killSignal: "SIGKILL" })', 1],
+  ["setup/update.ts", "updater skill install", 'spawn(self, ["skill", "install", ...settingsArgs], { encoding: "utf8", timeout: SKILL_INSTALL_MS, killSignal: "SIGKILL" })', 1],
   ["setup/update.ts", "detached updater", 'spawn(["update", "--background"])', 1],
   ["setup/uninstall.ts", "uninstall's Windows removal", 'start("cmd", ["/c", `ping -n 4 127.0.0.1 >nul & del /f /q ${basename(aside)}`], { cwd: dirname(aside), detached: true, stdio: "ignore" })', 1],
 ].map(([file, why, call, count]) => ({ file, why, call: compact(call), count }));

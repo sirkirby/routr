@@ -59,7 +59,7 @@ export async function refreshHere() {
   if (!project) return;
   const current = (s: State) => {
     const me = sessionMember(s.members, origin);
-    if (!s.excluded && me && !me.pause && me.status !== "ended") return me;
+    if (me && !me.pause && me.status !== "ended") return me;
   };
   const me = project.read(current), here = leadPlace(process.env);
   if (!me || (here ? here.in !== "pane" && samePlace(me.place, here) : !me.place)) return;
@@ -78,7 +78,7 @@ export function unreadHere() {
   if (typeof origin === "string") return;
   return mailboxHere(process.cwd())?.read(s => {
     const me = sessionMember(s.members, origin);
-    if (!s.excluded && me && !me.pause && me.status !== "ended") return inbox(s, me, "unread").length;
+    if (me && !me.pause && me.status !== "ended") return inbox(s, me, "unread").length;
   });
 }
 
@@ -123,7 +123,6 @@ export async function listen(env: NodeJS.ProcessEnv, clock: () => number, place?
   if (!project) throw new TeamError("no Git project here. Run this in your project's checkout");
   const claim = processClaim(), id = newId();
   const first = await retryBusy(() => project.edit((s, now) => {
-    if (s.excluded) throw new TeamError("this project is excluded");
     const me = findOrMake(s, origin, now);
     if (!me) throw new TeamError("could not find this lead. Check routr team");
     retireGone(project, s.members);
@@ -132,7 +131,7 @@ export async function listen(env: NodeJS.ProcessEnv, clock: () => number, place?
     return inbox(s, me, "unread");
   }), "mail");
   const look = (s: State, now: number, renew: boolean) => {
-    if (!s.members.length && !s.excluded) throw new TeamError("unavailable");
+    if (!s.members.length) throw new TeamError("unavailable");
     const me = sessionMember(s.members, origin), listener = me?.listeners?.find(l => l.id === id);
     if (!me || !listener) throw new TeamError("this session is no longer listening. Check routr team");
     if (!renew && (now < listener.at || now - listener.at >= listenerHeartbeat || !reachable(me))) return;

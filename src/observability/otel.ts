@@ -13,7 +13,7 @@ import { currentHarnessId } from "../harnesses/harness-ids.ts";
 import { existsSync, linkSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { join } from "node:path";
-import { CACHE_DIR, home as userHome, lockIsStale, lockOwned, olderThan, releaseFileLock, STATE_DIR, takeLock, UNINSTALL_LOCK, writeJsonAtomic } from "../platform/state-files.ts";
+import { CACHE_DIR, home as userHome, lockActive, lockIsStale, lockOwned, olderThan, releaseFileLock, STATE_DIR, takeLock, UNINSTALL_LOCK, writeJsonAtomic } from "../platform/state-files.ts";
 import { spawnSelf } from "../platform/processes.ts";
 import { ROUTR_VERSION } from "../platform/version.ts";
 
@@ -74,7 +74,7 @@ export function otelGaugeInstanceId({ home = userHome() } = {}) {
 }
 function installInstanceId(home: string) {
   const dir = STATE_DIR(home), file = join(dir, "service-instance-id");
-  const permitted = () => { if (existsSync(UNINSTALL_LOCK(home)) || !lstatSync(dir).isDirectory()) throw new Error("gauge identity unavailable during uninstall or without its state folder"); };
+  const permitted = () => { if (lockActive(UNINSTALL_LOCK(home)) || !lstatSync(dir).isDirectory()) throw new Error("gauge identity unavailable during uninstall or without its state folder"); };
   permitted();
   try { return readFileSync(file, "utf8").trim(); } catch (e) { if (fields(e).code !== "ENOENT") throw e; }
   // Exclusive publication of a complete id: opening the final file with wx exposes an empty file to the other
@@ -173,19 +173,19 @@ function queued(p: ReturnType<typeof paths>, signal: Signal) {
 export function prepareOtel({ home = userHome(), sender = false } = {}) {
   const p = paths(home);
   try {
-    if (existsSync(p.uninstall)) return false;
+    if (lockActive(p.uninstall)) return false;
     if (!sender) {
       mkdirSync(p.root, { recursive: true, mode: 0o700 });
-      if (existsSync(p.uninstall)) return false;
+      if (lockActive(p.uninstall)) return false;
       mkdirSync(STATE_DIR(home), { recursive: true, mode: 0o700 });
     }
     if (!lstatSync(p.root).isDirectory()) return false;
     for (const name of [...SIGNALS, "drops"]) {
-      if (existsSync(p.uninstall)) return false;
+      if (lockActive(p.uninstall)) return false;
       const dir = join(p.root, name);
       try { mkdirSync(dir, { mode: 0o700 }); } catch (e) { if (fields(e).code !== "EEXIST" || !lstatSync(dir).isDirectory()) throw e; }
     }
-    return !existsSync(p.uninstall);
+    return !lockActive(p.uninstall);
   } catch { return false; }
 }
 export const otelSenderRunning = (home = userHome()) => {
@@ -194,7 +194,7 @@ export const otelSenderRunning = (home = userHome()) => {
 export function startOtelSender({ home = userHome(), configPath, spawn = spawnSelf }: Queue = {}) {
   try {
     const p = paths(home);
-    if (existsSync(p.uninstall) || !existsSync(p.root) || otelSenderRunning(home)) return false;
+    if (lockActive(p.uninstall) || !existsSync(p.root) || otelSenderRunning(home)) return false;
     // Taking the lock belongs to the child. Bursting starts can race here; only the exclusive lock winner sends.
     return spawn(["--otel-sender", "--config", configPath ?? p.config]);
   } catch { return false; }
@@ -207,7 +207,7 @@ export function otelSession(config: unknown, env = process.env, opts: Queue = {}
     try {
       const { home = userHome(), configPath, write = writeJsonAtomic, capBytes = CAP, now = Date.now } = opts, p = paths(home);
       const current = otelSwitch(readConfig(configPath ?? p.config), env);
-      if (!SIGNALS.includes(signal) || !current.on || current.consent !== initial.consent || current.endpoint !== initial.endpoint || existsSync(p.uninstall)) return;
+      if (!SIGNALS.includes(signal) || !current.on || current.consent !== initial.consent || current.endpoint !== initial.endpoint || lockActive(p.uninstall)) return;
       const marker = (code: string) => { try { write(join(p.root, "drops", `${randomUUID()}.json`), { code }, { mkdir: false, mode: 0o600 }); } catch {} };
       try {
         const size = Buffer.byteLength(JSON.stringify(requestBody) + "\n");
@@ -229,7 +229,7 @@ export function otelStatus(config: unknown, env = process.env, { home = userHome
   try { if (Object.keys(otelHeaders(p.secrets)).length) headers = "set"; } catch { headers = "invalid"; }
   let queueError = null;
   if (sw.on) {
-    if (existsSync(p.uninstall)) queueError = "OpenTelemetry queue is unavailable during uninstall; run routr setup after it finishes";
+    if (lockActive(p.uninstall)) queueError = "OpenTelemetry queue is unavailable during uninstall; run routr setup after it finishes";
     else try { if (![p.root, ...[...SIGNALS, "drops"].map((s) => join(p.root, s))].every((dir) => lstatSync(dir).isDirectory())) throw 0; }
     catch { queueError = "OpenTelemetry queue folders are missing or unreadable: run routr setup to repair them"; }
   }
@@ -290,14 +290,14 @@ const retryAfterMs = (value: unknown, now: number) => {
 export async function sendOtel({ home = userHome(), configPath, env = process.env, write = writeJsonAtomic, timeoutMs = 10_000, now = Date.now, random = Math.random, capBytes = CAP, release, stat = lstatSync, monotonic = () => performance.now(), began = monotonic(), beganWall = now(), sweepOnly = false }: Sender = {}): Promise<void> {
   const p = paths(home), configFile = configPath ?? p.config;
   if (!readConfig(configFile)) return; // Unknown config is not a revocation; leave every queued file alone
-  if (existsSync(p.uninstall)) return;
+  if (lockActive(p.uninstall)) return;
   if (!existsSync(p.root)) return; // A delayed detached start after uninstall must not recreate the cache
   if (otelSwitch(readConfig(configFile), env).on && !prepareOtel({ home, sender: true })) return;
   const token = randomUUID();
   if (!takeLock(p.lock, (f) => olderThan(5 * 60_000)(f) || lockIsStale(f), { token })) return;
   let healthy = true;
   const within = (limit: number) => monotonic() - began < limit && now() - beganWall < limit;
-  const held = () => lockOwned(p.lock, token) && within(70_000) && !existsSync(p.uninstall);
+  const held = () => lockOwned(p.lock, token) && within(70_000) && !lockActive(p.uninstall);
   const st = { ...freshState(), ...readConfig(p.state) };
   st.gauge_sent = st.gauge_sent && typeof st.gauge_sent === "object" && !Array.isArray(st.gauge_sent) ? st.gauge_sent : {};
   if (st.next_attempt_at != null && (!Number.isFinite(st.next_attempt_at) || st.next_attempt_at - now() > RETRY_CAP)) st.next_attempt_at = null;
@@ -429,7 +429,7 @@ export async function sendOtel({ home = userHome(), configPath, env = process.en
   // original monotonic lifetime and the persisted backoff, so neither a busy writer nor a clock jump extends
   // it.
   try {
-    if (!healthy || sweepOnly || existsSync(p.uninstall) || !within(60_000)) return;
+    if (!healthy || sweepOnly || lockActive(p.uninstall) || !within(60_000)) return;
     const config = readConfig(configFile); if (!config) return;
     const on = otelSwitch(config, env).on;
     if (!on || (!((st.next_attempt_at ?? 0) > now()) && SIGNALS.some((s) => queued(p, s).length)))

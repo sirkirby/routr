@@ -8,7 +8,7 @@ import { waitCommand } from "../../src/workers/workers.ts";
 import { leadCommand } from "../../src/teams/lead-command.ts";
 import { claudeSession } from "../../src/teams/claude-session.ts";
 import { codexSession } from "../../src/teams/codex-session.ts";
-import { automatic, excludeProject } from "../../src/teams/store.ts";
+import { automatic } from "../../src/teams/store.ts";
 
 for (const harness of ["claude", "codex"]) {
   test(harness + " start, commands and approved tools share one address in either order and resume with mail", async () => {
@@ -53,14 +53,12 @@ for (const harness of ["claude", "codex"]) {
   });
 }
 
-test("ambiguous, absent and worker sessions cannot lead, and exclusion covers command-only leads", async () => {
-  const { cwd, peer, clock } = fixture(), named = { ANTIGRAVITY_CONVERSATION_ID: "one" };
+test("ambiguous, absent and worker sessions cannot lead", async () => {
+  const { cwd, clock } = fixture(), named = { ANTIGRAVITY_CONVERSATION_ID: "one" };
   const team = env => leadCommand("team", [], { cwd, clock, env });
   for (const [env, why] of [[{}, "no harness"], [{ ...named, KIRO_SESSION_ID: "two" }, "multiple harnesses"], [{ ...named, ROUTR_WORKER: "1" }, "worker shell"]])
     expect(await team(env)).toMatchObject({ ok: false, error: expect.stringContaining(why) });
   expect((await team(named)).members).toHaveLength(1);
-  excludeProject(peer, true, clock);
-  expect(await team(named)).toMatchObject({ ok: false, error: expect.stringContaining("excluded") });
 });
 
 test("project sends take a fresh audience and a returning lead keeps its mail", async () => {

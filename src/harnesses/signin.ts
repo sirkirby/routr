@@ -19,7 +19,7 @@ export const SIGNED_IN_FILE = () => join(CACHE_DIR(), "signed-in.json");
 const KEEP_SEC = { yes: 6 * 3600, "no answer": 10 * 60 };
 export type Auth = { executable: string; auth: { check: string[]; login?: string[]; signIn: string;
   signedIn(out: string, code: number | null): boolean; billing?(out: string, code: number | null): unknown } };
-export type Options = { fresh?: boolean; nowSec?: number; file?: string; ask?: typeof probe };
+export type Options = { fresh?: boolean; nowSec?: number; file?: string | null; ask?: typeof probe };
 export type State = "yes" | "no" | "no answer";
 export type Billing = { billing: "metered"; why: string; when?: "no_windows" };
 type Status = { state: State; billing: Billing | null };
@@ -37,13 +37,13 @@ const billingOf = (value: unknown): Billing | null => { const b = fields(value);
 // hung): only "yes" gets work, and each other state says what to do about it. `billing` is what the same answer said
 // about billing, or null (always null beside a state that is not "yes").
 export async function signInState(name: string, harness: Auth, { fresh = false, nowSec = Date.now() / 1000, file = SIGNED_IN_FILE(), ask = probe }: Options = {}): Promise<Status> {
-  const kept = fields(readJson(file)[name]);
+  const kept = fields(file && readJson(file)[name]);
   if (!fresh && (kept.state === "yes" || kept.state === "no answer") && typeof kept.ts === "number" && nowSec - kept.ts < KEEP_SEC[kept.state]) return { state: kept.state, billing: kept.state === "yes" ? billingOf(kept.billing) : null };
   const r = await ask(harness.executable, harness.auth.check, { lost: "again" });
   const state = !r ? "no answer" : harness.auth.signedIn(r.out, r.code) ? "yes" : "no";
   let billing = null;
   if (state === "yes" && r) try { billing = billingOf(harness.auth.billing?.(r.out, r.code)); } catch {}
-  try { writeJsonAtomic(file, { ...readJson(file), [name]: { ts: nowSec, state, ...(billing ? { billing } : {}) } }); } catch {}
+  if (file) try { writeJsonAtomic(file, { ...readJson(file), [name]: { ts: nowSec, state, ...(billing ? { billing } : {}) } }); } catch {}
   return { state, billing };
 }
 export const signedIn = async (name: string, harness: Auth, o?: Options) => (await signInState(name, harness, o)).state === "yes";

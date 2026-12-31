@@ -8,8 +8,7 @@
 //   review: what the person still does in the harness before a registration works there, for guided setup to
 //     say beside it. None where registering is enough.
 //   endpoints(): its hook and its tool server, loaded when one runs.
-//   installer(): what puts its hooks and its server in the harness's own settings and takes them out, for the
-//     `team` command, setup and uninstall.
+//   installer(): what puts its hooks and its server in the harness's own settings and takes them out, for installation and removal.
 import { sessionId } from "./session-event.ts";
 
 export type Options = { env?: NodeJS.ProcessEnv; clock?: () => number };
@@ -26,10 +25,9 @@ export type Endpoints = {
   server(cwd: string, options: Options | undefined, opening: AbortSignal): Promise<{ connect(signal: AbortSignal): Promise<Connection | undefined> } | undefined>;
 };
 export type Installer = {
-  // `status`, `enable` or `disable` in the harness's own settings: what it found or did, in a line.
-  configure(action: string, options?: { fromSetup?: boolean }): Promise<{ ok: boolean; text: string }>;
-  // Whether a registration is recorded, on or part-way under this home. Throws where it cannot tell.
-  registered(root: string): boolean;
+  configure(action: "wire" | "inspect" | "remove", options?: { binary?: string; missing?: boolean }): Promise<{
+    ok: boolean; text: string; changed?: boolean; skipped?: boolean; next?: string; manual?: string[];
+  }>;
 };
 type Lead = {
   proof: "held" | "call";
@@ -46,7 +44,7 @@ const LEADS: Record<string, Lead> = {
     installer: async () => (await import("../setup/claude-install.ts")).installer,
   },
   codex: {
-    proof: "call", review: "review with /hooks",
+    proof: "call", review: "Review the commands with /hooks in Codex and start a fresh session.",
     spell: (session) => sessionId(session) ? session.toLowerCase() : session,
     endpoints: async () => (await import("./codex-session.ts")).endpoints,
     installer: async () => (await import("../setup/codex-install.ts")).installer,
