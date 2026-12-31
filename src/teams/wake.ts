@@ -1,5 +1,6 @@
 // Delivery is the store edit. Only after it commits can a sender try a terminal,
 // and the only text it can give either client is this line.
+import { existsSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 import { HARNESSES } from "../harnesses/harnesses.ts";
 import { leadPlace, samePlace } from "../launch/backends.ts";
@@ -9,6 +10,7 @@ import { runHerdr, waitPaneAgent } from "../platform/herdr.ts";
 import { agentOf, callHerdr, processInfo, resultOf } from "../platform/process-boundary.ts";
 import { processClaim } from "../platform/process-claim.ts";
 import { spawnSelf } from "../platform/processes.ts";
+import { ownRoot } from "../platform/state-files.ts";
 import { announce, newMail, releaseNotice, savedReply, sent, submit, wakeable } from "./mail.ts";
 import { identifier, listed, listenerHeartbeat, listening, newId, reachable, watching, sessionKey, sessionMember, validPlace, type Member, type Origin, type Place } from "./participants.ts";
 import { chosen } from "./participation.ts";
@@ -147,29 +149,38 @@ function startWatcher(args: string[], cwd: string) {
 }
 
 const ownsWatcher = (me: Member, id: string) => me.watcher?.id === id && me.watcher.pid === process.pid;
+// A turn-end hook that has run in this session tells the lead itself. The watcher is for a lead
+// without one: it can only go by the host's status, and herdr read Claude Code's question to the
+// person as idle (herdr 0.9.5, its claude rules 2026.10.11.1, seen 2026-12-31).
+const hooked = (me: Member) => !!me.harness && HARNESSES[me.harness].wake.turnEnd && !!me.turnEnd;
 const canWatch = (me: Member, at: number) => listed(me, at) && me.seen <= at && reachable(me) &&
-  !!me.harness && HARNESSES[me.harness].wake.notice;
+  !!me.harness && HARNESSES[me.harness].wake.notice && !hooked(me);
 const turn: Wake = { wake: "turn_end" };
 async function working(project: Mailbox, lead: Member, id: string, start = startWatcher): Promise<Wake> {
-  const h = HARNESSES[lead.harness!], claim = processClaim();
+  const claim = processClaim();
   try {
     return await retryBusy(() => project.edit((s, at) => {
       const me = current(s, lead);
       if (!me || wakeable(s, me, id) !== "new") return next;
-      // A turn-end hook that has run in this session tells the lead itself. The watcher is for a lead
-      // without one: it can only go by the host's status, and herdr read Claude Code's question to the
-      // person as idle (herdr 0.9.5, its claude rules 2026.10.11.1, seen 2026-12-31).
-      if (h.wake.turnEnd && me.turnEnd) return turn;
+      if (hooked(me)) return turn;
       if (!canWatch(me, at)) return next;
       if (watching(me, at)) return turn;
       // Publish the child's pid under this guard. Its first edit takes the same guard,
       // so it cannot race publication or follow an address after its claim was replaced.
-      const key = newId(), pid = start(["team", "--watch-mail", project.project, lead.id, key], project.root);
+      // The home folder: a working folder cannot be removed on Windows, and a sender's worktree
+      // and routr's own folders both have to be removable while a watcher lives.
+      const key = newId(), pid = start(["team", "--watch-mail", project.project, lead.id, key], ownRoot());
       if (!pid) return failed;
       me.watcher = { ...claim, pid, at, id: key };
       return turn;
     }));
-  } catch { return failed; }
+  } catch {
+    // A busy or full store can refuse a watcher even though the hook can still run.
+    return project.read(s => {
+      const me = current(s, lead);
+      return me && hooked(me) && wakeable(s, me, id) === "new" ? turn : failed;
+    });
+  }
 }
 
 export async function wake(project: Mailbox, id: string, lead: Member, run: string | undefined, now: number,
@@ -292,6 +303,8 @@ export async function watchMail(args: string[], clients: Clients = {}, clock = D
               // Another sender may have found this watcher during the handoff.
               // Give up the registration only if the notice covered all new mail.
               if (result.wake === "notice") { if (!await look()) return; }
+              // An uncertain handoff may have typed the line: never type it again.
+              else if (result.wake_error) return;
               // A question to the person or a refused notice can stand for hours:
               // look as rarely as while the lead works.
               else delay = slice;
@@ -301,7 +314,7 @@ export async function watchMail(args: string[], clients: Clients = {}, clock = D
         } catch {
           const now = clock();
           failingSince ??= now;
-          if (now - failingSince >= 60_000) return;
+          if (now - failingSince >= 60_000 || !existsSync(project.root)) return; // uninstalled: gone at once
         }
         // Both hosts can answer immediately at a question or before status catches up.
         if (delay) await pause(delay);

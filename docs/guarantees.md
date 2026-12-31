@@ -1195,7 +1195,8 @@ at it, so a line submitted there could answer one. A Kiro lead is woken by its l
 Where routr may type a notice, it can also start a **turn-end watcher** for a working lead whose
 session has not run the turn-end hook. A hook reports the end of its own turn. The watcher can
 only go by the terminal host's status, so routr uses it where there is no hook to rely on.
-This detached copy of routr runs from routr's state folder so a sender's worktree can be removed.
+This detached copy of routr runs from the person's home folder, so it holds open neither a
+sender's worktree nor routr's own folders.
 It uses the sender's terminal host and the private team store. The sender does not wait for it.
 The arguments are the project digest and lead and watcher IDs. The watcher prints and logs
 nothing, starts no harness, makes no network call and writes nothing to the ledger,
@@ -1211,10 +1212,13 @@ host returns immediately for a working lead, the watcher pauses at least a secon
 again. It retries a failed lookup or wait, giving up after about a minute of consecutive failures.
 
 The watcher stops if its registration is gone or replaced, the terminal is gone or no longer holds
-the same process and session, the lead is no longer eligible, or no new mail remains. Its heartbeat
+the same process and session, the lead is no longer eligible, the lead's turn-end hook has run, no
+new mail remains, or routr's state folder is gone. Its heartbeat
 never refreshes the lead. The lead leaves the roster after 24 hours without activity. At idle the
 watcher waits out any quiet period, checks again and tries the same notice as a sender. A refusal
-keeps it watching. A successful handoff ends the watch for that mail. Under the same guard as the
+keeps it watching. A successful handoff ends the watch for that mail. An uncertain one ends the
+watcher, because the line may have been typed: the mail stays new for the hook, the next prompt or
+later mail. Under the same guard as the
 hook, it claims all unread mail still new, including later arrivals. Reading, listing, acknowledging,
 a prompt note, a notice, a continuation or a wait that reached the lead rules out the watcher for
 that mail. A hook that claims first leaves the watcher nothing to type for those messages.

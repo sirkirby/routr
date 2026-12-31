@@ -260,7 +260,7 @@ test("two senders share one detached turn-end watcher and Grok gets one line for
     import { appendFileSync, existsSync, realpathSync } from "node:fs";
     const args = process.argv.slice(2), idle = () => existsSync(${JSON.stringify(idle)});
     if (process.env.HC_TERMINAL_SOCKET !== "fixture.sock") process.exit(1);
-    if (args[0] === "wait" && realpathSync(process.cwd()) !== realpathSync(${JSON.stringify(join(home, ".local/state/routr"))})) args.push("wrong cwd");
+    if (args[0] === "wait" && realpathSync(process.cwd()) !== realpathSync(${JSON.stringify(home)})) args.push("wrong cwd");
     appendFileSync(${JSON.stringify(log)}, JSON.stringify(args) + "\\n");
     if (args[0] === "wait") {
       for (let i = 0; i < 500 && !idle(); i++) await Bun.sleep(10);
