@@ -46,8 +46,17 @@ const sharedTools = tools.map(t => {
   return { ...t, description: t.description.replace("For a short wait pass timeout_ms. ", ""), inputSchema: { ...t.inputSchema, properties } };
 });
 
-const protocolVersion = "2025-11-25";
-const error = (id: string | number | null, code: number, message: string) => ({ jsonrpc: "2.0", id, error: { code, message } });
+// Two revisions of the protocol, one for the life of a stream. A client that asks `server/discover`, or names
+// a revision in a request's `_meta`, gets the one without a handshake: every result says it is complete, and a
+// list says how long it may be kept. A client that sends `initialize` gets the handshake of the revision
+// before it. Both reach the same tools the same way. Claude Code 2.1.358 and Codex 0.180.0 ask
+// `server/discover` first (docs/harnesses.md).
+const handshakeVersion = "2025-11-25", statelessVersion = "2026-07-28";
+const versionKey = "io.modelcontextprotocol/protocolVersion", infoKey = "io.modelcontextprotocol/serverInfo";
+// What this server is does not change while it runs; whether a lead's tools are offered can.
+const discoverTtl = 60 * 60_000, toolsTtl = 60_000;
+const error = (id: string | number | null, code: number, message: string, data?: object) =>
+  ({ jsonrpc: "2.0", id, error: { code, message, ...data && { data } } });
 const object = (v: unknown) => !!v && typeof v === "object" && !Array.isArray(v);
 function refused(shared: boolean, reply: boolean) {
   // Never reveal whether a question exists or who owns it.
@@ -63,7 +72,7 @@ function refused(shared: boolean, reply: boolean) {
 // One connection per input stream. Closing it cancels pending work.
 export function protocol(server: Server, shared: boolean) {
   const controller = new AbortController(), catalog = shared ? sharedTools : tools;
-  let phase: "new" | "starting" | "ready" = "new";
+  let phase: "new" | "starting" | "ready" | "stateless" = "new";
   let pending: ReturnType<NonNullable<Server>["connect"]> | undefined;
   let closing: Promise<void> | undefined;
   return {
@@ -88,25 +97,45 @@ export function protocol(server: Server, shared: boolean) {
       const reply = (result: unknown) => controller.signal.aborted ? undefined : { jsonrpc: "2.0", id, result };
       const invalid = () => error(id, -32602, "Invalid parameters");
       if (params !== undefined && !object(params)) return invalid();
-      const args = fields(params);
-      if (method === "ping") return reply({});
-      if (method === "initialize" && phase === "new") {
-        const info = fields(args.clientInfo);
-        if (typeof args.protocolVersion !== "string" || !object(args.capabilities) ||
-          typeof info.name !== "string" || typeof info.version !== "string") return invalid();
-        phase = "starting";
-        return reply({ protocolVersion, capabilities: { tools: {} }, serverInfo: { name: "routr", version: ROUTR_VERSION } });
+      const args = fields(params), named = fields(args._meta)[versionKey];
+      // `initialize` opens the handshake whatever its `_meta` names, as before this server knew two revisions.
+      const stateless = phase === "stateless" ||
+        phase === "new" && method !== "initialize" && (method === "server/discover" || named !== undefined);
+      const complete = (result: object, kept?: number) =>
+        reply(stateless ? { resultType: "complete", ...result, ...kept && { ttlMs: kept, cacheScope: "private" } } : result);
+      if (stateless) {
+        // A request that names no revision is taken as this one: it costs nothing to answer.
+        // The error names the revision asked for, so only what can be a revision's name is taken as one.
+        if (named !== undefined && named !== statelessVersion)
+          return typeof named === "string" && /^[A-Za-z0-9.-]{1,32}$/.test(named)
+            ? error(id, -32022, "Unsupported protocol version", { supported: [statelessVersion], requested: named }) : invalid();
+        phase = "stateless";
+        pending ??= server?.connect(controller.signal);
+        if (method === "server/discover")
+          return complete({ supportedVersions: [statelessVersion], capabilities: { tools: {} },
+            _meta: { [infoKey]: { name: "routr", version: ROUTR_VERSION } } }, discoverTtl);
+      } else {
+        if (method === "ping") return reply({});
+        if (method === "initialize" && phase === "new") {
+          const info = fields(args.clientInfo);
+          if (typeof args.protocolVersion !== "string" || !object(args.capabilities) ||
+            typeof info.name !== "string" || typeof info.version !== "string") return invalid();
+          phase = "starting";
+          return reply({ protocolVersion: handshakeVersion, capabilities: { tools: {} }, serverInfo: { name: "routr", version: ROUTR_VERSION } });
+        }
+        if (phase !== "ready") return error(id, -32600, "Initialization required");
       }
-      if (phase !== "ready") return error(id, -32600, "Initialization required");
       if (method !== "tools/list" && method !== "tools/call") return error(id, -32601, "Method not found");
       const connection = await pending;
       if (method === "tools/list") {
         if ("cursor" in args) return invalid();
-        return reply({ tools: await connection?.available() ? catalog : [] });
+        return complete({ tools: await connection?.available() ? catalog : [] }, toolsTtl);
       }
-      if (!catalog.some(t => t.name === args.name) || !object(args.arguments)) return invalid();
-      const value = await connection?.invoke(args.name, args.arguments, args._meta, controller.signal);
-      return reply(value === undefined ? refused(shared, args.name === "reply") : { content: [{ type: "text", text: JSON.stringify(value) }] });
+      // A call to a tool that takes no input may leave `arguments` out.
+      const given = args.arguments === undefined ? {} : args.arguments;
+      if (!catalog.some(t => t.name === args.name) || !object(given)) return invalid();
+      const value = await connection?.invoke(args.name, given, args._meta, controller.signal);
+      return complete(value === undefined ? refused(shared, args.name === "reply") : { content: [{ type: "text", text: JSON.stringify(value) }] });
     },
   };
 }

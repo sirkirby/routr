@@ -58,6 +58,24 @@ async function setup(initialize = true) {
   return { cwd, clock, hook, server, api, open, env, file };
 }
 
+// The revision without a handshake: what Claude Code asks for first.
+test("a client on the stateless revision lists and calls with no handshake, and one on another revision is told which to use", async () => {
+  const { server } = await setup(false);
+  const version = "io.modelcontextprotocol/protocolVersion";
+  const ask = (method, params = {}, revision = "2026-07-28") => server.respond({ jsonrpc: "2.0", id: 1, method, params: { ...params, _meta: { [version]: revision } } });
+  expect((await ask("server/discover", {}, "2099-01-01")).error).toMatchObject({ code: -32022, data: { supported: ["2026-07-28"], requested: "2099-01-01" } });
+  expect((await ask("server/discover")).result).toMatchObject({ resultType: "complete", supportedVersions: ["2026-07-28"],
+    capabilities: { tools: {} }, ttlMs: expect.any(Number), cacheScope: "private", _meta: { "io.modelcontextprotocol/serverInfo": { name: "routr", version: ROUTR_VERSION } } });
+  const listed = (await ask("tools/list")).result;
+  expect([listed.resultType, listed.tools.some(t => t.name === "roster"), listed.cacheScope, listed.ttlMs > 0]).toEqual(["complete", true, "private", true]);
+  const called = (await ask("tools/call", { name: "roster" })).result;
+  expect(called.resultType).toBe("complete");
+  expect(JSON.parse(called.content[0].text).participant).toMatch(/^[a-f0-9]{32}$/);
+  expect((await ask("tools/call", { name: "read", arguments: { message_id: "0".repeat(32) } })).result).toMatchObject({ resultType: "complete", isError: true });
+  // One revision for the life of the stream: the earlier handshake is not taken up after it.
+  expect(await server.respond(start)).toHaveProperty("error");
+});
+
 test("a Claude server joins without hooks and keeps the shell's address when the start hook arrives", async () => {
   const { cwd, env, clock, hook, server, api } = await setup();
   const tools = (await server.respond(list)).result.tools;
