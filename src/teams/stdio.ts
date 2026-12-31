@@ -46,15 +46,20 @@ async function readHook(input: Readable, write: Write, respond: (event: unknown,
 // and shell commands start the installed one each time, and what that writes an older one may refuse to read.
 // A change of the file is all this can see: not whether the routr behind it differs. A build run from source has
 // the runtime as its program, which says nothing of routr, so it does not look.
-const onDisk = (path: string) => { try { const s = statSync(path); return `${s.ino} ${s.size} ${s.mtimeMs}`; } catch { return ""; } };
+// A file that cannot be looked at (a folder above it closed to this user) is neither changed nor gone: unknown.
+const onDisk = (path: string) => {
+  try { const s = statSync(path); return `${s.ino} ${s.size} ${s.mtimeMs}`; }
+  catch (e) { return (e as NodeJS.ErrnoException)?.code === "ENOENT" ? "gone" : undefined; }
+};
 
 // The tool server of a lead harness, on standard input and output.
 export async function teamServer(lead: Loaded, cwd: string, input: Readable, write: Write, options?: Options) {
-  const program = options?.program ?? (standalone() ? process.execPath : ""), started = program ? onDisk(program) : "";
+  const program = options?.program ?? (standalone() ? process.execPath : ""), started = program ? onDisk(program) : undefined;
+  const outlived = () => { const now = started === undefined || started === "gone" ? undefined : onDisk(program); return now !== undefined && now !== started; };
   return stdio(input, write, async () => {
     let server;
     try { if (!worker(options)) server = await lead.endpoints.server(cwd, options); } catch { /* no lead here */ }
-    return protocol(server, lead.shared, () => started !== "" && onDisk(program) !== started);
+    return protocol(server, lead.shared, outlived);
   });
 }
 async function stdio(input: Readable, write: Write, open: () => Promise<ReturnType<typeof protocol>>) {

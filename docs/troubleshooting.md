@@ -140,4 +140,4 @@ entry are in place; with hooks missing, Claude Code's tools do not follow a resu
 A refusal that says routr's program changed or was removed after the tools started is another case: the
 session's tools may still be running the routr from before an update or a reinstall. The shell commands run the
 installed one. The tools use it once the harness starts routr's server again: in Claude Code reconnect routr with
-`/mcp`, or restart the session. If routr was removed, the tools stay refused until it is installed again.
+`/mcp`, or restart the session. A server that starts again needs routr installed.
