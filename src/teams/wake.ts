@@ -97,9 +97,11 @@ export async function wake(project: Mailbox, id: string, lead: Member, run: stri
     const caller = leadPlace(env);
     if (caller?.in === place.in && caller.session && place.session && caller.session !== place.session) return next;
     const session = lead.cleared ?? lead.session;
+    let word: string | null = null;
     if (place.in === "terminal") {
       const seen = await foregroundHarness(place.id, h, hc, budget);
       if (!seen?.idle || seen.pid !== place.pid || seen.created !== place.created) return next;
+      word = seen.word;
     } else {
       const seen = await paneIdentity(place.id, lead.harness, session, herdr);
       if (seen?.pid !== place.pid || seen.terminal !== place.terminal) return next;
@@ -119,9 +121,15 @@ export async function wake(project: Mailbox, id: string, lead: Member, run: stri
     }));
     if (typeof claim !== "number") return claim;
     if (place.in === "terminal") {
-      const sent = await sendToTerminal(place.id, notice, hc, "idle", budget);
-      if (sent.code === "handed_to_harness" || sent.code === "held") return { wake: "notice" };
-      if (sent.code !== "refused") return failed;
+      // hc's `--if` takes idle and working only, so a terminal that reports done is sent without it. Look once more
+      // just before: a harness that quit to its shell or took a turn since the first look is not typed at. hc still
+      // refuses a blocked program.
+      const again = word === "done" ? await foregroundHarness(place.id, h, hc, budget) : undefined;
+      if (word !== "done" || again?.idle && again.pid === place.pid && again.created === place.created) {
+        const sent = await sendToTerminal(place.id, notice, hc, again?.word ?? word, budget);
+        if (sent.code === "handed_to_harness" || sent.code === "held") return { wake: "notice" };
+        if (sent.code !== "refused") return failed;
+      }
     } else {
       const sent = await callHerdr(herdr, ["agent", "prompt", place.id, notice], budget);
       if (sent.ok) return { wake: "notice" };

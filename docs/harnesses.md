@@ -1229,7 +1229,9 @@ Typing into other idle lead terminals was not measured. routr types no notice fo
 2026-11-04 record above (kiro-cli 3.0.0, herdr 0.9.5) has herdr reading a V3 question as idle and ready, and
 core takes status only from Kiro, which reported nothing at that question. The `hc` 0.1.23 schema inspected offline
 that day gives the terminal creation time, foreground process group leader and program status, with
-no conversation ID. Its `send --if idle` checks the exact status. See the pane session observations above.
+no conversation ID. Its `send --if idle` checks the exact status. On 2026-12-30, in a Herdr app tab (hc
+0.1.23, one run each), `hc get` showed Codex 0.180.0 as `idle` once a turn had ended and Claude Code 2.1.358
+as `done`; `hc send --help` lists only `idle` and `working` for `--if`. See the pane session observations above.
 
 On 2026-12-30, offline `hc send --help` and the `terminal.send` entry of `hc schema` (0.1.23)
 described pasting and pressing Enter after about three seconds of quiet. For a draft the app waits
