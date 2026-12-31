@@ -492,8 +492,9 @@ checks run again just before anything is removed, under a lock a headless launch
 folder, so a launch that starts meanwhile either backs out or is seen. routr's state folder, which holds that lock,
 is emptied last, the lock released only once the rest of it is gone; a worker launched after that keeps the folder,
 and so does the empty reservation of a launch that backed out after the sweep: uninstall says so instead of removing
-it. Launch and registration ignore an uninstall lock whose owner has exited. A later uninstall
-checks ownership again under the lock guard before taking over.
+it. An uninstall lock whose owner has exited (an uninstall that was killed) stops nothing: launch, its stored state,
+registration and OpenTelemetry export go on as if it were not there. A later uninstall checks ownership again under the
+lock guard before taking over.
 
 ## routr's folders somewhere other than your home folder
 
