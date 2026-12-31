@@ -2,9 +2,12 @@
 // The caller supplies only the named MCP entry and the saved Routr receipt.
 // Even identical entries without a receipt belong to the person.
 import { basename, isAbsolute, normalize } from "node:path";
-import { eventList, events, hookConflict, originalEvents, Problem, referencesHook, verifyServer } from "./team-files.ts";
+import { eventList, events as shared, hookConflict, originalEvents, Problem, referencesHook, verifyServer } from "./team-files.ts";
 import { isDeepStrictEqual } from "node:util";
 
+// Claude Code's server keeps the session name it started with through a resume and gets no session with a
+// call: the hook on routr's own tool calls says which session makes each (docs/harnesses.md has the observation).
+const events = [...shared, "PreToolUse"];
 type Data = Record<string, unknown>;
 type Receipt = { version: 2; binary: string; root: boolean; events: string[]; managed?: string[] };
 type Input = { binary: string; settings: unknown; server?: unknown; receipt?: unknown; enabled: boolean };

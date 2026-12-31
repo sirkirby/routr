@@ -1473,6 +1473,31 @@ reported both as outdated in `routr doctor`, then left four in each, removed its
 every other hook. A second run changed no file. Not run: these flows with a signed-in session on Linux or
 Windows, a clear whose session-end hook does not finish, and Claude Code's teammate processes.
 
+### Claude Code lead: tools follow a resumed session
+
+On 2026-12-31 on macOS arm64 with Claude Code 2.1.358 in tabs of the Herdr app, with a temporary routr state
+folder, a scratch Git project, and the hooks and server given to each session on its command line. Each line is
+one run.
+
+- **What a tool call carries.** A throwaway server logged its requests and hooks before and after its tool
+  logged their input. The server's `tools/call` had Claude Code's id for the tool use in `_meta`
+  (`claudecode/toolUseId`) and no session. Both hooks had the same id as `tool_use_id`, with `session_id`, and
+  the hook before the tool ran before the server got the call. Claude Code's first request to the server was
+  `server/discover` with protocol `2026-07-28`, then `initialize` with `2025-11-25`.
+- **`/resume` inside a session.** With a local build of the change that added the hook on routr's tool calls
+  (#PRNUM): a second session's `roster` tool gave its own address; after `/resume` to the first session the tool
+  gave the first session's address, after `/resume` back the second's, and back again the first's. No reconnect.
+- **One session in two processes.** With the first session still open in its own process, `/resume` to it in a
+  second process: the tool in the second (newer) process gave the session's address; the tool in the first was
+  refused and no mark was left. With a build whose hook ignored the event, the tool in the second process was
+  refused too.
+- **Picker left open.** `claude --resume` with the picker open for about 22 seconds: the server had joined as
+  a lead under the startup name. After a session was chosen, its first `roster` call gave the chosen session's
+  address and the startup-name lead was ended.
+
+Not run: these flows on Linux or Windows, a tool call the person refuses at Claude Code's permission prompt, a
+subagent's tool call, and Codex, whose calls name their session.
+
 ### Team workers in a pane, a tab and headless
 
 On 2026-12-28 on macOS arm64, a local build in which every worker a lead launches joins its team ran with a

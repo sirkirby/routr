@@ -9,6 +9,58 @@ import { setup } from "./session-fixture.mjs";
 import { launchOwner, launchTeam } from "../../src/teams/shell.ts";
 import { newRecord, recordStore } from "../../src/workers/worker-record.ts";
 import { waitCommand } from "../../src/workers/workers.ts";
+import { projectStore } from "../../src/teams/store.ts";
+import { Readable } from "node:stream";
+import { teamHook } from "../../src/teams/stdio.ts";
+import { loadLead } from "../../src/teams/leads.ts";
+
+// The server process outlives the session name it started with: a resume picker left open, /resume inside a
+// session. A hook on routr's own tool calls says which session calls, and the server serves that lead.
+test("team tools follow a resumed session in one Claude Code process, and take nothing back from another", async () => {
+  const { open, start, end, env, api, cwd, clock } = await setup();
+  const as = session => ({ ...env, CLAUDE_CODE_SESSION_ID: session });
+  const child = session => open({ env: as(session) });
+  const lead = async session => (await leadCommand("team", [], { env: as(session), cwd, clock })).participant;
+  // The hook of a tool call, through the entry the harness runs.
+  const claude = await loadLead("claude");
+  const called = (session, id, extra) => teamHook(claude, cwd, Readable.from([Buffer.from(JSON.stringify(
+    { cwd, session_id: session, hook_event_name: "PreToolUse", tool_name: "mcp__routr__roster", tool_use_id: id, ...extra }))]), async () => {}, { env: as(session), clock });
+  const tool = (id, name = "roster", args = {}) => server.invoke(name, args, id && { "claudecode/toolUseId": id });
+  const listed = () => api.roster(alpha).map(m => m.participant);
+  // A picker left open: the server joined under a name no session ever has.
+  const server = await (await open()).connect(), startup = server.joined.participant;
+  const second = crypto.randomUUID(), b = await child(second);
+  await b.hook({ ...start, source: "resume", session_id: second });
+  const resumed = await lead(second);
+  expect(listed()).toEqual(expect.arrayContaining([startup, resumed]));
+  // Without the hook the server has only its own name, as before.
+  expect((await tool("toolu_unmarked")).participant).toBe(startup);
+  await called(second, "toolu_1", { agent_id: "native" });
+  expect((await tool("toolu_1")).participant).toBe(startup);
+  await called(second, "toolu_2");
+  expect((await tool("toolu_2")).participant).toBe(resumed);
+  expect(listed()).not.toContain(startup);
+  // Its mail is the resumed lead's, and later calls need no mark.
+  const message_id = api.message(alpha, { key: messageKey(clock()), to: resumed, request: true, text: "kept" }).message_id;
+  expect((await tool(undefined, "read", { message_id })).correspondence).toBe("kept");
+  // /resume inside the session: one name ends, the next starts, the server stays.
+  const third = crypto.randomUUID(), c = await child(third);
+  await b.hook({ ...end, session_id: second, reason: "resume" });
+  await c.hook({ ...start, source: "resume", session_id: third });
+  expect(await tool("toolu_3")).toBeUndefined();
+  await called(third, "toolu_4");
+  expect((await tool("toolu_4")).participant).toBe(await lead(third));
+  // And back.
+  await c.hook({ ...end, session_id: third, reason: "resume" });
+  await b.hook({ ...start, source: "resume", session_id: second });
+  await called(second, "toolu_5");
+  expect((await tool("toolu_5")).participant).toBe(resumed);
+  expect((await tool(undefined, "read", { message_id })).correspondence).toBe("kept");
+  // Another process resumed this session and its start took the lead: this one's hook says nothing.
+  projectStore(cwd, clock).edit(s => Object.assign(s.members.find(m => m.id === resumed), { route: "f".repeat(64), instance: null }));
+  await called(second, "toolu_6");
+  expect(await tool("toolu_6")).toBeUndefined();
+});
 
 test("a hook joins once and a new server takes over even if the old one has not disconnected", async () => {
   const { open, hook, start, end, env, api, peer, file, session } = await setup();

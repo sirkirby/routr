@@ -236,6 +236,18 @@ export function connectionMember(members: Member[], participant: string, who: Ca
   if (now < m.seen) throw new Error("clock changed");
   return m;
 }
+// One Claude Code process keeps its server across a resume, under the name the server started with. A hook
+// of that process marked this call for the lead the process is on now: the server serves that lead from here
+// on. The lead it held was this process's too, so it ends as its session's end would have ended it.
+export function follow(members: Member[], from: string, to: string, route: string, who: Caller, connection: string) {
+  const next = members.find(m => m.id === to && m.harness === who.harness && !m.worker);
+  // Since the mark, another process took the lead (its route changed) or a new server joined it.
+  if (!next || next.status !== "open" || next.pause || next.instance || hookRoute(next) !== route) return false;
+  const held = members.find(m => m.id === from);
+  if (held && held !== next && held.status === "open" && held.instance === instance(who.instance)) end(members, held);
+  next.instance = instance(connection);
+  return true;
+}
 export function describe(me: Member, value: string) {
   if (!description(value)) throw new Error("invalid description");
   me.description = value;

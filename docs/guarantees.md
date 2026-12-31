@@ -1167,12 +1167,15 @@ A late or unmatched start does not transfer the earlier address. If hooks were o
 shell uses a new one. Reconnect routr with `/mcp` or restart Claude Code to bring the tools to the
 shell's address.
 
-routr's server has only the session name Claude Code started it with. After `/resume` inside a
-session, or when you choose a session in the resume picker after Claude Code has already started
-the server, the tools can hold another address than the shell, or none. `routr team` and
-`routr inbox` in the shell are right; reconnect routr with `/mcp` or restart Claude Code to bring
-the tools to the same address. If you open one session in two Claude Code processes at once, both
-are the same lead and the newer one holds the tools.
+Claude Code starts routr's server with one session name and keeps it when you `/resume` inside a
+session, or choose a session in the resume picker after the server has started. routr's hook on its
+own tool calls says which session makes a call, so from the first tool call after the resume the
+tools have the same address as `routr team` and `routr inbox` in the shell. For that, the hook keeps a
+mark of one call in routr's team folder until the server takes it: two digests, no session name and no
+text. Where routr's hooks do not run, the tools can hold another address than the shell, or none:
+the shell is right, and reconnecting routr with `/mcp` or restarting Claude Code brings the tools to
+the same address. If you open one session in two Claude Code processes at once, both are the same
+lead and the newer one holds the tools; a tool call in the older one takes nothing back.
 
 The project snapshot is limited to 8 MiB. New mail leaves room for changes to a lead's address
 during a clear. If a full snapshot has no room to pause a lead on clear, routr retires

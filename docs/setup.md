@@ -153,7 +153,8 @@ when the installer skips guided setup. Turning off a subscription leaves existin
 Use the installed `routr skill install` to retry without prompts. Check `wiring` even on exit 0.
 A source checkout, `--config` or `ROUTR_HOME` skips hook and server changes.
 Keep `CLAUDE_CONFIG_DIR` unset and `CODEX_HOME` at its default.
-Claude Code and Codex get four command groups. The `Stop` hook can continue a lead's turn once to
+Codex gets four command groups and Claude Code five: its fifth runs on routr's own tool calls, so the
+team tools follow a session you resume. The `Stop` hook can continue a lead's turn once to
 point it to new mail. It gives the inbox commands without any message text. If doctor says a
 registration is missing or incomplete (`outdated` hooks in its `--verbose` listing), run `routr doctor --fix` to
 add missing groups and remove retired ones.

@@ -1,7 +1,7 @@
 // One bounded project snapshot. Publishing a delivery, a receipt or a membership change is
 // one rename. A crash leaves either version usable. Never wait for a harness under this guard.
 import { createHash } from "node:crypto";
-import { lstatSync, mkdirSync, readFileSync } from "node:fs";
+import { lstatSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fields } from "../platform/fields.ts";
@@ -157,6 +157,7 @@ export function watcherMailbox(project: string, clock = Date.now) {
   return mailbox(project, clock, undefined, false);
 }
 export type Mailbox = ReturnType<typeof mailbox>;
+const callAge = 10 * 60_000;
 function mailbox(project: string, clock: () => number, path?: string, create = true) {
   const home = ownRoot(), root = STATE_DIR(), dir = directory(home, root, create), identity = folderId(dir, { link: true }), file = join(dir, project + ".json");
   function verify() {
@@ -243,7 +244,30 @@ function mailbox(project: string, clock: () => number, path?: string, create = t
     return result;
   }
   const read = <T>(fn: (state: State, now: number) => T) => edit((s, now) => fn(s, now), undefined, true);
-  return { edit, read, root, project };
+  // What a hook saw of one tool call, left for the server that gets the call: one small file a call, read once.
+  // It stays outside the snapshot, so a server started by an earlier routr reads the same snapshot as before.
+  const callFile = (key: string) => {
+    if (!digest(key)) throw new TeamError("unavailable");
+    verify();
+    return join(dir, "call-" + key);
+  };
+  function mark(key: string, value: string) {
+    const file = callFile(key), old = Date.now() - callAge;
+    // A call the person refused never reaches a server: its mark goes with the next one written.
+    for (const name of readdirSync(dir)) if (name.startsWith("call-")) {
+      try { if (statSync(join(dir, name)).mtimeMs < old) unlinkSync(join(dir, name)); } catch { /* another hook removed it */ }
+    }
+    writeFileSync(file, value, { mode: 0o600, flag: "wx" });
+  }
+  function take(key: string) {
+    const file = callFile(key);
+    try {
+      const value = readFileSync(file, "utf8");
+      unlinkSync(file);
+      return value;
+    } catch { return; }
+  }
+  return { edit, read, mark, take, root, project };
 }
 
 // A worker's command and its lead's tool can meet at the guard. Retry only a

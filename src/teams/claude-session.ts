@@ -6,7 +6,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { fields } from "../platform/fields.ts";
 import { envOn } from "../platform/worker-env.ts";
 import type { Endpoints } from "./leads.ts";
-import { connectionMember, hookRoute, clearGrace, end, endRoute, bind, findOrMake, keepClearedName, newId, projectLeads, reachable, retiredSession, sameSession, sessionKey, type Caller } from "./participants.ts";
+import { connectionMember, digest, follow, hookRoute, identifier, clearGrace, end, endRoute, bind, findOrMake, keepClearedName, newId, projectLeads, reachable, retiredSession, sameSession, sessionKey, sessionMember, type Caller } from "./participants.ts";
 import { noticed, promptNotice } from "./mail.ts";
 import { invokeTool } from "./operations.ts";
 import { continuation, turnEnd } from "./wake.ts";
@@ -30,6 +30,9 @@ export async function claudeSession(cwd: string, { env = process.env, clock = Da
   const hookOwner = (s: State) => s.members.find(m => !m.worker && m.harness === harness && hookRoute(m) === route);
   const bound = () => process.ppid === parent && env.CLAUDE_CODE_SESSION_ID === session && interactive(env);
   const ready = async (until: number) => bound() && performance.now() < until;
+  // One tool call, as a hook and the server of one Claude Code process both know it.
+  const callKey = (id: unknown) => typeof id === "string" && id && id.length <= 512
+    ? createHash("sha256").update(JSON.stringify([project.project, parent, "call", id])).digest("hex") : undefined;
 
   let shown: ReturnType<typeof promptNotice>;
   return {
@@ -108,6 +111,19 @@ export async function claudeSession(cwd: string, { env = process.env, clock = Da
             return "startup" as const;
           }), "mail", () => ready(opened + 3000));
         }
+        if (event.hook_event_name === "PreToolUse") {
+          // The server keeps the name it started with through a resume. Where no server holds this session's
+          // lead, say which lead makes this call: the server that gets the call serves it from then on. A
+          // process another one took the lead from says nothing, so it takes nothing back.
+          const key = callKey(event.tool_use_id);
+          if (!key) return;
+          const lead = project.read(s => {
+            const me = sessionMember(s.members, origin);
+            if (me && !me.worker && me.status === "open" && !me.pause && !me.instance && hookRoute(me) === route) return me.id;
+          });
+          if (lead && bound()) project.mark(key, lead + route);
+          return;
+        }
         if (event.hook_event_name === "UserPromptSubmit") {
           // A prompt shows the lead is there. The notice
           // and its record share the start's three seconds, so a busy project cannot hold a prompt past the hook's five.
@@ -125,7 +141,7 @@ export async function claudeSession(cwd: string, { env = process.env, clock = Da
     async connect(signal?: AbortSignal) {
       try {
         if (!server()) return;
-        const who: Caller = { ...origin, role: "lead", instance: newId() };
+        let who: Caller = { ...origin, role: "lead", instance: newId() };
         const connected = async () => !signal?.aborted && server() && bound();
         const joined = await retryBusy(() => project.edit((s, now) => {
           if (signal?.aborted || !server() || !bound()) return;
@@ -140,8 +156,24 @@ export async function claudeSession(cwd: string, { env = process.env, clock = Da
           return { participant: me.id, ...leads };
         }), "mail", connected, signal);
         if (!joined) return;
-        const { participant } = joined;
+        let { participant } = joined;
         let closed = false;
+        // A call a hook marked for another lead of this process: the session changed under this server.
+        async function followCall(meta: unknown) {
+          const key = callKey(fields(meta)["claudecode/toolUseId"]);
+          if (!key) return;
+          const mark = project.take(key) ?? "", lead = mark.slice(0, 32), to = mark.slice(32);
+          if (!identifier(lead) || !digest(to)) return;
+          const connection = newId();
+          const moved = await retryBusy(() => project.edit(s => {
+            if (closed || signal?.aborted || !server() || !bound()) return false;
+            return follow(s.members, participant, lead, to, who, connection);
+          }), "mail", connected, signal);
+          if (moved) {
+            participant = lead;
+            who = { ...who, instance: connection };
+          }
+        }
         function current(s: State, now: number) {
           if (closed || signal?.aborted || !server() || !bound()) return;
           return connectionMember(s.members, participant, who, now);
@@ -182,9 +214,10 @@ export async function claudeSession(cwd: string, { env = process.env, clock = Da
               }), "mail");
             } catch { /* Already retired, or no safe snapshot to update. */ }
           },
-          async invoke(name: unknown, input: unknown) {
+          async invoke(name: unknown, input: unknown, meta?: unknown) {
             try {
               if (closed) return;
+              try { await followCall(meta); } catch { /* the call is then for the lead this server holds */ }
               return await invokeTool(project, member, connected, name, input, signal);
             } catch { return; }
           },
