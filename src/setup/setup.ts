@@ -11,7 +11,7 @@ import { ACCOUNT_USE, CONFIG_PATH, isSettings, isShare, levelModels, loadConfig,
 import { LEVELS } from "../advice/questions.ts";
 import { settingSummary } from "../cli/wording.ts";
 import { envOff, setTelemetry } from "../observability/telemetry.ts";
-import { inspect, otherSkillVersions, paint, render, skillsIncomplete, skillsMissing, starterConfig } from "./doctor.ts";
+import { idleSteps, inspect, otherSkillVersions, paint, render, skillsIncomplete, skillsMissing, starterConfig } from "./doctor.ts";
 import { accountAt, accountName, accountSkillFolder, accountSkillFolders, effortInModel, HARNESSES, modelOffList, newAccountName, reportWhy, signIn, signInWhy } from "../harnesses/harnesses.ts";
 import { setKey } from "./key.ts";
 import { attended, standalone } from "../platform/processes.ts";
@@ -282,6 +282,9 @@ export async function setup(args: string[], { installer, inspect: look = inspect
     const ready = Object.keys(r.harnesses).filter((n) => r.harnesses[n].installed && r.harnesses[n].signed_in);
     ready.push(...Object.keys(r.accounts ?? {}).filter((n) => r.accounts?.[n]?.signed_in));
     spin.stop(`${ready.length} signed in (${ready.join(", ") || "none"}) · decision model ${r.decision.some((k) => k.works) ? "answers" : "not answering yet"}`);
+    // One that is on and gets no work is said first thing, in doctor's words: a harness signs a person out on its own.
+    const idle = idleSteps(r);
+    if (idle.length) ui.note("Needs you", idle);
   } else {
     say("Looking at what is installed…");
     // A repair looks as doctor does, registrations included, before and after: what it says it fixed is the

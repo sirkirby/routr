@@ -32,7 +32,7 @@ import { formerName } from "../harnesses/harness-ids.ts";
 import { failedUsage, servedRow } from "../usage/usage.ts";
 import { usageReaders, usageReadings } from "../usage/usage-readings.ts";
 import { usageFailure } from "../usage/usage-failure.ts";
-import { capacityFailure, capacityView, emptyRanking, hasCandidates } from "../advice/capacity.ts";
+import { capacityFailure, capacityView, emptyRanking, hasCandidates, idleHeadline } from "../advice/capacity.ts";
 
 import type { Served } from "../usage/usage.ts";
 import type { Config } from "../setup/config.ts";
@@ -107,7 +107,7 @@ async function adviseCommandBody(mode: Mode, brief: string, { config, notes: con
     const usage = await usageP;
     let capacity;
     try { capacity = capacityView(advice.level, usage, config, pastLaunches); }
-    catch { const { failure, next } = capacityFailure(); capacity = { subscriptions: emptyRanking(failure.why), unavailable: [failure], next: [next], stale: [] }; }
+    catch { const { failure, next } = capacityFailure(); capacity = { subscriptions: emptyRanking(failure.why), unavailable: [failure], next: [next], stale: [], idle: [] }; }
     out.subscriptions = capacity.subscriptions;
     // Each extra account's folder as this config named it, as a fingerprint: launch reads the default config, and
     // refuses a name that is another folder there (advice-file.ts matchAccount). Absent without extra accounts.
@@ -117,9 +117,10 @@ async function adviseCommandBody(mode: Mode, brief: string, { config, notes: con
     const prints = KINDS.map((kind) => [kind, accountsPrint(kind, config)]).filter(([, print]) => print);
     if (prints.length) out.account_prints = Object.fromEntries(prints);
     out.unavailable.push(...capacity.unavailable);
-    out.warnings.push(...capacity.stale.map((s) => s.warning));
-    // Capacity steps first, then the advice's own; a stopped reader's retry after them.
-    out.next = [...capacity.next, ...out.next, ...capacity.stale.map((s) => s.retry)];
+    out.warnings.push(...capacity.idle.map((i) => i.warning), ...capacity.stale.map((s) => s.warning));
+    out.headline += idleHeadline(capacity.idle);
+    // An account that dropped out first, for the person; then capacity steps, the advice's own, and a stopped reader's retry.
+    out.next = [...capacity.idle.map((i) => i.tell), ...capacity.next, ...out.next, ...capacity.stale.map((s) => s.retry)];
     // How long a worker's first report has taken on this machine, for the kind of work read: a measured fact beside
     // the suggestion and never part of it (routr has no time for a piece the lead keeps to weigh it against). A
     // ledger that cannot be read, too few runs of the kind, or no kind read (fallback advice) says nothing.
@@ -402,7 +403,7 @@ async function usageCommandBody(words: string[], config: Config, given: Given = 
     out.unavailable.push(...capacity.unavailable);
     // A fresh read that just worked clears its own warning; one that failed again keeps it (the retry is this call).
     const own = (s: { pool: string }) => fresh && s.pool === name;
-    out.warnings.push(...capacity.stale.filter((s) => !(own(s) && reading?.ok)).map((s) => s.warning));
+    out.warnings.push(...capacity.idle.map((i) => i.warning), ...capacity.stale.filter((s) => !(own(s) && reading?.ok)).map((s) => s.warning));
     if (reading?.excluded && !out.subscriptions.excluded.some((r) => r.subscription === name)) out.subscriptions.excluded.push({ subscription: name, why: excludedWhy });
     if (name && !configured.includes(name)) {
       const excluded = out.subscriptions.excluded.find((e) => e.subscription === name);
@@ -410,10 +411,10 @@ async function usageCommandBody(words: string[], config: Config, given: Given = 
       if (excluded) excluded.why = why; else out.subscriptions.excluded.push({ subscription: name, why });
       out.subscriptions.note = `${name} is ${why}`;
     }
-    out.next = [...capacity.next, ...out.next, ...capacity.stale.filter((s) => !own(s)).map((s) => s.retry)];
+    out.next = [...capacity.idle.map((i) => i.tell), ...capacity.next, ...out.next, ...capacity.stale.filter((s) => !own(s)).map((s) => s.retry)];
     if (explicit && hasCandidates(out.subscriptions)) out.next.push(doNext("Start from subscriptions.advised, the account the user's settings put first for this level. When you changed the level after a dispatch, give this account in launch's --subscription, its row's your_choice (<model> @ <effort>) in --model and --effort when it has one, and the changed level in --account-why when it is another account than the dispatch advised, and keep the original dispatch advice for launch and record"));
     out.headline = reader ? reading?.ok ? `routr: ${reader.label}, ${reader.used(reading)}, read now${!out.subscriptions.ranked.length ? `; ${out.subscriptions.note}` : ""}` : `routr: no fresh ${reader.label} reading (${reading?.excluded ? "not signed in" : usageFailure(reading?.code).code})`
-      : `routr: ${out.subscriptions.note.replace(/\.$/, "")}${out.unavailable.length ? `; ${count(out.unavailable.length, "reading")} unavailable` : ""}`;
+      : `routr: ${out.subscriptions.note.replace(/\.$/, "")}${out.unavailable.length ? `; ${count(out.unavailable.length, "reading")} unavailable` : ""}${name ? "" : idleHeadline(capacity.idle)}`;
   } catch {
     out.ok = false;
     const { failure, next } = capacityFailure();

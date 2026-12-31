@@ -506,6 +506,7 @@ test("named fresh failures retain cached readings and Kiro cleanup facts, signed
   }
   const signedOut = await usageCommand(["kiro"], config, {}, { read: async () => { throw new Error("should not read"); }, sources: { kiro: { check: async () => ({ ok: false, excluded: true, why: "not signed in: run kiro-cli login" }) } } });
   expect(signedOut.unavailable).toEqual([]); expect(signedOut.subscriptions.excluded).toEqual([{ subscription: "kiro", why: "not signed in: run kiro-cli login" }]);
+  expect(signedOut.warnings).toContain("kiro is set up in routr but gets no work: not signed in: run kiro-cli login"); expect(signedOut.next[0].why).toStartWith("Tell the user, once in this session: kiro ");
 });
 
 test("commands that load config carry its warnings on success and refusal", async () => {

@@ -5,7 +5,7 @@ export const WARNING_CODES = Object.freeze({
   config_prefer: "Invalid preferred level", config_hardest: "Missing or invalid hardest work", config_reserve: "Missing or invalid reserve",
   config_choice: "Invalid subscription choice", config_renamed: "Subscription key under a former name", config_enabled: "Invalid enabled setting", config_repeat: "Invalid cause repeat window", decision_dropped: "Invalid or duplicate decision entry dropped",
   headroom_ignored: "Invalid headroom input ignored", lead_session_ignored: "Invalid lead session ignored", brief_flag: "Flag-like brief input",
-  report_short: "Report is very short", advice_unchecked: "Advice not checked against a task", usage_stale: "Usage reader has stopped working",
+  report_short: "Report is very short", advice_unchecked: "Advice not checked against a task", usage_stale: "Usage reader has stopped working", account_idle: "Account is set up but gets no work",
   kiro_session_left: "Kiro kept an empty usage session", subscription_unconfigured: "Subscription is not configured",
   model_required: "Plan needs a model", kiro_effort_default: "Kiro remembers effort", effort_unchecked: "Effort level not checked", effort_not_passed: "Existing pane keeps its effort",
   subagent_effort_version: "Vendor dates subagent effort to Claude Code 2.1.316",

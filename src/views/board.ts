@@ -83,7 +83,8 @@ export async function boardCommand(words: string[], config: Config, { usage = ke
     const capacity = capacityView(out.level, rows, config, () => launchNames(snapshot && launchesInRuns(snapshot.runs, { now, days: Infinity })));
     out.subscriptions = capacity.subscriptions;
     out.unavailable.push(...capacity.unavailable);
-    out.next.push(...capacity.next);
+    out.warnings.push(...capacity.idle.map((i) => i.warning));
+    out.next.push(...capacity.idle.map((i) => i.tell), ...capacity.next);
   } catch {
     out.subscriptions = null;
     out.unavailable.push(capacityFailure("routr could not rank its kept usage readings").failure);
