@@ -13,7 +13,7 @@ test("never adopt another registration, guess at an edited group or remove a ser
   const added = plan(mixed);
   for (const change of [
     p => { p.settings.hooks.SessionEnd.push(p.settings.hooks.SessionEnd[0]); },
-    p => { p.settings.hooks.PreToolUse.at(-1).hooks.push(first.hooks[0]); },
+    p => { p.settings.hooks.UserPromptSubmit.at(-1).hooks.push(first.hooks[0]); },
     p => { p.settings.hooks.Stop.push(p.settings.hooks.SessionStart.pop()); },
     p => { p.settings.hooks.SessionStart.at(-1).hooks[0].command += ".old"; },
     p => { p.server.args = ["something", "else"]; },

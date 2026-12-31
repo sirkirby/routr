@@ -1,4 +1,4 @@
-import { inbox, messageKey, peerHistory, receive, sent, setPeers, submit } from "../../src/teams/mail.ts";
+import { inbox, peerHistory, receive, sent, setPeers, submit } from "../../src/teams/mail.ts";
 import { projectStore } from "../../src/teams/store.ts";
 import { describe, end, enrol, findOrMake, sameSession, roster } from "../../src/teams/participants.ts";
 import { available, retireGone } from "../../src/teams/run.ts";
@@ -18,11 +18,7 @@ export const test = (title, body) => run(title, async () => {
   try { await body(); }
   finally { if (original === undefined) delete process.env.ROUTR_HOME; else process.env.ROUTR_HOME = original; }
 });
-// A Claude session reads its own evidence again before each attempt at the
-// mailbox, outside the project guard. Acting at the next such read places a
-// change exactly between two steps of one call: after its approval is spent and
-// before its result is published, or after readiness and before the join. Arm
-// it right before the call under test.
+// Hold the mailbox when the session checks its environment just before an edit.
 export function atNextCheck(env, file, act) {
   const value = env.CLAUDE_CODE_ENTRYPOINT;
   Object.defineProperty(env, "CLAUDE_CODE_ENTRYPOINT", { configurable: true, enumerable: true, get() {
@@ -39,7 +35,7 @@ export const alpha = lead("alpha"), beta = lead("beta");
 export const spec = (name, digit) => ({ name, run: digit.repeat(32) });
 // What a lead's team tools do, without a harness session around them: the tests of mail and membership say who calls.
 function team(cwd, { clock, lease }) {
-  const project = projectStore(cwd, clock, "claude");
+  const project = projectStore(cwd, clock);
   const there = (m) => available(project, m), strict = (m) => available(project, m, { strict: true });
   const as = (who, fn) => project.edit((s, now, archived) => { const me = s.members.find(m => sameSession(m, who) && m.status === "open"); if (!me) throw Error(); me.seen = now; retireGone(project, s.members, me); return fn(s, me, now, archived); });
   return {
@@ -97,14 +93,4 @@ export function fixture() {
     };
   }
   return { home, cwd, peer, file, api, open, start, prepare, cleanup, shell, clock, advance(ms) { time += ms; } };
-}
-
-export function fill(cwd, clock, owner) {
-  return projectStore(cwd, clock).edit((s, now) => {
-    const sender = s.members.find(m => m.id !== owner && !m.worker);
-    const send = () => submit(s, sender, now, { key: messageKey(now), request: true, text: "pending", to: owner }, () => true);
-    const first = send();
-    for (let i = 1; i < 256; i++) send();
-    return first.message_id;
-  });
 }

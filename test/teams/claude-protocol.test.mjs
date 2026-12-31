@@ -1,11 +1,11 @@
-import { readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { unlinkSync, writeFileSync } from "node:fs";
 import { PassThrough, Readable } from "node:stream";
 import { teamHook, teamServer } from "../../src/teams/stdio.ts";
 import { loadLead } from "../../src/teams/leads.ts";
 import { expect } from "bun:test";
 import { protocol as toolProtocol } from "../../src/teams/protocol.ts";
 import { claudeSession, endpoints } from "../../src/teams/claude-session.ts";
-import { automatic } from "../../src/teams/store.ts";
+import { leadCommand } from "../../src/teams/lead-command.ts";
 import { messageKey } from "../../src/teams/mail.ts";
 import { ROUTR_VERSION } from "../../src/platform/version.ts";
 import { alpha, atNextCheck, fixture, test } from "./fixture.mjs";
@@ -48,7 +48,6 @@ async function setup(initialize = true) {
   const session = crypto.randomUUID();
   const env = { CLAUDE_CODE_SESSION_ID: session, CLAUDE_CODE_ENTRYPOINT: "cli" };
   api.join(alpha);
-  automatic(true, "claude");
   const open = () => claudeSession(cwd, { env, clock });
   const hook = async data => { let out; await endpoints.hook(cwd, { session_id: session, cwd: cwd, ...data }, async r => { out = r; }, { env, clock }); return out; };
   const server = toolProtocol(await open(), false);
@@ -59,41 +58,31 @@ async function setup(initialize = true) {
   return { cwd, clock, hook, server, api, open, env, file };
 }
 
-test("server first, exact hook permission, metadata only, repeated call and revocation", async () => {
-  const { clock, hook, server, api } = await setup();
-  const pending = server.respond(list);
+test("a Claude server joins without hooks and keeps the shell's address when the start hook arrives", async () => {
+  const { cwd, env, clock, hook, server, api } = await setup();
+  const tools = (await server.respond(list)).result.tools;
+  const roster = async () => JSON.parse((await server.respond(request("roster", {}))).result.content[0].text);
+  const { participant } = await roster();
+  expect(participant).toBeString();
+  expect((await leadCommand("team", [], { cwd, env, clock })).participant).toBe(participant);
   const hint = await hook({ hook_event_name: "SessionStart", source: "startup" });
   for (const name of ["routr team", "routr inbox", "routr inbox read", "routr message --reply"])
     expect(hint.hookSpecificOutput.additionalContext).toContain(name);
-  const tools = (await pending).result.tools;
   expect(tools.map(t => t.name)).toEqual(["roster", "describe", "message", "status", "cancel", "inbox", "ack", "requests", "read", "reply", "wait", "peers", "peer_history"]);
-  const target = api.roster(alpha)[1];
-  const { message_id } = api.message(alpha, { to: target.participant, key: messageKey(clock()), request: true, text: "private question" });
-  async function approve(name, args, extra = {}) {
-    const grant = await hook({ hook_event_name: "PreToolUse", tool_name: "mcp__routr__" + name, tool_input: args, ...extra });
-    return grant?.hookSpecificOutput.updatedInput;
-  }
-  expect(await approve("read", { message_id }, { agent_id: "child" })).toBeUndefined();
-  const meta = await server.respond(request("requests", await approve("requests", {})));
+  expect((await roster()).participant).toBe(participant);
+  expect(api.roster(alpha)).toHaveLength(2);
+  const { message_id } = api.message(alpha, { to: participant, key: messageKey(clock()), request: true, text: "private question" });
+  const meta = await server.respond(request("requests", {}));
   expect(meta.result.content[0].text).toContain(message_id);
   expect(JSON.stringify(meta)).not.toContain("private question");
-  const read = request("read", await approve("read", { message_id }));
-  expect((await server.respond(read)).result.content[0].text).toContain("private question");
-  expect((await server.respond(read)).result.isError).toBe(true);
-  const missing = (await server.respond(request("reply", { reply_to: message_id, text: "held" }))).result;
-  expect(missing.isError).toBe(true);
-  expect(missing.content[0].text).toContain("Omit callId");
-  expect(JSON.stringify(missing)).not.toContain(message_id);
-  const reply = request("reply", await approve("reply", { reply_to: message_id, text: "held" }));
-  automatic(false, "claude");
+  const reply = request("reply", { reply_to: message_id, text: "held" });
   const denied = (await server.respond(reply)).result;
   expect(denied.isError).toBe(true);
-  expect(denied.content[0].text).toContain("fresh approval");
-  for (const privateValue of ["held", message_id, reply.params.arguments.callId])
-    expect(JSON.stringify(denied)).not.toContain(privateValue);
+  for (const privateValue of ["held", message_id]) expect(JSON.stringify(denied)).not.toContain(privateValue);
+  await hook({ hook_event_name: "SessionEnd" });
   expect((await server.respond(list)).result.tools).toEqual([]);
   expect(api.status(alpha, message_id).recipients[0].answer).toBeNull();
-  server.close();
+  await server.close();
 });
 
 test("stdio recovers at a line boundary and never emits rejected content", async () => {
@@ -127,7 +116,6 @@ test("stdio recovers at a line boundary and never emits rejected content", async
   expect(rows).toHaveLength(5);
 
   // Both events are valid JSON. Only the byte limit rules out the first startup.
-  automatic(true, "claude");
   const session_id = crypto.randomUUID();
   const env = { CLAUDE_CODE_SESSION_ID: session_id, CLAUDE_CODE_ENTRYPOINT: "cli" };
   const event = JSON.stringify({ cwd, session_id, hook_event_name: "SessionStart", source: "startup", prompt: "private é" });
@@ -158,24 +146,6 @@ test("closing stdio retires that connection before a fresh server reattaches", a
 });
 
 const frame = value => JSON.stringify(value) + "\n";
-test("actual stream EOF cancels a pending startup even with an unanswered list", async () => {
-  const { cwd, env, clock, run, hook, api } = await setup(false);
-  const pipe = new PassThrough(), initialized = Promise.withResolvers(), rows = [];
-  const done = teamServer(await loadLead("claude"), cwd, pipe, async line => {
-    rows.push(line);
-    initialized.resolve();
-  }, { env, clock, run });
-  pipe.write(frame(start) + frame(ready) + frame(list));
-  await initialized.promise;
-  await Bun.sleep(20);
-  pipe.end();
-  await Bun.sleep(30);
-  await hook({ hook_event_name: "SessionStart", source: "startup" });
-  await done;
-  expect(api.roster(alpha)).toHaveLength(2);
-  expect(rows).toHaveLength(1);
-});
-
 test("EOF with a call in flight cancels the read and all queued responses", async () => {
   const { cwd, env, clock, hook, api, file } = await setup(false);
   const pipe = new PassThrough(), listed = Promise.withResolvers(), rows = [];
@@ -188,21 +158,17 @@ test("EOF with a call in flight cancels the read and all queued responses", asyn
   await listed.promise;
   const to = api.roster(alpha)[1].participant;
   const { message_id } = api.message(alpha, { to, key: messageKey(clock()), request: true, text: "private" });
-  const grant = await hook({ hook_event_name: "PreToolUse", tool_name: "mcp__routr__read", tool_input: { message_id } });
-  // The project turns busy at the check after the approval is spent, so the
-  // call is held between spending and reading while its input closes.
   const guard = file + ".takeover", held = Promise.withResolvers();
   atNextCheck(env, file, () => {
     writeFileSync(guard, JSON.stringify({ pid: process.pid, token: "busy" }), { flag: "wx" });
     held.resolve();
   });
-  pipe.write(frame(request("read", grant.hookSpecificOutput.updatedInput)) + "malformed\n");
+  pipe.write(frame(request("read", { message_id })) + "malformed\n");
   await held.promise;
   pipe.end();
   await Bun.sleep(30);
   unlinkSync(guard);
   await done;
-  expect(JSON.parse(readFileSync(file, "utf8")).permits ?? []).toHaveLength(0);
   expect(api.status(alpha, message_id).recipients[0].read).toBe(false);
   expect(rows).toHaveLength(2);
 });
@@ -217,27 +183,4 @@ test("a broken input or an overfull queue closes the pipe without echoing reject
     await done;
     expect(rows).toHaveLength(0);
   }
-});
-
-test("a closed connection abandons a busy spend and its old proof cannot follow a reconnect", async () => {
-  const { file, hook, server, open } = await setup();
-  await hook({ hook_event_name: "SessionStart", source: "startup" });
-  await server.respond(list);
-  const grant = await hook({ hook_event_name: "PreToolUse", tool_name: "mcp__routr__requests", tool_input: {} });
-  const call = request("requests", grant.hookSpecificOutput.updatedInput);
-  const guard = file + ".takeover";
-  writeFileSync(guard, JSON.stringify({ pid: process.pid, token: "busy" }), { flag: "wx" });
-  const response = server.respond(call);
-  await Bun.sleep(140);
-  const close = server.close();
-  const outcome = await Promise.race([response.then(() => "closed"), Bun.sleep(400).then(() => "timeout")]);
-  unlinkSync(guard);
-  await close;
-  expect(await response).toBeUndefined();
-  const replacement = toolProtocol(await open(), false);
-  await replacement.respond(start);
-  await replacement.respond(ready);
-  expect((await replacement.respond(call)).result.isError).toBe(true);
-  await replacement.close();
-  expect(outcome).toBe("closed");
 });

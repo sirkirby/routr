@@ -1,12 +1,12 @@
 // A read-only pass needs no lock file. Take the installer lock before the
 // first change and check the snapshot again, including the receipt itself.
-import { unlinkSync } from "node:fs";
+import { readFileSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 import { HARNESSES } from "../harnesses/harnesses.ts";
 import { signInState } from "../harnesses/signin.ts";
 import { probe } from "../platform/processes.ts";
 import { home, realOr, lockActive, lockIsStale, lockOwned, lockToken, releaseFileLock, routrHomeSet, takeLock, UNINSTALL_LOCK, writeJsonAtomic } from "../platform/state-files.ts";
-import { automatic, checkTeamAccess, finishTeamRemoval, installationStatus, retryBusy, teamDirectory, TeamFolderError } from "../teams/store.ts";
+import { checkTeamAccess, registrationDirectory, teamDirectory, TeamFolderError } from "../teams/store.ts";
 import type { RegistrationCheck } from "../teams/leads.ts";
 import { Problem, requireSafe, signInIssue, snapshot, stat } from "./team-files.ts";
 
@@ -35,6 +35,27 @@ export async function authenticated(name: string) {
 function busy(): never {
   throw new Problem("Another routr run is managing this registration.", "Let it finish.", true, "Let it finish, then run routr uninstall again.");
 }
+// Only a writing run looks for files left by earlier builds. Match the private file and
+// the exact contents routr wrote. A guard still held by another process stays in place.
+function cleanUp(dir: string, name: string, guard: () => void) {
+  let changed = false;
+  function remove(file: string, matches: (text: string) => boolean) {
+    const path = join(dir, file);
+    if (!stat(path)) return;
+    guard();
+    const old = stat(path);
+    if (!old || !old.isFile() || old.nlink !== 1 || old.size > 128) return;
+    checkTeamAccess(old, "the former team setting", true);
+    if (!matches(readFileSync(path, "utf8"))) return;
+    unlinkSync(path);
+    changed = true;
+  }
+  remove(name + "-manual", text => text === "");
+  remove(name + "-automatic.json", text => /^\{"generation":(null|"[a-f0-9]{32}")\}\n?$/.test(text));
+  remove("automatic.takeover", text => /^\{"pid":[1-9]\d{0,9},"token":"[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}"\}$/.test(text) &&
+    lockIsStale(join(dir, "automatic.takeover")));
+  return changed;
+}
 export async function register(name: string, action: Action, plan: (r: Registration) => Promise<(() => Promise<void>) | undefined>,
   offline?: string[]) {
   const wire = action === "wire" || action === "diagnose", dry = action === "inspect" || action === "diagnose", root = home();
@@ -42,13 +63,12 @@ export async function register(name: string, action: Action, plan: (r: Registrat
   const repair = "Check access to the default settings and the registration receipt, then retry.";
   try {
     requireSafe(!routrHomeSet());
-    const { dir, recorded, enabled } = installationStatus(root, name);
+    const dir = registrationDirectory(root);
     const proof = join(dir, name + "-install.json"), lock = join(dir, name + "-install.lock");
-    const marker = join(dir, name + "-manual");
     const uninstalling = () => wire && lockActive(UNINSTALL_LOCK(root));
     if (uninstalling() || lockActive(lock)) busy();
     const before = snapshot(proof);
-    if (!wire && !recorded && !before.raw) return { ok: true, text: "No registration." };
+    if (!wire && !before.raw) return { ok: true, text: "No registration." };
     let raw = before.raw, token: ReturnType<typeof lockToken> | undefined;
     const guard = () => {
       requireSafe(!dry && teamDirectory() === realOr(dir));
@@ -77,31 +97,19 @@ export async function register(name: string, action: Action, plan: (r: Registrat
       const change = await plan({ parts, saved: before.raw ? before.data : undefined, guard, save, leave: step => manual.push(step) });
       const removal = { changed: !!change, ...(manual.length && { manual }) };
       requireSafe(snapshot(proof).raw === raw);
-      // Doctor plans the same additions and repairs, but cannot acquire a lock or apply the plan. The former
-      // setting's empty marker is not a fault of the registration: the next wiring run clears it, and until then
-      // nothing reads it (seen 2026-12-31 on an install made by a build before wiring: doctor called it incomplete).
-      if (dry && wire) return { ok: true, ...parts, changed: !!change || !enabled, text: "Checked." };
+      if (dry && wire) return { ok: true, ...parts, changed: !!change, text: "Checked." };
       if (dry) return { ok: true, ...removal, text: "Remove recorded hooks and user MCP entry." };
-      if (wire && !change && enabled && !stat(marker)) return { ok: true, ...parts, changed: false, text: "Unchanged." };
-      guard();
-      if (!wire) await retryBusy(() => { guard(); automatic(false, name); });
-      await change?.();
-      await retryBusy(() => {
+      if (change) {
         guard();
-        if (wire) {
-          if (!enabled) automatic(true, name);
-          const old = stat(marker);
-          if (old) {
-            requireSafe(old.isFile() && old.nlink === 1 && old.size === 0);
-            checkTeamAccess(old, "the former team setting", true);
-            unlinkSync(marker);
-          }
-        } else {
-          finishTeamRemoval(name);
-          if (raw) unlinkSync(proof);
-        }
-      });
-      return { ok: true, ...(wire ? { ...parts, changed: true } : removal), text: wire ? "Wired." : "Registration removed." };
+        await change();
+      }
+      if (wire) {
+        const changed = cleanUp(dir, name, guard) || !!change;
+        return { ok: true, ...parts, changed, text: changed ? "Wired." : "Unchanged." };
+      }
+      guard();
+      unlinkSync(proof);
+      return { ok: true, ...removal, text: "Registration removed." };
     } finally { if (token) releaseFileLock(lock, token); }
   } catch (error) {
     // Without a CLI, leave anything unverified for manual cleanup. A live

@@ -23,7 +23,7 @@ test("team endpoints accept only a protocol and never run updater, advice or tra
 });
 
 for (const harness of ["claude", "codex"]) {
-  test(`outside a participating session ${harness} hooks are silent and the MCP tool list is empty`, () => {
+  test(`outside a Git project ${harness} hooks are silent and the MCP tool list is empty`, () => {
     for (const input of ["private text", JSON.stringify({ hook_event_name: "SessionStart", session_id: "private" })])
       expect(entry([harness + "-hook"], input)).toEqual({ code: 0, err: "", out: "" });
     const lines = [

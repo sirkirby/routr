@@ -4,7 +4,7 @@
 import { createHash } from "node:crypto";
 import { pair, peers, type Pair } from "./peers.ts";
 import { fields } from "../platform/fields.ts";
-import { approvalRoute, digest, exact, findOrMake, identifier, listed, newId, projectLeads, reachable, timestamp, type Member, type Origin } from "./participants.ts";
+import { hookRoute, digest, exact, findOrMake, identifier, listed, newId, projectLeads, reachable, timestamp, type Member, type Origin } from "./participants.ts";
 import { readMail } from "./session-event.ts";
 
 const day = 86_400_000;
@@ -41,7 +41,7 @@ function validMessage(value: unknown): value is Message {
     timestamp(m.created) && timestamp(m.expires) && m.expires > m.created && m.expires - m.created <= (m.request ? 30 : 7) * day &&
     (m.text === null || validBody(m.text)) && Array.isArray(m.recipients) && m.recipients.length > 0 && m.recipients.every(validReceipt);
 }
-function permitted(me: Member, other: Member, to: string) {
+function canAddress(me: Member, other: Member, to: string) {
   if (me.id === other.id) return false;
   if (to === "project") return !me.worker && !other.worker;
   if (to === "team") return !me.worker && other.worker?.owner === me.id;
@@ -66,7 +66,7 @@ export function validMail(value: unknown, members: Member[], pairs: Pair[]): val
     }
     return m.recipients.every((r) => {
       const to = people.get(r.participant), answer = r.answer && byId.get(r.answer);
-      return !!to && (permitted(from, to, m.to) || !m.request && !m.reply_to && m.to === to.id && !!pair(pairs, from.id, to.id)) && (r.answer === null ||
+      return !!to && (canAddress(from, to, m.to) || !m.request && !m.reply_to && m.to === to.id && !!pair(pairs, from.id, to.id)) && (r.answer === null ||
         m.request && !!answer && answer.reply_to === m.id && answer.sender === r.participant);
     });
   });
@@ -194,7 +194,7 @@ export function submit(s: State, me: Member, now: number, action: Outgoing, elig
     if (target === "project" && !listed(p, now)) return false;
     // A worker's own lead takes its mail while its session is away: it can come back as the same lead.
     const own = me.worker?.owner === p.id;
-    if (!(permitted(me, p, target) || peer && p.id === target) || !(reachable(p) || own) || !eligible(p)) return false;
+    if (!(canAddress(me, p, target) || peer && p.id === target) || !(reachable(p) || own) || !eligible(p)) return false;
     const outstanding = s.messages.filter((m) => {
       const prior = receipt(m, p.id);
       return m.text && prior && open(s, m, prior);
@@ -277,14 +277,14 @@ export function promptNotice(s: State, origin: Origin, now: number) {
   const { roster_key } = projectLeads(s.members, me, now);
   const changed = me.roster !== roster_key, mail = inbox(s, me, "pending").map(item => item.message_id);
   if (!changed && !mail.length) return;
-  return { participant: me.id, instance: me.instance, route: approvalRoute(me), roster_key, mail, text: [
+  return { participant: me.id, instance: me.instance, route: hookRoute(me), roster_key, mail, text: [
     ...(changed ? [`Local leads changed. Check routr team.`] : []),
     ...(mail.length ? [`Team mail is waiting. Check routr inbox. ` + readMail] : []),
   ].join(" ") };
 }
 export function noticed(s: State, now: number, notice: Omit<NonNullable<ReturnType<typeof promptNotice>>, "text">) {
   const me = s.members.find(m => m.id === notice.participant);
-  if (!me || !reachable(me) || me.seen > now || me.instance !== notice.instance || approvalRoute(me) !== notice.route) return;
+  if (!me || !reachable(me) || me.seen > now || me.instance !== notice.instance || hookRoute(me) !== notice.route) return;
   if (projectLeads(s.members, me, now).roster_key === notice.roster_key) me.roster = notice.roster_key;
   if (notice.mail.length) inbox(s, me, "present", new Set(notice.mail));
 }

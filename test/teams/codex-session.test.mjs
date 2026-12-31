@@ -2,11 +2,8 @@ import { PassThrough, Readable } from "node:stream";
 import { teamHook, teamServer } from "../../src/teams/stdio.ts";
 import { loadLead } from "../../src/teams/leads.ts";
 import { expect } from "bun:test";
-import { readFileSync, unlinkSync, writeFileSync } from "node:fs";
-import { permitLifetime } from "../../src/teams/permits.ts";
-import { automatic, projectStore } from "../../src/teams/store.ts";
+import { leadCommand } from "../../src/teams/lead-command.ts";
 import { codexSession } from "../../src/teams/codex-session.ts";
-import { messageKey } from "../../src/teams/mail.ts";
 import { alpha, beta, fixture, test } from "./fixture.mjs";
 
 function client(f, session = crypto.randomUUID(), env = {}, server = codexSession(f.peer, { env, clock: f.clock })) {
@@ -14,27 +11,14 @@ function client(f, session = crypto.randomUUID(), env = {}, server = codexSessio
   const hook = (hook_event_name, extra = {}) => server?.hook({ hook_event_name, cwd, session_id: session, ...extra });
   const start = extra => hook("SessionStart", { source: "startup", ...extra });
   const prompt = () => hook("UserPromptSubmit");
-  const prepare = (name, input = {}) => {
-    const callId = "call_" + crypto.randomUUID(), turn_id = crypto.randomUUID();
-    const turn = { session_id: session, thread_id: session, turn_id };
-    const metadata = { callId, "x-codex-turn-metadata": turn };
-    return {
-      callId, turn_id, turn, metadata,
-      approve: extra => hook("PreToolUse", { tool_name: "mcp__routr__" + name, tool_input: input, tool_use_id: callId, turn_id, ...extra }),
-      invoke: (params = input, meta = metadata, signal) => server?.invoke(name, params, meta, signal),
-    };
-  };
-  const use = async (name, input) => {
-    const action = prepare(name, input);
-    expect(await action.approve()).toBeUndefined();
-    return action.invoke();
-  };
-  return { session, hook, prompt, start, prepare, use };
+  const turn = { session_id: session, thread_id: session };
+  const metadata = { "x-codex-turn-metadata": turn };
+  const use = (name, input = {}, meta = metadata) => server?.invoke(name, input, meta);
+  return { session, hook, prompt, start, turn, metadata, use };
 }
 
 test("the first prompt learns of peers and later prompts report changes once, with no correspondence in the hook", async () => {
   const f = fixture(), a = client(f), b = client(f);
-  automatic(true, "codex");
   f.api.join(alpha);
   f.api.describe(alpha, "private fixture description");
   const context = (await a.start()).hookSpecificOutput;
@@ -63,58 +47,10 @@ test("the first prompt learns of peers and later prompts report changes once, wi
   expect(await b.start({ source: "resume" })).toBeDefined();
 });
 
-test("a shared client must match the approved tool, arguments, thread, turn and call once", async () => {
-  const f = fixture(), a = client(f), b = client(f);
-  automatic(true, "codex");
-  await a.start(); await b.start();
-  const call = a.prepare("roster");
-  expect(await call.invoke()).toBeUndefined();
-  await call.approve();
-  const meta = turn => ({ ...call.metadata, "x-codex-turn-metadata": { ...call.turn, ...turn } });
-  for (const other of [{}, { ...call.metadata, callId: "wrong" }, meta({ thread_id: b.session }),
-    meta({ parent_thread_id: b.session }), meta({ session_id: b.session, thread_id: b.session }), meta({ turn_id: "other" })]) {
-    expect(await call.invoke({}, other)).toBeUndefined();
-  }
-  expect(await call.invoke({ callId: call.callId })).toBeUndefined();
-  expect(await call.invoke()).toBeDefined();
-  expect(await call.invoke()).toBeUndefined();
-  const changed = a.prepare("describe", { description: "expected" });
-  await changed.approve();
-  expect(await changed.invoke({ description: "other" })).toBeUndefined();
-  expect(await changed.invoke()).toBeUndefined();
-  const wrong = a.prepare("roster");
-  await wrong.approve({ tool_name: "mcp__routr__inbox" });
-  expect(await wrong.invoke()).toBeUndefined();
-  const expired = a.prepare("roster");
-  await expired.approve();
-  f.advance(permitLifetime);
-  expect(await expired.invoke()).toBeUndefined();
-  const stored = readFileSync(f.file, "utf8");
-  for (const privateId of [a.session, call.turn_id, call.callId]) expect(stored).not.toContain(privateId);
-});
-
-test("a changed installation or ended session drops pending approvals", async () => {
-  for (const kind of ["end", "disable"]) {
-    const f = fixture(), a = client(f);
-    automatic(true, "codex");
-    f.api.join(alpha);
-    await a.start();
-    const call = a.prepare("message", { key: messageKey(f.clock()), text: "obsolete", request: false, to: "project" });
-    await call.approve();
-    if (kind === "end") await a.hook("SessionEnd");
-    if (kind === "disable") { automatic(false, "codex"); automatic(true, "codex"); }
-    expect(await a.start({ source: "resume" })).toBeDefined();
-    expect(await call.invoke()).toBeUndefined();
-    expect(f.api.inbox(alpha)).toEqual([]);
-    expect(await client(f).start()).toBeDefined();
-  }
-});
-
 test("sessions on one server exchange a private question and answer that a third session cannot read or answer", async () => {
   // One server object answers all three, as one shared Codex process does.
   const f = fixture(), shared = codexSession(f.peer, { env: {}, clock: f.clock });
   const [a, b, c] = [1, 2, 3].map(() => client(f, undefined, {}, shared));
-  automatic(true, "codex");
   for (const each of [a, b, c]) expect(await each.start()).toBeDefined();
   const roster = await a.use("roster"), mine = roster.participant;
   const to = (await b.use("roster")).participant;
@@ -129,10 +65,6 @@ test("sessions on one server exchange a private question and answer that a third
     expect(await c.use(name, input)).toBeUndefined();
   expect(await c.use("inbox")).toEqual([]);
   expect(await c.use("requests")).toEqual([]);
-  // An approval the third session holds for a call of its own opens nothing under the addressed session's name.
-  const own = c.prepare("inbox");
-  await own.approve();
-  expect(await own.invoke(undefined, { ...own.metadata, "x-codex-turn-metadata": { ...own.turn, session_id: b.session, thread_id: b.session } })).toBeUndefined();
   expect(await b.use("requests")).toMatchObject([{ message_id: asked.message_id, read: false }]);
   expect(await b.use("read", { message_id: asked.message_id })).toMatchObject({ correspondence: "private fixture question" });
   const answer = await b.use("reply", { reply_to: asked.message_id, text: "private fixture answer" });
@@ -146,8 +78,6 @@ test("sessions on one server exchange a private question and answer that a third
 
 test("direct starts join once, explicit children and workers stay out", async () => {
   const f = fixture(), a = client(f);
-  expect(await a.start()).toBeUndefined();
-  automatic(true, "codex");
   f.api.join(beta);
   for (const extra of [{ cwd: f.cwd }, { agent_id: "sub" }, { source: "fork" }, { parent_thread_id: null },
     { session_id: "missing" }, { agent_type: "child" }]) expect(await client(f).start(extra)).toBeUndefined();
@@ -158,7 +88,7 @@ test("direct starts join once, explicit children and workers stay out", async ()
   expect(f.api.roster(beta)).toHaveLength(2);
 });
 
-test("one MCP stream discovers project tools before startup and serves separate leads without sharing approvals", async () => {
+test("one MCP stream discovers project tools before startup and only serves sessions that have joined this project", async () => {
   const f = fixture(), a = client(f), b = client(f);
   const input = new PassThrough(), output = [];
   const options = { env: {}, clock: f.clock };
@@ -174,99 +104,47 @@ test("one MCP stream discovers project tools before startup and serves separate 
   try {
     await rpc("initialize", { protocolVersion: "2025-11-25", clientInfo: { name: "fixture", version: "1" }, capabilities: {} });
     input.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n');
-    expect((await rpc("tools/list")).result.tools).toEqual([]);
-    automatic(true, "codex");
     const { tools } = (await rpc("tools/list")).result;
     expect(tools.map(t => t.name).sort()).toEqual(["ack", "cancel", "describe", "inbox", "message", "peer_history", "peers", "read", "reply", "requests", "roster", "status", "wait"]);
-    expect(JSON.stringify(tools)).not.toContain("callId");
-    f.api.join(alpha);
-    expect(f.api.roster(alpha)).toHaveLength(1);
+    const params = { name: "roster", arguments: {}, _meta: b.metadata };
+    const refused = (await rpc("tools/call", params)).result;
+    expect(refused.isError).toBe(true);
+    expect(refused.content[0].text).toContain("routr team");
+    const shell = await leadCommand("team", [], { cwd: f.cwd, clock: f.clock, env: { CODEX_THREAD_ID: a.session } });
+    expect(shell.members).toHaveLength(1);
+    const roster = async _meta => JSON.parse((await rpc("tools/call", { ...params, _meta })).result.content[0].text);
+    expect((await roster(a.metadata)).participant).toBe(shell.participant);
+    expect((await rpc("tools/call", params)).result.isError).toBe(true);
+    expect((await roster(a.metadata)).members).toHaveLength(1);
     const context = [];
     const event = { hook_event_name: "SessionStart", session_id: a.session, cwd: f.peer, source: "startup" };
     await teamHook(await loadLead("codex"), f.peer, Readable.from([Buffer.from(JSON.stringify(event))]), async line => context.push(JSON.parse(line)), options);
     expect(context[0].hookSpecificOutput.hookEventName).toBe("SessionStart");
     await b.start();
-    const call = a.prepare("roster");
-    await call.approve();
-    const params = { name: "roster", arguments: {}, _meta: call.metadata };
-    const wrong = { ...call.metadata, "x-codex-turn-metadata": { ...call.turn, session_id: b.session, thread_id: b.session } };
-    expect((await rpc("tools/call", { ...params, _meta: wrong })).result.isError).toBe(true);
-    const result = (await rpc("tools/call", params)).result;
-    expect(JSON.parse(result.content[0].text).members).toHaveLength(3);
-    expect((await rpc("tools/call", params)).result.isError).toBe(true);
+    expect((await roster(b.metadata)).participant).not.toBe(shell.participant);
+    expect((await roster(a.metadata)).members).toHaveLength(2);
     expect((await rpc("tools/call", { ...params, name: "unlisted" })).error.code).toBe(-32602);
-    automatic(false, "codex");
-    expect((await rpc("tools/list")).result.tools).toEqual([]);
   } finally {
     input.end();
     await running;
   }
 });
 
-test("explicit child markers and conflicting thread IDs cannot authorize a call", async () => {
+test("Codex calls with explicit child markers or conflicting thread IDs are refused", async () => {
   const f = fixture(), a = client(f);
-  automatic(true, "codex");
   await a.start();
-  const call = a.prepare("roster");
-  await call.approve({ thread_id: crypto.randomUUID() });
-  expect(await call.invoke()).toBeUndefined();
-  for (const k of ["agent_id", "agent_type", "team_name", "forked_from_id", "parent_session_id", "parent_thread_id"]) {
-    const next = a.prepare("roster");
-    await next.approve();
-    expect(await next.invoke({}, { ...next.metadata, "x-codex-turn-metadata": { ...next.turn, [k]: "child" } })).toBeUndefined();
-  }
+  const invoke = turn => a.use("roster", {}, { "x-codex-turn-metadata": turn });
+  expect(await invoke({ ...a.turn, thread_id: crypto.randomUUID() })).toBeUndefined();
+  expect(await invoke({ session_id: a.session })).toBeUndefined();
+  expect(await invoke({ thread_id: a.session })).toBeUndefined();
+  for (const k of ["agent_id", "agent_type", "team_name", "forked_from_id", "parent_session_id", "parent_thread_id"])
+    expect(await invoke({ ...a.turn, [k]: "child" })).toBeUndefined();
 });
 
 test("a Codex UUID has one identity across starts and ends", async () => {
   const f = fixture(), a = client(f);
-  automatic(true, "codex");
   await a.start();
-  const call = a.prepare("roster");
-  await call.approve();
   await a.hook("SessionEnd", { session_id: a.session.toUpperCase() });
-  expect(await call.invoke()).toBeUndefined();
+  expect(await a.use("roster")).toBeUndefined();
   expect(await client(f, a.session.toUpperCase()).start({ source: "resume" })).toBeDefined();
-});
-
-test("each harness has its own opt-in and changing one leaves the other session intact", async () => {
-  const f = fixture(), a = client(f);
-  automatic(true, "claude");
-  expect(await a.start()).toBeUndefined();
-  const project = projectStore(f.peer, f.clock, "claude");
-  const generation = () => project.edit(s => s.leads?.claude?.generation);
-  const original = generation();
-  expect(original).toBeString();
-  automatic(true, "codex");
-  expect(await a.start()).toBeDefined();
-  expect(generation()).toBe(original);
-  automatic(false, "claude");
-  expect(generation()).toBeUndefined();
-  expect(await a.use("roster")).toBeDefined();
-  automatic(true, "claude");
-  const next = generation();
-  expect(next).not.toBe(original);
-  const pending = a.prepare("roster");
-  await pending.approve();
-  automatic(false, "codex");
-  expect(await pending.invoke()).toBeUndefined();
-  expect(generation()).toBe(next);
-  expect(await client(f).start()).toBeUndefined();
-  expect(automatic(undefined, "claude")).toBe(true);
-});
-
-test("closing a busy stream discards its pending approval before another connection can replay it", async () => {
-  const f = fixture(), a = client(f);
-  automatic(true, "codex");
-  await a.start();
-  const prepared = a.prepare("describe", { description: "cancelled" });
-  await prepared.approve();
-  const guard = f.file + ".takeover", controller = new AbortController();
-  writeFileSync(guard, String(process.pid));
-  const pending = prepared.invoke(undefined, undefined, controller.signal);
-  try { controller.abort(); await Bun.sleep(50); }
-  finally { unlinkSync(guard); }
-  expect(await pending).toBeUndefined();
-  const replacement = codexSession(f.peer, { clock: f.clock, env: {} });
-  expect(await replacement.invoke("describe", { description: "cancelled" }, prepared.metadata)).toBeUndefined();
-  expect(readFileSync(f.file, "utf8")).not.toContain("cancelled");
 });

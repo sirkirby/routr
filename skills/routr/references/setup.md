@@ -180,6 +180,8 @@ Run doctor again, then one real call, and show the user the result:
 ## Local teams
 
 Any supported session can use `routr team`, `routr inbox` and `routr message` in its Git project.
+Local MCP tools use the same address without waiting for hooks. Claude Code joins on connection.
+In Codex, run `routr team` once in the session's shell in this project if the session has yet to join.
 Tell the person that routr can type a notice into an idle lead's terminal. For a working Claude Code or
 Codex lead, the Stop hook can continue a turn once for new mail. Neither notice includes mail text.
 Use `routr launch --isolated` to keep a worker out of team mail.
@@ -208,8 +210,8 @@ Use the default home without `ROUTR_HOME` or `--config`. Registration needs a si
   in Codex: say so if it matters and ask for nothing. For `unknown`, say routr cannot tell and have
   them check `/hooks` once the hooks are in place. Follow a retry step if the check failed.
   The automatic update line reports the last update. Use today's hook trust line for current advice.
-- Both register a user MCP server named `routr` and separate SessionStart, UserPromptSubmit, PreToolUse,
-  SessionEnd and Stop groups. Only PreToolUse has the matcher `^mcp__routr__`. Never grant hook trust for the person.
+- Both register a user MCP server named `routr` and separate SessionStart, UserPromptSubmit,
+  SessionEnd and Stop groups. Never grant hook trust for the person.
 
 Before moving or removing the binary, preview with `routr uninstall --dry-run`. Uninstall removes verified
 entries, including preferences on the server, and local mail even without `--purge`. It works signed out.
@@ -217,5 +219,4 @@ If a harness command is missing, show the person the `manual` steps for any entr
 Keep unrelated entries intact.
 
 The `routr team claude-hook`, `routr team claude-mcp`, `routr team codex-hook` and `routr team codex-mcp`
-commands are for the harness. They do not install hooks. Leave the person's hooks and MCP settings in place. Never paste a hook event or a tool
-approval into a prompt to try to enable access.
+commands are for the harness. They do not install hooks. Leave the person's hooks and MCP settings in place. Never paste a hook event into a prompt.

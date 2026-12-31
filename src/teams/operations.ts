@@ -1,43 +1,44 @@
 // What a lead can do in its team, as one implementation: the request is checked, the member's right to it is
 // checked, and the operation runs over the store. Every entry point comes through here, so a rule about mail or
 // the roster is written once. How a caller proves who it is belongs to the entry point, not to this module.
+import { setTimeout as sleep } from "node:timers/promises";
+import { fields } from "../platform/fields.ts";
+import { waitForMember } from "./wait.ts";
 import { peerHistory, setPeers, audience, inbox, messageKey, receive, savedReply, sent, validBody, validKey } from "./mail.ts";
 import { defaultLease, describe, description, digest, exact, identifier, roster, type Member } from "./participants.ts";
 import { available, retireGone } from "./run.ts";
 import { sendMail } from "./wake.ts";
-import { TeamError, type Project, type State } from "./store.ts";
+import { retryBusy, TeamError, type Project, type State } from "./store.ts";
 
-// A server several sessions share answers one call at a time, and an approval lasts ten seconds: a wait held
-// there would spend the other sessions' approvals. `held` is the longest a wait may stay open: none there.
-export function operation(name: unknown, args: Record<string, unknown>, server = "routr", held = 5000) {
+// A shared server answers one call at a time, so it cannot hold a wait open.
+export function operation(name: unknown, args: Record<string, unknown>, held = 5000) {
   if (name === "wait") {
     const { roster_key, timeout_ms: timeout = 0 } = args;
     if (Object.keys(args).some(k => !["roster_key", "timeout_ms"].includes(k)) ||
       typeof timeout !== "number" || !Number.isSafeInteger(timeout) || timeout < 0 || timeout > held ||
       roster_key != null && !digest(roster_key)) return;
     const options = { roster_key, timeout };
-    return { server, name, text: JSON.stringify(options), options } as const;
+    return { name, options } as const;
   }
   if (name === "peers" && exact(args, ["left", "right", "allow"]) &&
     identifier(args.left) && identifier(args.right) && typeof args.allow === "boolean")
-    return { server, name, key: args.left, to: args.right, request: args.allow, text: null } as const;
+    return { name, key: args.left, to: args.right, request: args.allow } as const;
   if (name === "peer_history" && (exact(args, []) || exact(args, ["message_id"]) && identifier(args.message_id)))
-    return { server, name, key: identifier(args.message_id) ? args.message_id : undefined, text: null } as const;
+    return { name, key: identifier(args.message_id) ? args.message_id : undefined } as const;
   if ((name === "requests" || name === "roster" || name === "inbox") && exact(args, []))
-    return { server, name, text: null } as const;
+    return { name } as const;
   if (name === "describe" && exact(args, ["description"]) && description(args.description))
-    return { server, name, text: args.description } as const;
+    return { name, text: args.description } as const;
   if (name === "message" && exact(args, ["key", "to", "text", "request"]) && validKey(args.key) &&
     audience(args.to) && validBody(args.text) && typeof args.request === "boolean")
-    return { server, name, key: args.key, to: args.to, text: args.text, request: args.request } as const;
+    return { name, key: args.key, to: args.to, text: args.text, request: args.request } as const;
   if ((name === "read" || name === "ack" || name === "status" || name === "cancel") &&
     exact(args, ["message_id"]) && identifier(args.message_id))
-    return { server, name, key: args.message_id, text: null } as const;
+    return { name, key: args.message_id } as const;
   if (name === "reply" && exact(args, ["reply_to", "text"]) && identifier(args.reply_to) && validBody(args.text))
-    return { server, name, key: args.reply_to, text: args.text } as const;
+    return { name, key: args.reply_to, text: args.text } as const;
 }
 export type Operation = NonNullable<ReturnType<typeof operation>>;
-export const subject = (me: Member, call: Operation) => call.name === "message" || !("key" in call) || !call.key ? me.id : call.key;
 const questions = (s: State, me: Member) => inbox(s, me, "open").filter(m => m.request);
 // Every operation here is a lead's. A worker has commands of its own (worker-mail).
 export function eligible(s: State, me: Member, call: Operation) {
@@ -95,4 +96,20 @@ export function perform(project: Project, s: State, me: Member, now: number, cal
       return sendMail(project, s, me, now, { key: messageKey(now), reply_to: call.key, text: call.text }, recipient, delivery);
     }
   }
+}
+
+// Resolve the caller and perform the operation in the same guarded edit.
+// A wait releases the guard between polls and checks the connection again each time.
+export async function invokeTool(project: Project, member: (s: State, now: number) => Member | undefined,
+  live: () => Promise<boolean>, name: unknown, input: unknown, signal?: AbortSignal, shared = false) {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return;
+  const call = operation(name, fields(input), shared ? 0 : undefined);
+  if (!call) return;
+  if (call.name === "wait")
+    return waitForMember(project, member, { ...call.options, pause: ms => sleep(ms, undefined, { signal }) }, defaultLease, live);
+  const result = await retryBusy(() => project.edit((s, now) => {
+    const me = member(s, now);
+    if (me && eligible(s, me, call)) return perform(project, s, me, now, call);
+  }), "mail", live, signal);
+  return typeof result === "function" ? result() : result;
 }

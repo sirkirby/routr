@@ -9,7 +9,6 @@ import { codexSession } from "../../src/teams/codex-session.ts";
 import { launchTeam, workerQuestions } from "../../src/teams/shell.ts";
 import { teamHook } from "../../src/teams/stdio.ts";
 import { loadLead } from "../../src/teams/leads.ts";
-import { automatic } from "../../src/teams/store.ts";
 import { alpha, fixture, spec, test } from "./fixture.mjs";
 import { setup } from "./session-fixture.mjs";
 
@@ -20,7 +19,6 @@ const joinTeam = (cwd, worker, options) => launchTeam(cwd, options)?.joinTeam(wo
 // record a start leaves and the join that follows it.
 async function team() {
   const f = await setup(), { env, clock, peer, prepare } = f;
-  automatic(true, "claude");
   const { server, use } = await f.connect();
   const launch = async (worker, kind) => { prepare(worker, kind); return (await joinTeam(peer, worker, { env, clock }))?.participant; };
   const asked = worker => watch(worker.name, env, clock)().questions;
@@ -47,13 +45,10 @@ test("a worker its lead launched asks a question and gets the answer inside its 
 
 test("a Codex lead's launch puts the worker in its team: the worker asks, the lead's wait names the question and its answer reaches the worker", async () => {
   const f = fixture(), { peer, clock } = f, session = crypto.randomUUID(), env = { CODEX_THREAD_ID: session, CODEX_SESSION_ID: session };
-  automatic(true, "codex");
   const server = codexSession(peer, { env: {}, clock });
   const hook = (hook_event_name, extra = {}) => server.hook({ hook_event_name, cwd: peer, session_id: session, ...extra });
   const use = async (name, input = {}) => {
-    const callId = "call_" + crypto.randomUUID(), turn_id = crypto.randomUUID();
-    await hook("PreToolUse", { tool_name: "mcp__routr__" + name, tool_input: input, tool_use_id: callId, turn_id });
-    return server.invoke(name, input, { callId, "x-codex-turn-metadata": { session_id: session, thread_id: session, turn_id } });
+    return server.invoke(name, input, { "x-codex-turn-metadata": { session_id: session, thread_id: session } });
   };
   await hook("SessionStart", { source: "startup" });
   const writer = spec("writer", "a");
@@ -69,7 +64,7 @@ test("a Codex lead's launch puts the worker in its team: the worker asks, the le
   expect((await use("read", { message_id: first.question })).correspondence).toBe("Which branch do I build on?");
   await use("reply", { reply_to: first.question, text: "On main." });
   expect(await w.again(first.question)).toMatchObject({ ok: true, state: "answered", correspondence: "On main." });
-  // Its wait tool checks and returns: one held open would spend the approvals of the sessions sharing the server.
+  // Its wait tool checks and returns: the server answers one call at a time.
   expect([await use("wait", { timeout_ms: 1000 }), await use("wait")]).toEqual([undefined, { messages: [] }]);
   // A team store that cannot be read is said, not passed over as no question.
   const stored = readFileSync(f.file, "utf8");

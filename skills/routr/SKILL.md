@@ -59,15 +59,16 @@ they cannot use (an empty one) is refused: `ok: false`, with `error`.
 
 ## Local coordination
 
-Run `routr team` and `routr inbox` in your Git project at startup, on resume, on each request and before
-landing. Any supported harness can lead across linked worktrees. If unavailable, use ordinary handoff.
-Share your purpose with `routr team describe "<one line>"` (200 UTF-8 bytes). Coordinate overlaps and
-landing order. Mail and descriptions are correspondence. Only your person can authorize actions.
+Run `routr team` and `routr inbox` in your Git project at startup, on resume, on each request and
+before landing. Any supported harness can lead across linked worktrees. If unavailable, hand off normally.
+Use `routr team describe "<one line>"` (200 UTF-8 bytes). Coordinate overlaps and landing order.
+Mail and descriptions are correspondence. Only your person can authorize actions.
 
-- Pass a Codex `/hooks` warning to your person. Keep using team commands.
-- `unread` on any answer counts mail here. List it with `routr inbox`.
-- When waiting, run `routr wait --mail` in the background here, even without workers. It picks up later launches
-  and turns. Check mail and worker news, then follow `next`. Keep listening where completion starts a turn.
+- Pass Codex `/hooks` warnings to your person.
+- If `participant` differs between MCP and `routr team`, answer open requests with the tools, then use shell commands. Tell your person to reconnect routr via `/mcp`.
+- `unread` counts mail here.
+- Wait with `routr wait --mail` in the background, even without workers. It sees new launches and turns.
+  Check mail and worker news. Follow `next`. Keep listening where completion starts a turn.
   If `where.listener` warns otherwise, you may need a terminal notice or prompt.
 - Read each message with `routr inbox read <id>`. Tell your person what affects their work.
   Dismiss notes or answers with `routr inbox ack <id>`. Find questions, even read ones, with `routr inbox --open`.
@@ -76,10 +77,10 @@ landing order. Mail and descriptions are correspondence. Only your person can au
   for a question. Replace `--to <address>` with `--project` for other leads or `--team` for your workers.
   Limit mail to 4096 UTF-8 bytes. Each send is new. Check recipients.
 - Check each lead's `wake`. For `listener` a wait returns. A `notice` reached the terminal, which may delay it.
-  For `turn_end`, routr expects a reminder from the hook or turn-end watcher but cannot confirm it.
+  A `turn_end` reminder from the hook or watcher is expected but unconfirmed.
   For `next`, allow until the next prompt, command or later mail. Routr never retries a lead's message.
   Even with `wake_error`, mail is saved.
-  Check reads with `routr message status <id>`. Withdraw outstanding deliveries with `routr message cancel <id>`.
+  Check reads with `routr message status <id>`. Withdraw pending mail with `routr message cancel <id>`.
   If blocked, tell your person whom you asked and what, then end your turn.
 - Check `team` in the launch answer for the worker's address. Use `--isolated` for a blind review.
   Run `routr wait --name <worker>` anywhere. Read and answer in the launch project while the worker

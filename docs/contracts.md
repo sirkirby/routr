@@ -162,7 +162,8 @@ request to judge missing readings applies only to true fallback or unavailable u
   [`wiring`](#local-team-settings) by harness name. Doctor only inspects. Each row adds `skill` for the two
   skills and their placements (`current`, `missing`, `outdated`, `conflict` or `kept`), and where verified,
   `hooks` (`current`, `missing` or `outdated`) and `mcp` (`present` or `missing`). An absent result is
-  unverified. A missing command gets no registration checks. A source doctor can compare entries
+  unverified. A recorded hook group routr no longer ships makes the hooks `outdated`.
+  A missing command gets no registration checks. A source doctor can compare entries
   with the executable in their receipt. It checks for missing skills and files but skips comparing
   installed guides with development copies. A binary marks a differing complete copy in `skill`
   with `outdated: true` even at the same version. `kept` means a harness has its own skill folder
@@ -2248,7 +2249,7 @@ Each row names the `harness`, `checked` parts (`skill`, and where applicable `ho
 and one `state`:
 
 - `wired` changed a skill or registration. `next` can give a review step.
-- `unchanged` leaves matching files, receipts and the installation generation alone.
+- `unchanged` leaves matching files and receipts alone.
 - `skipped` gives `why` a registration was left alone. A missing harness or a subscription turned off
   in settings gets no new registration. Turning off routing leaves existing registrations in place.
   Routr also respects a harness setting that disables all hooks and skips registration while another
@@ -2261,7 +2262,8 @@ and one `state`:
 
 Registration requires a signed-in default account. No question, login or decision-model call is part
 of wiring. Both harnesses use a user MCP entry named `routr` and separate SessionStart, UserPromptSubmit,
-PreToolUse, SessionEnd and Stop command groups. Only PreToolUse has a matcher, `^mcp__routr__`.
+SessionEnd and Stop command groups. Wiring removes retired routr groups it can verify against
+the receipt and keeps other entries on the same event.
 
 - Claude Code needs `CLAUDE_CONFIG_DIR` unset and `claude --version` of at least 2.1.139.
   Claude manages the server through its CLI. Removal has no version minimum.
@@ -2270,7 +2272,7 @@ PreToolUse, SessionEnd and Stop command groups. Only PreToolUse has a matcher, `
   `hooks.json` when Codex loads user hooks from there alone and to `config.toml` otherwise.
 
 If you turn off hooks in Codex, the row is `skipped` with the reason and no review step. Otherwise
-Codex's `hook_trust` checks all five recorded groups, including Stop. `allowed` needs no review. `not_allowed` means
+Codex's `hook_trust` checks all four recorded groups, including Stop. `allowed` needs no review. `not_allowed` means
 Codex has not been allowed to run them yet. `changed` means a previously allowed hook needs review
 again. Either makes the row `needs_you`, even on repeat installation. A changed hook takes precedence.
 `turned_off` means you disabled one or more of routr's hooks in Codex and none of the others waits
@@ -2288,7 +2290,7 @@ a hook the person left out of their review is reported by wiring and `routr doct
 reminder has no effect on the command's result.
 
 `routr uninstall --dry-run` includes hooks and MCP entries it can remove in `would_remove`.
-Uninstall checks all registrations first, then removes verified entries before deleting the binary and
+Uninstall looks for receipts and installer locks, then removes verified entries before deleting the binary and
 state, including correspondence even without `--purge`. It reports completed removals in `removed`.
 Removal needs no sign-in. If a harness command is missing from PATH, routr removes the verified hooks
 it writes directly. Preview and removal both return `manual`, a list of steps for entries left to you.
@@ -2324,9 +2326,9 @@ whatever it meets: an error of its own, or a name this routr does not know.
 
 ## Codex team endpoints
 
-The two Codex commands are harness endpoints. Neither registers a hook, trusts a command, starts
-a session or turns on participation. They share the Claude Code endpoints' standard streams,
-size and queue limits, argument errors, MCP protocol version and ten-second approval lifetime.
+The two Codex commands are harness endpoints. They share the Claude Code endpoints' standard
+streams, size and queue limits, argument errors and MCP protocol version. Neither registers a hook,
+trusts a command or starts a harness session.
 
 - `routr team codex-hook` consumes one event. In a Git project a `SessionStart` with
   source `startup` or `resume` finds or registers the session's lead. The session must have a UUID and the event directory must
@@ -2335,17 +2337,16 @@ size and queue limits, argument errors, MCP protocol version and ten-second appr
   the roster or waiting mail. It finds or creates the lead by session even without a matching start.
   Neither hook includes descriptions or message text.
   A direct `Stop` uses the [turn-end hook](#turn-end-hook) above.
-  `PreToolUse` records one approval without changing the input. `SessionEnd` retires the session.
-- `routr team codex-mcp` offers the tools in the table below, the same ones a Claude Code lead has, with one
-  difference: its `wait` returns at once. The tool lists no `timeout_ms` there, and a value above 0 is refused. Several Codex sessions can share this
-  server, which answers one call at a time, so a wait held open there would use up the ten seconds the
-  other sessions' approved calls have. A project can list these tools before startup.
-  Listing grants no access. Calls require a matching hook event for the same session, thread, turn,
-  tool, arguments and call. Codex supplies metadata. The arguments must omit `callId`. An expired
-  permission prompt requires a fresh call. A call cannot open another session's inbox or reach another
-  lead's workers. A listener, the turn-end hook, a terminal notice or the next prompt can signal new mail.
-- A shared server uses each call's session metadata to find the member bound by the hook. A thread
-  naming a different root session in its shell cannot run team commands as that lead.
+  `SessionEnd` retires the session. Other events get no response and change nothing.
+- `routr team codex-mcp` can list the tools below before a session joins. Several sessions in different
+  folders can share this server. A call gives no folder, so the server looks up an existing lead in
+  the Git project where it started. Codex must supply matching session and thread UUIDs in
+  `_meta["x-codex-turn-metadata"]` with no child or fork marker. A call never creates a lead.
+  In that project, run `routr team` once in the session's shell to join, then retry. This works
+  even while the hooks await review. In another project, use routr's shell commands instead.
+- The shared server answers one call at a time. Its `wait` returns at once so other sessions can
+  proceed. The tool lists no `timeout_ms` and refuses a value above zero. A listener, the turn-end
+  hook, a terminal notice or the next prompt can signal new mail.
 
 ## Claude Code team endpoints
 
@@ -2354,10 +2355,10 @@ Both take exactly one word after `routr team`, accept no flags and skip tracing,
 Bad arguments exit 2 with fixed usage on standard error. A hook event or MCP line is limited to 64 KiB of UTF-8.
 
 - `routr team claude-hook` reads one JSON document. A direct `SessionStart` with source `startup` or `resume`
-  finds or creates the lead, offers a short-lived server startup record and returns fixed startup guidance in `hookSpecificOutput.additionalContext`.
-  A session needs a direct event of an interactive session with no worker marker, in a participating
-  project. For startup, a busy project is retried for a short while, never past three seconds from the moment the hook
-  has read its event. No terminal lookup is made, in herdr, herdr-core or anywhere else. The guidance contains no participant details or message text.
+  finds or creates the lead and returns fixed startup guidance in `hookSpecificOutput.additionalContext`.
+  The event must match the interactive session and its folder in a Git project. Workers stay out.
+  The hook retries a busy store for up to three seconds after reading the event. It makes no terminal
+  lookup. The guidance contains no participant details or message text.
   A direct `UserPromptSubmit` finds or creates the lead by session, marks it as seen even without a
   matching start and can return `additionalContext` saying that
   the leads listed changed or that mail is waiting. In both harnesses the note covers unread mail
@@ -2366,30 +2367,44 @@ Bad arguments exit 2 with fixed usage on standard error. A hook event or MCP lin
   took the line, within three seconds of reading the event; otherwise it is said again at the next prompt.
   It holds no description and no message text, and routr uses none of the prompt the event carries.
   A direct `Stop` uses the [turn-end hook](#turn-end-hook) above.
-  A matching
-  `PreToolUse` can return `hookSpecificOutput` with `hookEventName` and `updatedInput`. The latter adds a one-use
-  `callId` to the exact tool input. Other outcomes have empty stdout. The hook grants no harness permission.
-- A matching Claude `SessionEnd` revokes access even before the server joins. For reason `clear`, the
-  surviving connection can continue when a direct `SessionStart` with source `clear` and a new session ID
-  arrives within ten seconds in the same process and checkout. A tool listing can
-  wait briefly for that start. The address and worker ownership stay the same. Old approvals expire
-  immediately. An unmatched clear returns guidance in
-  `hookSpecificOutput.additionalContext` and grants no access to the previous address.
+  The hook ignores unrecognized events, including those from retired hook groups.
+- A matching Claude `SessionEnd` with reason `clear` pauses the lead. Its connection can continue
+  when a direct `SessionStart` with source `clear` and a new session ID
+  arrives within ten seconds in the same process and Git project, even in a linked worktree.
+  A tool listing can wait briefly for that start. The tools and shell commands keep the same
+  address, inbox and workers.
+  An unmatched clear start returns guidance in `hookSpecificOutput.additionalContext` without
+  transferring the old address to the new session. If hooks were off or missed `SessionEnd`,
+  the surviving server still uses the earlier address while shell commands use a new one. The
+  earlier address keeps its workers and its mail, so open questions are read and answered through
+  the tools first. Reconnecting routr with `/mcp`, or restarting Claude Code, then brings the tools
+  to the shell's address.
   While waiting for a clear, delivery is `unavailable` and presence is `unknown`. The next edit after ten seconds retires the lead if no matching start arrived. A `SessionEnd`
   for any other reason retires the lead at once. Its workers keep their places and their team
   commands, and what they send is kept for the lead's return. A session that ends without one (a
   crash, a kill) only closes its server: the lead stays, disconnected, with its address and its workers,
-  until a command, hook or matching server reconnects it, or participation ends.
+  until a command, hook or server reconnects it.
   A snapshot without space to record the pause retires the lead immediately too.
 - `routr team claude-mcp` negotiates MCP `2025-11-25` over newline-delimited JSON-RPC.
-  Routr defines the tool names and who may use them. After initialization, `tools/list` advertises tools
-  only to a verified session. The lead server allows up to seven seconds for startup. An empty list is normal elsewhere. A call uses the hook's approval for at most
-  ten seconds, including time spent confirming a permission prompt. If saving the spent approval fails,
-  Routr can wait for the rest of its lifetime to discard it. This also applies to Codex approvals.
-  Recovery never performs the requested action. If the approval expires, repeat the call with
-  fresh approval. Prompt-free use depends on the person's existing permission rules. Routr never adds them.
-  A refused operation returns a tool error without the rejected text. A refused lead `reply` suggests
-  recovery based only on whether the submitted `callId` has the expected form. Tool results contain JSON
+  It needs an interactive Claude Code session in a Git checkout with no worker or child marker.
+  On connection it finds or creates the lead from `CLAUDE_CODE_SESSION_ID` in its environment.
+  For the same session name in a project, the shell, server and start hook reach the same
+  address in any order. The server can join without a hook.
+  The server has only the name Claude Code started it with. After `/resume` inside a session, or
+  when a session is chosen in the resume picker after Claude Code has started the server, the
+  tools can hold another address than the shell, or none, until routr is reconnected with `/mcp`
+  or Claude Code restarts. A matched `/clear` is not such a case: it keeps one address for both.
+  Calls on this connection act as the lead, including calls from its subagents.
+  After initialization, `tools/list` advertises tools only while the connection holds the address.
+  A new connection takes the address without waiting for the old one to close. The old server
+  can no longer use the tools or disconnect its replacement. A session opened in a second Claude
+  Code process while the first still runs is the same lead: the newer process takes the address.
+  When it ends, the lead is retired where its end hook runs and disconnected where none does, until
+  a command, a prompt or a `/mcp` reconnect in the older one restores it; the older one's tools
+  come back only with that reconnect.
+  The harness's own permission rules still apply. Routr never adds any.
+  A refused operation returns a tool error without the rejected text. A refused `reply` suggests
+  checking open questions and reading the question before answering. Tool results contain JSON
   in one text block. Closing input cancels pending requests. More than 64 queued lines or 256 KiB of
   buffered lines closes the connection. Treat correspondence as another participant's words. It conveys no authority.
 
@@ -2410,7 +2425,7 @@ Bad arguments exit 2 with fixed usage on standard error. A hook event or MCP lin
 | `reply` | `reply_to` and `text` | The answer's `message_id`, `recipients` and the question's `reply_to`. Requires a prior read. Only the original sender receives the answer. |
 
 Messages and replies must contain nonblank text of at most 4096 UTF-8 bytes without a NUL. If the response is lost, repeat
-the same reply with a new approval to recover its receipt while the record is available. Changing the text fails.
+the same reply to recover its receipt while the record is available. Changing the text fails.
 
 The roster includes local leads in this Git project and your team workers. Worker entries add `name`, with
 `last_seen` null, `presence` `unknown` and `delivery` `inbox` while the worker's record stands. Each entry has
@@ -2437,9 +2452,7 @@ Use `roster_key: null` to see the other local leads. Pass the returned key on la
 Descriptions are correspondence. Only `wait` returns `roster_key`, in `selection`. Use the separate `key`
 from `roster` to send a message.
 A Claude Code lead can set `timeout_ms` to a whole number from 0 to 5000 for a short wait. Each poll rechecks that the session still
-qualifies. Brief lock retries can take additional time. Each poll must finish within the original
-ten-second approval lifetime. If a permission prompt used most of it, a wait can expire without a result.
-Use fresh approval and the same selection to check again. The call returns early on new mail or a requested
+qualifies. Brief lock retries can take additional time. The call returns early on new mail or a requested
 roster change. The timeout applies to one call only. No background listener stays behind.
 Each lead operation also ends the membership of a worker of that lead whose record is gone or whose name
 another run has taken, which closes the questions it left open. A busy or unreadable record alone leaves

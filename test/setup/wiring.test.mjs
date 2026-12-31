@@ -13,7 +13,7 @@ const snapshot = root => readdirSync(root, { recursive: true }).sort().map(name 
   const path = join(root, name), st = lstatSync(path);
   return [name, st.mtimeMs, st.ino, st.isFile() && !name.endsWith(".exe") ? read(path) : null];
 });
-const events = ["SessionStart", "UserPromptSubmit", "PreToolUse", "SessionEnd", "Stop"];
+const events = ["SessionStart", "UserPromptSubmit", "SessionEnd", "Stop"];
 function fixture(title, body) {
   test(title, async () => {
     const root = scratch("wiring"), binary = join(root, "bin space", process.platform === "win32" ? "routr.exe" : "routr");
@@ -78,7 +78,7 @@ function fixture(title, body) {
   }, process.platform === "win32" ? 60000 : 20000);
 }
 
-fixture("install both, leave receipts, hooks, generations and skills byte-identical on repeat, then uninstall by receipt", async f => {
+fixture("install both, leave receipts, hooks and skills byte-identical on repeat, then uninstall by receipt", async f => {
   const { root, teams, run, remove, binary, claude, registry, codex, personal } = f;
   const marker = join(teams, "claude-manual");
   writeFileSync(marker, "", { mode: 0o600 });
@@ -98,10 +98,9 @@ fixture("install both, leave receipts, hooks, generations and skills byte-identi
   expect(json(codex).mcp_servers.routr).toEqual({ command: binary, args: ["team", "codex-mcp"], env_vars: ["ROUTR_WORKER"] });
   expect(Object.keys(json(claude).hooks)).toEqual(events);
   for (const name of events) {
-    const matcher = name === "PreToolUse" ? { matcher: "^mcp__routr__" } : {};
     expect(json(claude).hooks[name]).toEqual([...(name === "SessionStart" ? [{ hooks: [] }] : []),
-      { ...matcher, hooks: [{ type: "command", command: binary, args: ["team", "claude-hook"], timeout: 5 }] }]);
-    expect(json(codex).hooks[name]).toEqual([{ ...matcher, hooks: [{ type: "command", command, timeout: name === "SessionEnd" ? 3 : 5 }] }]);
+      { hooks: [{ type: "command", command: binary, args: ["team", "claude-hook"], timeout: 5 }] }]);
+    expect(json(codex).hooks[name]).toEqual([{ hooks: [{ type: "command", command, timeout: name === "SessionEnd" ? 3 : 5 }] }]);
   }
   const before = snapshot(root);
   const again = await run();
@@ -117,48 +116,52 @@ fixture("install both, leave receipts, hooks, generations and skills byte-identi
   expect(existsSync(teams)).toBe(false);
 });
 
-fixture("resume verified writes, grow and shrink the recorded groups in place", async ({ run, teams, claude, codex, binary, remove, personal }) => {
+fixture("wiring retires only routr's old group, resumes an interrupted write and removes by an older receipt", async ({ run, teams, claude, codex, binary, remove, personal }) => {
   await run();
   const files = [[join(teams, "claude-install.json"), claude], [join(teams, "codex-install.json"), codex]];
-  // Upgrade the original implicit four, retire a recorded group, then resume an interrupted write.
-  for (const step of ["grow", "shrink", "resume"]) {
+  const other = { hooks: [{ type: "command", command: "personal" }] };
+  // The first receipts implied the groups through SessionEnd. Later receipts listed all five.
+  function earlier(implicit) {
     for (const [proof, file] of files) {
       const record = json(proof), plan = record.plan ?? record, doc = json(file);
-      if (step === "grow") {
+      const names = ["SessionStart", "UserPromptSubmit", "PreToolUse", "SessionEnd"];
+      if (implicit) {
         delete plan.managed;
-        if (record.plan) plan.events = plan.events.filter(name => name !== "Stop");
         delete doc.hooks.Stop;
-      } else if (step === "shrink") {
-        plan.managed.push("PostToolUse");
-        if (record.plan) plan.events.push("PostToolUse");
-        doc.hooks.PostToolUse = [doc.hooks.UserPromptSubmit[0]];
-      } else {
-        record.stage = "writing";
-        delete doc.hooks.UserPromptSubmit;
-      }
+      } else plan.managed = [...names, "Stop"];
+      if (record.plan) plan.events = (plan.managed ?? names).slice(1);
+      doc.hooks.PreToolUse = [{ matcher: "^mcp__routr__", hooks: doc.hooks.UserPromptSubmit[0].hooks }, other];
       write(file, doc);
       write(proof, record);
     }
-    if (step === "grow") {
-      const found = { installed: true, signed_in: true };
-      const report = await wire({ subscriptions: {} }, { args: [], binary, diagnose: true, found: { claude: found, codex: found } });
-      for (const row of report.wiring.slice(0, 2))
-        expect(row).toMatchObject({ hooks: "outdated", next: expect.stringContaining("routr doctor --fix") });
+  }
+  earlier(false);
+  const found = { installed: true, signed_in: true };
+  const report = await wire({ subscriptions: {} }, { args: [], binary, diagnose: true, found: { claude: found, codex: found } });
+  for (const row of report.wiring.slice(0, 2))
+    expect(row).toMatchObject({ hooks: "outdated", next: expect.stringContaining("routr doctor --fix") });
+  for (const step of ["upgrade", "resume"]) {
+    if (step === "resume") for (const [proof, file] of files) {
+      const record = json(proof), doc = json(file);
+      record.stage = "writing";
+      delete doc.hooks.UserPromptSubmit;
+      write(file, doc);
+      write(proof, record);
     }
     for (const row of (await run()).wiring.slice(0, 2)) expect(row.state).toBe("wired");
     for (const [proof, file] of files) {
       const after = json(proof), hooks = json(file).hooks;
       expect(after.stage).toBe("ready");
       expect((after.plan ?? after).managed).toEqual(events);
-      expect(hooks.PostToolUse).toBeUndefined();
-      expect(hooks.Stop).toHaveLength(1);
-      expect(hooks.UserPromptSubmit).toHaveLength(1);
-      expect(hooks.PreToolUse[0].matcher).toBe("^mcp__routr__");
+      for (const name of events) expect(hooks[name]).toHaveLength(file === claude && name === "SessionStart" ? 2 : 1);
+      expect(hooks.PreToolUse).toEqual([other]);
     }
   }
+  earlier(true);
   expect((await remove(false)).ok).toBe(true);
-  expect(json(claude)).toEqual(JSON.parse(personal));
-  expect(json(codex).hooks).toEqual({ SessionEnd: [] });
+  const original = JSON.parse(personal);
+  expect(json(claude)).toEqual({ ...original, hooks: { ...original.hooks, PreToolUse: [other] } });
+  expect(json(codex).hooks).toEqual({ SessionEnd: [], PreToolUse: [other] });
 });
 
 fixture("a signed-out or hung harness gets no hooks and cannot hold up another or fail the skill command", async ({ root, run, remove, claude, personal, codex }) => {
@@ -331,7 +334,7 @@ fixture("Codex leads see a reminder until a waiting hook runs or wiring clears i
   expect(snapshot(teams)).toEqual(pending);
   // The person's own choices end the reminder and ask for no review: all hooks off (either of Codex's keys) skips
   // the harness; one routr hook turned off is a trust value of its own and leaves the row's state to the rest.
-  for (const options of [{ disabled: "PreToolUse" }, { features: { hooks: false } }, { features: { codex_hooks: false } }]) {
+  for (const options of [{ disabled: "SessionEnd" }, { features: { hooks: false } }, { features: { codex_hooks: false } }]) {
     trust("trusted", options);
     const report = check();
     expect(report.text).not.toContain("/hooks");

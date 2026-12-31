@@ -95,7 +95,7 @@ export function unreadHere() {
 export function launchTeam(cwd: string, { env = process.env, clock = Date.now, ...clients }: Clients & { env?: NodeJS.ProcessEnv; clock?: () => number } = {}) {
   const origin = leadShell(env);
   if (typeof origin === "string") return;
-  const project = projectIfAny(cwd, clock, "project");
+  const project = projectIfAny(cwd, clock);
   if (!project) return;
   return {
     project: project.project,
@@ -137,7 +137,7 @@ function closeWait(s: State, origin: Origin, id: string, shown: Set<string>) {
 export async function listen(env: NodeJS.ProcessEnv, clock: () => number, place?: Place) {
   const origin = leadShell(env);
   if (typeof origin === "string") throw new TeamError(origin);
-  const project = projectIfAny(process.cwd(), clock, "project");
+  const project = projectIfAny(process.cwd(), clock);
   if (!project) throw new TeamError("no Git project here. Run this in your project's checkout");
   const claim = processClaim(), id = newId();
   const first = await retryBusy(() => project.edit((s, now) => {
