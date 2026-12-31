@@ -2377,8 +2377,8 @@ Bad arguments exit 2 with fixed usage on standard error. A hook event or MCP lin
   the hook uses its own folder. The server that gets the call takes the mark, once; one never taken (a call
   the person refused) is removed when a later mark is written, once it is an hour old. The hook reads nothing
   of the team and prints nothing, so it takes no part in the harness's permission decision.
-  A direct `SessionStart` with source `fork` (Claude Code's `/branch`, a new session name in the same process)
-  is handled as one with source `resume`.
+  A direct `SessionStart` with source `fork` (a session branched under a new name, as `/branch` does inside
+  a process) is handled as one with source `resume`.
   The hook ignores unrecognized events, including those from retired hook groups.
 - A matching Claude `SessionEnd` with reason `clear` pauses the lead. Its connection can continue
   when a direct `SessionStart` with source `clear` and a new session ID
@@ -2433,7 +2433,8 @@ Bad arguments exit 2 with fixed usage on standard error. A hook event or MCP lin
   disconnected one.
   The harness's own permission rules still apply. Routr never adds any.
   A refused operation returns a tool error without the rejected text. It says that, if it repeats, the
-  shell commands have the session's address and the person can reconnect routr with `/mcp`. A refused `reply` suggests
+  shell commands in the project where the session started have the session's address and the person can
+  reconnect routr with `/mcp`. A refused `reply` suggests
   checking open questions and reading the question before answering. Tool results contain JSON
   in one text block. Closing input cancels pending requests. More than 64 queued lines or 256 KiB of
   buffered lines closes the connection. Treat correspondence as another participant's words. It conveys no authority.

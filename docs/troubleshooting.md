@@ -127,9 +127,11 @@ Run `routr usage kiro` to read it now; if it cannot be read, pass `--headroom ki
 
 ## Team tools answer "Local request unavailable"
 
-routr's team tools in Claude Code or Codex refused a call because they could not show it came from the session
-that holds their address. The shell commands still work and have the session's address: `routr team`,
-`routr inbox`, `routr message`. One refusal after a resume or a reconnect can pass on the next call. If it
+routr's team tools in Claude Code or Codex refused a call. Either the call named a message that is not open
+for this lead (a wrong or closed message ID: list the inbox and use an ID from it), or the tools could not show
+the call came from the session that holds their address. For the second, the shell commands still work and
+have the session's address when run in the project where the session started: `routr team`, `routr inbox`,
+`routr message`. One refusal after a resume or a reconnect can pass on the next call. If it
 repeats, reconnect routr with `/mcp` in Claude Code (in Codex, run `routr team` once in the session's shell in
 the project where it started), or restart the session. `routr doctor` says whether routr's hooks and local MCP
 entry are in place; with hooks missing, Claude Code's tools do not follow a resumed session.

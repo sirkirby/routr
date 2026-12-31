@@ -1513,6 +1513,11 @@ one run.
   does, the tool gave a new address, the old one was ended, and after a `/clear` the tool gave that same
   address.
 
+- **A subagent running across `/branch`.** A background subagent started before `/branch` and still running
+  after it: its later hook events, their environment and its shell's `CLAUDE_CODE_SESSION_ID` had the new
+  session's name, and its `roster` call gave the new session's address. Not run with `/resume` to another
+  session.
+
 The resume, two-process and picker flows were run with the first commit of the change and again with its
 rewrite, with the same results; the folder and `/branch` flows with the rewrite and its fixes. Not run: these
 flows on Linux or Windows, a tool call the person refuses at Claude Code's permission prompt, a `/clear` whose
