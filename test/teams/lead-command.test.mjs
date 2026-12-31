@@ -316,9 +316,9 @@ test("the turn-end watcher rechecks the pane and mail after each wait, even on t
   const other = { cwd, clock, env: { KIRO_SESSION_ID: "sender" }, herdr: sim.run, startWatcher: args => { starts.push(args); return process.pid; } };
   const worker = spec("writer", "a");
   start({ harness: "claude", session }, worker);
-  for (const event of ["read", "list", "replaced", "idle", "quiet", "outage", "expired", "late hook"]) {
+  for (const event of ["read", "list", "replaced", "idle", "quiet", "outage", "expired", "uncertain", "late hook"]) {
     sim.set("working");
-    if (event === "late hook") await leadCommand("team", [], here); // back on the roster after a day away
+    if (event === "uncertain") await leadCommand("team", [], here); // back on the roster after a day away
     const sent = event === "read" ? await askCommand(["--question-file", task, "--timeout", "0"], { ...other, env: shell(worker).env })
       : await leadCommand("message", ["--to", to, "--task-file", task], other);
     expect(sent.wake ?? sent.recipients[0].wake).toBe("turn_end");
@@ -335,6 +335,7 @@ test("the turn-end watcher rechecks the pane and mail after each wait, even on t
     };
     sim.onPrompt = () => {
       prompts.push([sim.agent().agent_status, clock() - began]);
+      if (event === "uncertain") return herdrError("timeout"); // the line may have been typed: never again
       if (event === "idle" && !refused) {
         refused = true;
         sim.set("working");
@@ -372,6 +373,7 @@ test("the turn-end watcher rechecks the pane and mail after each wait, even on t
       expect(blocked).toBe(true);
       expect(prompts.map(([status]) => status)).toEqual(["idle", "idle"]);
     } else if (event === "quiet") expect(prompts).toEqual([["idle", 90_000]]);
+    else if (event === "uncertain") expect(prompts).toHaveLength(1);
     else expect(prompts).toEqual([]);
     for (const call of calls) expect(call).toEqual(["agent", "prompt", pane.pane_id, notice]);
   }

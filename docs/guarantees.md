@@ -1195,8 +1195,8 @@ at it, so a line submitted there could answer one. A Kiro lead is woken by its l
 Where routr may type a notice, it can also start a **turn-end watcher** for a working lead whose
 session has not run the turn-end hook. A hook reports the end of its own turn. The watcher can
 only go by the terminal host's status, so routr uses it where there is no hook to rely on.
-This detached copy of routr runs from the person's home folder, so it holds open neither a
-sender's worktree nor routr's own folders.
+This detached copy of routr runs from the home folder, or the folder `ROUTR_HOME` names, so it
+holds open neither a sender's worktree nor routr's own folders.
 It uses the sender's terminal host and the private team store. The sender does not wait for it.
 The arguments are the project digest and lead and watcher IDs. The watcher prints and logs
 nothing, starts no harness, makes no network call and writes nothing to the ledger,
