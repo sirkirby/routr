@@ -126,7 +126,7 @@ test("a line with no routr command gets one line on stderr that names the versio
     [["unknown-mode"], unknown], [["investigate"], unknown], [["Fix the login in src/auth"], unknown], [["constructor", "--help"], unknown],
     [[], `routr ${ROUTR_VERSION} was given no command. Run routr --help for its commands.\n`],
     [["--config", "x.json", "launch"], "routr: that is not how launch is run. Run routr launch --help for its usage.\n"],
-    [["--config", "x.json", "help", "launch"], "routr: help comes first in a line. Run routr --help, or routr help <command>.\n"],
+    ...[["help", "launch"], ["--help"]].map(asked => [["--config", "x.json", ...asked], "routr: help comes first in a line. Run routr --help, or routr help <command>.\n"]),
   ]) {
     const res = Bun.spawnSync(["bun", SCRIPT, ...args]);
     expect([args, res.exitCode, res.stdout.toString(), res.stderr.toString()]).toEqual([args, 2, "", line]);

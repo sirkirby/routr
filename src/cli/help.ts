@@ -33,7 +33,7 @@ export function formatCommandSynopsis(cmd: Help) {
 // that is one of routr's own is named: a command given in a place or form it does not run in, and help after a flag.
 export function formatUnknownCommand(word: unknown, version: string) {
   if (typeof word === "string" && Object.hasOwn(COMMANDS, word)) return `routr: that is not how ${word} is run. Run routr ${word} --help for its usage.`;
-  if (word === "help") return "routr: help comes first in a line. Run routr --help, or routr help <command>.";
+  if (word === "help" || word === "--help" || word === "-h") return "routr: help comes first in a line. Run routr --help, or routr help <command>.";
   return `routr ${version} ${word == null ? "was given no command" : "has no command by that name"}. Run routr --help for its commands.`;
 }
 
