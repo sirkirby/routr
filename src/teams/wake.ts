@@ -17,9 +17,12 @@ export type Wake = { wake: "listener" | "notice" | "next"; wake_error?: true };
 const next: Wake = { wake: "next" };
 const failed: Wake = { ...next, wake_error: true };
 
-// hc holds a draft for up to 60 s after the last key. Allow time after
-// that for the harness to show working, even if the receipt was lost.
-const recent = (m: Member, now: number) => m.notified !== undefined && now >= m.notified && now - m.notified < 90_000;
+// `notified` is the time until which no further notice is typed. hc holds a draft for up to 60 s after the last
+// key: 90 s allows for that and for the harness to show working, even if the receipt was lost. A line hc is still
+// holding when routr stops waiting is typed when the person sends or clears their draft, however long that takes:
+// ten minutes then, so a second line is not queued behind it. Reading mail ends either (mail.ts receive).
+const quiet = 90_000, heldQuiet = 600_000;
+const recent = (m: Member, now: number) => m.notified !== undefined && now < m.notified && m.notified - now <= heldQuiet;
 
 // Both lookups share the command's one-second budget. Require the group
 // leader itself in the foreground list, never an arbitrary child or shell.
@@ -71,7 +74,6 @@ export const sameOccupant = (a?: Place, b?: Place) => samePlace(a, b) && a?.pid 
   a?.created === b?.created && a?.terminal === b?.terminal;
 
 export function remember(members: Member[], me: Member, place?: Place) {
-  delete me.notified;
   if (!place) { delete me.place; return; }
   // A second session taking over this terminal displaces its old occupant.
   for (const other of members) if (other !== me && samePlace(other.place, place)) delete other.place;
@@ -111,12 +113,15 @@ export async function wake(project: Mailbox, id: string, lead: Member, run: stri
       const me = current(s);
       if (!me || !reachable(me) || recent(me, at) || !inbox(s, me, "unread", new Set([id])).length) return next;
       if (covered(me, at)) return { wake: "listener" } as const;
-      me.notified = at;
-      return at;
+      return me.notified = at + quiet;
     }));
     if (typeof claim !== "number") return claim;
     if (place.in === "terminal") {
       const sent = await sendToTerminal(place.id, notice, hc, "idle", budget);
+      if (sent.code === "held") await retryBusy(() => project.edit(s => {
+        const me = current(s);
+        if (me?.notified === claim) me.notified = claim - quiet + heldQuiet;
+      }));
       if (sent.code === "handed_to_harness" || sent.code === "held") return { wake: "notice" };
       if (sent.code !== "refused") return failed;
     } else {

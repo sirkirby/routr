@@ -1155,7 +1155,9 @@ Mail is saved before routr tries to wake a lead. A failed route never undoes del
 background completion starts a turn, a live listener or a wait covering the message suffices. A worker wait
 covers only questions from watched runs. Otherwise routr may submit exactly one line to the lead's idle
 terminal, `You have routr mail. Run routr inbox.` It contains no message, brief, description or other outside
-text. Routr never prompts a worker for mail. It never waits for a recipient to take a turn.
+text. Routr never prompts a worker for mail. It never waits for a recipient to take a turn. It types no line
+for a Kiro lead: neither herdr nor the app tells Kiro's questions from idle, so a line submitted there could
+answer one. A Kiro lead is woken by its listener.
 
 The lead's commands record its pane or terminal address and a socket digest when available.
 Routr skips a notice when the sender is on a different known socket of the same kind. A session
@@ -1178,10 +1180,12 @@ up to its own limit. Text left in the input box longer is submitted with the not
 with text left in a pane's input box is unknown.
 
 Concurrent senders claim one notice under the project guard. The claim lasts 90 seconds or until the
-lead runs a routr command in this project. A refusal confirming nothing was typed releases it early.
-An uncertain result keeps the claim. If `hc send` is still running after a second, routr leaves it
-running detached. A later refusal can go unseen. While a worker waits in `routr ask`, it checks again
-at each look until the lead reads the question. A lead's message has no such retry. The next prompt
+lead reads a message; listing mail or running another routr command does not end it. A refusal
+confirming nothing was typed releases it early. An uncertain result keeps the claim. If `hc send` is
+still running after a second, the app is holding the line for a person who is typing: routr leaves it
+running detached, and the claim then lasts ten minutes, so a second line is not queued behind it. A
+later refusal can go unseen. While a worker waits in `routr ask`, it tries again every ten seconds until
+the lead reads the question. A lead's message has no such retry. The next prompt
 hook where available and the unread count still apply.
 
 A listener (`routr wait --mail`) ends on unread mail or worker news. The harness decides whether a

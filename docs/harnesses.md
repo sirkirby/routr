@@ -1225,14 +1225,19 @@ turn when the loop ended and whether it answered. These were short trials with a
 | Codex 0.180.0 | In one run with `--no-daemon`, the background terminal ended without a new turn. A line typed with `hc send` in the same idle Herdr app tab started a turn. The lead read and answered the question. |
 | Grok Build 2.0.25 | The watcher ended, but stop hooks held the original turn open. A typed notice queued. Neither route was determined for an idle session. |
 
-Typing into other idle lead terminals was not measured. The `hc` 0.1.23 schema inspected offline
+Typing into other idle lead terminals was not measured. routr types no notice for a Kiro lead: the
+2026-11-04 record above (kiro-cli 3.0.0, herdr 0.9.5) has herdr reading a V3 question as idle and ready, and
+core takes status only from Kiro, which reported nothing at that question. The `hc` 0.1.23 schema inspected offline
 that day gives the terminal creation time, foreground process group leader and program status, with
 no conversation ID. Its `send --if idle` checks the exact status. See the pane session observations above.
 
 On 2026-12-30, offline `hc send --help` and the `terminal.send` entry of `hc schema` (0.1.23)
 described pasting and pressing Enter after about three seconds of quiet. For a draft the app waits
 for the person to send or clear it, up to 60 seconds since the last key. That limit means a draft
-left longer can go with the notice. Neither source says whether a send survives client exit.
+left longer can go with the notice. Neither source says whether a send survives client exit. Measured the
+same day (hc 0.1.23, a scratch terminal running `cat`, one run of three sends): a send started within a
+second of a key press was held about one second; with its client killed 0.12 s in, the text was still typed
+in two of the three and lost in one. So ending the client does not take a held send back.
 The offline `herdr agent prompt --help` (0.9.5) says `agent_blocked` refuses before input and gives
 no draft rule. Draft handling was not tested live.
 

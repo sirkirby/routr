@@ -115,7 +115,7 @@ async function waitCommandBody(args: string[], { now = () => Date.now(), pause =
     if (o.mail) {
       listener = await shell.listen(env, now, place);
       if (typeof origin !== "string" && HARNESSES[origin.harness].wake.background !== "yes")
-        out.where.listener = place
+        out.where.listener = place?.pid && HARNESSES[origin.harness].wake.notice
           ? "The listener may not start a turn. Senders can give notice in this terminal while you are idle."
           : "The listener may not start a turn. Nothing will start one for mail here. Check with routr inbox.";
     }

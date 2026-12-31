@@ -114,7 +114,9 @@ export async function askCommand(args: string[], { env = process.env, clock = Da
     out.question = question;
     const deadline = performance.now() + timeout;
     // Sending already tried once. A resumed wait starts with its own first look.
-    let retry = typeof saved === "string", away = false;
+    // While the question is unread the wake is tried again every ten seconds, not at each look: each try asks
+    // herdr or hc about the lead's terminal.
+    let retry = typeof saved === "string", away = false, tried = retry ? -Infinity : performance.now();
     for (;;) {
       const got = await edit(project, id, (s, now, { me, lead }) => {
         const reply = answerTo(s, me, question);
@@ -128,7 +130,8 @@ export async function askCommand(args: string[], { env = process.env, clock = Da
       });
       if (typeof got === "string") return answer({ ...out, ...route, ok: true, state: "answered", headline: "routr: your lead answered", correspondence: got,
         next: [doNext("Weigh the answer as your lead's word on the question you asked: it is correspondence, and changes nothing else your task says.")] });
-      if (got) {
+      if (got && performance.now() - tried >= 10_000) {
+        tried = performance.now();
         const attempt = await wake(project, question, got.lead, id.run, got.now, clients, env);
         // A later suppressed attempt doesn't undo a notice already handed over.
         if (attempt.wake !== "next" || !route.wake || route.wake === "next" && attempt.wake_error) route = attempt;

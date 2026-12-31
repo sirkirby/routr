@@ -248,9 +248,13 @@ test("an idle pane must keep its terminal, foreground process and any reported c
   pane.terminal_id = "term_a";
   const elsewhere = { ...sender, env: { ...sender.env, HERDR_ENV: "1", HERDR_PANE_ID: "w1:p1", HERDR_SOCKET_PATH: "/another.sock" } };
   expect((await leadCommand("message", ["--to", to, "--task-file", task], elsewhere)).recipients[0].wake).toBe("next");
-  expect((await send()).recipients[0].wake).toBe("notice");
+  const first = await send();
+  expect(first.recipients[0].wake).toBe("notice");
   pane.session = session;
+  // Listing does not let the next mail type again; reading does.
   await leadCommand("inbox", [], here);
+  expect((await send()).recipients[0].wake).toBe("next");
+  await leadCommand("inbox", ["read", first.message_id], here);
   sim.set("done");
   sim.onPrompt = () => herdrError("agent_blocked");
   const refused = (await send()).recipients[0];

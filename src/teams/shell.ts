@@ -62,12 +62,12 @@ export async function refreshHere() {
     if (!s.excluded && me && !me.pause && me.status !== "ended") return me;
   };
   const me = project.read(current), here = leadPlace(process.env);
-  if (!me || me.notified === undefined && (here ? here.in !== "pane" && samePlace(me.place, here) : !me.place)) return;
+  if (!me || (here ? here.in !== "pane" && samePlace(me.place, here) : !me.place)) return;
   const place = await entryLocation(origin);
-  if (me.notified === undefined && sameOccupant(me.place, place)) return;
+  if (sameOccupant(me.place, place)) return;
   project.edit(s => {
     const live = current(s);
-    if (live?.id === me.id && live.seen === me.seen && live.notified === me.notified) remember(s.members, live, place);
+    if (live?.id === me.id && live.seen === me.seen) remember(s.members, live, place);
   });
 }
 

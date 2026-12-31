@@ -303,7 +303,9 @@ export const HARNESSES: Record<string, Entry> = {
   // included, shows effort "n/a" and ignores the flag silently (measured). Kiro remembers an explicit level as the
   // user's default for that model (its docs), so `auto`, the default, passes none and the model decides.
   kiro: { label: "Kiro", executable: "kiro-cli", app: "kiro-cli", installAs: "Kiro (kiro-cli)", shortLabel: "Kiro", skills: ".kiro/skills", otelProvider: "kiro", // Kiro reads only ~/.kiro/skills (measured)
-    wake: { background: "yes", notice: true },
+    // No typed notice: neither herdr nor herdr-core tells Kiro V3's questions from idle (docs/harnesses.md, 2026-11-04),
+    // so a line submitted there could answer one. Its listener starts a turn instead.
+    wake: { background: "yes", notice: false },
     interactive: ["--v2", "chat"], permissions: ["--trust-tools=*"], model: "--model", effort: "--effort", autoEffort: "auto", autoEffortMeans: "the model decides; nothing is saved in Kiro", list: "kiro-cli chat --list-models",
     // 2026-09-26: an unknown id ran its default model without a word (its footer then showed no model). Checked
     // against `kiro-cli chat --list-models` before launch, not read from its screen; drop once Kiro refuses one.

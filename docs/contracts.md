@@ -2177,7 +2177,9 @@ Worker recipients and subsequent status and cancel results omit it.
 | `next` | No new wake was confirmed. This includes a working lead, a recent notice and a recovered receipt. A lead's message has no retry. Without a wake already in progress, nothing wakes that lead for mail until its next prompt, its next routr command or later mail. |
 
 A refusal confirming no input gives `next`. An unclassified lookup or send failure adds `wake_error: true`.
-An app send still running after a second gives `notice` and continues detached. The mail remains saved
+An app send still running after a second gives `notice` and continues detached. A Kiro lead gets no notice:
+`listener` or `next`. After a notice, later mail gives `next` for 90 seconds, or until that lead reads a
+message; for ten minutes when the app was still holding the line. The mail remains saved
 even if typing fails. No route proves a read or an answer. Use `routr message status <id>`.
 
 ## Local team settings

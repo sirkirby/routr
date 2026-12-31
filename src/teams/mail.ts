@@ -254,7 +254,8 @@ export function noticed(s: State, now: number, notice: Omit<NonNullable<ReturnTy
 export function receive(s: State, me: Member, id: string, action: "read" | "ack") {
   const m = s.messages.find((m) => m.id === id), r = m && receipt(m, me.id);
   if (!m?.text || !r || r.withdrawn) throw new Error("unavailable");
-  if (action === "read") { r.read = true; return { ...summary(m, r), text: m.text }; }
+  // A lead that reads its mail has taken the notice: the next mail may type one again.
+  if (action === "read") { r.read = true; delete me.notified; return { ...summary(m, r), text: m.text }; }
   r.acknowledged = true;
   return summary(m, r);
 }
