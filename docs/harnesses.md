@@ -1459,13 +1459,11 @@ line is one run unless it says otherwise. No worker was started.
   the resumed session's name. Claude Code's
   documentation says a server "retains the ID it was spawned with" and that after `--continue` or `--resume`
   without an ID it "may receive the initial startup ID instead". After Reconnect the server had the shell's name.
-- **Resume through the picker, with hooks.** With the server under the startup name: no lead was added while
-  the picker was open, and after the choice the tools and `routr team` gave the resumed lead's address. It
-  stayed the same through `/clear` and a Reconnect, and `/exit` ended the lead. With an earlier commit, the same
-  steps gave the tools a second, empty lead.
-- **`/resume` inside a session, with hooks.** Claude Code kept the server process and its name. The lead of
-  the session left was ended, and the tools and `routr team` gave the address of the session resumed, also
-  after a `/clear`. With an earlier commit the tools were refused after the `/resume`.
+- **Resume through the picker, server under the startup name.** The tools answered for a second, empty lead
+  made under the startup name, and `routr team` in the shell for the resumed lead. After Reconnect both gave
+  the resumed lead's address.
+- **`/resume` inside a session.** Claude Code kept the server process and its name, and its hooks ended the
+  lead of the session left. `routr team` gave the address of the session resumed.
 - **Existing stores.** A copy of twelve project stores written by `main` opened with the change: `routr doctor`
   read them without writing, and a `routr team` wrote one back with members, mail and pairs unchanged.
 

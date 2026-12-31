@@ -186,7 +186,7 @@ test("a full mailbox still allows reading and cancelling mail", async () => {
   const env = { CLAUDE_CODE_SESSION_ID: crypto.randomUUID(), CLAUDE_CODE_ENTRYPOINT: "cli" };
   const server = await (await claudeSession(cwd, { clock, env })).connect();
   const text = "x".repeat(128);
-  const incoming = api.message(alpha, { key: key(), to: (await server.invoke("roster", {})).participant, text, request: false });
+  const incoming = api.message(alpha, { key: key(), to: server.joined.participant, text, request: false });
   const outgoing = await server.invoke("message", { key: key(), to: a, text, request: false });
   fill(0);
   expect(occupied(file)).toBe(8 * 1024 * 1024);

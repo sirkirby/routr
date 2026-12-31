@@ -520,8 +520,8 @@ ledger or workers, and for a second, separate routr setup on one machine. What t
   `routr statusline`, the detached OpenTelemetry sender and the team hook a harness runs itself read, print and
   write nothing, so a session started with such a value keeps working and joins no team. Its team tool server does
   the same when the harness hands it the value. Codex starts that server without it, so the server
-  looks for an existing lead in the default store and refuses the tools of a session that joined
-  under `ROUTR_HOME`, which uses routr's shell commands instead. One form still runs: the
+  looks for an existing lead in the default store: a session that joined only under `ROUTR_HOME`
+  has no tools there and uses routr's shell commands. One form still runs: the
   program in a terminal worker's own terminal, which finds its record by the path launch gave it and uses none of
   these folders, since its environment is the core's and not your lead's.
 - **Workers routr starts get it.** A headless worker inherits it. A worker in a herdr-core terminal has it saved in its
@@ -1156,13 +1156,12 @@ A late or unmatched start does not transfer the earlier address. If hooks were o
 shell uses a new one. Reconnect routr with `/mcp` or restart Claude Code to bring the tools to the
 shell's address.
 
-Claude Code can start routr's server under a session name its hooks and shell do not use, for
-instance after you choose a session in its resume picker. With routr's hooks the server serves the
-lead that the session-start hook of its own Claude Code process named, so tools and shell commands
-keep one address, also after `/resume` inside a session. Without the hooks the server has only the
-name it was started with, and the tools can hold another address than the shell until you
-reconnect routr with `/mcp` or restart Claude Code. If you open one session in two Claude Code
-processes at once, both are the same lead and the newer one holds the tools.
+routr's server has only the session name Claude Code started it with. After `/resume` inside a
+session, or when you choose a session in the resume picker after Claude Code has already started
+the server, the tools can hold another address than the shell, or none. `routr team` and
+`routr inbox` in the shell are right; reconnect routr with `/mcp` or restart Claude Code to bring
+the tools to the same address. If you open one session in two Claude Code processes at once, both
+are the same lead and the newer one holds the tools.
 
 The project snapshot is limited to 8 MiB. New mail leaves room for changes to a lead's address
 during a clear. If a full snapshot has no room to pause a lead on clear, routr retires

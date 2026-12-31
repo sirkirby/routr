@@ -2372,18 +2372,13 @@ Bad arguments exit 2 with fixed usage on standard error. A hook event or MCP lin
   A snapshot without space to record the pause retires the lead immediately too.
 - `routr team claude-mcp` negotiates MCP `2025-11-25` over newline-delimited JSON-RPC.
   It needs an interactive Claude Code session in a Git checkout with no worker or child marker.
-  Claude Code can start the server under a session name its hooks and shell do not use, so the
-  connection serves the lead that a direct `SessionStart` of its own Claude Code process named,
-  when that hook ran no more than a minute before the connection began or at any time after it.
-  Without one it serves the lead of `CLAUDE_CODE_SESSION_ID` in its environment: on connecting
-  when that lead exists, otherwise by finding or creating it at the first tool call. With routr's
-  hooks the shell, server and start hook therefore reach the same address in any order, also
-  after a session is chosen in the resume picker. When the lead a connection served has ended and
-  a direct `SessionStart` of the same process names another (`/resume` inside a session), its next
-  call serves that one; it never returns to the name it was started with.
-  The server can join without a hook. It then has only the name it was started with: after a
-  resume through the picker or `/resume`, as after a clear, the tools can hold another address
-  than the shell until routr is reconnected with `/mcp` or Claude Code restarts.
+  On connection it finds or creates the lead from `CLAUDE_CODE_SESSION_ID` in its environment.
+  For the same session name in a project, the shell, server and start hook reach the same
+  address in any order. The server can join without a hook.
+  The server has only the name Claude Code started it with. Where Claude Code changes the session
+  and keeps the server, or starts the server under another name than the shell has (`/resume`
+  inside a session, a session chosen late in the resume picker), the tools hold another address
+  than the shell, or none, until routr is reconnected with `/mcp` or Claude Code restarts.
   Calls on this connection act as the lead, including calls from its subagents.
   After initialization, `tools/list` advertises tools only while the connection holds the address.
   A new connection takes the address without waiting for the old one to close. The old server

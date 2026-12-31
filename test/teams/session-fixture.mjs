@@ -3,9 +3,6 @@ import { claudeSession } from "../../src/teams/claude-session.ts";
 import { messageKey } from "../../src/teams/mail.ts";
 import { alpha, beta, fixture } from "./fixture.mjs";
 
-// The address a connection serves, as its own roster tool reports it.
-export const address = async (server) => (await server.invoke("roster", {})).participant;
-
 export async function setup() {
   const f = fixture(), { cwd, clock, api } = f;
   const session = crypto.randomUUID();
@@ -20,12 +17,11 @@ export async function setup() {
     await hook(start);
     const server = await (await open()).connect();
     expect(server).toBeDefined();
-    const id = await address(server);
     const ask = (sender, text) => api.message(sender, {
-      key: messageKey(clock()), to: id, request: true, text,
+      key: messageKey(clock()), to: server.joined.participant, request: true, text,
     }).message_id;
     const use = (name, args = {}) => server.invoke(name, args);
-    return { server, ask, use, id };
+    return { server, ask, use };
   }
   return { ...f, env, open, start, end, session, hook, connect };
 }
