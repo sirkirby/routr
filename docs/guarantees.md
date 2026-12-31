@@ -33,8 +33,9 @@ reading and its headline names the model that answered; only no answer starts wi
 `launch`, `cleanup`, `send`, `stop`, `usage kiro`, and a team worker's `ask` and `mail` act, and each says what it did. Their read-only forms
 (`telemetry status`, `team status`, `setup --show`) only read. `workers`, `wait` and `cleanup --dry-run` may
 queue records and start the detached OpenTelemetry sender when export is on. From a lead shell, `wait`
-creates or refreshes the lead once in each watched worker's team project, wherever the command runs.
-Later polls only read the team store. Even with export off, `wait` records which turns and team questions it
+refreshes its lead once in each watched worker's team project where the session already leads, wherever the
+command runs, and never makes one. Later polls only read the team store, except to take the lead's mail back
+after its tool server dropped. Even with export off, `wait` records which turns and team questions it
 has reported in the worker's run folder. Both `workers` and `wait` keep a terminal worker's session id
 there once they find it.
 
@@ -1133,7 +1134,8 @@ Without an end event, a reachable lead shows as stale after 30 minutes without a
 it leaves the roster and receives no project broadcasts. Its address and unexpired mail remain available
 on return. A disconnected lead's workers can read mail and check for answers but cannot send.
 Excluding the project ends participation. Disabling an
-integration withdraws its bindings and workers. A later command can still lead in an included project.
+integration withdraws its bindings, and the workers of the leads it had bound. A lead that had ended, or that
+leads by command only, keeps its workers. A later command can still lead in an included project.
 
 A lead chooses the description that other local leads can see. A worker sees no roster and no description. The startup reminder
 contains no roster or mail. Nothing wakes an idle lead. At its next prompt, in Claude Code and in Codex, a hook

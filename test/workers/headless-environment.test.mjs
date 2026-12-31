@@ -18,6 +18,10 @@ test("a headless worker asks its lead from another checkout with the environment
     expect(asked.state).toBe("waiting");
     expect(w.run(["wait", "--name", "writer", "--timeout", "0"], {}, w.inputs).questions).toEqual([{ name: "writer", question: asked.question }]);
     expect(w.run(["inbox", "--open"]).messages).toMatchObject([{ message_id: asked.question, sender: launched.team.participant }]);
+    // A wait makes no lead: another session watching this worker joins no team by it.
+    const team = w.run(["team"]).members.length;
+    expect(w.run(["wait", "--name", "writer", "--timeout", "0"], { KIRO_SESSION_ID: "stranger" }, w.inputs).questions ?? []).toEqual([]);
+    expect(w.run(["team"]).members).toHaveLength(team);
   } finally { w.run(["stop", "--name", "writer"]); w.run(["cleanup", "--worker", "writer"]); }
 });
 

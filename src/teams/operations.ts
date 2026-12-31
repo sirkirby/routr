@@ -52,7 +52,7 @@ export function eligible(s: State, me: Member, call: Operation) {
 // One operation inside the caller's edit of the store. A wait is not one: it holds no edit open.
 export function perform(project: Project, s: State, me: Member, now: number, call: Exclude<Operation, { name: "wait" }>) {
   me.seen = now;
-  retireGone(project, s.members, me);
+  retireGone(project, s.members);
   const delivery = (m: Member) => available(project, m);
   const recipient = (m: Member) => available(project, m, { strict: true });
   switch (call.name) {

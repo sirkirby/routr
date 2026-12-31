@@ -32,8 +32,9 @@ export function available(project: Mailbox, m: Member, { strict = false } = {}) 
   return false;
 }
 // Cleanup and a launch over the name are the only ways a worker leaves. Its member ends
-// with it, which closes the questions it left open. Before its lead reads or addresses anything.
-export function retireGone(project: Mailbox, members: Member[], owner: Member) {
+// with it, which closes the questions it left open. Before a lead reads or addresses anything, and of every
+// lead's workers: one whose lead never comes back is taken out by whichever lead acts next.
+export function retireGone(project: Mailbox, members: Member[]) {
   for (const m of members)
-    if (m.status !== "ended" && m.worker?.owner === owner.id && recorded(project, m.worker) === "gone") end(members, m);
+    if (m.status !== "ended" && m.worker && recorded(project, m.worker) === "gone") end(members, m);
 }

@@ -3,7 +3,7 @@
 import { envOn, shellHarnesses, shellSession } from "../platform/worker-env.ts";
 import { leadHarness } from "./leads.ts";
 import { inbox } from "./mail.ts";
-import { end, enrol, findOrMake, reachable, sessionMember, workerOf, type Origin, type Run } from "./participants.ts";
+import { end, enrol, findOrMake, reachable, sessionMember, workerOf, type Member, type Origin, type Run } from "./participants.ts";
 import { recorded, retireGone } from "./run.ts";
 import { projectIfAny, retryBusy, TeamError, workerProject, type Mailbox } from "./store.ts";
 
@@ -31,7 +31,7 @@ export function launchTeam(cwd: string, { env = process.env, clock = Date.now } 
     joinTeam: (worker: Run) => retryBusy(() => project.edit((s, now, archived) => {
       const me = findOrMake(s, origin, now);
       if (!me) return;
-      retireGone(project, s.members, me);
+      retireGone(project, s.members);
       const state = recorded(project, worker);
       if (state === "busy") throw new TeamError("busy");
       if (state !== "here") return;
@@ -45,8 +45,9 @@ export function launchTeam(cwd: string, { env = process.env, clock = Date.now } 
   };
 }
 
-// One wait can cover several launch projects. Join each once, then only
-// read. An end or a clear during the wait must not give this shell a lead.
+// One wait can cover several launch projects. A wait makes no lead: a session that is no member of a
+// project owns no worker there. Where it is one, the wait refreshes it once and then only reads, so an end
+// or a clear during the wait gives this shell no lead.
 export function workerQuestions(watched: { record: Record<string, unknown> | null }[], { env = process.env, clock = Date.now } = {}) {
   const origin = leadShell(env), projects = new Map<string, Mailbox>();
   let failed = false;
@@ -63,17 +64,24 @@ export function workerQuestions(watched: { record: Record<string, unknown> | nul
   for (const store of projects.values()) {
     try {
       store.edit((s, now) => {
-        const me = findOrMake(s, origin, now);
-        if (me) retireGone(store, s.members, me);
+        if (!sessionMember(s.members, origin)) return;
+        if (findOrMake(s, origin, now)) retireGone(store, s.members);
       });
     } catch { unjoined.add(store); }
   }
+  // A lead whose tool server dropped while it waits is still this shell's: one edit takes its mail back.
+  const dropped = (me: Member) => me.status === "detached" && !me.pause && !reachable(me);
+  const repair = (store: Mailbox) => store.edit((s, now) => {
+    const me = sessionMember(s.members, origin);
+    if (me && dropped(me)) findOrMake(s, origin, now);
+  });
   return () => {
     const questions: { name: string; question: string }[] = [];
     let unread = failed;
     const names = new Set(watched.map(w => w.record?.name));
     for (const store of projects.values()) {
       try {
+        if (store.read(s => { const me = sessionMember(s.members, origin); return !!me && dropped(me); })) repair(store);
         const found = store.read(s => {
           const me = sessionMember(s.members, origin);
           // A busy first edit can recover on a read if this session already

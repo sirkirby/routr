@@ -1347,9 +1347,10 @@ for each question, while the worker goes on with its turn: `state` is what the w
 turn had already ended and been reported), `questions` lists `{ name, question }` (the worker and the message
 id, never its text), the headline says `<name> asks you a question`, and `next` has a `do` step naming the
 commands `routr inbox read <id>` and `routr message --reply <id> --task-file <file>`. Run those commands
-in the launch project. Wait itself works from any folder. For a shell naming one lead session, it finds
-or creates the lead once in each watched worker's recorded team project (older records use the worker's
-folder). It checks for questions once a second. Later polls only read the team store, even after a session ends.
+in the launch project. Wait itself works from any folder: it looks for questions in each watched worker's recorded team project
+(older records use the worker's folder). A wait makes no lead. Where its session already leads that team, it
+refreshes the lead once when it starts, and takes the lead's mail back if its tool server dropped while it
+waits. It checks for questions once a second, and otherwise only reads the team store, even after a session ends.
 It keeps the ids it reported beside the turn it reported, in the worker's run folder, for as long as each question is open: a question is said once
 to one wait at a time, and two waits on the same worker run at the same moment can both say it. When its last
 look could not read the team's mail (the team store was busy, or a sandbox around the command keeps it from
