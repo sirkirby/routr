@@ -1301,8 +1301,9 @@ Seen in the same pane session, in a pane about 44 columns wide: herdr reported C
 multiple-choice question to the person as `idle`, and a notice sent at that moment was typed into the
 question and answered it. At that width the question's footer read only `enter to select · esc to cancel`.
 `herdr agent explain` on that screen: its claude rules 2026.10.11.1 matched no rule and fell back to idle.
-The same screen with the footer a wider terminal shows (`↑/↓ to navigate · enter to select · esc to cancel`)
-was read as `blocked` by the rule `live_blocked_form`. In
+In the wider app tab that day the same kind of question ended with
+`↑/↓ to navigate · enter to select · esc to cancel`. A copy of the pane's screen with that footer put in
+was read as `blocked` by the rule `live_blocked_form` in `herdr agent explain`. A wider herdr pane was not run. In
 the app tab, text put in a Claude Code lead's input box with `hc keys` was not held: the notice was appended to
 it and both were submitted. A person's own typing, the case the app's help describes, was not tested.
 
