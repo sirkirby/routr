@@ -1545,6 +1545,39 @@ output were copied to files by a pipe around it.
   Codex home, where it offers no tools.
 - Not run: Linux and Windows, and a Codex session in its terminal interface.
 
+### Claude Code: events from an MCP server
+
+On 2026-12-31 on macOS arm64 with Claude Code 2.1.358 in a tab of the Herdr app, started with
+`CLAUDE_CODE_EXPERIMENTAL_MCP_EVENTS=1` and `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=0` in its environment, with
+scratch settings and a throwaway stdio server on revision `2026-07-28` that declared the events extension
+(`io.modelcontextprotocol/events`) and offered one event type. One run. The server logged what it received and
+sent; what the session showed and did is from its screen and from a hook that logged each event it was given.
+routr's own server offers no events.
+
+- **Requests.** `server/discover`, `tools/list` and one `tools/call`, then `events/list` twice (when the
+  session was asked to list the server's events, and again just before subscribing) and `events/stream`; no
+  `initialize` and no `events/poll`. The client capabilities named the events extension in the `events/list`
+  and `events/stream` requests, and not in the ones before them.
+- **Subscribing.** The session listed and subscribed with a tool of its own, not one of the server's. Before
+  subscribing, Claude Code showed the person a question naming the event and its description, to allow or
+  refuse. Once allowed, it sent `events/stream` with a null cursor, and the server answered with
+  `notifications/events/active`.
+- **An event while the session was idle.** The server sent `notifications/events/event` about 60 seconds after
+  the stream opened, at least 40 seconds after the session's last turn had ended on screen. The session then took
+  a turn by itself: its prompt hook ran with a notice that one event waited, and it read the event with a tool
+  of its own and answered. The server sent two more events two seconds apart, and the session read both.
+- **Notices that events may have been missed.** The session reported two, one before it read the first event
+  and one after it read the third. Every heartbeat the server sent carried a null cursor, also after events
+  that carried one; whether that is why was not looked into.
+- **`/clear`.** After `/clear` the server got `notifications/cancelled` naming the stream's request. The
+  throwaway server sends events only to streams it still holds, so one triggered afterwards was not sent, and
+  the session showed none.
+- Not tried: a permission mode in which Claude Code asks nothing, where its documentation says a session
+  cannot subscribe; its documented stop after 20 answers with no message from the person; `/resume`; an
+  event while the session works; Linux and Windows.
+- Codex CLI 0.180.0, in the run recorded in the section above, named no events extension in the client
+  capabilities of any request.
+
 ### Team workers in a pane, a tab and headless
 
 On 2026-12-28 on macOS arm64, a local build in which every worker a lead launches joins its team ran with a
