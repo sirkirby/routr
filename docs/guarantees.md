@@ -1107,10 +1107,12 @@ or updating a lead's presence. The usual sign-in and usage bookkeeping still app
 For hook trust routr asks the Codex app server for `hooks/list`. It compares user hooks from the recorded file
 with routr's verified events and commands. Only a complete set of enabled, trusted matches counts as allowed.
 Routr never consults or edits Codex's trust records, stores its hashes or prints its hook list.
-Only a person can allow the hooks. Wiring can leave an empty review reminder in routr's private team
-folder. Wiring keeps it through uncertain answers and clears it on permission or an explicit choice
-to turn off hooks, or a routr hook while none of the others waits for review. Uninstall and a direct Codex lead hook also clear it.
-A worker hook or another harness cannot clear it.
+Only a person can allow the hooks. Wiring can leave a review reminder in routr's private team
+folder with only routr's event names, up to 64 names of 64 characters each. An older empty file
+still means review is pending. A direct Codex lead hook clears only its own named event. Wiring
+clears each event it finds allowed, turned off or removed and keeps unresolved events through
+uncertain answers. The reminder ends when none remain or on uninstall. A worker hook or another
+harness cannot clear it.
 The reminder goes only to the printed answer, after tracing. It grants no access and changes no approvals.
 
 Routr never grants hook trust or tool permissions. Codex can retain trust records and empty tables

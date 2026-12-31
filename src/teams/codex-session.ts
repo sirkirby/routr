@@ -8,7 +8,7 @@ import { childSession, directSession, teamGuidance, sessionId } from "./session-
 import { envOn } from "../platform/worker-env.ts";
 import type { Endpoints } from "./leads.ts";
 import { continuation, turnEnd } from "./wake.ts";
-import { rememberHookReview } from "./codex-trust.ts";
+import { hookRan } from "./codex-trust.ts";
 import { noticed, promptNotice } from "./mail.ts";
 import { bind, endRoute, findOrMake, newId, projectLeads, sameSession } from "./participants.ts";
 import { chosen } from "./participation.ts";
@@ -61,7 +61,7 @@ export function codexSession(cwd: string, { env = process.env, clock = Date.now 
           if (!bound) return;
           const { route, who } = bound;
           if (name === "UserPromptSubmit" || name === "PreToolUse" || name === "SessionEnd" ||
-            name === "SessionStart" && (event.source === "startup" || event.source === "resume")) rememberHookReview("allowed");
+            name === "SessionStart" && (event.source === "startup" || event.source === "resume")) hookRan(name);
           if (name === "SessionEnd") return endRoute(s.members, who, route, archived);
           if (name === "SessionStart") {
             if (event.source !== "startup" && event.source !== "resume") return;
@@ -125,7 +125,7 @@ export const endpoints: Endpoints = {
     const session = directThread(cwd, input);
     if (!session || envOn(options?.env ?? process.env, "ROUTR_WORKER") === "1") return;
     const resume = turnEnd(cwd, { harness, session }, input.stop_hook_active, options?.clock);
-    if (resume !== undefined) rememberHookReview("allowed");
+    if (resume !== undefined) hookRan("Stop");
     if (resume) await deliver(continuation);
   },
   // Nothing is held for a session here: each call brings its own proof.

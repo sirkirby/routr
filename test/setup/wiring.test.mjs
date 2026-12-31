@@ -47,7 +47,7 @@ function fixture(title, body) {
           const hooks = Object.entries(config.hooks).flatMap(([name, groups]) => groups.map(group => ({
             sourcePath: file, source: "user", handlerType: "command", enabled: name !== config.disabled, isManaged: false,
             eventName: name[0].toLowerCase() + name.slice(1), command: group.hooks[0].command, matcher: group.matcher,
-            trustStatus: name === "Stop" ? config.trust : "trusted", currentHash: "private hash",
+            trustStatus: name === "Stop" ? config.trust : name === config.extra ? "modified" : "trusted", currentHash: "private hash",
           })));
           const neighbor = { ...hooks[0], command: "private command", enabled: false, trustStatus: "untrusted" };
           result = { data: [{ hooks: [...hooks, neighbor, { ...hooks[0], sourcePath: "private file", trustStatus: "modified" }] }] };
@@ -251,7 +251,7 @@ function doctorTools({ root, teams, codex, registry, path }) {
     expect(read(registry)).toBe(server);
     return { ...result, text };
   };
-  const trust = (value, options = {}) => write(codex, { ...json(codex), trust: value, disabled: undefined, features: undefined, ...options });
+  const trust = (value, options = {}) => write(codex, { ...json(codex), trust: value, disabled: undefined, features: undefined, extra: undefined, ...options });
   process.env.PATH = path;
   try { fixtureGit(cwd, "init", "-q"); } finally { process.env.PATH = root; }
   return { cwd, env, check, trust };
@@ -315,7 +315,7 @@ fixture("doctor checks both registrations without repair", async f => {
   expect(existsSync(join(teams, "codex-hook-review"))).toBe(true);
 });
 
-fixture("Codex leads see a reminder until a hook runs or the person turns the hooks off", async f => {
+fixture("Codex leads see a reminder until each waiting hook runs or wiring clears it", async f => {
   const { run, teams, path } = f, { cwd, env, check, trust } = doctorTools(f);
   trust("modified");
   expect((await run()).wiring[1]).toMatchObject({ hook_trust: "changed", state: "needs_you" });
@@ -366,11 +366,27 @@ fixture("Codex leads see a reminder until a hook runs or the person turns the ho
     expect(team(lead, ...args).warnings).toContain(warning[0]);
   expect(team({ CLAUDE_CODE_SESSION_ID: session }).warnings).toEqual([]);
   const event = { cwd, session_id: session, hook_event_name: "SessionStart", source: "startup" };
-  const hook = worker => Bun.spawnSync([process.execPath, SCRIPT, "team", "codex-hook"], {
-    cwd, env: { ...env, PATH: path, ...lead, ROUTR_WORKER: worker }, stdin: Buffer.from(JSON.stringify(event)) });
-  expect(hook("1").exitCode).toBe(0);
+  const hook = (name, worker = "") => Bun.spawnSync([process.execPath, SCRIPT, "team", "codex-hook"], {
+    cwd, env: { ...env, PATH: path, ...lead, ROUTR_WORKER: worker },
+    stdin: Buffer.from(JSON.stringify({ ...event, hook_event_name: name, stop_hook_active: false })) });
+  expect(hook("SessionStart").stdout.toString()).toContain("hookSpecificOutput");
+  expect(hook("UserPromptSubmit").exitCode).toBe(0);
+  expect(hook("Stop", "1").exitCode).toBe(0);
   expect(team(lead).warnings).toEqual(warning);
-  expect(hook("").stdout.toString()).toContain("hookSpecificOutput");
+  expect(read(reminder)).not.toMatch(/private|routr|codex-hook/i);
+  expect(hook("Stop").exitCode).toBe(0);
+  expect(team(lead).warnings).toEqual([]);
+  trust("untrusted", { extra: "UserPromptSubmit" });
+  await run();
+  expect(hook("Stop").exitCode).toBe(0);
+  expect(team(lead).warnings).toEqual(warning);
+  expect(hook("UserPromptSubmit").exitCode).toBe(0);
+  expect(team(lead).warnings).toEqual([]);
+  writeFileSync(reminder, "", { mode: 0o600 }); // legacy reminder names no event
+  expect(hook("UserPromptSubmit").exitCode).toBe(0);
+  expect(team(lead).warnings).toEqual(warning);
+  trust("trusted");
+  await run();
   expect(team(lead).warnings).toEqual([]);
   expect(check().team_store).toBe("readable");
   const file = readdirSync(teams).find(name => /^[a-f0-9]{64}\.json$/.test(name));
