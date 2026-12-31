@@ -75,12 +75,13 @@ export function launchTeam(cwd: string, { env = process.env, clock = Date.now } 
       const state = recorded(project, worker);
       if (state === "busy") throw new TeamError("busy");
       if (state !== "here") return;
-      return { participant: enrol(s.members, me, worker, now, archived) };
+      const participant = enrol(s.members, me, worker, now, archived);
+      return participant ? { participant } : undefined;
     }), "mail"),
     // A failed start or a second launch into the worker's pane with --isolated.
     leaveTeam: (worker: Run) => retryBusy(() => project.edit((s, now) => {
       const me = findOrMake(s, origin, now), m = me && workerOf(s.members, worker);
-      if (me && m?.worker?.owner === me.id) end(s.members, m);
+      if (me && m?.worker) end(s.members, m); // another lead's too: this launch replaced its record
     }), "mail"),
   };
 }
@@ -125,8 +126,7 @@ export async function listen(env: NodeJS.ProcessEnv, clock: () => number) {
         if (!(error instanceof TeamFolderError || error instanceof TeamError && ["busy", "unavailable"].includes(error.message))) throw error;
         const now = clock();
         missingSince ??= now;
-        if (now >= deadline) throw error;
-        if (now - missingSince >= 2_000) throw new TeamError("your team's mail could not be read. Check routr team, then listen again");
+        if (now >= deadline || now - missingSince >= 2_000) throw new TeamError("your team's mail could not be read. Check routr team, then listen again");
         return [];
       }
     },

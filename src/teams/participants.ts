@@ -249,10 +249,11 @@ export function enrol(members: Member[], me: Member, spec: Run, now: number, arc
   if (me.worker || !reachable(me) || !identifier(spec.run) || !name(spec.name)) throw new Error("invalid worker");
   const key = runKey(spec.run), prior = members.find((m) => m.session === key);
   if (prior) {
-    if (!prior.worker || prior.worker.name !== spec.name) throw new Error("retired");
-    // A launch over this run by another lead (a second launch into its pane) makes that lead its lead: the
-    // record launch wrote is the newest word on who started the worker, and the team follows it.
-    prior.worker.owner = me.id;
+    if (prior.worker?.name !== spec.name) throw new Error("retired");
+    // A launch over this run by another lead (a second launch into its pane): the worker is no longer the first
+    // lead's, and its mail and grants with that lead cannot follow it to another. It leaves the team, and the
+    // launching lead's waits follow it by the record its launch wrote.
+    if (prior.worker.owner !== me.id) { if (prior.status !== "ended") end(members, prior); return; }
     // Ended while its record was away (a second launch into its pane replaces it, and a lead operation in
     // between sees none): launch enrols only a worker whose record stands, so it is back, under its address.
     if (prior.status === "ended") {
