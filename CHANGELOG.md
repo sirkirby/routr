@@ -5,6 +5,7 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
+- `routr wait` tells you when a worker's turn ends with uncommitted files in its worktree and gives you the Git command to look (#398)
 - When routr's program changes under a session's running team tools (an update, a reinstall), a call they refuse says they may be running an older routr and points to the shell commands (#397)
 - `routr team` tells a lead with no description how to set one, so other leads do not see a blank line for it (#395)
 - `routr launch` takes an `--effort` that repeats the effort a model id ends in, for Antigravity and Grok Build, and still refuses one that differs (#395)

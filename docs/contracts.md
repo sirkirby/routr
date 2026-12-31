@@ -1445,9 +1445,16 @@ Own fields: `where` ("What every answer says"), `state`, `elsewhere` (list of wo
 only the turns reported now: `{ turn, outcome, report, delivered }`; `outcome` is `finished`, `failed`, `no_finish`
 (the process ended without finishing the turn), `not_started` or `stopped` (a turn still running is not reported);
 `report` is a path or null;
-`delivered` counts messages that went into that turn: for Grok Build, Antigravity and Kiro, and Codex once a turn has ended, the turn the message started, not the one running when it was sent). A report keeps the harness's turn text up to 1 MiB (Claude Code: its result text; Codex: its final answer or last unphased answer; Grok Build: its last text-bearing assistant message or the result; Antigravity: the result's response; Kiro: the text after its last tool call). A
+`delivered` counts messages that went into that turn: for Grok Build, Antigravity and Kiro, and Codex once a turn has ended, the turn the message started, not the one running when it was sent.
+`uncommitted` is the number of changed tracked files and new untracked files in the worker's recorded worktree,
+excluding untracked files identical to the main checkout's as in cleanup. It appears only when the count is positive
+and wait reports an ended turn or a new `failed`, `stopped` or `lost` notice. Wait skips the check while the worker
+is running and leaves the field out when the worktree is gone or Git cannot read its status in time).
+A report keeps the harness's turn text up to 1 MiB (Claude Code: its result text; Codex: its final answer or last unphased answer; Grok Build: its last text-bearing assistant message or the result; Antigravity: the result's response; Kiro: the text after its last tool call). A
 turn can end without one. `next`: for each new report a `do` step with the `routr check` template on its path, and
-for a turn without one a `do` step to look at the worker's work yourself; a step for a worker that is `lost` or has a
+for a turn without one a step to look at the worker's work yourself; for each worker with `uncommitted`, one
+`run` step after its report or the step to look at its work, with `git -C <worktree path> status --short` to inspect
+the files before judging or sending the worker back; a step for a worker that is `lost` or has a
 process group left; a step saying background commands may start another turn; `routr wait` again (run) for the
 workers still running. Inside a sandbox that names itself, `warnings` says the sandbox may hide a worker's channel.
 Where a worker's channel refuses this wait while its process is there or out of sight, `warnings` says that of the

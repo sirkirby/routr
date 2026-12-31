@@ -28,12 +28,15 @@ export const gitBranch = (cwd: string) => read(cwd, ["symbolic-ref", "--quiet", 
 // gives a hook and once inside the three-second ones.
 const PROJECT_READ_MS = 2000;
 
-// A local address must follow the checkout on disk even inside a Git hook. Trace metadata still
-// describes Git as invoked by the user. Neither the remote nor the path alone identifies a local project.
+// Reads of a specific folder follow the checkout on disk even inside a Git hook.
+export const localGitEnv = () => Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^GIT_/i.test(k)));
+
+// Trace metadata still describes Git as invoked by the user. Neither the remote nor the path alone
+// identifies a local project.
 export function localProject(cwd: string): string | null {
   try {
-    const here = realPath(cwd), env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^GIT_/i.test(k)));
-    const dirs = gitDirectories(here, env, PROJECT_READ_MS);
+    const here = realPath(cwd);
+    const dirs = gitDirectories(here, localGitEnv(), PROJECT_READ_MS);
     if (!dirs || ![dirs.root, dirs.common].every((s) => isAbsolute(s) && !/[\x00-\x1f\x7f\ufffd]/.test(s))) return null;
     const root = realPath(dirs.root), common = realPath(dirs.common), rel = relative(root, here);
     if (isAbsolute(rel) || rel === ".." || rel.startsWith(`..${sep}`) || lstatSync(join(root, ".git")).isSymbolicLink()) return null;

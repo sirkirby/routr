@@ -33,7 +33,7 @@ type Limits = { timeoutMs?: number; cwd?: string; account?: Overlay | null; maxB
 // read is not one (Kiro's makes a session, Grok's is promised once a call, Claude's is checked before each start).
 // "code", from probe: the exit code with no output, for a command that acts and whose caller uses only that.
 type Run = Limits & { strictUtf8?: boolean; input?: string; until?: (text: string) => boolean; env?: NodeJS.ProcessEnv; status?: boolean; exitZero?: boolean; lost?: "again" };
-type Probe = Limits & { separate?: boolean; lost?: "again" | "code" };
+type Probe = Limits & { env?: NodeJS.ProcessEnv; separate?: boolean; lost?: "again" | "code" };
 export type Result = { out: string; err?: string; code: number | null };
 export const startOptions = ({ visible = false, ...opts }: Options = {}) => ({ ...opts, windowsHide: !visible });
 // Start a process with those defaults: `start` as node's spawn, `startSync` as spawnSync, the command resolved on
@@ -323,13 +323,13 @@ export function run(cmd: string, args: string[], { input, strictUtf8 = false, ti
 // `separate: true` keeps stderr out of `out`, in `err`: for output that is parsed (cleanup's `git status -z`).
 // `account`: as start takes it. `maxBytes`, when given: more output than this on both streams together is no answer:
 // null, and the process stopped (as run's).
-export function probe(cmd: string, args: string[], { timeoutMs = 15000, cwd, separate = false, account, maxBytes = Infinity, lost, via }: Probe = {}): Promise<Result | null> {
+export function probe(cmd: string, args: string[], { timeoutMs = 15000, cwd, env, separate = false, account, maxBytes = Infinity, lost, via }: Probe = {}): Promise<Result | null> {
   return new Promise((resolve) => {
     let out = "", err = "", bytes = 0, done = false, exited = false, child: ChildProcess;
     const began = Date.now();
     const over = (d: Buffer) => { bytes += d.length; if (bytes <= maxBytes) return false; finish(null); return true; };
     const finish = (v: Result | null) => { if (done) return; done = true; clearTimeout(timer); if (!exited) stop(child); resolve(v); };
-    try { child = start(cmd, args, { stdio: ["ignore", "pipe", "pipe"], env: harnessEnv(), ...(cwd ? { cwd } : {}) }, { account, via }); } catch { return resolve(null); }
+    try { child = start(cmd, args, { stdio: ["ignore", "pipe", "pipe"], env: harnessEnv(env), ...(cwd ? { cwd } : {}) }, { account, via }); } catch { return resolve(null); }
     const timer = setTimeout(() => finish(null), timeoutMs);
     child.on("error", () => finish(null));
     child.on("exit", () => { exited = true; });
@@ -339,7 +339,7 @@ export function probe(cmd: string, args: string[], { timeoutMs = 15000, cwd, sep
       const left = timeoutMs - (Date.now() - began);
       if (lost !== "again" || left <= 0) return finish(null);
       done = true; clearTimeout(timer);
-      resolve(probe(cmd, args, { timeoutMs: left, cwd, separate, account, maxBytes, via }));
+      resolve(probe(cmd, args, { timeoutMs: left, cwd, env, separate, account, maxBytes, via }));
     });
     for (const stream of [child.stdout!, child.stderr!]) {
       const decoder = new TextDecoder("utf-8", { ignoreBOM: true });

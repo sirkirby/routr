@@ -12,6 +12,7 @@ import { existsSync } from "node:fs";
 import { recordStore, skippedStop, unreadableWhy, usableRecord } from "./worker-record.ts";
 import { ADAPTERS, workerFor } from "./adapters.ts";
 import { git } from "../platform/worktree.ts";
+import { worktreesFromGit } from "../platform/worktree-status.ts";
 import { HARNESSES, notReady } from "../harnesses/harnesses.ts";
 import { configOf, workerDisabled } from "../setup/config.ts";
 import { displayCommand, doNext, recordNext, runNext, sendTemplate, takeOverNext } from "../cli/next.ts";
@@ -166,7 +167,7 @@ export function workers({ root = STATE_DIR(), adapters = ADAPTERS, env = process
         if (!now.worker) return null;
         const me = meFor(now.worker);
         const result = await (keep ? kept : adapterFor(adapters, now.worker)).look(me, { check, ms, wait, ...(at == null ? {} : { at }) }, ctx);
-        return wait ? { ...result, still: me.still } : result;
+        return wait ? { ...result, still: me.still, worktree: now.worker.worktree } : result;
       },
       // Whether a wait with no names watches it, from what is there now. One whose record cannot be read is: it may be
       // running. A folder with no record of routr's is asked as a headless worker's would be, and the wait refuses it
@@ -286,7 +287,7 @@ export function workers({ root = STATE_DIR(), adapters = ADAPTERS, env = process
         if (held) return refuse(held.why, held.next);
         let worktree; // what removing its worktree answered, for a backend whose worker ends with it (a pane's)
         if (w.worktree) {
-          const { cleanup, worktreesFromGit } = await import("./cleanup.ts");
+          const { cleanup } = await import("./cleanup.ts");
           // The worktree at that path must still be this worker's: on its branch. One put there since is someone else's.
           const listed = await git(w.worktree.source, ["worktree", "list", "--porcelain"]);
           const there = listed.ok ? worktreesFromGit(listed.out).worktrees.find((x) => x.is_linked_worktree && realOr(x.path) === realOr(w.worktree!.path)) : null;
