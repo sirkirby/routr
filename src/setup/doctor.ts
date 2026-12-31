@@ -493,9 +493,9 @@ export function render(r: Report, { verbose = false, unfinished = false } = {}) 
   if (verbose) line(r.config.exists && !problems.length ? "ok" : "need", settings + under([...problems, ...notes]));
   else {
     // A step names a missing file and each problem; the notes of what routr leaves out are said only here.
-    if (!r.config.exists || problems.length) line("need", settings, false);
-    else if (!notes.length) line("ok", settings, false);
-    if (r.config.exists && notes.length) line("ok", settings + under(notes), true);
+    // One check, counted once: shown for its notes, else left to its step or to --verbose.
+    if (r.config.exists && notes.length) { if (problems.length) needs++; line("ok", settings + under(notes), true); }
+    else line(r.config.exists && !problems.length ? "ok" : "need", settings, false);
   }
   const au = r.auto_update;
   if (r.otel) {

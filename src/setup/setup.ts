@@ -691,7 +691,8 @@ export async function setup(args: string[], { installer, inspect: look = inspect
     unfixed.push(...skillFailures);
     const head = [fixed.length ? `${paint(1, "Fixed")}\n${fixed.map((d) => `  ${paint(32, "done")} ${d}`).join("\n")}` : "",
       unfixed.length ? `${paint(1, "Could not fix")}\n${unfixed.map((d) => `  ${paint("1;31", "!! ")}${d}`).join("\n")}` : ""].filter(Boolean);
-    say(`\n${head.length ? head.join("\n\n") : "Nothing needed fixing."}\n\n${render(after, { unfinished: unfixed.length > 0 })}`);
+    // What stands under Could not fix is not said again as a step in the same words.
+    say(`\n${head.length ? head.join("\n\n") : "Nothing needed fixing."}\n\n${render({ ...after, next_steps: after.next_steps.filter((s) => !unfixed.includes(s)) }, { unfinished: unfixed.length > 0 })}`);
   } else say(`\n${did.map((d) => `${paint(32, "done")} ${d}`).concat(skipped.map((x) => `${paint(33, "note")} ${x}`)).join("\n")}\n\n${render(after, { verbose: true })}`);
   if (!interactive && !args.includes("--yes") && !fix && !flagged) say("\nNot a terminal, so nothing was asked: suggestions were used. An agent changes a setting with a flag: routr setup --help lists them.");
   if (found.length && did.some((d) => d.startsWith("wrote"))) say(`\nYour settings are plain JSON at ${path}: ${Object.entries(config.subscriptions).filter(([n]) => Object.hasOwn(HARNESSES, n)).map(([n, x]) => settingSummary(n, asRead(x))).join("; ")}. Change one any time: routr setup --yes --model <name>=<id> (or --effort, --hardest, --reserve, --use, --share, --disable, --channel, --decision), or ask your agent.`);
