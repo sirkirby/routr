@@ -6,6 +6,7 @@ A short history of what changed in each routr release, one line per change. Each
 ## Unreleased
 
 - Lead a local team from any supported harness with `routr team`, `routr inbox` and `routr message`. Resume with your mail and answer workers even when they run in another project. (#374)
+- A worker keeps its place in the team while its lead's session is away. A question it asks then is kept: the lead finds it on resume, and a worker still waiting gets the answer. (#375)
 
 - A Claude Code or Codex lead keeps its team tools, its mail notices and a clean exit from the team after its shell moves into a subfolder of the checkout. Before, every team tool answered "Local request unavailable" until the shell moved back, and quitting there left the lead and its workers in the team. (#371)
 - You can turn off local teams after saving a Codex tool approval or customizing the Claude Code or Codex server. Hooks such as `~/.codex-hooks/notify.sh` no longer block setup or removal. (#372)

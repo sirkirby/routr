@@ -221,7 +221,6 @@ export function end(members: Member[], me: Member) {
   delete me.pause;
   delete me.roster;
   me.status = "ended";
-  me.description = "";
 }
 // The worker a lead's launch left a record of. A name is free again only once the
 // worker that had it is cleaned up, so an open member with this name is of a run that has gone.
