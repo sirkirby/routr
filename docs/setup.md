@@ -65,14 +65,9 @@ What each needs, and how it did on routr's tests:
   elsewhere (11 GB). It needs a GPU or Apple Silicon: on a CPU alone a brief takes longer than routr waits. 70 to 72
   of 104 levels right, more often too low. The model is a download of more than 10 GB.
 
-On first setup, choosing decision models also registers local teams for enabled, signed-in default
-Claude Code and Codex accounts. To defer registration while choosing subscriptions, run
-`routr setup --yes --no-teams --decision typesafe,cloudflare:clef-flash`. A single choice works too.
-Once a config exists, editing settings by flag skips registration. When ready, run `routr setup`
-to review and save, or `routr setup --yes` alone to apply full setup without prompts. To register teams
-alone, use `routr team enable`; add `claude` or `codex` to connect one harness. With no harness named it
-registers every installed, signed-in one, including one you disabled for teams before, which setup otherwise leaves off unless you choose **On**.
-Disabling a subscription later leaves its team registration intact.
+To choose two models, run `routr setup --yes --decision typesafe,cloudflare:clef-flash`.
+One choice works too. First setup also refreshes local team registrations. Once a config exists,
+editing settings by flag skips registration. Run `routr setup --yes` alone for full setup without prompts.
 Equivalent decision settings are kept as they are; duplicate choices are dropped with a warning.
 The guided screen offers a first model and an optional backup. Ollama is tried after every hosted entry, whatever
 its position in the list, because it may need to load. Each hosted attempt has an 8 s cut; the whole decision has
@@ -128,13 +123,12 @@ work, optional models and efforts by work level, reserve, and account use, then 
 "No, carry on" first, then "+ Add another … account" for each),
 then, when a metered account takes turns with another of the same use, its launch
 share (no share, 1 to 5, or another weight up to 99; no share removes it), then whether to share anonymous outcomes and to export OpenTelemetry, then lists the changes.
-You can save with or without team registration. Setup saves a decision model's key when you type it and
+Setup saves a decision model's key when you type it and
 reports any sign-in you ran even if you leave without saving settings. Run again,
 it shows what is set, extra accounts among the subscriptions, and a menu: Subscriptions (each one with its settings, an
 extra account with its folder beside it, and "+ Add another … account" lines), turning subscriptions on or off, the update
-channel, the decision model, telemetry (until answered), OpenTelemetry export, Local teams, or walking through everything, then
-a chance to review, save or discard changes. If only registrations setup proposes are pending,
-**Exit and skip teams this time** leaves settings unchanged. A hardest work, reserve, account use or launch share the file holds in a way
+channel, the decision model, telemetry (until answered), OpenTelemetry export, or walking through everything, then
+a chance to review, save or discard changes. A hardest work, reserve, account use or launch share the file holds in a way
 routr does not read (`null`, a misspelt level, a reserve in quotes) is listed, and offered as each question's starting
 answer, as routr reads it: its default, or for an extra account's hardest work, reserve and use its harness's. A run
 without `--force` leaves it in the file as written until that question is answered, and lists a harness's
@@ -146,45 +140,31 @@ Arrow keys choose, Esc goes back,
 Ctrl+C stops with your settings unchanged (a key you typed stays saved, and setup says so). `ACCESSIBLE=1` asks the same
 questions as numbered lines, for a screen reader.
 
-**Local teams.** Agents in the same Git project can exchange messages on this machine. Run the installed
-`routr setup` again and choose **Local teams**. **Your settings** shows **on** or **off** for each installed
-Claude Code or Codex harness signed in on its default account, and **on when you save** for one setup is
-about to register. Choose **On** or **Off** for each one, go back and review your changes. Saving adds or
-removes routr's hooks and tool server in the harness's settings. Choosing **Off** before registration keeps it
-out of future runs too. A harness never registered, whose subscription is off for routing, reads
-**not registered yet** until you choose. **needs attention** means a registration or a removal stopped
-part-way, or routr could not read that harness's team state: setup changes nothing for it, and choosing it
-says why. For a change that stopped part-way, run `routr team disable <harness>`, which removes what is left
-or says what to check, then turn it on here again.
-The line gives the reason instead when this run cannot change teams: a source checkout, `--config`,
-`--no-teams` or `ROUTR_HOME` set, or no lead harness signed in. The menu then has no **Local teams** item. Use the installed routr with its default home,
-with `CLAUDE_CONFIG_DIR` unset for Claude Code and the default `CODEX_HOME` for Codex: with one of those two
-set otherwise, saving reports that harness's registration as skipped.
+**Local teams.** Agents in the same Git project can exchange messages on this machine.
+Install, every update, first and full setup and `routr doctor --fix` refresh the skills and register
+hooks and a user MCP server for each supported, enabled, signed-in default account. This happens even
+when the installer skips guided setup. Turning off a subscription leaves existing registrations intact.
+Use the installed `routr skill install` to retry without prompts. Check `wiring` even on exit 0.
+A source checkout, `--config` or `ROUTR_HOME` skips hook and server changes.
+Keep `CLAUDE_CONFIG_DIR` unset and `CODEX_HOME` at its default.
 
-- When setup proposes a registration you did not choose, **Skip teams this time** saves other changes
-  without registering. On a repeat run with only such registrations pending, choose
-  **Exit and skip teams this time**. The command-line equivalent is
-  `routr setup --no-teams`. Existing registrations stay in place.
-- To stay out on later runs, choose **Off** and save. You can also use `routr team disable` for both
-  or add `claude` or `codex` to keep one harness out.
-  Disable while signed in, before moving or uninstalling the binary: `routr uninstall`, its dry run too,
-  refuses while a registration is recorded. Uninstall then removes the team's messages, your project
-  exclusions and this choice, even without `--purge`.
+- Before moving the binary, run `routr uninstall` while signed in. Preview with `--dry-run`.
+  Uninstall removes verified entries and team messages even without `--purge`.
 - New Claude registrations require Claude Code 2.1.139 or later for separate hook arguments.
   If routr cannot confirm the version, check `claude --version`, update if needed and retry.
 - In Codex, review the four commands with `/hooks` and start a fresh session. If you continue without
   trusting them, Codex may ask again at each start. Codex warns when it loads hooks from both `hooks.json`
   and `config.toml`. To keep your hooks in one file, routr adds its four to `hooks.json` when Codex says it
   loads your hooks from there and none from `config.toml`, and to `config.toml` otherwise, also when Codex
-  cannot say. They stay in that file. If you move your own hooks later, turn Codex teams off and on again to move routr's. With hooks
-  of your own in both files the warning is yours to settle. Do not edit `hooks.json` while setup saves.
+  cannot say. They stay in that file. With hooks of your own in both files the warning is yours to
+  settle. Avoid editing `hooks.json` during registration and removal.
 - On Unix, you must own your harness settings, their folders and the team store's parent folders.
   Routr accepts group-writable paths and refuses world-writable ones. The team store itself stays private.
 
 Check the skipped items even if setup succeeded. See [local team settings](contracts.md#local-team-settings)
-for project exclusions and recovery.
+for receipt checks and recovery.
 
-It writes `~/.config/routr/config.json` for the harnesses found. A subscription with no `--model` gets no default (Kiro's is `auto`), and the orchestrator picks from the
+Setup writes `~/.config/routr/config.json` for the harnesses found. A subscription with no `--model` gets no default (Kiro's is `auto`), and the orchestrator picks from the
 live list; one with no `--hardest` or `--reserve` gets the suggestion. An existing config is kept: setup adds
 harnesses found since, fills a missing `hardest_work` or `reserve`, and applies any flag given, leaving everything
 else alone. Unknown flags are refused before any changes. Saving removes `metered_rank` and `assumed_headroom`

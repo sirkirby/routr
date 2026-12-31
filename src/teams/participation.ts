@@ -29,7 +29,7 @@ export function validLeads(value: unknown): value is Record<string, Participatio
     keys.every(harness => leadHarness(harness) && validParticipation(all[harness]));
 }
 
-type Choice = { members: Member[]; leads?: Record<string, Participation>; excluded?: true };
+type Choice = { members: Member[]; leads?: Record<string, Participation> };
 export const chosen = (s: Pick<Choice, "leads">, harness: string | undefined) =>
   harness !== undefined && s.leads && Object.hasOwn(s.leads, harness) ? s.leads[harness] : undefined;
 
@@ -44,14 +44,14 @@ export function withdraw(s: Choice, harness?: string) {
   if (!harness || s.leads && !Object.keys(s.leads).length) delete s.leads;
 }
 // Rotate a project's permission on the first access after a global change, for each harness by its own
-// switch. Exclusion is local to the common Git directory and survives upgrades. Any caller's operation
+// installation. Any caller's operation
 // takes a choice away, which only frees room. Only an operation of the harness's own session (`caller`)
 // writes one: another harness's switch never costs a lead the room it reads its mail or quits in.
 export function followInstallation(s: Choice, switches: Record<string, string | null>, caller: string) {
   for (const [harness, installation] of Object.entries(switches)) {
     const prior = chosen(s, harness);
     if (prior && prior.installation !== installation) withdraw(s, harness);
-    if (harness === caller && installation && !s.excluded && !chosen(s, harness))
+    if (harness === caller && installation && !chosen(s, harness))
       (s.leads ??= {})[harness] = { installation, generation: newId(), starts: [] };
   }
 }

@@ -97,26 +97,25 @@ async function walk(upgrade) {
   for (const file of (await run(["git", "ls-files", "skills/routr", "skills/routr-orchestrate"], { cwd: source })).trim().split(/\r?\n/)) {
     assert.equal(read(join(home, ".agents", file)), read(join(source, file)), file);
   }
-  assert.match(await cli(["team", "status"]), /off/);
+  const wired = read(settings);
+  assert.equal(JSON.parse(wired).hooks.SessionStart.length, 2);
+  assert.equal(JSON.parse(read(registry)).mcpServers.routr.command, binary);
+  await install(candidate);
+  assert.equal(read(settings), wired);
+  for (const cmd of [["skill", "install"], ["setup", "--yes", "--json"], ["doctor", "--fix", "--yes", "--json"]]) {
+    const result = JSON.parse(await cli(cmd));
+    assert.equal(result.wiring.find(row => row.harness === "claude").state, "unchanged");
+  }
   assert.equal(JSON.parse(await cli(["dispatch", "Check the fixture README for a typo"])).mode, "dispatch");
   writeFileSync(settings, "{");
-  await cli(["team", "enable"], true);
-  assert.equal(read(settings), "{");
-  assert.deepEqual(JSON.parse(read(registry)), neighbor);
-  write(settings, original);
-  await cli(["team", "enable"]);
-  const enabled = read(settings);
-  await install(candidate);
-  assert.equal(read(settings), enabled);
-  assert.match(await cli(["team", "status"]), /on for eligible/);
+  assert.equal(JSON.parse(await cli(["skill", "install"])).wiring.find(row => row.harness === "claude").state, "needs_you");
   await cli(["uninstall", "--yes"], true);
   assert(existsSync(binary));
-  await cli(["team", "disable"]);
-  await install(candidate);
-  await cli(["setup", "--yes", "--json"]);
-  assert.match(await cli(["team", "status"]), /off/);
-  assert.deepEqual(JSON.parse(read(settings)), original);
-  assert.deepEqual(JSON.parse(read(registry)), neighbor);
+  assert.equal(read(settings), "{");
+  writeFileSync(settings, wired);
+  const preview = JSON.parse(await cli(["uninstall", "--dry-run", "--json"]));
+  assert(preview.would_remove.some(entry => entry.includes("claude hooks")));
+  assert.equal(read(settings), wired);
   writeFileSync(extra, "keep");
   await cli(["uninstall", "--yes"]);
   // Windows moves the running binary aside and removes it after exit.

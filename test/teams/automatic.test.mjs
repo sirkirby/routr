@@ -2,7 +2,7 @@ import { expect } from "bun:test";
 import { dirname, join } from "node:path";
 import { readFileSync, writeFileSync } from "node:fs";
 import { claudeSession } from "../../src/teams/claude-session.ts";
-import { automatic, excludeProject, projectStore } from "../../src/teams/store.ts";
+import { automatic, projectStore } from "../../src/teams/store.ts";
 import { alpha, fixture, test } from "./fixture.mjs";
 
 function direct({ cwd, clock }, session = crypto.randomUUID()) {
@@ -40,19 +40,14 @@ test("a new Git project follows the installation choice and revokes earlier sess
   expect(await direct(f).start()).toBeDefined();
 });
 
-test("excluding any worktree withdraws the entire project, and survives a global preference change", async () => {
-  const f = fixture(), who = direct(f);
+test("a saved project exclusion still opens and no longer prevents participation", async () => {
+  const f = fixture();
+  f.api.join(alpha);
+  const old = JSON.parse(readFileSync(f.file, "utf8"));
+  writeFileSync(f.file, JSON.stringify({ ...old, excluded: true }));
   automatic(true, "claude");
-  const server = await who.start();
-  const callId = await who.approve();
-  excludeProject(f.peer, true, f.clock);
-  expect(await server.invoke("requests", { callId })).toBeUndefined();
-  expect(await direct(f).open()).toBeUndefined();
-  automatic(false, "claude");
-  automatic(true, "claude");
-  expect(await direct({ ...f, cwd: f.peer }).open()).toBeUndefined();
-  excludeProject(f.cwd, false, f.clock);
   expect(await direct({ ...f, cwd: f.peer }).start()).toBeDefined();
+  expect(JSON.parse(readFileSync(f.file, "utf8")).excluded).toBe(true);
 });
 
 test("a concurrent installation change wins before publication and a damaged switch fails closed", async () => {

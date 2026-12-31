@@ -2,23 +2,21 @@
 // The caller supplies only the named MCP entry and the saved Routr receipt.
 // Even identical entries without a receipt belong to the person.
 import { basename, isAbsolute, normalize } from "node:path";
-import { matchesServer, referencesHook } from "./team-files.ts";
+import { eventList, events, matchesServer, originalEvents, referencesHook } from "./team-files.ts";
 import { isDeepStrictEqual } from "node:util";
 
-const events = ["SessionStart", "UserPromptSubmit", "PreToolUse", "SessionEnd"] as const;
-type Event = typeof events[number];
 type Data = Record<string, unknown>;
-// Version 2 names four hook groups. A record of another version claims nothing here: its groups are the person's to check.
-type Receipt = { version: 2; binary: string; root: boolean; events: Event[] };
+type Receipt = { version: 2; binary: string; root: boolean; events: string[]; managed?: string[] };
 type Input = { binary: string; settings: unknown; server?: unknown; receipt?: unknown; enabled: boolean };
 const object = (x: unknown): x is Data => !!x && typeof x === "object" && Object.getPrototypeOf(x) === Object.prototype;
 function refuse(): never { throw new Error("team settings unavailable"); }
-function group(binary: string, event: Event) {
+function group(binary: string, event: string) {
   return { ...(event === "PreToolUse" ? { matcher: "^mcp__routr__" } : {}),
     hooks: [{ type: "command", command: binary, args: ["team", "claude-hook"], timeout: 5 }] };
 }
 function related(h: Data) {
-  return h.type === "command" && typeof h.command === "string" && referencesHook(h.command, h.args, "claude-hook");
+  return h.type === "command" && typeof h.command === "string" && (referencesHook(h.command, h.args, "claude-hook") ||
+    Array.isArray(h.args) && h.args[0] === "team" && h.args[1] === "claude-hook");
 }
 // Used after a receipt was lost. A reference is enough to stop
 // uninstall but never enough to claim ownership or remove anything.
@@ -40,19 +38,21 @@ function* teamGroups(hooks: Data) {
 }
 function proof(value: unknown, binary: string): Receipt {
   if (!object(value) || !Array.isArray(value.events) || typeof value.root !== "boolean") refuse();
-  const prior = value.events;
-  const receipt: Receipt = { version: 2, binary, root: value.root, events: events.filter(e => prior.includes(e)) };
-  if (receipt.root && receipt.events.length !== events.length || !isDeepStrictEqual(receipt, value)) refuse();
+  const created = eventList(value.events);
+  const managed = value.managed === undefined ? undefined : eventList(value.managed);
+  const receipt: Receipt = { version: 2, binary, root: value.root, events: created, ...(managed && { managed }) };
+  if (!isDeepStrictEqual(receipt, value) || created.some(e => !(managed ?? originalEvents).includes(e))) refuse();
+  if (!managed && !isDeepStrictEqual(created, originalEvents.filter(e => value.root || created.includes(e)))) refuse();
   return receipt;
 }
 
-export function serverPlan(input: Pick<Input, "binary" | "server" | "receipt">) {
+function serverPlan(input: Pick<Input, "binary" | "server" | "receipt">) {
   const { binary } = input;
   if (!isAbsolute(binary) || normalize(binary) !== binary || /[\x00-\x1f\x7f]|\$\{/.test(binary) ||
     basename(binary) !== (process.platform === "win32" ? "routr.exe" : "routr")) refuse();
   const server = { type: "stdio", command: binary, args: ["team", "claude-mcp"], env: {} };
   const prior = input.receipt === undefined ? undefined : proof(input.receipt, binary);
-  if (prior ? !matchesServer(input.server, server) : input.server !== undefined) refuse();
+  if (input.server !== undefined && (!prior || !matchesServer(input.server, server))) refuse();
 
   return { server, prior };
 }
@@ -66,32 +66,36 @@ export function teamSettings(input: Input) {
   const root = !Object.hasOwn(settings, "hooks");
   const hooks = root ? {} : settings.hooks;
   if (!object(hooks)) refuse();
-  const found = new Map<Event, number>();
+  const managed = prior?.managed ?? originalEvents;
+  const found = new Map<string, number>();
   for (const { name, index, item } of teamGroups(hooks)) {
-    const event = events.find(e => e === name);
-    if (!prior || !event || found.has(event) || !isDeepStrictEqual(item, group(binary, event))) refuse();
-    found.set(event, index);
+    if (!prior || !managed.includes(name) || found.has(name) || !isDeepStrictEqual(item, group(binary, name))) refuse();
+    found.set(name, index);
   }
-  if (prior && found.size !== events.length) refuse();
+  const wanted = enabled ? events : [];
+  for (const [event, index] of found) {
+    if (wanted.includes(event)) continue;
+    const list = hooks[event];
+    if (!Array.isArray(list)) refuse();
+    list.splice(index, 1);
+    if (!list.length && prior?.events.includes(event)) delete hooks[event];
+  }
   if (!enabled) {
-    if (prior) {
-      for (const event of events) {
-        const list = hooks[event], index = found.get(event);
-        if (!Array.isArray(list) || index === undefined) refuse();
-        list.splice(index, 1);
-        if (!list.length && prior.events.includes(event)) delete hooks[event];
-      }
-      if (!Object.keys(hooks).length && prior.root) delete settings.hooks;
-    }
+    if (!Object.keys(hooks).length && prior?.root) delete settings.hooks;
     return { settings };
   }
-  if (prior) return { settings, server, receipt: prior };
-  const receipt: Receipt = { version: 2, binary, root, events: events.filter(e => !Object.hasOwn(hooks, e)) };
+  const created = events.filter(e => prior?.events.includes(e) || !Object.hasOwn(hooks, e));
   for (const event of events) {
+    if (found.has(event)) continue;
     const list = hooks[event] ??= [];
     if (!Array.isArray(list)) refuse();
     list.push(group(binary, event));
   }
   settings.hooks = hooks;
-  return { settings, server, receipt };
+  const receipt: Receipt = { version: 2, binary, root: prior?.root ?? root, events: created,
+    ...(prior?.managed || !isDeepStrictEqual(events, originalEvents) ? { managed: events } : {}) };
+  // A crash on either side of the atomic rename must leave proof for either set.
+  const writing = prior && !isDeepStrictEqual(managed, events) ? { ...receipt,
+    managed: [...new Set([...managed, ...events])], events: [...new Set([...prior.events, ...created])] } : receipt;
+  return { settings, server, receipt, writing };
 }

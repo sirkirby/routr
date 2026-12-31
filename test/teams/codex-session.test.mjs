@@ -4,7 +4,7 @@ import { loadLead } from "../../src/teams/leads.ts";
 import { expect } from "bun:test";
 import { readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { permitLifetime } from "../../src/teams/permits.ts";
-import { automatic, excludeProject, projectStore } from "../../src/teams/store.ts";
+import { automatic, projectStore } from "../../src/teams/store.ts";
 import { codexSession } from "../../src/teams/codex-session.ts";
 import { messageKey } from "../../src/teams/mail.ts";
 import { alpha, beta, fixture, test } from "./fixture.mjs";
@@ -93,8 +93,8 @@ test("a shared client must match the approved tool, arguments, thread, turn and 
   for (const privateId of [a.session, call.turn_id, call.callId]) expect(stored).not.toContain(privateId);
 });
 
-test("an excluded project, changed installation or ended session drops pending approvals", async () => {
-  for (const kind of ["end", "exclude", "disable"]) {
+test("a changed installation or ended session drops pending approvals", async () => {
+  for (const kind of ["end", "disable"]) {
     const f = fixture(), a = client(f);
     automatic(true, "codex");
     f.api.join(alpha);
@@ -102,9 +102,7 @@ test("an excluded project, changed installation or ended session drops pending a
     const call = a.prepare("message", { key: messageKey(f.clock()), text: "obsolete", request: false, to: "project" });
     await call.approve();
     if (kind === "end") await a.hook("SessionEnd");
-    if (kind === "exclude") { excludeProject(f.cwd, true, f.clock); excludeProject(f.peer, false, f.clock); }
     if (kind === "disable") { automatic(false, "codex"); automatic(true, "codex"); }
-    if (kind === "exclude") f.api.join(alpha);
     expect(await a.start({ source: "resume" })).toBeDefined();
     expect(await call.invoke()).toBeUndefined();
     expect(f.api.inbox(alpha)).toEqual([]);
@@ -197,7 +195,7 @@ test("one MCP stream discovers project tools before startup and serves separate 
     expect(JSON.parse(result.content[0].text).members).toHaveLength(3);
     expect((await rpc("tools/call", params)).result.isError).toBe(true);
     expect((await rpc("tools/call", { ...params, name: "unlisted" })).error.code).toBe(-32602);
-    excludeProject(f.cwd, true, f.clock);
+    automatic(false, "codex");
     expect((await rpc("tools/list")).result.tools).toEqual([]);
   } finally {
     input.end();

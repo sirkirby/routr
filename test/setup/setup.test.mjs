@@ -181,7 +181,7 @@ async function runSetup({ home, installer, install, config, args = [], answers =
   const question = async (q) => { asked.push(q.trim()); if (q.startsWith("Export OpenTelemetry to your own endpoint?")) return otel.length ? otel.shift() : "n"; if (q.startsWith("Do you have another")) return ""; if (skipLevelModels && q.includes(": set a model per work level?")) return ""; if (!queue.length) throw new Error(`unexpected question: ${q.trim()}`); return queue.shift(); };
   const r = await setup([...(home ? [] : ["--config", path]), "--json", ...args], { installer, inspect, question, interactive: true, env,
     accountSignIn: async () => ({ state: "no" }), accountLogin: async () => started.push("login"), accountOpen: async () => started.push("open"),
-    install: install ?? (() => installs.push(1)), share: (on) => shared.push(on), key: async () => { keys.push(1); return { ok: false, error: "none given" }; }, hasKey: (p) => keysSaved.includes(p), print, efforts, ...(isStandalone ? { isStandalone } : {}) });
+    install: install ?? (() => { installs.push(1); return { installed: [{ where: "fixture", how: "written" }] }; }), share: (on) => shared.push(on), key: async () => { keys.push(1); return { ok: false, error: "none given" }; }, hasKey: (p) => keysSaved.includes(p), print, efforts, ...(isStandalone ? { isStandalone } : {}) });
   const saved = existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : null;
   return { r, asked, saved, shared, installs, keys, started, left: queue.length };
 }
@@ -192,17 +192,11 @@ const teamSetup = (title, check) => test(title, async () => {
   try {
     const run = async (args, options = {}) => {
       const home = scratch("setup-teams");
-      if (options.unsafeParent) {
-        mkdirSync(join(home, ".local/state/routr/teams"), { recursive: true, mode: 0o700 });
-        chmodSync(join(home, ".local"), 0o777);
-      }
       env.HOME = env.USERPROFILE = home;
       delete env.ROUTR_HOME;
-      options.prepare?.(home);
-      const installer = async name => ({ configure: async (action, { fromSetup }) => {
-        calls.push([name, action, fromSetup]);
-        if (!fromSetup) return { ok: true, text: action };
-        return { ok: name === "codex", text: name === "codex" ? "review /hooks" : "check settings" };
+      const installer = async name => ({ configure: async () => {
+        calls.push(name);
+        return { ok: name === "codex", changed: true, text: name === "codex" ? "Wired." : "Check settings." };
       } });
       calls.length = 0;
       return (await runSetup({ home, args, installer, isStandalone: () => true, found: ["claude", "codex", "grok"], ...options })).r;
@@ -214,107 +208,25 @@ const teamSetup = (title, check) => test(title, async () => {
   }
 });
 
-teamSetup("installed setup fills local team registrations only for selected signed-in defaults", async (run, calls, config) => {
+teamSetup("first and full setup and doctor repair wire signed-in defaults even without a settings change", async (run, calls, config) => {
   const first = await run(["--yes", "--reserve", "codex=20%"]);
-  expect(calls).toEqual([["claude", "enable", true], ["codex", "enable", true]]);
-  expect(first.skipped.join(" ")).toContain("check settings");
-  expect(first.did.join(" ")).toContain("review /hooks");
-  await run(["--yes", "--no-teams"]);
-  expect(calls).toEqual([]);
-  await run(["--yes", "--disable", "claude"]);
-  expect(calls).toEqual([["codex", "enable", true]]);
+  expect(calls).toEqual(["claude", "codex"]);
+  expect(first.wiring.slice(0, 2)).toMatchObject([{ harness: "claude", state: "needs_you", next: expect.stringContaining("skill install") },
+    { harness: "codex", state: "wired", next: expect.stringContaining("/hooks") }]);
+  const disabled = await run(["--yes", "--disable", "claude"]);
+  expect(calls).toEqual(["codex"]);
+  expect(disabled.wiring[0].state).toBe("skipped");
   await run(["--yes"], { found: ["claude"], signedOut: ["codex"] });
-  expect(calls).toEqual([["claude", "enable", true]]);
+  expect(calls).toEqual(["claude"]);
   await run(["--yes", "--reserve", "codex=20%"], { config });
   expect(calls).toEqual([]);
-  await run(["--yes"], { config });
-  expect(calls).toEqual([["claude", "enable", true], ["codex", "enable", true]]);
-  const said = [];
-  const rerun = { config, found: ["codex"], print: line => said.push(line) };
-  if (process.platform !== "win32") {
-    const options = { ...rerun, unsafeParent: true };
-    expect((await run(["--yes"], options)).skipped.join(" ")).toContain("~/.local");
-    expect((await run([], { ...options, answers: ["8"] })).ok).toBe(true);
-    expect(said.join(" ")).toContain("~/.local");
-    expect(reviewed(said)).toMatch(/Local teams +Codex needs attention/);
-    expect(calls).toEqual([]);
+  for (const args of [["--yes"], ["--yes", "--fix"], []]) {
+    await run(args, { config, answers: ["7"] });
+    expect(calls).toEqual(["claude", "codex"]);
   }
-  const skipped = await run([], { ...rerun, answers: ["9"] });
-  expect(skipped.ok).toBe(true);
-  expect(skipped.skipped).toContain("nothing changed");
+  const source = await run(["--yes"], { isStandalone: () => false });
+  expect(source.wiring[0].why).toContain("source checkout");
   expect(calls).toEqual([]);
-  const reviewedSkip = await run([], { ...rerun, answers: ["8", "2"] });
-  expect(reviewedSkip.ok).toBe(true);
-  expect(reviewedSkip.skipped).toContain("nothing changed");
-  expect(calls).toEqual([]);
-  const withEdit = await run([], { ...rerun, answers: ["3", "2", "8", "2"] });
-  expect(withEdit.ok).toBe(true);
-  expect(withEdit.did).toContain('changed update_channel set to "beta"');
-  expect(calls).toEqual([]);
-  const quit = await run([], { ...rerun, answers: ["8", "4"] });
-  expect(quit.ok).toBe(false);
-  expect(calls).toEqual([]);
-  expect(reviewed(said)).toContain("local teams on");
-  await run([], { ...rerun, answers: ["8", "1"] });
-  expect(calls).toEqual([["codex", "enable", true]]);
-  const failed = await run(["--yes"], { config, skill: [], install: () => ({ failed: [{ where: "fixture", error: "failed" }] }) });
-  expect(failed.ok).toBe(false);
-  expect(calls).toEqual([]);
-  expect(failed.skipped.filter(line => line.includes("routr setup again"))).toHaveLength(2);
-  expect((await run(["--show", "--no-teams"])).ok).toBe(false);
-  expect(calls).toEqual([]);
-});
-
-teamSetup("guided setup leaves a harness whose team change did not finish alone and says so", async (run, calls, config) => {
-  const said = [];
-  const saved = await run([], { config, print: line => said.push(line), answers: ["7", "1", "b", "8", "1"], prepare: home => {
-    const dir = join(home, ".local/state/routr/teams");
-    mkdirSync(dir, { recursive: true, mode: 0o700 });
-    writeFileSync(join(dir, "claude-install.json"), "{}", { mode: 0o600 });
-  } });
-  expect(reviewed(said)).toMatch(/Local teams +Claude Code needs attention · Codex on when you save/);
-  expect(reviewed(said)).toContain("routr team disable claude");
-  expect(calls).toEqual([["codex", "enable", true]]);
-  expect(saved.ok).toBe(true);
-});
-
-teamSetup("guided setup reviews a team removal alongside a due registration and applies both only on save", async (run, calls, config) => {
-  const said = [];
-  const options = { config, print: line => said.push(line), prepare: home => {
-    const dir = join(home, ".local/state/routr/teams");
-    mkdirSync(dir, { recursive: true, mode: 0o700 });
-    writeFileSync(join(dir, "claude-automatic.json"), JSON.stringify({ generation: "a".repeat(32) }), { mode: 0o600 });
-  } };
-  const review = ["7", "1", "2", "b", "8"];
-  await run([], { ...options, answers: [...review, "3"] });
-  expect(calls).toEqual([]);
-  await run([], { ...options, answers: ["7", "2", "2", "b", "8", "1"] });
-  expect(calls).toEqual([["codex", "disable", false]]);
-  const saved = await run([], { ...options, answers: [...review, "1"] });
-  expect(reviewed(said)).toMatch(/Local teams +Claude Code on · Codex on when you save/);
-  expect(reviewed(said)).toContain("Claude Code · local teams off");
-  expect(reviewed(said)).toContain("review with /hooks");
-  expect(calls).toEqual([["claude", "disable", false], ["codex", "enable", true]]);
-  expect(saved.did).toContain("Claude Code · disable");
-});
-
-teamSetup("a person can turn teams back on after disabling them", async (run, calls, config) => {
-  await run([], { config, found: ["codex"], prepare: home => {
-    const dir = join(home, ".local/state/routr/teams");
-    mkdirSync(dir, { recursive: true, mode: 0o700 });
-    writeFileSync(join(dir, "codex-manual"), "");
-  }, answers: ["7", "1", "1", "b", "8", "1"] });
-  expect(calls).toEqual([["codex", "enable", false]]);
-});
-
-teamSetup("source setup explains skipped registration once when teams are due", async (run, calls) => {
-  const skipped = async (args, options) => (await run(["--yes", ...args], { isStandalone: () => false, ...options })).skipped.filter(line => line.includes("source checkout"));
-  const lines = await skipped([]);
-  expect(lines).toHaveLength(1);
-  expect(lines[0]).toContain("installed routr");
-  expect(calls).toEqual([]);
-  expect(await skipped(["--no-teams"])).toEqual([]);
-  expect(await skipped([], { found: ["grok"], signedOut: ["codex"] })).toEqual([]);
 });
 
 // The guided flow, answered line by line (the tui's accessible mode takes the same answers a screen reader user types).
@@ -603,7 +515,7 @@ test("one set up but signed out is never asked anything and is not turned on, an
   expect(x.asked.some((a) => a.startsWith("Kiro:") || a.startsWith("Codex:"))).toBe(false);
   expect(called.filter((n) => n !== "grok")).toEqual([]);
   expect(x.saved).toEqual(config);
-  expect(x.r.skipped).toEqual(["nothing changed"]); // both are set up: nothing was left out
+  expect(x.r.skipped).toEqual([x.r.wiring[0].why, "nothing changed"]); // both are set up: nothing was left out
   // "Subscriptions" on one signed out says what to run and opens nothing.
   const said = [];
   const one = await runSetup({ config, found: ["grok"], signedOut: ["kiro", "codex"], efforts, answers: ["", "1", "b", "7"], print: (t) => said.push(t) }); // Codex, told, back, Exit
@@ -621,7 +533,7 @@ test("one set up but signed out is never asked anything and is not turned on, an
   expect(off.saved.subscriptions.codex).toMatchObject({ enabled: false, hardest_work: "standard" });
   // A person who exits without a change still hears about one not set up, as an agent's run does.
   const quiet = await runSetup({ config, found: ["grok"], signedOut: ["agy"], answers: ["7"] }); // Exit
-  expect(quiet.r.skipped).toEqual(["Antigravity left out: not signed in: run `agy-cli login`, then routr setup again", "nothing changed"]);
+  expect(quiet.r.skipped).toEqual([quiet.r.wiring[0].why, "Antigravity left out: not signed in: run `agy-cli login`, then routr setup again", "nothing changed"]);
 });
 
 test("setup, run again: a menu to change one thing, then save and exit, and only that is written", async () => {

@@ -11,6 +11,9 @@ are about to write, and never print the user's API key.
 
 **1. Install.** routr is one standalone binary; it needs no Node, Bun, or packages. An interactive installer
 can open guided setup even on upgrade. To defer setup, set `ROUTR_NO_SETUP=1` in the installer's environment.
+Explain before installing that even with guided setup deferred, install and every update refresh both
+skills and register hooks and a local user MCP server for enabled, signed-in default Claude Code and Codex
+accounts. First and full setup and `routr doctor --fix` repeat that check.
 Run the installer for this system:
 
    macOS and Linux:
@@ -43,16 +46,10 @@ themselves with `routr key set`, so it never passes through you), and the config
 `~/.agents/skills/routr/references/settings.md`), and, if they want workers in herdr panes, herdr and herdr's agent skill (the Herdr app gives workers their own tabs).
 Workers run headless without either Herdr option. A user who would rather choose on screen can run `routr setup`
 in their own terminal instead.
-Explain before setup that the first run, even with settings flags, and full setup register user hooks and a
-user MCP server for enabled, signed-in default Claude Code and Codex accounts. New Claude registrations
-require Claude Code 2.1.139 or later. Pass `--no-teams` to skip registration once.
-When a config exists, changing settings by flag skips registration. After settling the choices,
-run `routr setup --yes` alone for full setup, or `routr team enable` for teams alone. Full setup leaves out a
-subscription the person turned off and a harness they disabled for teams; `routr team enable` with no harness
-named registers every installed, signed-in one, a disabled one too, so name the harness (`claude` or `codex`)
-when the person wants one. Registration needs routr's default home (no `ROUTR_HOME`, no `--config`),
-`CLAUDE_CONFIG_DIR` unset for Claude Code and the default `CODEX_HOME` for Codex. Check the skipped items as well
-as the changes.
+Check the `wiring` results, including skipped harnesses. After settling the choices, run
+`routr setup --yes` alone for full setup. A settings flag on an existing config skips registration.
+Registration needs routr's default home, no `--config`, `CLAUDE_CONFIG_DIR` unset for Claude Code and
+the default `CODEX_HOME` for Codex. Claude Code needs version 2.1.139 or later.
 Ask the person to review Codex commands in `/hooks`. Codex can repeat the prompt on each start until
 the person trusts the hooks. Leave that decision to them.
 

@@ -6,8 +6,8 @@ import { HARNESSES } from "../harnesses/harnesses.ts";
 import { fields } from "../platform/fields.ts";
 import { powerShellQuote, quote } from "../platform/herdr.ts";
 import { run } from "../platform/processes.ts";
-import { home, realOr, writeJsonAtomic } from "../platform/state-files.ts";
-import { matchesServer, referencesHook, object, requireSafe, snapshot, stat, teamServer } from "./team-files.ts";
+import { home, realOr } from "../platform/state-files.ts";
+import { events, matchesServer, writeSettings, referencesHook, object, requireSafe, snapshot, teamServer } from "./team-files.ts";
 
 type Data = Record<string, unknown>;
 export type CodexCall = (method: string, params: Data) => Promise<unknown>;
@@ -17,7 +17,7 @@ export const codexCall: CodexCall = async (method, params) => {
     { method: "initialized", params: {} }, { id: 2, method, params },
   ].map(o => JSON.stringify(o)).join("\n") + "\n";
   // Only the read is sent twice (the runner's `lost`): a write that was taken and then sent again would be refused for its version.
-  const response = await run(HARNESSES.codex.executable, ["app-server", "--stdio"], { input, strictUtf8: true, cwd: home(), timeoutMs: 10000,
+  const response = await run(HARNESSES.codex.executable, ["app-server", "--stdio"], { input, strictUtf8: true, cwd: home(), timeoutMs: 6500,
     until: out => /"id":\s*2[,}][^\n]*\n/.test(out), ...(method === "config/read" ? { lost: "again" as const } : {}) });
   for (const line of (response ?? "").split("\n")) {
     if (!line) continue;
@@ -27,18 +27,17 @@ export const codexCall: CodexCall = async (method, params) => {
   throw new Error("Codex settings unavailable");
 };
 
-export const codexEvents = ["SessionStart", "UserPromptSubmit", "PreToolUse", "SessionEnd"];
 // PowerShell parses a quoted executable alone as a string expression.
 export function codexHookCommand(binary: string, windows: boolean) {
   return (windows ? "& " + powerShellQuote(binary) : quote(binary)) + " team codex-hook";
 }
-function entries(binary: string) {
+function entries(binary: string, names: string[]) {
   const win = process.platform === "win32";
   requireSafe(isAbsolute(binary) && normalize(binary) === binary && basename(binary) === (win ? "routr.exe" : "routr") &&
     !/[\x00-\x1f\x7f]/.test(binary) && (!win || !/["%!^`$&|<>]/.test(binary)));
   const command = codexHookCommand(binary, win);
   const server = { command: binary, args: ["team", "codex-mcp"], env_vars: ["ROUTR_WORKER"] };
-  const groups = codexEvents.map(name => ({ name, group: {
+  const groups = names.map(name => ({ name, group: {
     ...(name === "PreToolUse" ? { matcher: "^mcp__routr__" } : {}),
     hooks: [{ type: "command", command, timeout: name === "SessionEnd" ? 3 : 5 }],
   } }));
@@ -85,10 +84,11 @@ async function hookPlace(call: CodexCall, file: string, separate: string): Promi
   return from.has(realOr(separate)) && !from.has(realOr(file)) ? "json" : "toml";
 }
 
-// Never interpret a matching entry as proof that we installed it. Only the
-// caller holding a completed receipt may request removal.
-export async function codexPlan(call: CodexCall, file: string, binary: string, empty: string[] = [], original?: unknown, place?: HookPlace) {
-  const { server, groups } = entries(binary);
+type Prior = { empty: string[]; managed: string[]; place: HookPlace; binary: string };
+export async function codexPlan(call: CodexCall, file: string, binary: string, wire: boolean, prior?: Prior) {
+  const original = prior?.binary;
+  const names = [...new Set([...events, ...(prior?.managed ?? [])])];
+  const { server, groups } = entries(binary, names);
   const result = fields(await call("config/read", { includeLayers: true }));
   requireSafe(Array.isArray(result.layers));
   const layers = result.layers.map(fields);
@@ -104,39 +104,51 @@ export async function codexPlan(call: CodexCall, file: string, binary: string, e
   const config = fields(layer.config);
   const separate = join(dirname(file), "hooks.json"), json = snapshot(separate, "~/.codex/hooks.json");
   requireSafe((config.hooks === undefined || object(config.hooks)) && (json.data.hooks === undefined || object(json.data.hooks)));
-  const where = place ?? await hookPlace(call, file, separate);
+  const where = prior?.place ?? await hookPlace(call, file, separate);
   const hooks = fields(where === "json" ? json.data.hooks : config.hooks), kept = { ...hooks };
   requireSafe(!hasCodexHook(where === "json" ? config.hooks : json.data.hooks));
   const registered = teamServer(config.mcp_servers, "codex-mcp", binary, original);
-  const installed = registered !== undefined;
-  requireSafe(!installed || matchesServer(registered, server));
-  const edits: { keyPath: string; value: unknown; mergeStrategy: "replace" }[] = [
-    { keyPath: "mcp_servers.routr", value: installed ? null : server, mergeStrategy: "replace" },
-  ];
+  const present = registered !== undefined || hasCodexHook(hooks);
+  requireSafe(!present || prior && original === binary);
+  requireSafe(registered === undefined || matchesServer(registered, server));
+  const edits: { keyPath: string; value: unknown; mergeStrategy: "replace" }[] = [];
+  if (wire !== (registered !== undefined))
+    edits.push({ keyPath: "mcp_servers.routr", value: wire ? server : null, mergeStrategy: "replace" });
   for (const [event, value] of Object.entries(hooks))
-    if (!codexEvents.includes(event)) requireSafe(!hasCodexHook({ [event]: value }));
+    if (!names.includes(event)) requireSafe(!hasCodexHook({ [event]: value }));
+  const empty: string[] = [];
   for (const { name, group } of groups) {
     const list = hooks[name] === undefined ? [] : hooks[name];
-    // Codex reads a group with no hooks as an empty one. What is read from hooks.json is already known to be written back as it was.
-    requireSafe(Array.isArray(list) && (where === "json" || safeNumbers(list)) &&
-      list.every(item => object(item) && (fields(item).hooks === undefined || Array.isArray(fields(item).hooks))));
+    requireSafe(Array.isArray(list) && list.every(item => object(item) &&
+      (fields(item).hooks === undefined || Array.isArray(fields(item).hooks))));
     const rest = list.filter(item => !isDeepStrictEqual(item, group));
-    requireSafe(list.length === rest.length + Number(installed) && !hasCodexHook({ [name]: rest }));
-    const value = installed ? (rest.length || empty.includes(name) ? rest : null) : [...list, group];
-    if (where === "toml") edits.push({ keyPath: "hooks." + name, value, mergeStrategy: "replace" });
-    else if (value) kept[name] = value; else delete kept[name];
+    const found = rest.length !== list.length;
+    requireSafe(!hasCodexHook({ [name]: rest }) && (!found || prior?.managed.includes(name) && list.length === rest.length + 1));
+    const wanted = wire && events.includes(name);
+    if (wanted && (prior?.empty.includes(name) || !prior?.managed.includes(name) && Array.isArray(hooks[name]) && !list.length))
+      empty.push(name);
+    if (found === wanted) continue;
+    const value = wanted ? [...list, group] : rest.length || prior?.empty.includes(name) ? rest : null;
+    if (where === "toml") {
+      requireSafe(safeNumbers(list));
+      edits.push({ keyPath: "hooks." + name, value, mergeStrategy: "replace" });
+    } else if (value) kept[name] = value; else delete kept[name];
   }
+  const changeJson = !isDeepStrictEqual(hooks, kept);
+  const unchanged = () => requireSafe(snapshot(separate, "~/.codex/hooks.json").raw === json.raw);
   return {
-    installed,
-    place: where,
-    empty: codexEvents.filter(name => Array.isArray(hooks[name]) && hooks[name].length === 0),
-    // Codex's write goes first: one refused for its version leaves nothing behind in hooks.json.
-    async apply() {
-      const written = fields(await call("config/batchWrite", { edits, expectedVersion: layer.version, reloadUserConfig: false }));
-      requireSafe(written.status === "ok" && written.filePath === file && !written.overriddenMetadata);
-      if (where !== "json") return;
-      requireSafe(snapshot(separate, "~/.codex/hooks.json").raw === json.raw && !stat(separate + ".tmp." + process.pid));
-      writeJsonAtomic(separate, { ...json.data, hooks: kept }, { userFile: true, preserveOnError: true, mkdir: false, indent: 2 });
+    present, server: registered !== undefined, place: where, empty, changed: edits.length > 0 || changeJson,
+    async apply(confirmed: () => void) {
+      unchanged();
+      if (edits.length) {
+        const written = fields(await call("config/batchWrite", { edits, expectedVersion: layer.version, reloadUserConfig: false }));
+        requireSafe(written.status === "ok" && written.filePath === file && !written.overriddenMetadata);
+        confirmed();
+      }
+      if (changeJson) {
+        unchanged();
+        writeSettings(separate, json.raw, { ...json.data, hooks: kept });
+      }
     },
   };
 }

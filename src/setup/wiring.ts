@@ -1,0 +1,55 @@
+// Installers and already released updaters call "skill install" on the new
+// binary. Keep its skill result and exit status independent of registration.
+import { join } from "node:path";
+import { accountName, accountSkillFolders, HARNESSES, KINDS, SKILLS } from "../harnesses/harnesses.ts";
+import { standalone } from "../platform/processes.ts";
+import { home, routrHomeSet } from "../platform/state-files.ts";
+import { leadHarness, type Installer } from "../teams/leads.ts";
+import { installSkill, sharedPath, type Folder } from "./skill-install.ts";
+
+export type Wiring = { harness: string; checked: string[]; state: "wired" | "unchanged" | "skipped" | "needs_you"; why?: string; next?: string };
+type Options = {
+  args: string[]; full?: boolean; binary?: string; accounts?: Folder[]; install?: typeof installSkill | null;
+  installer?: (name: string) => Promise<Installer>;
+  found?: Record<string, { installed: boolean; signed_in?: boolean }>;
+};
+export async function wire(config: { subscriptions: Partial<Record<string, { enabled?: unknown; harness?: string; config_dir?: string }>> }, { args, full = true, binary = standalone() ? process.execPath : "",
+  accounts = accountSkillFolders(config), install = installSkill, installer = name => leadHarness(name)!.installer(), found }: Options) {
+  const dryRun = args.includes("--dry-run");
+  const skills = install?.({ accounts, dryRun });
+  const skip = dryRun ? "Dry run leaves harness settings alone."
+    : args.includes("--config") ? "Run without --config to wire the default accounts."
+    : routrHomeSet() ? "Unset ROUTR_HOME to wire the default accounts."
+    : !full ? "A single settings change leaves harness settings alone."
+    : !binary ? "Run the installed routr to wire harnesses outside a source checkout." : undefined;
+  // In parallel, with bounded process calls in each adapter. The longest path
+  // is Codex: status (5s), read, list, batch and verification (4 x 6.5s).
+  const wiring = await Promise.all(KINDS.map(async (harness): Promise<Wiring> => {
+    const entry = HARNESSES[harness]!, lead = leadHarness(harness);
+    const checked = ["skill"], row = { harness, checked };
+    const here = (where: string) => SKILLS.some(skill => where === sharedPath(home(), skill) ||
+      entry.skills && where === join(home(), entry.skills, skill) ||
+      accounts.some(a => accountName(a.label)?.harness === harness && where === join(a.path, skill)));
+    const changed = skills?.installed?.some(s => here(s.where) && !s.how.startsWith("unchanged"));
+    const problem = skills?.failed?.some(s => here(s.where)) || skills?.kept?.some(s => here(s.where));
+    const skillIssue: Wiring = { ...row, state: "needs_you", why: "A skill could not be refreshed.", next: "Check the kept or failed skills and retry routr skill install." };
+    if (dryRun) return { ...row, state: "skipped", why: skip };
+    if (!lead) return problem ? skillIssue : { ...row, state: changed ? "wired" : "unchanged" };
+    if (skip) return { ...row, state: "skipped", why: skip };
+    if (config.subscriptions[harness]?.enabled === false) return { ...row, state: "skipped", why: "Turned off in routr settings." };
+    try {
+      const installed = found ? found[harness]?.installed : (await import("./doctor.ts")).which(entry.executable);
+      if (!installed) return { ...row, state: "skipped", why: "Harness not found on PATH." };
+      if (found && !found[harness]?.signed_in) return { ...row, state: "needs_you", why: "Sign-in unconfirmed.", next: "Check the default account and retry routr skill install." };
+      checked.push("hooks", "mcp");
+      const result = await (await installer(harness)).configure("wire", { binary });
+      if (!result.ok) return { ...row, state: "needs_you", why: result.text, next: "Retry routr skill install after the check." };
+      if (problem) return { ...skillIssue, next: [skillIssue.next, result.changed && lead.review].filter(Boolean).join(" ") };
+      return { ...row, state: changed || result.changed ? "wired" : "unchanged",
+        ...(lead.review && result.changed && { next: lead.review }) };
+    } catch {
+      return { ...row, state: "needs_you", why: "Harness settings unavailable.", next: "Check the default account and retry routr skill install." };
+    }
+  }));
+  return { ok: true, ...skills, wiring };
+}

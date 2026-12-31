@@ -77,14 +77,15 @@ Clef reads the level of work less accurately than Jev on routr's tests ([the num
 `routr setup --decision <provider>[:<model>],...` changes the ordered list any time. The guided screen offers a first
 model and an optional backup. Then it finds the harnesses that are installed and signed in, and lets you choose which
 ones routr may use and each one's everyday model, effort, hardest work, reserve and account use. Arrow keys choose and Esc goes back.
-Save with team registration or choose **Skip teams this time** to save your other changes.
 A key is saved when you type it. Claude Code's usage needs no setup: routr reads it from Claude's own `/usage` in each
 call. `routr doctor` then shows what is in place and lists anything left to do, and `routr doctor --fix` is
-the same command as `routr setup`. Run it again to review settings or manage hooks and tools under **Local teams**. Or ask your agent to "set up
+the same command as `routr setup`. Run it again to review settings. Or ask your agent to "set up
 routr", or paste [INSTALL.md](INSTALL.md) into it: it uses the same command and talks the choices through with you. Every
 setting, and everything setup asks and writes, is in [docs/setup.md](docs/setup.md).
-Setup also registers [local team](#local-teams) hooks and tools for enabled, signed-in default Claude Code and Codex accounts, Codex
-after you review the commands in `/hooks`. Use `routr setup --no-teams` to skip that this time.
+
+Install, every update, first and full setup and `routr doctor --fix` refresh the skills and register
+[local team](#local-teams) hooks and a user MCP server for enabled, signed-in default Claude Code and Codex
+accounts. Review the commands in Codex with `/hooks` and start a fresh session.
 
 Later, ask your agent to change a setting ("switch Grok Build to Grok 4.7", "stop using Antigravity"): nearly every
 setting has a command, and the skill tells it which, and how to change the few that do not.
@@ -141,9 +142,9 @@ The agents working in one Git project on your machine can write to each other.
   messages as files in its state folder on your machine, where a notice expires after seven days and a question
   after thirty at most.
 
-`routr team disable` removes optional hooks and tools. Commands still work.
-`routr team exclude` keeps one project out, and `routr launch --isolated` starts a worker that sees no team mail. [Guarantees](docs/guarantees.md#local-team-connections) says what is
-registered and stored, and [local team settings](docs/contracts.md#local-team-settings) has the commands.
+Use `routr launch --isolated` for a blind review. That worker sees no team mail.
+[Guarantees](docs/guarantees.md#local-team-connections) explains what routr stores and
+[local team settings](docs/contracts.md#local-team-settings) explains registration and repair.
 
 Something not working? `routr doctor` says what is missing, and [docs/troubleshooting.md](docs/troubleshooting.md)
 covers the rest.
@@ -153,7 +154,7 @@ covers the rest.
 routr keeps itself current. At most once a day a command starts a background check; a new release is downloaded,
 verified against its checksums, and swapped in, and your next `routr` run uses it. Nothing you are running is
 interrupted. `routr update` does it on demand, `routr doctor` shows when it last checked and any newer release that
-check saw (doctor makes no network call for it), and `"auto_update": false` in the config turns it off. Updates also reinstall the bundled agent skills.
+check saw (doctor makes no network call for it), and `"auto_update": false` in the config turns it off. Check the update’s `wiring` result for any harness that needs attention.
 After updating, run `routr setup` to review your settings. See the
 [release notes](https://github.com/sirkirby/routr/releases) for changes and upgrade details.
 
@@ -166,9 +167,9 @@ keeps your beta until a stable release passes it; `routr update --force` switche
 
 ### Removing it
 
-Run `routr team disable` first, while each harness is still signed in: uninstall refuses while a team
-registration is recorded. Then run `routr uninstall`. It shows what it will remove and asks first. Your config, key, and ledger stay
-for a later reinstall unless you choose `--purge`; team messages and project exclusions go either way.
+Run `routr uninstall` while still signed in. It previews removal and asks first. It checks its receipts
+and removes verified hooks and MCP entries before removing routr and local team messages. Use
+`--dry-run` to preview. Your config, keys and ledger stay unless you choose `--purge`.
 Finish each worker with `routr cleanup --worker <name>` first.
 Uninstall refuses while a worker's run folder remains under your home folder; it does not look in a folder
 `ROUTR_HOME` named ([guarantees](docs/guarantees.md)).
@@ -251,7 +252,7 @@ model, and goes higher only when a fact calls for it. At every launch it says th
 | `key set [typesafe\|cloudflare\|openai]` | Store your decision model's key (TypeSafe's API key, a Cloudflare API token and account ID, or an OpenAI API key): typed without echo, saved readable only by you, then tested. Ollama needs none. |
 | `update` | Update to the newest release on your update channel now (routr also does this by itself in the background, at most once a day). |
 | `setup` | Your settings. At a terminal, a guided screen for which subscriptions routr uses, then each one's everyday model and effort, hardest work, optional models by work level, reserve and account use. Add another Claude Code or Codex account if you have one. Set a launch share for a metered account that takes turns with others of the same use. Run it again to change one setting or add an account. An agent reads the settings with `--show` and changes them with a flag (`--model`, `--effort`, `--basic`, `--standard`, `--strong`, `--hardest`, `--reserve`, `--use`, `--share`, `--enable`, `--disable`, `--account`, `--remove-account`, `--channel`, `--decision`). |
-| `uninstall` | First remove any local team registrations with `routr team disable`. Remove routr: the binary, its two skills, the cache and its own state, and a `routr statusline` entry in Claude Code's settings (an older routr's setup set one). Keeps your config, keys, and ledger; `--purge` removes those too. It refuses while a worker's run folder is still there under your home folder (`cleanup --worker` finishes it; it does not look in a folder `ROUTR_HOME` named), or when `--purge` would remove a worktree under routr's data folder. |
+| `uninstall` | Remove verified hooks and local MCP entries by receipt, then routr itself, including the binary, its two skills, the cache and its own state, and a `routr statusline` entry in Claude Code's settings (an older routr's setup set one). Keeps your config, keys, and ledger; `--purge` removes those too. It refuses while a worker's run folder is still there under your home folder (`cleanup --worker` finishes it; it does not look in a folder `ROUTR_HOME` named), or when `--purge` would remove a worktree under routr's data folder. |
 | `doctor` | Check the setup: harnesses found, live usage, every decision-list entry in order, config, each harness's current model list (for Claude Code, its aliases), and what to do next. Changes nothing. |
 
 The advice commands change nothing of yours and never block an agent: with no network or no key they still answer

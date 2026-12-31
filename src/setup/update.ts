@@ -14,7 +14,7 @@ import { newer, ROUTR_VERSION } from "../platform/version.ts";
 
 type Download = { fetchFn?: typeof fetch; stallMs?: number; maxMs?: number };
 type Output = Download & { write?: (fd: number, bytes: Uint8Array, offset: number, length: number) => number };
-type UpdateOptions = Output & { checkOnly?: boolean; force?: boolean; base?: string; self?: string; spawn?: typeof startSync;
+type UpdateOptions = Output & { configPath?: string; checkOnly?: boolean; force?: boolean; base?: string; self?: string; spawn?: typeof startSync;
   isStandalone?: typeof standalone; current?: string; channel?: string };
 type UpdateResult = { ok: boolean; current?: string; latest?: string | null; now?: string | null; updated: boolean;
   channel?: string; installed?: string; available?: boolean; note?: string; error?: string } & Partial<SkillResult>;
@@ -178,7 +178,7 @@ export function installedVersion(self: string, spawn = startSync) {
 // What `routr skill install` (the new binary's, which prints its result as JSON) did, from that JSON rather
 // than its exit status alone. Skills it kept (not routr's, or holding files routr did not write) were reported
 // as reinstalled. Installed, kept and failed are each said, with what to do about a kept one.
-type SkillResult = { skill_reinstalled: boolean; skill_repair?: string; skill?: {
+type SkillResult = { wiring?: import("./wiring.ts").Wiring[]; skill_reinstalled: boolean; skill_repair?: string; skill?: {
   installed: string[]; kept: { where: string; why: string }[]; failed: { where: string; error: string }[];
 } };
 export function skillOutcome(res: { status: number | null; stdout?: unknown }): SkillResult {
@@ -198,7 +198,15 @@ export function skillOutcome(res: { status: number | null; stdout?: unknown }): 
   };
   const data = fields(j);
   const kept = rows(data.kept === undefined ? [] : data.kept).map((k) => ({ where: text(k.where), why: text(k.why) })), failed = rows(data.failed === undefined ? [] : data.failed).map((f) => ({ where: text(f.where), error: text(f.error) }));
-  return { skill_reinstalled: res.status === 0 && !kept.length && !failed.length,
+  const wiring = data.wiring === undefined ? undefined : rows(data.wiring).map((row): import("./wiring.ts").Wiring => {
+    const { state, checked } = row;
+    if (!Array.isArray(checked) || !checked.every(k => ["skill", "hooks", "mcp"].includes(k)) ||
+      state !== "wired" && state !== "unchanged" && state !== "skipped" && state !== "needs_you")
+      throw new Error("invalid wiring result");
+    return { harness: text(row.harness), checked, state, ...(row.why !== undefined && { why: text(row.why) }),
+      ...(row.next !== undefined && { next: text(row.next) }) };
+  });
+  return { ...(wiring && { wiring }), skill_reinstalled: res.status === 0 && !kept.length && !failed.length,
     skill: { installed: rows(data.installed).map((x) => text(x.where)), kept, failed },
     ...(kept.length ? { skill_repair: `routr's skills were not reinstalled at ${kept.map((k) => `${k.where} (${k.why})`).join("; ")}. Move or clear each, then run \`routr skill install\`` } : {}) };
 }
@@ -234,7 +242,7 @@ export async function lockedUpdate(opts: UpdateOptions = {}, { locks = [LOCK(), 
 // network. The channel is the user's setting (`update_channel`), never a flag: a flag would be lost at the next
 // automatic update, which reads the setting too. `stallMs`, `maxMs` and `write` are seams too, so a test runs a slow
 // download fast and a short write without a full disk.
-export async function update({ checkOnly = false, force = false, base = process.env.ROUTR_DOWNLOAD_BASE,
+export async function update({ configPath, checkOnly = false, force = false, base = process.env.ROUTR_DOWNLOAD_BASE,
   self = process.execPath, fetchFn = fetch, spawn = startSync, isStandalone = standalone, current = ROUTR_VERSION,
   channel = loadConfig().config.update_channel, stallMs = DOWNLOAD_STALL_MS, maxMs = DOWNLOAD_MAX_MS, write = writeSync }: UpdateOptions = {}, { owned = () => true }: { owned?: () => boolean } = {}): Promise<UpdateResult> {
   const out: UpdateResult = { ok: false, current, latest: null, updated: false, ...(channel === "beta" ? { channel } : {}) };
@@ -284,9 +292,11 @@ export async function update({ checkOnly = false, force = false, base = process.
     out.updated = true;
     const v = spawn(self, ["--version"], { encoding: "utf8", timeout: ASK_BINARY_MS, killSignal: "SIGKILL" });
     out.now = String(v.stdout ?? "").trim() || null;
-    const skill = skillOutcome(spawn(self, ["skill", "install"], { encoding: "utf8", timeout: SKILL_INSTALL_MS, killSignal: "SIGKILL" }));
+    const settingsArgs = configPath === undefined ? [] : ["--config", configPath];
+    const skill = skillOutcome(spawn(self, ["skill", "install", ...settingsArgs], { encoding: "utf8", timeout: SKILL_INSTALL_MS, killSignal: "SIGKILL" }));
     const s = skill.skill, said = s && (s.kept.length || s.failed.length) ? ` · skills: ${s.installed.length} installed, ${s.kept.length} kept, ${s.failed.length} failed${s.kept.length ? " (skill_repair says what to do)" : ""}` : "";
-    return { ...out, ok: true, updated: true, ...skill, note: `updated ${current} → ${out.now ?? out.latest}${on}${said}` };
+    const attention = skill.wiring?.filter(row => row.state === "needs_you" || row.next).map(row => [row.harness, row.why, row.next].filter(Boolean).join(" · ")).join(" · ");
+    return { ...out, ok: true, updated: true, ...skill, note: `updated ${current} → ${out.now ?? out.latest}${on}${said}${attention ? " · " + attention : ""}` };
   } catch (e) {
     // Say what is true: after a failed swap the old binary was put back, unless that failed too; after a successful
     // swap the update happened even if a later step failed.
@@ -352,7 +362,7 @@ export function maybeAutoUpdate(config: Config, { isStandalone = standalone, spa
 // After a swap it also keeps what the skill reinstall did (skillOutcome), the repair for a kept skill included.
 export const updateRecord = (r: UpdateResult, channel: string, at = new Date().toISOString()) =>
   ({ at, ok: r.ok, updated: r.updated, note: r.note, error: r.error ?? null, latest: CHANNEL_TAGS.beta.test(String(r.latest ?? "")) ? r.latest : null, channel: channel ?? "stable",
-    ...(r.skill_reinstalled !== undefined ? { skill_reinstalled: r.skill_reinstalled } : {}), ...(r.skill ? { skill: r.skill } : {}), ...(r.skill_repair ? { skill_repair: r.skill_repair } : {}) });
+    ...(r.wiring && { wiring: r.wiring }), ...(r.skill_reinstalled !== undefined ? { skill_reinstalled: r.skill_reinstalled } : {}), ...(r.skill ? { skill: r.skill } : {}), ...(r.skill_repair ? { skill_repair: r.skill_repair } : {}) });
 
 // `run` is a seam: a test drives the job with a fake update, and no network.
 export async function backgroundUpdate({ run = update } = {}) {

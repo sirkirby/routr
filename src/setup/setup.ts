@@ -1,5 +1,5 @@
 // `routr setup`: does what `routr doctor` says is missing. It writes the config for the harnesses found and (only for
-// a person at a terminal) asks which decision model to use and for its key. It leaves Claude Code's settings alone: Claude's usage is read
+// a person at a terminal) asks which decision model to use and for its key. It leaves Claude Code's statusline alone: Claude's usage is read
 // through its own `/usage` (usage.ts), so routr no longer needs Claude's statusline slot. `--no-statusline` is
 // still accepted, and does nothing, for scripts written for an older routr.
 // A person gets questions; an agent passes `--yes` and the choices it settled with the user as flags. Same code, same file.
@@ -15,8 +15,9 @@ import { inspect, paint, render, skillsIncomplete, skillsMissing, starterConfig 
 import { accountAt, accountName, accountSkillFolder, accountSkillFolders, effortInModel, HARNESSES, modelOffList, newAccountName, reportWhy, signIn, signInWhy } from "../harnesses/harnesses.ts";
 import { setKey } from "./key.ts";
 import { attended, standalone } from "../platform/processes.ts";
-import { configDirOf, realOr, routrHomeSet, writeJsonAtomic } from "../platform/state-files.ts";
+import { configDirOf, realOr, writeJsonAtomic } from "../platform/state-files.ts";
 import { updatesOff } from "./update.ts";
+import { wire } from "./wiring.ts";
 import { installSkill } from "./skill-install.ts";
 import { askDecision, decisionLabel, guided } from "./setup-guided.ts";
 import { fields } from "../platform/fields.ts";
@@ -216,16 +217,11 @@ function saidInList(rebuild: { file: Row & { subscriptions: Row }; said: string[
   return { file: { ...Object.fromEntries(Object.entries(rebuild.file).filter(([k, v]) => !(k === "sure_at" && v === 0.8))), subscriptions }, said: rebuild.said.filter((line) => !baseline.renamed.includes(line)) };
 }
 
-// `name`: a lead harness, by its key in the lead table, which names its installer.
-async function teamInstaller(name: string) {
-  return (await import("../teams/leads.ts")).leadHarness(name)!.installer();
-}
-
 // `deps` are seams so a test can drive a whole run, questions and all, without a terminal, the machine's harnesses, the
 // network, or the user's own files: what is installed (`inspect`), the person's answers (`question`, read line by line
 // in the tui's accessible mode, or `ui`, a ready-made tui), each harness's effort levels (`efforts`), and each step that
 // writes outside the config (the skill, the telemetry state, the key), and whether a provider's key is saved (`hasKey`).
-export async function setup(args: string[], { installer = teamInstaller, inspect: look = inspect, question, interactive: tty = Boolean(process.stdin.isTTY), env = process.env,
+export async function setup(args: string[], { installer, inspect: look = inspect, question, interactive: tty = Boolean(process.stdin.isTTY), env = process.env,
   install = installSkill, share: shareOn = setTelemetry, key = setKey, hasKey = (provider) => { try { secretsFor(provider, { env }); return true; } catch { return false; } }, print = console.log, efforts: levelsOf = (n, model) => HARNESSES[n].efforts?.(model), accountSignIn = (a) => signIn(a, { fresh: true }),
   // The harness's own sign-in, and the harness itself, in the person's terminal: for an account they add in guided setup.
   // The folder is made first: Codex refuses to sign in to one that does not exist (measured 2026-11-12, codex-cli 0.167.0).
@@ -262,7 +258,7 @@ export async function setup(args: string[], { installer = teamInstaller, inspect
   // Whether any setting flag was given, read once here, before a guided run adds its choices to the same maps.
   const flagged = removes.length > 0 || Object.keys(adds).length > 0 || accountFlags.some(([, set]) => Object.keys(set).length) || channel !== undefined || decision !== undefined || otelSet || otelOff;
   // --show only reads: with a change flag beside it, an agent could take the settings printed for the change made.
-  if (args.includes("--show")) return flagged || args.includes("--force") || args.includes("--no-teams")
+  if (args.includes("--show")) return flagged || args.includes("--force")
     ? { ok: false, error: "--show only reads your settings: run the change without it, then --show again to see it" } : showSettings(path, { home: otelHome, env });
 
   // A harness's entry written as anything but an object holds no settings and takes none. A save over text or a
@@ -379,25 +375,33 @@ export async function setup(args: string[], { installer = teamInstaller, inspect
   // Writing them again is always safe, and it is done whatever the person chose, since it is not a setting. From a
   // source checkout (0.0.0-dev) a release's skill never matches, and rewriting it would fight the installed binary: a
   // release's skills already there are left alone, and the person is told what to run instead.
-  const skillStep = () => {
+  const wiringStep = async (draft: File | null) => {
     const base = baseVersion(ROUTR_VERSION), ours = r.skill.filter((k) => k.ours !== false);
     // An account added in this run has no link in its folder yet: the same step makes it.
     const gaps = [...skillsMissing(r).map((n) => `${n} is missing`), ...skillsIncomplete(r).map((k) => `${k.where} lacks ${k.missing.join(", ")}`), ...Object.keys(adds).map((n) => `${n}'s folder has no routr skills yet`)];
-    if (!gaps.length && !(isStandalone() && ours.some((k) => baseVersion(k.version) !== base))) return false;
-    if (!isStandalone() && ours.some((k) => baseVersion(k.version) !== base)) {
+    const release = !isStandalone() && ours.some((k) => baseVersion(k.version) !== base);
+    if (release && gaps.length) {
       skipped.push(`routr's skills need repair (${gaps.join("; ")}), but this routr runs from a source checkout and the installed skills come from a release: run the installed routr's \`routr skill install\` (usually ~/.local/bin/routr skill install)`);
-      return false;
     }
     // Only what was installed is said; a step that failed makes the whole run unsuccessful (`failure` below).
     // Each extra account's skills folder is a place like a harness's own: those in the config, and those added now.
     // One being removed in this run is no place of routr's any more: nothing is written in its folder.
     const places = [...accountSkillFolders(loadConfig(path).config).filter((x) => !removes.includes(x.label)), ...Object.entries(adds).flatMap(([n, a]) => accountSkillFolder(n, a.harness, a.dir))];
-    const out = install({ accounts: places.filter((x, i) => places.findIndex((y) => y.path === x.path) === i) }), failed = out?.failed ?? [];
-    if (!failed.length) did.push(`installed the routr skills ${base} for your agents`);
-    else if (out.installed?.length) did.push(`installed the routr skills ${base} at ${out.installed.map((x) => x.where).join(", ")}`);
+    const out = await wire(draft ?? loadConfig(path).config, { args, full: !flagged || !r.config.exists,
+      binary: isStandalone() ? process.execPath : "", found: r.harnesses, installer,
+      install: release || !isStandalone() && !gaps.length ? null : install,
+      accounts: places.filter((x, i) => places.findIndex((y) => y.path === x.path) === i) });
+    const failed = out.failed ?? [];
+    if (!failed.length && out.installed?.some(x => !x.how.startsWith("unchanged"))) did.push(`installed the routr skills ${base} for your agents`);
+    else if (failed.length && out.installed?.length) did.push(`installed the routr skills ${base} at ${out.installed.map((x) => x.where).join(", ")}`);
     skillFailures.push(...failed.map((f) => `${f.where}: ${f.error}`));
     for (const k of out?.kept ?? []) skipped.push(`${k.where}: ${k.why}`);
-    return true;
+    for (const row of out.wiring) {
+      if (row.state === "needs_you" || row.checked.includes("hooks"))
+        (row.state === "wired" ? did : skipped).push([HARNESSES[row.harness].label, row.state, row.why, row.next].filter(Boolean).join(" · "));
+      else if (row.why && !skipped.includes(row.why)) skipped.push(row.why);
+    }
+    return out.wiring;
   };
   const skillFailures: string[] = [];
   const failure = () => (skillFailures.length ? { ok: false, error: `routr's skills were not fully installed (${skillFailures.join("; ")}): fix that, then run routr skill install`, failed: skillFailures } : {});
@@ -427,30 +431,6 @@ export async function setup(args: string[], { installer = teamInstaller, inspect
   // nothing of an entry dropped, of a setting put back to the suggestion, or of what a flag given with --force changed.
   const forcedRun = Boolean(rebuild) && !guidedRun;
   const forced = forcedRun && rebuild && baseline ? rebuildChanges(saidInList(rebuild, baseline, renamed), baseline!.config, r) : [];
-  // Full setup covers default signed-in accounts. A targeted settings edit
-  // on an existing installation must not change a harness's configuration.
-  const teams = new Map<string, ReturnType<typeof import("./team-choice.ts").teamState>>();
-  const skipTeams = args.includes("--no-teams") ? "Skipped with --no-teams. Run routr setup without that flag."
-    : args.includes("--config") ? "--config names another file. Run routr setup without --config."
-    : routrHomeSet() ? "ROUTR_HOME is set. Unset it and run routr setup again."
-    : undefined;
-  const fromSource = !isStandalone();
-  const teamProblems = new Map<string, string>();
-  const unavailable = skipTeams ?? (fromSource ? "Running from a source checkout. Run setup with an installed routr." : undefined);
-  if ((!flagged || !r.config.exists) && !skipTeams && !(fromSource && guidedRun && config)) {
-    const { teamState } = await import("./team-choice.ts");
-    const { TeamFolderError } = await import("../teams/store.ts");
-    for (const n of (await import("../teams/leads.ts")).leadHarnesses()) {
-      if (!r.harnesses[n]?.installed || !r.harnesses[n].signed_in) continue;
-      try { teams.set(n, teamState(n)); }
-      catch (error) {
-        // Its state could not be read: setup leaves it alone and says why, once when the folder they share is the cause.
-        const said = error instanceof TeamFolderError ? error.message : `Could not check ${n} team settings. Run routr team status ${n}.`;
-        teams.set(n, "needs attention"); teamProblems.set(n, said);
-        if (!skipped.includes(said)) skipped.push(said);
-      }
-    }
-  }
   let choices = null;
   // A provider's key, typed by the person (never passed by an agent), when the provider chosen has none yet; for a local
   // one, whether it is ready. Once per provider in a run: a model changed on the same provider asks nothing again.
@@ -481,7 +461,7 @@ export async function setup(args: string[], { installer = teamInstaller, inspect
       if (d === CANCEL) { return stopped(); }
       if (Array.isArray(d)) { decision = d; for (const entry of d) await keyFor(entry); }
     }
-    choices = await guided({ ui, r, teams: unavailable ? undefined : teams, problems: teamProblems, unavailable, config: rebuild ? baseline!.config : config, rebuild, efforts: levelsOf, telemetry: !telemetryAsked && !envOff(env), decided: decision ?? null,
+    choices = await guided({ ui, r, config: rebuild ? baseline!.config : config, rebuild, efforts: levelsOf, telemetry: !telemetryAsked && !envOff(env), decided: decision ?? null,
       accounts: {
         check: async (n, folder) => cannotAdd(n, { ...accountName(n)!, folder, dir: configDirOf(folder)! }, "add it again"),
         keep: (n, folder) => { pending[n] = { ...accountName(n)!, folder, dir: configDirOf(folder)! }; released.delete(n); },
@@ -496,18 +476,14 @@ export async function setup(args: string[], { installer = teamInstaller, inspect
         open: async (n, folder) => accountOpen(accountAt(n, accountName(n)!.harness, configDirOf(folder)!)),
       } });
     if (choices === CANCEL) { return stopped(); }
-    if (choices.deferTeams) {
-      teams.clear();
-      skipped.push("Skipped team registration this time. Run routr setup again to review it.");
-    }
     if (!choices.write) {
       repairQueue(config);
-      skillStep();
+      const wiring = await wiringStep(config);
       if (did.length) ui.note("Done", did); // a sign-in run from the screen is said here too, with no setting changed
       if (skipped.length) ui.note("Notes", skipped, { dim: true });
       if (skillFailures.length) ui.note("Failed", skillFailures);
       ui.outro("Your settings did not change."); ui.close();
-      return { ok: true, did, skipped: [...skipped, ...leftOut(baseline ? Object.keys(baseline!.config.subscriptions) : r.config.subscriptions), "nothing changed"], config: path, next_steps: r.next_steps, ...failure() };
+      return { ok: true, wiring, did, skipped: [...skipped, ...leftOut(baseline ? Object.keys(baseline!.config.subscriptions) : r.config.subscriptions), did.length ? "settings unchanged" : "nothing changed"], config: path, next_steps: r.next_steps, ...failure() };
     }
     for (const [n, folder] of Object.entries(choices.accounts ?? {})) adds[n] = { ...accountName(n)!, folder, dir: configDirOf(folder)! };
     for (const n of choices.removeAccounts ?? []) if (!removes.includes(n)) removes.push(n);
@@ -521,8 +497,6 @@ export async function setup(args: string[], { installer = teamInstaller, inspect
     // The decision list as the screen ends with it: one chosen first and taken back there is not written.
     decision = choices.decision; for (const entry of decision ?? []) await keyFor(entry);
   }
-
-  skillStep();
 
   // 1. The config. An existing file is kept; harnesses found since then are added (turned off when the person left
   // them unticked), and each choice or flag is applied; nothing else is touched.
@@ -643,6 +617,7 @@ export async function setup(args: string[], { installer = teamInstaller, inspect
   // A file kept as it is gets the steps that take no answer here; a rebuild's baseline had them when it was built.
   // Either way they are said here, after what the flags and answers changed.
   { const t = baseline ?? tidy(config, renamed); changed.push(...t.legacy, ...t.renamed); }
+  const wiring = await wiringStep(config);
   if (!r.config.exists || args.includes("--force") || fresh.length || changed.length) {
     // Whatever is there now is kept, not only what the inspection saw: questions take minutes, and a file can appear meanwhile.
     if (existsSync(path)) { copyFileSync(path, `${path}.bak`); if (!r.config.exists) did.push(`kept the ${path} that was written while setup ran, as ${path}.bak`); }
@@ -659,18 +634,6 @@ export async function setup(args: string[], { installer = teamInstaller, inspect
   if (channelMoved) did.push(channelNote(channel!, ROUTR_VERSION, isStandalone(), updatesOff({ auto_update: config.auto_update !== false }, { isStandalone, env }))); // what happens next; setup itself updates nothing
   skipped.push(...leftOut(Object.keys(config.subscriptions ?? {}))); // as the file now stands: an entry a flag or an answer made is in it
 
-  for (const [n, state] of teams) {
-    const choice = choices?.teamChoices.get(n);
-    if (!choice && (state !== "not registered yet" || !config.subscriptions[n] || config.subscriptions[n].enabled === false)) continue;
-    if (fromSource) { skipped.push("Local teams skipped. " + unavailable); break; }
-    if (choice !== "off" && skillFailures.length) {
-      skipped.push(`${HARNESSES[n].label} · team registration deferred. Repair the skills and run routr setup again.`);
-      continue;
-    }
-    const result = await (await installer(n)).configure(choice === "off" ? "disable" : "enable", { fromSetup: !choice });
-    (result.ok ? did : skipped).push(HARNESSES[n].label + " · " + result.text);
-  }
-
   // 2. Telemetry: off unless a person says yes. Asked once, default no; an agent's run never turns it on.
   if (!telemetryAsked && !envOff(env)) {
     if (choices?.telemetry !== undefined) {
@@ -682,7 +645,7 @@ export async function setup(args: string[], { installer = teamInstaller, inspect
   // Looked at again, not reused: this second look is what starts the first background usage reading (Kiro)
   // for a subscription setup just configured, so a new install has a reading before its first dispatch.
   const after = await look({ configPath: path, quiet: true });
-  const result = { ok: true, did, skipped, config: path, next_steps: after.next_steps, ...failure() };
+  const result = { ok: true, wiring, did, skipped, config: path, next_steps: after.next_steps, ...failure() };
   if (ui) {
     ui.note("Done", did.length ? did : ["nothing needed writing"]);
     if (skipped.length) ui.note("Notes", skipped, { dim: true });

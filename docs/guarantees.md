@@ -32,7 +32,7 @@ reading and its headline names the model that answered; only no answer starts wi
 
 `record`, `setup`, `team`, `inbox`, `message`, `uninstall`, `key set`, `skill install`, `share`, `dash`, `update`, `telemetry on|off|send`, `feedback`,
 `launch`, `cleanup`, `send`, `stop`, `usage kiro`, and a team worker's `ask` and `mail` act, and each says what it did. Their read-only forms
-(`telemetry status`, `team status`, `setup --show`) only read settings. Like other commands they can update the lead's wake state.
+(`telemetry status`, `setup --show`) only read settings. Like other commands they can update the lead's wake state.
 `workers`, `wait` and `cleanup --dry-run` may
 queue records and start the detached OpenTelemetry sender when export is on. From a lead shell, `wait`
 refreshes its lead when it starts watching a set of runs in projects where the session already leads, wherever the
@@ -125,8 +125,10 @@ a failure.
 
 Updates are automatic but never in the way: at most once a day a command may start a detached updater and carry on.
 The command does not wait for it or make a network call for it; it may report what the updater last did (`doctor`
-says when an update is waiting). The updater verifies the release checksum, swaps the binary in place, and reinstalls
-the skill; a run in progress keeps its binary. It follows your `update_channel` (stable, or beta: also `-beta.N` and
+says when an update is waiting). The updater verifies the release checksum, swaps the binary in place, and
+runs the new binary's `skill install` to refresh skills, hooks and local MCP entries. A running command
+keeps its binary. Harness checks run in parallel with bounded process calls inside the updater's 60 s
+limit. The background job records the wiring result in `~/.cache/routr/update.log`. It follows your `update_channel` (stable, or beta: also `-beta.N` and
 `-rc.N`, never alpha) and never downgrades by itself. `"auto_update": false` turns it off. It never runs from a source
 checkout or from `statusline`.
 
@@ -363,7 +365,7 @@ removal into. A config without `accounts` behaves as it did.
 into each harness's own skills folder, and an extra account's where its harness reads skills from its own folder, or copied there on Windows, where a link is refused, or where linking fails
 (a copy routr made stays a copy).
 
-Install and uninstall touch only what is provably routr's, by structure: a folder holding routr's manifest
+Installation and removal identify routr’s skills by structure: a folder holding routr's manifest
 `.routr-install.json` (written in the same staged write as the skill, naming it and every file routr wrote), or a
 link to such a folder in `~/.agents/skills`. The home directory can have another name if both names resolve to
 the same folder. A link through an unrelated shortcut to the skill does not qualify. Nothing is written or removed through a link inside a skill folder. One
@@ -377,7 +379,7 @@ so one you copy into another folder makes routr treat that folder as its own.
 ## What routr writes
 
 The binary is self-contained: the files under `skills/` and the dash page are embedded at build time, and it does not depend on a
-repository checkout at run time. It reads your harness state read-only (usage sources, settings, model lists and, through the harness itself, what a finished worker's session used) and
+repository checkout at run time. It reads harness state (usage sources, settings, model lists and, through the harness itself, what a finished worker's session used) and
 writes only:
 
 - under `~/.config/routr` (`config.json` written whole, where a link to it points), `~/.cache/routr`, `~/.local/share/routr` (the worktrees routr makes for headless and terminal workers, in its `worktrees`)
@@ -442,7 +444,7 @@ writes only:
   tombstones for later record links; launch and the sender sweep routr's own UUID filenames after 30 days;
 - in your repository's git metadata, the worktree and branch a headless or terminal `launch --worktree` adds;
 - its own binary, when it updates itself;
-- the skill folders, on `skill install` (and the updater's reinstall);
+- the skill folders on install, update, setup and repair, leaving matching files alone;
 - `routr dash` writes one HTML file, `~/.cache/routr/dash.html` unless `--out` names another. The write is a temporary
   file in that folder, renamed over the path, so a symlink there is replaced and the file it pointed at is left as it
   was. On macOS and Linux the new file is owner-only (0600). `--out` replaces a file only when it is missing or is a
@@ -464,15 +466,16 @@ writes only:
   deletes again, the private folder each Claude `/usage` read runs in, with the empty `~/.claude/projects` folder
   Claude makes for it, removed after a normal exit (a timed-out read can leave that one empty folder).
 
-During full setup or explicit team enablement, Routr also manages its own hook entries in `~/.claude/settings.json`
-and asks Claude Code to change its own user server registry. Codex enablement asks Codex to
-edit its own user settings, and manages routr's own hook entries in `~/.codex/hooks.json` when your Codex
-hooks are there. See Local team connections below.
+Install, every update, first and full setup and `doctor --fix` manage routr's hooks in
+`~/.claude/settings.json` and ask Claude Code to manage its user MCP entry in `~/.claude.json`.
+Codex writes its own user settings in `~/.codex/config.toml`. Routr manages its own hook entries in
+`~/.codex/hooks.json` when Codex loads your hooks there. Private registration receipts live under
+`~/.local/state/routr/teams`. See [local team connections](#local-team-connections).
 Separately, `uninstall` removes the `statusLine` entry an earlier routr's `setup` set in `~/.claude/settings.json`,
 after a backup, and only when it runs `routr statusline` or the script routr shipped before that command. It writes the file whole, where a link to it points.
 
-`uninstall` removes the binary, routr's own skills (above), `~/.cache/routr` (including the default dash page) and `~/.local/state/routr` (sockets
-and locks, worker state, team messages, project exclusions and the OpenTelemetry launch index). It reports a running OpenTelemetry sender. A request already in flight can finish within its 10 s
+`uninstall` first checks and removes recorded hooks and user MCP entries. Then it removes the binary, routr's own skills (above), `~/.cache/routr` (including the default dash page) and `~/.local/state/routr` (sockets
+and locks, worker state, team messages and the OpenTelemetry launch index). It reports a running OpenTelemetry sender. A request already in flight can finish within its 10 s
 timeout, under the consent in force when it started. The sender checks the uninstall lock before each request and
 state write and cannot recreate removed queue folders. A removal race can report FAILED with ENOTEMPTY: a second
 uninstall finishes it. On Windows the binary stays for removal after that sender exits, about a minute.
@@ -1027,7 +1030,7 @@ Any session orchestrating on a supported harness can lead from its shell in a Gi
 A lead's `routr team`, `routr inbox`, `routr message`, `routr wait --mail` and team launch use the project of the command's
 current folder. A wait checks each watched worker's launch project for questions, even from outside Git.
 Subfolders and linked worktrees share one project.
-Separate clones have separate mail. A project exclusion applies to every harness and entry point.
+Separate clones have separate mail. An old project exclusion no longer affects participation.
 
 On one person's machine routr trusts the [session name in the shell](harnesses.md#lead-commands).
 Anything running as you that supplies the same harness and session name can act as that lead and read
@@ -1047,57 +1050,51 @@ Commands, start and prompt hooks and tool servers use one member per harness and
 Routr finds or creates it while holding the project guard. Resuming with the same name recovers the
 address and retained mail. Compaction removes an ended address only when no retained mail or worker
 needs it. What remains is a digest, so that session next gets a new address.
-Registration controls optional hooks and MCP tools. Lead commands need neither.
+Lead commands work independently of hooks and MCP tools.
 
-Full setup registers enabled default accounts found signed in, unless you pass `--no-teams` or skip teams in the review.
-New Claude registrations require a confirmed Claude Code version of at least 2.1.139.
-Setup leaves existing registrations alone unless you change **Local teams** and save.
-Turning a harness off records your choice in local team state so later setup runs leave it off
-until you turn it back on. Uninstall removes the choice.
-See [local team settings](contracts.md#local-team-settings) for which setup runs participate.
+Wiring runs on installation, every update (including background updates), first and full setup and
+`doctor --fix`. It needs the installed binary, default home and an installed harness whose own status
+command confirms sign-in. A turned-off subscription keeps its settings and gets no new registration.
+Old choices to skip teams no longer apply. See [local team settings](contracts.md#local-team-settings)
+for the result and exceptions. Claude Code must report version 2.1.139 or later to register hooks.
+Routr adds no permission rules.
 
-For Claude Code, setup or `routr team enable` registers a user MCP server through Claude Code
-and appends command hooks in `~/.claude/settings.json`. It adds no permission rules. A registration receipt
-under Routr's team state stores the executable path and which containers Routr added. Existing entries,
-even identical ones without a receipt, are never adopted. Disable before moving the executable or uninstalling.
+The receipt records the executable and identifies the hook groups and containers routr added. Under
+each harness's installer lock routr adds missing entries, removes retired groups and updates the receipt.
+An interrupted change resumes where ownership is clear. Matching entries stay in place, with the same
+commands and installation generation. Existing entries without proof are never adopted. When a harness
+needs attention the other harnesses still run.
 
 For either harness, Routr verifies the recorded server named `routr` by its executable and exact arguments.
-Enabling again keeps any extra server settings. Disabling removes the whole verified entry, including
+Wiring keeps any extra server settings. Uninstall removes the whole verified entry, including
 remembered tool approvals. A path containing `codex-hook` alone does not identify a Routr hook.
 Routr checks each harness for renamed team servers before removing its registration.
 If the same team command appears under a different name, verify the entry and restore its original
-name or remove it yourself before retrying. Completing disablement keeps your setup opt-out.
+name or remove it yourself before retrying.
 
-Stop editing Claude settings while enabling or disabling. Routr checks for changes after calling Claude
+Stop editing Claude settings during wiring or removal. Routr checks for changes after calling Claude
 and again before replacing the settings file. Another writer could still race the final check or the CLI.
 Claude settings and the registry must be ordinary unlinked JSON files if present. On Unix, you must own
 the harness settings files, their harness folders and the parents of the team store from `~/.local` down.
 Group writes are allowed. World writes are refused. Use a group you trust with those files and folders.
 The team folder and its state must remain private to you. Routr does not change permissions to gain access.
-Formatting can change. Modified or ambiguous
-registrations can require manual repair. If the add result is lost, inspect the user server before removing
-it yourself. Run `routr team disable claude` again to finish. An interrupted disable can leave settings installed.
-If the removal result is lost, Routr refuses to delete the same server again. Verify and remove
-any remaining Routr entries yourself, then retry disablement.
-If the receipt goes missing, Routr still withdraws participation. When a recorded installation has
-unverified team references, disablement and uninstall report the problem and leave those entries intact.
-A successful withdrawal invalidates old tool bindings at the next operation, even after re-enabling.
+Routr preserves other JSON entries when changing its hooks. A harness can reformat files it writes.
+If a receipt is lost or an add or removal cannot be confirmed, routr never claims a matching server
+on that evidence. Check the account and restore the original entries or manually remove only verified
+routr entries. Retry `routr skill install` or `routr uninstall` as appropriate. Keep the default accounts
+signed in for removal. A verified empty registration can be retired without a sign-in.
 
-For Codex, setup or `routr team enable` registers Codex hooks and a tool server. The app server writes the named server
+For Codex, the app server writes the named server
 in the default user's `config.toml` with a version check. It can reformat the edited tables.
 The four hook groups go where your Codex hooks already are, since Codex warns at each start when it
 loads hooks from both files: in `hooks.json` when Codex says it loads your hooks from there and none
 from `config.toml`, and otherwise in `config.toml`, written by the app server in the same step.
-Routr writes `hooks.json` itself, whole, with two-space indentation, keeping its other content, and
-only if the file did not change since routr read it: avoid editing it while setup saves.
-The hooks stay where they were put until you turn Codex teams off.
-An occupied server name, a conflicting hook or an unexpected registration stops setup.
-Routr never grants hook trust or tool permissions. Disable Codex participation before moving
-the binary or uninstalling it. Routr keeps a record of an unfinished removal and blocks uninstall
-until it can confirm the entries are gone. It never retries an uncertain deletion automatically.
-Codex can retain trust records and empty tables after removal.
+Routr writes `hooks.json` itself only if it has not changed since the read. The receipt keeps the
+original location even if you add other hooks later. Avoid concurrent edits during wiring or removal.
+Routr never grants hook trust or tool permissions. Codex can retain trust records and empty tables
+after removal. Preview with `routr uninstall --dry-run` before moving the binary. A conflict stops
+uninstall before it removes the binary or state. An interruption can leave some entries already removed.
 
-Each harness keeps its own setting: naming one after `enable` or `disable` leaves the other's unchanged. Project exclusions cover all harnesses.
 Codex project discovery skips marked workers and sessions with an explicit child identity. An unmarked session can appear as an extra lead.
 No terminal lookup or special Codex launch flag is needed. A shared server
 checks the matching hook approval for each call. An expired approval leaves the message unread.
@@ -1111,8 +1108,7 @@ A worker marker or a child marker on the server rules out tool access. Each call
 approval. The shared Codex server checks the approval against the session, thread, turn and call.
 Its `wait` tool returns immediately so other calls can proceed. A read and an acknowledgement are separate.
 
-A moved or recloned common Git directory has a new identity. Exclude it again before starting sessions
-there. Uninstall clears exclusions, even without `--purge`.
+A moved or recloned common Git directory has a new identity.
 
 Local team records live under `~/.local/state/routr/teams`. They include the text participants deliberately
 exchange. A notice or answer expires after seven days. A question expires after 30 days, shortened to at most seven more days on resolution. Expired text is cleared on the next successful transaction, with identifiers and
@@ -1139,10 +1135,6 @@ kept, and the lead finds it when its session resumes.
 Without an end event, a reachable lead shows as stale after 30 minutes without activity. After 24 hours
 it leaves the roster and receives no project broadcasts. Its address and unexpired mail remain available
 on return.
-Excluding the project ends participation. Disabling an
-integration withdraws its bindings, and the workers of the leads it had bound. A lead that had ended, or that
-leads by command only, keeps its workers. A later command can still lead in an included project.
-
 A lead chooses the description that other local leads can see. A worker sees no roster and no description. The startup reminder
 contains no roster or mail. At its next prompt, in Claude Code and in Codex, a hook
 tells it that mail is waiting or that the leads listed changed, without a description or a message's text.

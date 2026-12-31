@@ -15,7 +15,11 @@ _Avoid_: main agent
 **Local team**:
 A lead and its workers on one machine. Any supported harness can lead. The Git project where the lead
 runs routr, including linked worktrees, connects it to other leads. Each participant has an address for
-correspondence. The lead's shell names its session. Optional hooks and MCP tools use the same address.
+correspondence. The lead's shell names its session. Hooks and MCP tools use the same address where available.
+
+**Wiring**
+Installing or refreshing routr's skills and, where supported, its hooks and local MCP server.
+A registration receipt records which entries routr can update or remove.
 
 **Listener**
 A lead's running `routr wait --mail` command. It ends on unread mail in the current Git project or news
@@ -102,7 +106,7 @@ the user's own choices the rebuild keeps. A first run and `--force` write it wit
 a guided `--force` run starts its questions and its review from it.
 
 **Harness registry**:
-The one place routr knows a harness, apart from optional team hooks and tools: one entry each, with how to start it, read its sign-in and usage and what a finished session used, name it in
+The one place routr knows a harness, apart from the lead table for hooks and tools: one entry each, with how to start it, read its sign-in and usage and what a finished session used, name it in
 help and doctor, and what sets it apart, as properties named for the reason. Three measured tables beside it name
 the environment variables harnesses set or read, by variable rather than by harness: the lead's session variables a
 worker must not inherit and the config locations it keeps (worker environment), the lead's session ids routr reads
