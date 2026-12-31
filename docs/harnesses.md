@@ -1485,7 +1485,7 @@ one run.
   the hook before the tool ran before the server got the call. Claude Code's first request to the server was
   `server/discover` with protocol `2026-07-28`, then `initialize` with `2025-11-25`.
 - **`/resume` inside a session.** With a local build of the change that added the hook on routr's tool calls
-  (#PRNUM): a second session's `roster` tool gave its own address; after `/resume` to the first session the tool
+  (#388): a second session's `roster` tool gave its own address; after `/resume` to the first session the tool
   gave the first session's address, after `/resume` back the second's, and back again the first's. No reconnect.
 - **One session in two processes.** With the first session still open in its own process, `/resume` to it in a
   second process: the tool in the second (newer) process gave the session's address; the tool in the first was
