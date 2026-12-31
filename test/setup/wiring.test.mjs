@@ -73,7 +73,9 @@ function fixture(title, body) {
     } finally {
       for (const [key, value] of Object.entries(saved)) if (value === undefined) delete process.env[key]; else process.env[key] = value;
     }
-  }, 20000);
+  // These flows start a routr process per step. Windows CI starts each about ten times slower than macOS: the
+  // doctor flows took 11 s and 16 s there on one run and over 20 s on the next (pull request 381).
+  }, process.platform === "win32" ? 60000 : 20000);
 }
 
 fixture("install both, leave receipts, hooks, generations and skills byte-identical on repeat, then uninstall by receipt", async f => {
