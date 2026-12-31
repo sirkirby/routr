@@ -1332,6 +1332,26 @@ succeeded. Codex ran its start and prompt hooks with hook trust bypassed for the
 paths were still refused. On the Windows host the same build again registered and removed Claude
 successfully and reported Codex missing from PATH.
 
+### Wiring by install and update, and removal
+
+On 2026-12-31 a local build of the wiring step ran on Ubuntu 24.04 arm64 with Claude Code 2.1.346 and Codex
+CLI 0.177.4, both signed in, in the account's own home. One run per case, none on macOS or Windows with real
+harnesses.
+
+- Over a registration made by the build before it (`routr team enable` for both harnesses), `routr skill
+  install`, a second run and `routr setup --yes` left Claude Code's settings file, Codex's `config.toml` and
+  `hooks.json`, and routr's receipts identical in bytes, inode and modification time.
+- In a home with routr 0.23.0 and no registration, the new binary's `routr skill install` (what a released
+  updater runs after its swap) added the hooks and the server for both harnesses; `claude mcp list` showed the
+  server connected, a `claude -p` prompt answered with the hooks in place, and a second run changed nothing.
+- `routr uninstall` after that left all three files byte for byte as they were before the registration.
+- Uninstall of entries the earlier build had written removed them and left the same JSON value in Claude Code's
+  settings file and in `hooks.json`, with whitespace before four closing brackets gone. Only unreleased builds
+  wrote entries that way.
+- Signed out, in a throwaway home on macOS: Claude Code 2.1.358 added and removed a user MCP server with `claude
+  mcp add` and `claude mcp remove`, and wrote the entry as `type`, `command`, `args` and an empty `env`. Codex
+  0.180.0's app server answered `config/read`. A signed-out Codex write was not tried.
+
 ### Claude Code lead after clear and resume
 
 On 2026-12-27 on macOS, a clean local build of `aef66a38` ran with Claude Code 2.1.358, herdr-core
