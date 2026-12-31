@@ -1,0 +1,417 @@
+const colors={claude:'#ff956a',codex:'#72d5ff',grok:'#c9b6ff',agy:'#79a1ff',kiro:'#ba9aff'};
+const glyphs={
+ claude:Array.from({length:12},(_,i)=>`<path transform="rotate(${i*30} 16 16)" d="M14.2 16 14.9 ${i%2?1:3} 18 2 17.6 16Z" fill="currentColor"/>`).join(''),
+ codex:'<path d="M15 2Q16 1.5 18 2.6l10 6q1 .7 1 2v11q0 1.4-1.7 2.4L17 30q-1 .6-2.5-.1l-10-6Q3 23 3 21V10q0-1 1.6-2Z" fill="none" stroke="currentColor" stroke-width="2.6"/><path d="m9.5 12 4 4-4 4M16 20h6" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" fill="none"/>',
+ grok:'<path fill="currentColor" d="M2 30 28 2l-7 12ZM7 23a12 12 0 0 1 14-18l-2 3A9 9 0 0 0 9 20ZM25 9a12 12 0 0 1-14 18l2-3a9 9 0 0 0 10-12Z"/>',
+ agy:'<path d="M2 25Q8 24 12 10Q16-2 20 10Q24 24 30 25" stroke="currentColor" stroke-width="4.3" stroke-linecap="round" fill="none"/>',
+ kiro:'<path d="M4 27V15a12 12 0 0 1 24 0v12l-6-3-6 4-6-4Z" fill="currentColor"/><path d="M13 13v4m7-4v4" stroke="var(--kiro-eyes)" stroke-width="3.4" stroke-linecap="round"/>'
+};
+const glyph=n=>glyphs[n]??'<path d="m6 8 8 8-8 8m10 0h10" stroke="currentColor" fill="none" stroke-width="3"/>';
+const logo=(n,size=26)=>`<svg width="${size}" height="${size}" aria-hidden="true" viewBox="0 0 32 32" class="harness h-${n}">${glyph(n)}</svg>`;
+$('#brands').innerHTML=registry.map(h=>`<span>${logo(h.id,28)}${h.label}</span>`).join('');
+const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const steps=[
+ ['Route','Claude Code assigns the export fix to Codex and tests to Grok Build.'],
+ ['Ask','Codex asks about retries. Claude Code confirms one shared deadline.'],
+ ['Share','With the lead’s permission, Codex tells Grok Build how to reproduce the bug.'],
+ ['Delegate','Workers can delegate smaller checks where the harness supports it.'],
+ ['Verify','Both workers report back. The lead runs the regression test.']
+];
+let step=0, playing=!reduced, timer;
+function circuit(){
+const port=(x,y,i,name)=>`<g transform="translate(${x},${y})" color="${colors[i]}">
+<rect x="-37" y="-37" width="74" height="74" rx="19" fill="#07121e" stroke="currentColor" stroke-opacity=".25"/>
+<rect x="-32" y="-32" width="64" height="64" rx="15" fill="url(#node)" stroke="currentColor" stroke-opacity=".78"/>
+<rect x="-30" y="-30" width="60" height="60" rx="14" fill="currentColor" opacity=".055"/>
+<g transform="translate(-19 -19) scale(1.19)">${glyph(i)}</g>
+<text y="62" class="nname">${name}</text></g>`;
+const trace=(d,k,c)=>`<g class="trace ${k}" color="${c}"><path d="${d}" stroke="currentColor" stroke-opacity=".26" stroke-width="2"/><path class="light" d="${d}" stroke="currentColor" stroke-width="2"/>
+<path class="spark" d="${d}" pathLength="100" stroke="#ecffff" stroke-width="3.3" stroke-dasharray="5 95"/></g>`;
+const sub=(y,c)=>[-1,1].map(sign=>`${trace('M501 '+y+'H527Q543 '+y+' 543 '+(y+15*sign)+'Q543 '+(y+28*sign)+' 558 '+(y+28*sign)+'H580',c===colors.grok?'native violet':'native',c)}
+<g transform="translate(599,${y+28*sign})" color="${c}"><circle r="18" stroke="currentColor" stroke-opacity=".67" fill="#0e2034"/><path d="m-7 -5 5 5-5 5M1 5h6" stroke="currentColor" stroke-linecap="round" stroke-width="2.3"/></g>`).join('');
+const pins=[0,90,180,270].map(a=>`<g transform="rotate(${a})">${Array.from({length:9},(_,i)=>`<path d="M${i*11-44} -60v-10" stroke="#589da7" stroke-width="5" stroke-linecap="round"/><path d="M${i*11-44} -62v-6" stroke="#bcfff9" stroke-width="2" stroke-linecap="round"/>`).join('')}</g>`).join('');
+return `<svg class="circuit" viewBox="0 0 660 351" role="img" aria-label="Claude Code leads a team with Codex and Grok Build workers. The branches illustrate native subagents where available. Tasks travel out and questions and results travel back. With permission, workers can exchange notes.">
+<defs>
+<linearGradient id="node" x2="0.2" y2="1"><stop stop-color="#25405b"/><stop offset=".69" stop-color="#0a1829"/><stop offset="1" stop-color="#0d1d32"/></linearGradient>
+<linearGradient id="rim" x2=".35" y2="1"><stop stop-color="#bafaf0"/><stop offset=".38" stop-color="#43c9c8"/><stop offset=".74" stop-color="#086a83"/><stop offset="1" stop-color="#80f9e6"/></linearGradient>
+<radialGradient id="aura"><stop stop-color="#45ffdb" stop-opacity=".34"/><stop offset="1" stop-color="#00cfff" stop-opacity="0"/></radialGradient>
+</defs>
+<g fill="none" stroke-linecap="round">
+<circle cx="263" cy="176" r="174" fill="url(#aura)"/>
+<g stroke="#50849a" stroke-opacity=".32" stroke-width="1.2">
+${[1,-1].map(sign=>`<g transform="translate(263 176) scale(1 ${sign})"><path d="M-44-60V-93q0-12-12-12h-45l-24-24h-25m128 68v-71m44 71v-35l31-31h41m-138 56v-12h-36l-18-18M44-70v-7l28-28h11M-60-35h-40l-28-28h-29M-60-45h-25l-28-28h-13"/>${[[-150,-129],[-22,-132],[94,-127],[-157,-63],[83,-105]].map(([x,y])=>`<circle cx="${x}" cy="${y}" r="3.1" fill="#40718b"/>`).join('')}</g>`).join('')}
+</g>
+${trace('M113 166H203','out leadwire','#62f1da')}${trace('M203 186H113','back','#ffb389')}
+${trace('M324 153C380 153 357 87 426 87','out worker1','#64d9ff')}
+${trace('M426 100C372 100 392 166 324 166','back answer','#ffb389')}
+${trace('M324 199C380 199 357 265 426 265','out worker2','#b599ff')}
+${trace('M426 252C372 252 392 186 324 186','back report','#b599ff')}
+<g class="peer">${trace('M496 109C562 153 562 198 496 242','note','#78f6dc')}
+<rect x="527" y="161" width="37" height="30" rx="8" fill="#77f0da"/><path d="M535 170h21v13h-21ZM535 170l10.5 8 10.5-8" stroke="#152d38" stroke-width="2" stroke-linejoin="round"/></g>
+${sub(93,colors.codex)}${sub(259,colors.grok)}
+${port(76,176,'claude','Claude Code')}${port(463,93,'codex','Codex')}${port(463,259,'grok','Grok Build')}
+<g class="roles"><text x="76" y="113">LEAD</text><text x="463" y="30">WORKERS</text><text x="594" y="30">SUBAGENTS</text></g>
+<g transform="translate(263,176)">${pins}
+<rect x="-61" y="-60" width="122" height="126" rx="24" fill="#07131c" stroke="#327c85" stroke-width="2"/>
+<rect x="-61" y="-61" width="122" height="122" rx="23" fill="url(#node)" stroke="url(#rim)" stroke-width="2.4" class="chip"/>
+<rect x="-54" y="-54" width="108" height="108" rx="18" stroke="#6ce8e1" stroke-opacity=".44"/>
+<circle cx="-41" cy="-40" r="3" fill="#75ffe1"/>
+<text y="10" class="chipname">rout<tspan fill="#71f5dc">r</tspan></text>
+</g>
+<g class="bubble" transform="translate(371 137)"><rect x="-18" y="-15" width="36" height="30" rx="10" fill="#ffc398"/><path d="M4 10v11l10-9" fill="#ffc398"/><text y="7" fill="#271413" font-size="20" font-weight="800">?</text></g>
+</g></svg>`}
+const demo=()=>`<div class="board">${circuit()}</div><div class="playback"><div class="track">${steps.map(([s],i)=>`<button data-step="${i}">${s}</button>`).join('')}<button id="play"></button></div><div class="caption"></div></div><a class="demo-note" href="/docs/teams/">Messaging preview <i aria-hidden="true">↗</i></a>`;
+function renderHero(){
+ $('.demo').innerHTML=demo();
+ $$('[data-step]').forEach(b=>b.onclick=()=>{playing=false;showStep(+b.dataset.step)});
+ $('#play').onclick=()=>{playing=!playing;showStep(step)};
+ showStep(step);
+}
+function showStep(i){
+ step=i; clearTimeout(timer);
+ const el=$('#hero');el.dataset.scene=step;el.classList.toggle('paused',!playing);
+ $$('[data-step]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.step===step));
+ $('#play').innerHTML=icon(playing?'pause':'play',16);$('#play').setAttribute('aria-label',playing?'Pause example':'Play example');
+ $('.caption').textContent=steps[i][1];
+ if(playing)timer=setTimeout(()=>{if(!document.hidden&&$('#hero').getBoundingClientRect().bottom>0&&!$('#landing').hidden)showStep((step+1)%steps.length);else showStep(step)},5400);
+}
+renderHero();
+document.onvisibilitychange=()=>showStep(step);
+const press=(list,i)=>list.forEach((b,j)=>b.setAttribute('aria-pressed',i===j));
+const levels=['Basic','Standard','Strong'];
+// Illustrative briefs and plan readings. The lead can reassess a brief without changing Jev’s original reading.
+const briefs=[
+ ['Update the export labels in all five locales using the <mark>approved translations</mark>.','The wording and files are specified. The worker can follow an exact list.'],
+ ['<mark>Find out why</mark> the nightly export times out and add a regression test.','The worker needs to investigate the failure and choose a fix.'],
+ ['Prevent <mark>silent data loss</mark> when two export retries run at the same time.','A race can lose records without an error. A shallow fix would be hard to spot.']
+];
+// All sample subscriptions are signed in, with known room after reserves and the same use.
+// Sample presets run Basic to Strong. Menus show Strong first, with optional alternatives in each tier.
+// These display labels never enter account ranking or a harness command.
+const examples={
+ codex:{room:[68,49],max:2,models:['Luna · low','Sol · medium','Astra · high']},
+ agy:{room:[78],max:1,models:['Helium · low','Neon · medium','Carbon · high']},
+ grok:{room:[44],max:2,models:['Grok · low','Grok · medium','Grok · high'],extra:{strong:'Claude Opus',standard:'Claude Sonnet'}},
+ kiro:{room:[86],max:0,models:Array(3).fill('Auto · multi-model')},
+ claude:{room:[32],max:2,models:['Haiku','Sonnet · medium','Opus · high'],extra:{strong:'Fable'}}
+};
+function modelChoices(id){
+ const {models=[],extra={}}=examples[id]??{};
+ const [basic,standard,strong]=models;
+ return [...new Set([extra.strong,strong,extra.standard,standard,extra.basic,basic].filter(Boolean))];
+}
+const order=Object.keys(examples);
+const workers=[...registry].sort((a,b)=>(order.indexOf(a.id)+1||99)-(order.indexOf(b.id)+1||99));
+function sampleAccounts(){
+ return workers.flatMap(h=>{
+  const {room,max,models}=examples[h.id]??{room:[33],max:1,models:Array(3).fill('Lead chooses')};
+  return room.slice(0,h.multiple?2:1).map((value,i)=>({
+   id:h.id,name:h.label+(h.multiple&&room.length>1?' '+(i+1):''),value,max,models:[...models]
+  }));
+ }).sort((a,b)=>b.value-a.value);
+}
+let accounts=sampleAccounts(),brief=2,level=2,reserve=false,override=null,modelOverride=null,accepted=false;
+const lab=$('.lab'),rows=$('#balances'),accept=$('#accept');
+const capacity=a=>reserve&&a.name==='Codex 1'?0:a.value;
+const fits=(a,l)=>a.max>=l&&capacity(a)>0;
+rows.innerHTML=accounts.map((a,i)=>`<button class="candidate" style="--row:${i}" aria-pressed="false">
+ ${logo(a.id,22)}<strong>${a.name}</strong><div class="gauge"><i></i></div><small class="room"></small><small class="cap"></small><span class="place"></span></button>`).join('');
+const rowButtons=$$('.candidate');
+function routeWires(){
+ const svg=$('#traces'),bounds=svg.getBoundingClientRect();
+ if(!bounds.width||!bounds.height)return;
+ const point=(node,side)=>{
+  const rect=node.getBoundingClientRect();
+  return [rect[side]-bounds.left,rect.y+rect.height/2-bounds.y];
+ };
+ const stacked=matchMedia('(max-width:860px)').matches;
+ const start=point($('#sizer'),'right'),finish=point($('#outcome'),'left');
+ const line=([x,y],[u,v],kind)=>{
+  const side=kind.includes('final')?1:-1;
+  const dx=side*Math.min(11,bounds.width*.024);
+  const d=stacked?`M${x} ${y} q${-dx} 0 ${-dx} 9 V${v-9} q0 9 ${dx} 9`:`M${x} ${y} C${x+(u-x)*.58} ${y} ${u-(u-x)*.58} ${v} ${u} ${v}`;
+  return `<path class="${kind}" d="${d}"/>${kind==='cut'?'':`<path class="glint ${kind}" pathLength="100" d="${d}"/>`}`;
+ };
+ svg.innerHTML=rowButtons.map(r=>line(start,point(r,stacked?'right':'left'),r.classList.contains('out')?'cut':r.classList.contains('chosen')?'selected':'possible')).join('')+
+ rowButtons.filter(r=>r.classList.contains('chosen')).map(r=>line(point(r,stacked?'left':'right'),finish,'selected final')).join('');
+}
+function animateLab(){
+ lab.classList.remove('flow');
+ routeWires();
+ if(!reduced){void lab.offsetWidth;lab.classList.add('flow')}
+}
+function drawLab(){
+ const eligible=accounts.filter(a=>fits(a,level)),best=eligible[0];
+ if(!eligible.some(a=>a.id===override))override=null;
+ const selected=eligible.find(a=>a.id===override)||best;
+ const advice=accounts.find(a=>fits(a,brief));
+ const preset=selected?.models[level];
+ const changed=level!==brief||selected!==best||!!modelOverride;
+ press($$('#tasks button'),brief);press($$('#assessments button'),level);
+ $('#brief').innerHTML=briefs[brief][0];$('#why').textContent=briefs[brief][1];
+ $('#sized').innerHTML=`${levels[brief]} <i class="strength" aria-hidden="true">${levels.map((_,i)=>`<i class="${i<=brief?'lit':''}"></i>`).join('')}</i>`;
+ $('#eligible').textContent=eligible.length+' of '+accounts.length+' eligible';
+ $('#reserve').setAttribute('aria-checked',reserve);
+ rowButtons.forEach((b,i)=>{
+  const a=accounts[i],rank=eligible.indexOf(a)+1,chosen=a===selected;
+  const blocked=a.max<level,firstForHarness=eligible.find(x=>x.id===a.id);
+  const reason=!capacity(a)&&!blocked?'At reserve':levels[a.max]+' max';
+  b.classList.toggle('out',!rank);b.classList.toggle('chosen',chosen);
+  b.disabled=!rank||firstForHarness!==a||accepted;
+  b.title=!rank?(blocked?'Above the work limit for '+a.name:'No room after reserve'):firstForHarness!==a?firstForHarness.name+' comes first on this harness':chosen?'Selected for this example':'Choose '+a.name;
+  b.setAttribute('aria-pressed',chosen);
+  b.querySelector('.room').textContent=capacity(a)+'%';
+  b.querySelector('.gauge i').style.width=capacity(a)+'%';
+  b.querySelector('.cap').textContent=reason;
+  b.querySelector('.place').innerHTML=chosen?icon('check',17):rank?'#'+rank:'×';
+ });
+ $('#proposal').textContent=accepted?'Lead accepted':changed?'Lead’s choice':'routr suggests';
+ const picker=$('#modelPick');
+ const models=selected?[...new Set([...modelChoices(selected.id),preset])]:[];
+ const description=modelOverride?'Lead’s model':preset==='Lead chooses'?'No preset':'Your preset';
+ $('#result').innerHTML=selected?`<div>${logo(selected.id,28)} ${selected.name}</div><small>${levels[level]} · ${description}</small>`:'<div>Hold the work</div><small>No eligible accounts</small>';
+ picker.hidden=!selected;
+ picker.disabled=accepted||models.length<2;
+ picker.innerHTML=models.map(model=>`<option>${model}</option>`).join('');
+ picker.value=modelOverride||preset||'';
+ picker.onchange=()=>{modelOverride=picker.value===preset?null:picker.value;drawLab()};
+ $('#outcome').classList.toggle('empty',!selected);
+ $('#assess').textContent=level===brief?'Lead’s work level':'Lead’s level · '+levels[brief]+' → '+levels[level];
+ $$('#assessments button').forEach(b=>b.disabled=accepted);
+ accept.disabled=!selected;
+ accept.innerHTML=accepted?'Reconsider':(changed?'Use this route':'Accept suggestion')+' '+icon('arrow',17);
+ $('#accountWhy').textContent=!selected?'No account has room at this level. The lead can hold the work or ask you.':
+  accepted?`The lead picked ${selected.name} for ${levels[level]} work. This example starts no worker.`:
+  modelOverride?`For ${levels[level]} work on ${selected.name}, the lead chose ${modelOverride} for this task. Your saved settings stay the same.`:
+  changed?`${advice?'routr suggested '+advice.name+' for '+levels[brief]+' work.':'No account qualified for '+levels[brief]+' work.'} The lead chose ${levels[level]} on ${selected.name}.`:
+  best.name==='Codex 2'&&reserve?'Codex 1 reached its reserve. Codex 2 has the most usable room left for '+levels[level]+' work.':
+  `${best.name} has the most usable room for ${levels[level]} work. ${accounts[0]!==best?accounts[0].name+' has more room, but its limit is '+levels[accounts[0].max]+'.':'These plans have the same priority.'}`;
+ animateLab();
+}
+function refreshRoute(){modelOverride=null;accepted=false;drawLab()}
+function assess(l){level=l;override=null;refreshRoute()}
+$$('#tasks button').forEach((b,i)=>b.onclick=()=>{brief=i;assess(i)});
+$$('#assessments button').forEach((b,i)=>b.onclick=()=>assess(i));
+rowButtons.forEach((b,i)=>b.onclick=()=>{override=accounts[i].id;refreshRoute()});
+$('#reserve').onclick=()=>{reserve=!reserve;refreshRoute()};
+accept.onclick=()=>{accepted=!accepted;drawLab()};
+$('#reroute').hidden=reduced;
+$('#reroute').onclick=animateLab;
+drawLab();
+new ResizeObserver(routeWires).observe($('.journey'));
+const enterLab=new IntersectionObserver(([e])=>{if(e.isIntersecting){animateLab();enterLab.disconnect()}},{threshold:.34});
+enterLab.observe(lab);
+// Keep edits in a draft until applied. The dialog never writes to routr or to disk.
+const sample=$('#sample'),selector=$('#settingAccount'),limit=$('#limit');
+let draft;
+const opts=list=>list.map((name,i)=>`<option value="${i}">${name}</option>`).join('');
+selector.innerHTML=opts(accounts.map(a=>a.name));limit.innerHTML=opts(levels);
+function editSample(){
+ const a=draft[+selector.value],choices=[...modelChoices(a.id),'Lead chooses'];
+ limit.value=a.max;
+ $('#presets').innerHTML=levels.map(name=>`<label>${name}<select>${opts(choices)}</select></label>`).join('');
+ $$('#presets select').forEach((s,i)=>{
+  s.disabled=i>a.max;s.value=choices.indexOf(a.models[i]);s.onchange=()=>a.models[i]=choices[+s.value];
+ });
+}
+selector.onchange=editSample;limit.onchange=()=>{draft[+selector.value].max=+limit.value;editSample()};
+$('#configure').onclick=()=>{
+ draft=structuredClone(accounts);selector.value=Math.max(0,rowButtons.findIndex(r=>r.classList.contains('chosen')));
+ editSample();sample.showModal();
+};
+$('#dismiss').onclick=()=>sample.close();
+$('#defaults').onclick=()=>{draft=sampleAccounts();editSample()};
+$('#preferences').onsubmit=e=>{e.preventDefault();accounts=draft;sample.close();refreshRoute()};
+// Rotate roles through the registry so every harness can lead, work or pair with a peer.
+const teams=workers.map((worker,i,list)=>({
+ lead:list[(i+1)%list.length],worker,peer:list[(i+2)%list.length]
+}));
+const teamExample=$('#examples');
+let channel=0;
+// The diagram places people by role. The moving strokes follow the direction of the exchange.
+function diagram(i,{worker,peer,lead}){
+ const at=(x,y)=>`style="left:${x}%;top:${y}%"`;
+ const node=(h,name,x,y,primary=false)=>`<div class="actor ${primary?'primary':''}" ${at(x,y)}>
+ <b>${h?logo(h.id,26):icon('terminal',21)}</b>
+ <div><small>${name}</small><strong>${h?.label||'Subagent'}</strong></div></div>`;
+ const label=(x,y,caption,words,kind='')=>`<div class="utterance ${kind}" ${at(x,y)}><small>${caption}</small>${words}</div>`;
+ const wire=(path,kind='')=>`<path class="wire ${kind}" d="${path}"/>${kind==='link'?'':`<path d="${path}" pathLength="100" class="pulse ${kind}"/>`}`;
+ const arrow=(x,y,angle=0,kind='')=>`<path class="tip ${kind}" d="M-6 -6 0 0 -6 6" transform="translate(${x} ${y}) rotate(${angle})"/>`;
+ const grid=(wires,body)=>`<div class="network net${i}"><svg aria-hidden="true" viewBox="0 0 600 340" preserveAspectRatio="none" fill="none" stroke-linecap="round" stroke-linejoin="round">${wires}</svg>${body}</div>`;
+ const exchange=y=>wire(`M138 ${y-12}H462`)+arrow(328,y-12)+
+  wire(`M462 ${y+12}H138`,'return')+arrow(272,y+12,180,'return');
+ const fork='M300 52V90Q300 106 284 106H154Q138 106 138 122V180M300 90Q300 106 316 106H446Q462 106 462 122V180';
+ if(i===0)return grid(
+  wire('M300 286H174Q150 286 150 262V78Q150 54 174 54H300')+arrow(150,89,-90)+
+  wire('M300 54H426Q450 54 450 78V262Q450 286 426 286H300','return')+arrow(450,251,90,'return'),
+  node(lead,'Lead',50,16,true)+node(worker,'Fix worker',50,84)+
+  label(25,50,'01 &nbsp; ↑ &nbsp; Question','Do retries get another 30 seconds?')+
+  label(75,50,'02 &nbsp; ↓ &nbsp; Reply','No. Share one deadline across all attempts.','return'));
+ if(i===1)return grid(
+  wire(fork,'link')+exchange(180),
+  node(lead,'Lead',50,14,true)+`<div class="permission">${icon('check',14)} Pair allowed</div>`+
+  node(worker,'Fix worker',23,53)+node(peer,'Test worker',77,53)+
+  label(23,82,'Question','Can you reproduce the timeout?')+
+  label(77,82,'Reply','Yes, on the second retry.','return'));
+ if(i===2)return grid(
+  exchange(131),
+  `<div class="territory">${icon('branch',14)} export-fix</div><div class="territory second">${icon('branch',14)} api-cleanup</div>`+
+  node(lead,'Lead',23,38,true)+node(worker,'Lead',77,38,true)+
+  label(23,73,'Question','I’m editing the retry loop. Are you?')+label(77,73,'Reply','Just the caller. The loop is yours.','return'));
+ return grid(wire('M300 80V111Q300 127 284 127H162Q146 127 146 143V192')+
+  wire('M454 192V143Q454 127 438 127H316Q300 127 300 111V80','return')+arrow(146,149,90)+arrow(454,143,-90,'return'),
+  `<div class="territory nest">${icon('terminal',15)} One harness session</div>`+
+  node(worker,'Parent worker',50,22,true)+node(null,'Trace',24.3,57)+node(null,'Review',75.7,57)+
+  label(25,82,'Task','Find the reset in the retry loop.')+label(75,82,'Finding','Reconnecting resets the timer.','return'));
+}
+const modes=[
+ ['Worker and lead','Ask a question and get a decision.','message','The worker spots an ambiguity and asks before it edits the retry loop. The lead can answer while the task is still running.'],
+ ['Two workers','Ask a peer and get a reply.','branch','With the lead’s permission, either worker can share a finding, ask a question or reply directly. Decisions still go to the lead.'],
+ ['Two leads','Coordinate across worktrees.','message','Two leads in linked worktrees can find each other and agree on who edits which file. Neither reports to the other.'],
+ ['Native subagents','Delegate inside one harness.','terminal','Where supported, the parent can spawn subagents inside its own harness. The parent checks their findings. <a href="/docs/agents/">Harness support →</a>']
+];
+$('#channels').innerHTML=modes.map(([name,desc,symbol])=>`<button aria-controls="chat">${icon(symbol,21)}<span><strong>${name}</strong><small>${desc}</small></span>${icon('arrow')}</button>`).join('');
+function chat(i){
+ channel=i;
+ const value=teamExample.value||'0';
+ press($$('#channels button'),i);
+ $('#chat').innerHTML=diagram(i,teams[+value])+`<div class="explain">${modes[i][3]}</div>`;
+ $('.chatselect label').textContent=['Lead → worker','Worker pair','Lead pair','Parent harness'][i];
+ teamExample.innerHTML=teams.map(({lead,worker,peer},j)=>{
+  const names=[lead.label+' → '+worker.label,worker.label+' + '+peer.label,lead.label+' + '+worker.label,worker.label];
+  return `<option value="${j}">${names[i]}</option>`;
+ }).join('');
+ teamExample.value=value;
+}
+$$('#channels button').forEach((b,j)=>b.onclick=()=>chat(j));
+teamExample.onchange=()=>chat(channel);chat(0);
+new IntersectionObserver(([e])=>$('#chat').classList.toggle('visible',e.intersectionRatio>=.5),{threshold:.5}).observe($('#chat'));
+// A local, scripted time line. No shell, accounts or live output are involved.
+const panes=[['claude','Claude Code','Lead'],['codex','Codex','Fix'],['grok','Grok Build','Tests']];
+$('#panes').innerHTML=panes.map(([id,title,role])=>`<div class="pane"><div class="panehead">${logo(id,18)}${title}<span>${role}</span><small></small></div><div class="screen"></div></div>`).join('');
+const chapters=[['Steer',0],['Relay',5100],['Confirm',10300],['Verify',15900]];
+const end=22200;
+$('#scenes').innerHTML=chapters.map(([name],i)=>`<button><span>0${i+1}</span>${name}</button>`).join('');
+const seek=$$('#scenes button');
+const change='Make it 20s total, including retries. Tell both workers.';
+const steering=[
+ // Each frame retains the earlier lines that are still relevant in that pane.
+ [0,0,'Working','● Fixing the nightly export with two workers.'],
+ [0,1,'Editing','~ export.ts','  const deadline = start + 30_000'],
+ [0,2,'Writing','~ export.test.ts','  expect(elapsed).toBe(30_000)'],
+ [600,0,'You','❯ '+change],
+ [1900,1,'Editing','› Moving the deadline outside the loop…'],
+ [2750,2,'Writing','› Simulating a slow first attempt…'],
+ [3700,0,'Inspecting','● Bash(git diff -- export.ts)','  ⎿  The patch still allows 30s.'],
+ [5350,0,'Sending','● I’ll check that both workers saw the change.'],
+ [6700,0,'Sending','› Lead → fix','  ⎿  Share 20s across retries. Confirm?'],
+ [8200,0,'Sending','› Lead → tests','  ⎿  Cover the 20s boundary. Confirm?'],
+ [9200,1,'Reading','› Read the lead’s request'],
+ [9900,2,'Reading','› Read the lead’s request'],
+ [10500,1,'Editing','- const deadline = start + 30_000','+ const deadline = start + 20_000'],
+ [11600,1,'Replied','✓ Sent reply  ·  One 20s deadline.'],
+ [12300,0,'1 of 2 replies','✓ fix   → One 20s deadline.'],
+ [12900,2,'Writing','- expect(elapsed).toBe(30_000)','+ expect(elapsed).toBe(20_000)'],
+ [13900,2,'Replied','✓ Sent reply  ·  Testing the 20s cutoff.'],
+ [14600,0,'2 of 2 replies','✓ tests → Testing the 20s cutoff.'],
+ [16000,0,'Reviewing','● Both confirmed. I’ll check the diff.'],
+ [16700,1,'Done','✓ Updated export.ts'],
+ [17100,2,'Done','✓ Added the retry regression test.'],
+ [17900,0,'Testing','● Bash(bun test export.test.ts)'],
+ [18700,0,'Testing','-   Original   FAIL   received 30s'],
+ [19800,0,'Verified','+   Patched    PASS   received 20s'],
+ [20600,0,'Verified','✓ Verified. Retries share the 20s limit.']
+];
+const player=$('#review'),run=$('#run'),windows=$$('.pane');
+// Show a handoff across the pane divider at each send and reply.
+const handoffs=[[6700,1,false],[8200,2,false],[11600,1,true],[13900,2,true]];
+const envelope=document.createElement('div');
+envelope.innerHTML=icon('message',17);
+$('#panes').append(envelope);
+const lines=steering.map(([at,id,state,...text])=>{
+ const el=document.createElement('div');
+ el.className='entry';
+ const rows=text.map(t=>{
+  const row=document.createElement('div');
+  row.className=({'❯':'prompt','~':'file','+':'added','-':'removed','✓':'done','›':'tool',' ':'muted'})[t[0]]||'output';
+  row.textContent=t;el.append(row);return row;
+ });
+ windows[id].querySelector('.screen').append(el);
+ return {at,id,state,el,typing:at===600?rows[0]:null};
+});
+let time=reduced?5000:0,auto=!reduced,inView=false,frame,lastTick,previous=-1,lastChar=-1;
+const format=t=>'0:'+String(Math.floor(t/1000)).padStart(2,'0');
+function scrub(t){
+ time=Math.min(end,t);
+ const index=lines.findLastIndex(l=>l.at<=time);
+ const typing=time>=600&&time<3700;
+ const typed=Math.max(0,Math.min(change.length,Math.floor((time-600)/44)));
+ if(index!==previous||typed!==lastChar){
+  lastChar=typed;
+  const focus=typing?0:lines[index].id;
+  for(const l of lines){
+   l.el.hidden=l.at>time||(l.at<3000&&((l.id===1&&time>=10500)||(l.id===2&&time>=12900)));
+   if(l.typing)l.typing.textContent='❯ '+change.slice(0,typed);
+  }
+  windows.forEach((w,id)=>{
+   const active=lines.findLast(l=>l.id===id&&l.at<=time);
+   const status=w.querySelector('small');
+   if(status.textContent!==active.state)status.textContent=active.state;
+   w.classList.toggle('current',focus===id);
+   w.classList.toggle('complete',active.state==='Done'||active.state==='Verified');
+   // Let the oldest output scroll away one complete entry at a time.
+   const screen=w.querySelector('.screen');
+   for(const entry of screen.children){
+    if(screen.scrollHeight<=screen.clientHeight)break;
+    if(!entry.hidden&&entry!==active.el)entry.hidden=true;
+   }
+  });
+  previous=index;
+ }
+ const crossing=handoffs.find(([start])=>time>=start&&time<start+700);
+ envelope.hidden=!crossing||reduced;
+ if(crossing&&!reduced){
+  const [start,id,reply]=crossing,progress=(time-start)/700;
+  envelope.className='handoff to'+id+(reply?' incoming':'');
+  envelope.style.setProperty('--travel',((reply?1:-1)*(1-progress*2)*32)+'px');
+  envelope.style.opacity=Math.min(1,Math.sin(progress*Math.PI)*2);
+ }
+ const scene=chapters.findLastIndex(([,at])=>time>=at);
+ seek.forEach((b,i)=>{
+  if(b.getAttribute('aria-pressed')!==String(i===scene))b.setAttribute('aria-pressed',i===scene);
+  const from=chapters[i][1],to=chapters[i+1]?.[1]??end;
+  b.style.setProperty('--progress',Math.min(100,Math.max(0,(time-from)/(to-from)*100))+'%');
+ });
+ const stamp=format(time)+' / '+format(end);
+ if($('#clock').textContent!==stamp)$('#clock').textContent=stamp;
+}
+function tick(now){
+ if(lastTick!==undefined)scrub(time+Math.min(350,now-lastTick));
+ lastTick=now;
+ if(time>=end){auto=false;syncMovie()}else frame=requestAnimationFrame(tick);
+}
+function syncMovie(){
+ cancelAnimationFrame(frame);lastTick=undefined;
+ const running=auto&&inView&&!document.hidden&&!$('dialog[open]');
+ player.classList.toggle('playing',running);
+ run.innerHTML=time===end?'↺':icon(auto?'pause':'play',17);
+ run.setAttribute('aria-label',time===end?'Replay terminal example':auto?'Pause terminal example':'Play terminal example');
+ if(running)frame=requestAnimationFrame(tick);
+}
+run.onclick=()=>{if(time===end)scrub(0);auto=!auto;syncMovie()};
+seek.forEach((b,i)=>b.onclick=()=>{auto=false;scrub((chapters[i+1]?.[1]??end+1)-1);syncMovie()});
+new ResizeObserver(()=>{previous=-1;scrub(time)}).observe(player);
+scrub(time);syncMovie();
+new IntersectionObserver(([e])=>{inView=e.isIntersecting&&e.intersectionRatio>=.32;syncMovie()},{threshold:[0,.32]}).observe(player);
+document.addEventListener('visibilitychange',syncMovie);
+const watchDialogs=new MutationObserver(syncMovie);
+$$('dialog').forEach(d=>watchDialogs.observe(d,{attributes:true,attributeFilter:['open']}));
+const commands=['curl -fsSL https://raw.githubusercontent.com/sirkirby/routr/main/install.sh | sh','irm https://raw.githubusercontent.com/sirkirby/routr/main/install.ps1 | iex','routr update'];
+function install(i){
+ press($$('.installtabs button'),i);
+ const intro=i===2?'Read the release notes before updating. Your settings carry over.':'Start with a supported coding CLI installed and signed in. Run the installer in an interactive terminal for guided setup.';
+ $('#installinfo').innerHTML=`<p>${intro}</p><div class="codebox"><code>${commands[i]}</code><button aria-label="Copy command" class="copy">${icon('copy')}</button></div>
+ <p>${i===2?'Updates follow your selected release channel.':'The installer downloads the stable release.'} The messaging shown in these examples is still in development.</p>
+ <a class="more" href="/docs/${i===2?'releases':'install'}/">${i===2?'Read upgrade notes':'Full installation guide'} ${icon('arrow')}</a>`;
+}
+$$('.installtabs button').forEach((b,i)=>b.onclick=()=>install(i));install(navigator.platform.startsWith('Win')?1:0);

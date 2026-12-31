@@ -1,0 +1,19 @@
+# routr.build
+
+Build from the repository root with the Bun version in `.bun-version` and release tags available.
+
+```sh
+bun --no-env-file site/build.ts
+python3 -m http.server 4187 --bind 127.0.0.1 --directory dist/site
+```
+
+Open [the local site](http://127.0.0.1:4187/). Rebuild after edits. Only `dist/site` goes to Pages.
+
+## Content
+
+- Edit the homepage in `index.html` and the shared header, footer and metadata in `layout.html`. The circuit, sample accounts, conversations and Herdr replay are illustrations. They run in the browser and never contact a harness or account. The install commands are real.
+- Edit task guides under `guides/`. Use relative Markdown links to other guides or repository docs. Register a guide in the page list in `build.ts`. Keep features still in development in the preview set and label the corresponding demos. Recheck examples and remove preview labels when the relevant behavior ships.
+- Reference pages, the changelog and release notes come from the published stable tag. Each dated changelog section links its matching notes. The build generates static pages, a sitemap and a search index. Search loads the index on demand. The local default uses the newest stable tag merged into the checkout. Set `ROUTR_SITE_RELEASE` to build against a specific stable tag.
+- Pull requests build without publishing. Merging site changes to main publishes them immediately. After the Release workflow succeeds, Pages rebuilds from main against GitHub’s latest published stable release. A failed release, draft or prerelease cannot advance the reference version.
+
+Check both themes and System, a narrow viewport, reduced motion, the routing controls, both directions of a worker exchange, replay, copy buttons, search, Markdown source and a direct link to a guide heading.
