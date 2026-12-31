@@ -1,3 +1,5 @@
+import {releaseDownloads} from './downloads.ts';
+
 const colors={claude:'#ff956a',codex:'#72d5ff',grok:'#c9b6ff',agy:'#79a1ff',kiro:'#ba9aff'};
 const glyphs={
  claude:Array.from({length:12},(_,i)=>`<path transform="rotate(${i*30} 16 16)" d="M14.2 16 14.9 ${i%2?1:3} 18 2 17.6 16Z" fill="currentColor"/>`).join(''),
@@ -415,3 +417,20 @@ function install(i){
  <a class="more" href="/docs/${i===2?'releases':'install'}/">${i===2?'Read upgrade notes':'Full installation guide'} ${icon('arrow')}</a>`;
 }
 $$('.installtabs button').forEach((b,i)=>b.onclick=()=>install(i));install(navigator.platform.startsWith('Win')?1:0);
+
+
+// Fetch once as the installer approaches. Keep the dated build count on failure.
+const stats=$('#downloads');
+const refresh=new IntersectionObserver(async ([entry])=>{
+ if(!entry.isIntersecting)return;
+ refresh.disconnect();
+ const latest=await releaseDownloads();
+ if(!latest||latest.timestamp<Number(stats.dataset.updated??0))return;
+ $('#download-total').textContent=latest.label;
+ const date=$('#download-date');
+ date.textContent='as of '+latest.date;
+ date.hidden=Date.now()-latest.timestamp<86400000;
+ stats.title+=' · '+date.textContent;
+ stats.hidden=false;
+},{rootMargin:'240px'});
+refresh.observe($('#install'));

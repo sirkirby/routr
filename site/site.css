@@ -137,6 +137,19 @@ select{background:var(--card);border:1px solid var(--line);padding:7px 10px;colo
 .explain a{text-decoration:underline;text-underline-offset:3px}.explain a,code{color:var(--mint)}code,pre{font: .9em/1.55 var(--mono);overflow-wrap:anywhere}
 .under{margin-top:37px;gap:20px;flex-wrap:wrap}.under>span{color:var(--sub);font-size:14px}
 #install{border-top:1px solid var(--edge)}
+.install-heading,.release-info{display:flex;align-items:center;gap:15px;flex-wrap:wrap}
+.install-heading{justify-content:space-between}
+.install-heading h2{margin:0}
+.release-info{color:var(--muted);font:13px/1.6 var(--mono);gap:6px 13px}
+.release-info a{color:var(--mint)}
+.release-info a:hover{text-decoration:underline;text-underline-offset:4px}
+#downloads{border-left:1px solid var(--line);padding-left:13px;font-variant-numeric:tabular-nums}
+#download-date{font:12px var(--font)}
+@media(max-width:520px){
+ .release-info{font-size:12px;gap:5px 9px}
+ #downloads{padding-left:9px}
+ #download-date{display:block}
+}
 .installgrid{display:grid;grid-template-columns:1fr 1fr;gap:8%;margin-top:40px}
 .installgrid>div{min-width:0}.installgrid p{margin:22px 0;line-height:1.75}
 .first h3{font-size:26px;letter-spacing:-.04em;line-height:46px}
