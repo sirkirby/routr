@@ -2,28 +2,26 @@ import { expect } from "bun:test";
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { projectStore } from "../../src/teams/store.ts";
-import { end, join as register } from "../../src/teams/participants.ts";
+import { end, findOrMake } from "../../src/teams/participants.ts";
 import { fixture, test, alpha, beta, lead, spec } from "./fixture.mjs";
 
 function churn(f, prefix) {
-  projectStore(f.cwd, f.clock).edit((s, now, archived) => {
+  projectStore(f.cwd, f.clock).edit((s, now) => {
     for (let i = 0; i < 256; i++) {
-      register(s.members, lead(prefix + i), now, undefined, archived);
+      findOrMake(s, lead(prefix + i), now);
       end(s.members, s.members.at(-1));
     }
   });
 }
 
-test("inactive identities leave the live snapshot without permitting old starts, runs or resumes", () => {
+test("compaction forgets unreferenced addresses but never admits a retired worker run", () => {
   const f = fixture(), { api, file, start, open } = f;
-  api.join(alpha);
+  const first = api.join(alpha);
   const old = spec("old", "a"), peer = spec("peer", "b");
   const left = start(alpha, old), right = start(alpha, peer);
   api.peers(alpha, left, right, true);
   api.leave(alpha);
   api.join(beta);
-  const next = { ...beta, instance: "replacement" };
-  api.join(next, beta.instance);
   churn(f, "first");
   churn(f, "second");
   const state = JSON.parse(readFileSync(file, "utf8"));
@@ -31,16 +29,13 @@ test("inactive identities leave the live snapshot without permitting old starts,
   expect(state.members[0].retired).toEqual([]);
   expect(state.pairs).toEqual([]);
   const reopened = open();
-  for (const who of [alpha, lead("first0"), lead("second255"), beta])
-    expect(() => reopened.join(who)).toThrow();
-  expect(() => start(next, old)).toThrow();
-  expect(reopened.roster(next)).toHaveLength(1);
-  expect(reopened.join(lead("fresh")).state).toBe("joined");
+  expect(reopened.join(alpha).participant).not.toBe(first.participant);
+  expect(() => start(beta, old)).toThrow();
   const dir = dirname(file), chunks = readdirSync(dir).filter(name => name.endsWith(".retired"));
   expect(chunks).toHaveLength(2);
   writeFileSync(join(dir, chunks[0]), "broken");
-  expect(() => open().join(lead("unknown"))).toThrow();
-  expect(open().roster(next)).toHaveLength(2);
+  expect(() => start(beta, spec("unknown", "d"))).toThrow();
+  expect(open().roster(beta)).toHaveLength(2);
 });
 
 test("a worker that is gone stays while its lead can still read what it wrote, and no longer", async () => {

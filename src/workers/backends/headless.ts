@@ -67,7 +67,7 @@ export async function hold(name: string, { run = start, noTaskMs = 30000, startM
   if (!holderRecord(raw)) return;
   const recordHash = holderRecordHash(raw);
   const w = { ...raw, backend: raw.backend, id: raw.id, kind: raw.kind, model: raw.model, cwd: raw.cwd, effort: textOf(raw.effort),
-    ...("launch" in raw ? { launch: raw.launch } : {}), carriers: raw.carriers, subscription: textOf(raw.subscription), config_dir: textOf(raw.config_dir),
+    ...("launch" in raw ? { launch: raw.launch } : {}), carriers: raw.carriers, team_project: raw.team_project, subscription: textOf(raw.subscription), config_dir: textOf(raw.config_dir),
     default_folder: raw.default_folder,
     subagent_model: textOf(raw.subagent_model), subagent_effort: textOf(raw.subagent_effort) };
   const p = await probe(dir);
@@ -179,7 +179,7 @@ export async function hold(name: string, { run = start, noTaskMs = 30000, startM
         const defaults = { kind: w.kind, subagentModel: w.subagent_model, subagentEffort: w.subagent_effort };
         // Its extra account, as launch saved it: the same on every turn, whoever sends it.
         const spawned = run(HARNESSES[w.kind].executable, headlessArgv({ ...defaults, model: w.model, effort: w.effort, session, cwd: w.cwd }),
-          { cwd: w.cwd, env: workerEnv({ name, id: w.id }, processCarriers, startEnv({ ...defaults, effort: w.effort }), process.env, workerAccount(w)?.env), stdio: ["pipe", "pipe", "ignore"], detached: process.platform !== "win32" });
+          { cwd: w.cwd, env: workerEnv({ name, id: w.id, team_project: w.team_project }, processCarriers, startEnv({ ...defaults, effort: w.effort }), process.env, workerAccount(w)?.env), stdio: ["pipe", "pipe", "ignore"], detached: process.platform !== "win32" });
         if (!piped(spawned)) { stop(spawned, { group: true }); throw new Error("Harness pipes unavailable"); }
         c = spawned;
       } catch { endTurn("not_started", null); answer({ code: "failed", why: "harness_not_started" }); return settle(); }

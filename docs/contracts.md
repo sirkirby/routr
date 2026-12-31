@@ -5,7 +5,7 @@ The field maps near its end record the change to these fields from the output be
 earlier output.
 
 Commands covered: `subagent`, `dispatch`, `check`, `launch` (dry run, in herdr, in a herdr-core terminal, and headless), `record`, `cleanup` (each mode),
-`wait`, `send`, `workers`, `stop`, `board`, `top`, `dash`, a team worker's `ask` and `mail`, and
+`wait`, `send`, `workers`, `stop`, `board`, `top`, `dash`, a lead's `team`, `inbox` and `message`, a team worker's `ask` and `mail`, and
 `usage` (no name, `--level`, and each named reader: `claude`, `codex`, `agy`, `grok`, `kiro`). Setup, doctor and key output for decision models is covered below; other maintenance commands are not covered.
 The command table that drives help text marks these same commands; a test holds the two lists equal and runs every
 covered command's whole output through the field-map and no-private-text checks.
@@ -37,7 +37,7 @@ One refusal comes before any of this: with `ROUTR_HOME` set to anything but a fu
 ROUTR_HOME is set and is not a full path to a folder, so routr did nothing: set it to a full path with no `..` in it
 (on Windows, one that starts at a drive or a share), or unset it" on stderr, prints nothing on stdout and exits 2,
 having read and written nothing. An empty value is an unset one. `--help` still prints; `routr statusline`, the
-detached OpenTelemetry sender and the two forms a lead harness runs itself (`routr team <harness>-hook` and
+detached OpenTelemetry sender and the two forms a harness runs itself (`routr team <harness>-hook` and
 `routr team <harness>-mcp`) exit 0 having read, printed and written nothing, since a harness reads a hook's exit
 of 2 as a refusal of your prompt; and a terminal worker's own program (`workers --run`) runs, as it uses none of
 routr's folders. What the setting does is in docs/guarantees.md.
@@ -695,24 +695,25 @@ worktree has. A copy it refuses fails the launch before the split, and `error` g
 A headless start, a herdr-core terminal worker and a new pane split get `ROUTR_WORKER=1`, the worker's name in
 `ROUTR_WORKER_NAME` and its record id in `ROUTR_WORKER_RUN`. `start.env` shows all three and a split shows
 each as `--env` in `ran` or `would_run`. A dry run makes no record and shows `ROUTR_WORKER_RUN=<record id>`.
-They need no lead ID or trace export and take no space in `BAGGAGE`.
+For a team launch the worker also gets `ROUTR_TEAM_PROJECT`, the digest of the lead's Git project, saved as
+`team_project` in the worker record. These variables need no trace export and take no space in `BAGGAGE`.
 A launch into an existing pane, including adoption, passes none of them and leaves its environment alone:
-what runs there keeps the three its shell was started with, or has none.
+what runs there keeps the variables its shell was started with, or has none.
 
 `team` is `{ participant }`, the worker's address in a local team, or null. A launch that recorded a worker
-adds it to the team of the Claude Code or Codex lead whose shell ran the launch (the team endpoints
-below), the same way on every backend and for any harness, and adds a `do` step to `next` saying so. It is added as soon
+adds it to the team of the [lead](#lead-commands) whose shell ran the launch, the same way on every backend and for any harness, and adds a `do` step to `next` saying so. It is added as soon
 as its record is written: before a terminal opens or a headless worker's harness starts, and for a pane once
 the launch has left the pane. A team store busy with another command can take about a second of the launch's
 time then. `team` is null with `--isolated`, on a dry run, when no worker was started, when the start
 failed (`state: "failed"`: a record kept for cleanup is in no team), from a shell that is not such a lead's,
-and when the worker's folder is in another Git project than the lead's or in no Git checkout. With `--pane`
+or in an excluded project. The launch command's current folder selects the project. The worker's folder
+can be in another project or outside Git. With `--pane`
 it is null for a pane of the lead's own. A launch into the pane routr opened for the same worker (the rerun
 after `needs_input`, or a task given later) decides as a first launch does, by the id that pane's shell was
 given: without `--isolated` the worker is in the team and `team` is its address, the same one as before;
 with `--isolated` it is out of the team from then on. A launch with `--pane` changes no other membership:
 an agent adopted under another name keeps the name and id its shell has, and with them that worker's team
-mail, until that worker is cleaned up. When the team's mail could not be reached, or the worker's project
+mail, until that worker is cleaned up. When the team's mail could not be reached, or the lead's project
 could not be read just now, `team` is null, `unavailable` has `{ part: "team", code: "unreachable", why }`
 and the launch stands: the worker runs without team mail. The same entry, with its own `why`, says when a
 worker that should have left the team (a failed start, `--isolated` on a second launch into its pane) could
@@ -1345,13 +1346,13 @@ for each question, while the worker goes on with its turn: `state` is what the w
 (`running` while the asker waits inside its turn, `finished` when a turn also ended, `idle` when the asker's
 turn had already ended and been reported), `questions` lists `{ name, question }` (the worker and the message
 id, never its text), the headline says `<name> asks you a question`, and `next` has a `do` step naming the
-team tools that read and answer it. wait looks for questions once a second, only from a team lead's
-shell, once for each project the watched workers' folders are in. It keeps the ids it reported beside the
+commands `routr inbox read <id>` and `routr message --reply <id> --task-file <file>`. Wait checks once a
+second from the lead's shell, in the Git project where wait runs. It keeps the ids it reported beside the
 turn it reported, in the worker's run folder, for as long as each question is open: a question is said once
 to one wait at a time, and two waits on the same worker run at the same moment can both say it. When its last
 look could not read the team's mail (the team store was busy, or a sandbox around the command keeps it from
 routr's state folder), `unavailable` has `{ part: "team", code: "unreachable", why }`: a question may be open
-that the wait did not say, and the lead's tool `requests` lists it.
+that the wait did not say, and `routr inbox --open` lists it.
 
 Own fields: `where` ("What every answer says"), `state`, `elsewhere` (list of worker names, always present; above), `questions` (list, always present; above), `workers` (each as `workers` prints it, plus `gen`, the holder generation, and `turns` holding
 only the turns reported now: `{ turn, outcome, report, delivered }`; `outcome` is `finished`, `failed`, `no_finish`
@@ -2094,12 +2095,45 @@ Dry runs and failed or refused launches create no entry. Cleanup links exclude f
 link to a finished launch. Detached jobs inherit no trace carriers; headless holders emit completed turn spans
 when export permits them. Tracing setup failures run the command untraced, without changing its result.
 
+## Lead commands
+
+Run these in a Git checkout from a shell naming exactly one [harness session](harnesses.md#lead-commands).
+The first command finds or creates the lead. Subfolders and linked worktrees share the same project.
+A resumed session keeps its address and retained mail. An ended address compacted after all references
+to it disappeared is replaced on return. Hooks and tool servers are optional.
+A worker shell, missing or conflicting session names, no project or an excluded project refuse the command.
+`--lead-session` does not supply team identity. Each command prints the five shared JSON fields and
+exits 0 on success or 1 with `ok: false` and `error` on refusal. None runs advice, updates or tracing.
+
+| Command and inputs | Additional fields on success |
+|---|---|
+| `routr team` | Your `participant` address and `members` (yourself, other leads and your workers). Each has `participant`, `role`, `description`, `last_seen` in Unix milliseconds, `presence` (active, stale or unknown) and `delivery` (inbox or unavailable). Workers add `name` and have null `last_seen`. |
+| `routr team describe <text>` | `described: true`. One argument, one line up to 200 UTF-8 bytes, empty to clear. |
+| `routr team peers <a> <b> --allow` or `--revoke` | `allowed` (boolean). Use two of your worker addresses. Permission covers both directions. |
+| `routr inbox` | `messages`, unread mail including replies. Each entry has `message_id`, `sender`, `request`, `reply_to`, `created`, `expires`, `read`, `acknowledged`, `answered`, `withdrawn` and `expired`. Times are Unix milliseconds. |
+| `routr inbox --open` | `messages`, open questions including read ones, each with `message_id`, `sender`, `created`, `expires` and `read`. |
+| `routr inbox read <id>` | `message_id`, `sender` and `correspondence` (text). Marks the message read. |
+| `routr inbox ack <id>` | The fields of one unread list entry, with `acknowledged: true`. Dismisses notices and answers. Neither reads nor answers a question. |
+| `routr inbox --peer` | `messages`, retained notes between your workers, each with `message_id`, `sender`, `to` and `created`. |
+| `routr inbox read <id> --peer` | `message_id`, `sender`, `to` and `correspondence`. Inspection leaves the recipient's receipt unchanged. |
+| `routr message --to <address> [--request] --task-file <file>` | `message_id` and `recipients`. Use one other lead or your worker, or replace `--to <address>` with `--project` for other project leads or `--team` for your workers. Add `--request` for one answer per recipient. |
+| `routr message --reply <id> --task-file <file>` | The answer's `message_id` and the question's `reply_to`. Read the question first. Only its sender receives the answer. |
+| `routr message status <id>` | `message_id` and current `recipients` for a message you sent. |
+| `routr message cancel <id>` | `message_id` and updated `recipients`. Withdraws unanswered deliveries. Answers stand and cannot be cancelled. |
+
+Only a read prints mail text. Send and reply require a file with nonblank text up to 4096 UTF-8 bytes
+without NUL. An identical send (same sender, destination, request flag and text) on the same UTC day
+returns the original receipt, even if the group changed. Repeating an answer with identical text
+recovers its receipt while available. A different answer fails. Each recipient has `participant`,
+`delivery`, `read`, `acknowledged`, `answer` (message ID or null), `withdrawn` and `expired`.
+Check the list for who received it. Delivery means storage. Mail alone starts no turn.
+
 ## Local team settings
 
 The installed `routr setup` (also `doctor --fix`) registers the user hooks and MCP server below for each
 enabled default Claude Code and Codex account found signed in. This applies on first setup, including
 with flags, and on full setup runs, including `--yes`. The guided review lists team changes before saving.
-With an existing config, **Local teams** shows each installed, signed-in default lead harness as **on**,
+With an existing config, **Local teams** shows each installed, signed-in default Claude Code or Codex account as **on**,
 **off** or **not registered yet**, or **needs attention** when a registration or a removal stopped part-way or
 its team state cannot be read. With no such harness, or in a run that cannot change teams, **Your settings** gives
 the reason and the menu has no **Local teams** item. An explicit choice applies on save independently of subscription routing.
@@ -2121,11 +2155,11 @@ which removes what is left or says what to check, then turn it on again.
   the choice stays in local team state until uninstall. Choose **On** in setup or use `routr team enable` to turn it back on.
   Changing a subscription's routing preferences does not disconnect an existing team.
 
-`routr team` takes an action and no flags. `status`, `enable` and `disable` cover every harness whose sessions can
-lead a team, Claude Code and Codex. Name one after the action (`claude` or `codex`) to act on it alone. Each
+These settings actions take no flags. `status`, `enable` and `disable` cover optional hooks and MCP servers
+for Claude Code and Codex. Lead commands work with either setting. Name one after the action (`claude` or `codex`) to act on it alone. Each
 harness answers in a line of its own that starts with its name: what it found or did on standard output, or
 guidance on standard error where it failed. The exit is 0 when no harness failed and 1 otherwise. `exclude` and
-`include` take no harness. With `ROUTR_HOME` set, every action answers with one line on standard error that names
+`include` take no harness. With `ROUTR_HOME` set, every settings action answers with one line on standard error that names
 no harness and exits 1. All of these skip tracing, updates and advice.
 
 - `routr team status` checks each harness's setting and recorded registration. It makes no claim about the
@@ -2159,7 +2193,7 @@ no harness and exits 1. All of these skip tracing, updates and advice.
     retrying. Checking a nonempty user configuration requires the default Codex sign-in. An absent file or one
     containing only comments and whitespace allows local cleanup after sign-out.
 - `routr team exclude` withdraws the current project, including linked worktrees, for every harness.
-  `routr team include` clears that exclusion for future sessions. Neither changes the global setting. Exclude
+  `routr team include` clears that exclusion. Neither changes the global setting. Exclude
   again after moving the common Git directory or recloning.
 
 Uninstall, including its dry run, refuses while any harness's registration is recorded or setup is running, and
@@ -2177,9 +2211,9 @@ The two Codex commands are harness endpoints. Claude Code enablement gives Codex
 a session or turns on participation. They share the Claude Code endpoints' standard streams,
 size and queue limits, argument errors, MCP protocol version and ten-second approval lifetime.
 
-- `routr team codex-hook` consumes one event. In an enabled Git project a fresh `SessionStart` with
-  source `startup` can register a lead. The session must have a UUID and the event directory must
-  match the current checkout. A known worker, explicit child, fork or resume cannot join this way.
+- `routr team codex-hook` consumes one event. In an enabled Git project a `SessionStart` with
+  source `startup` or `resume` finds or registers the session's lead. The session must have a UUID and the event directory must
+  match the current checkout. A known worker, explicit child or fork cannot join this way.
   The startup response reports a count of other leads. A `UserPromptSubmit` can signal changes to
   the roster or waiting mail. Neither hook includes descriptions or message text.
   `PreToolUse` records one approval without changing the input. `SessionEnd` retires the session.
@@ -2191,13 +2225,8 @@ size and queue limits, argument errors, MCP protocol version and ten-second appr
   tool, arguments and call. Codex supplies metadata. The arguments must omit `callId`. An expired
   permission prompt requires a fresh call. A call cannot open another session's inbox or reach another
   lead's workers. Nothing wakes an idle Codex session: it hears of mail at its next prompt.
-- A Codex lead's `routr launch` and `routr wait` find it by the session Codex names in the shell that runs
-  them (`CODEX_THREAD_ID`), as a Claude Code lead's do: its launch adds a [team worker](#team-workers) and
-  its wait returns for that worker's question. A thread Codex started for a subagent names itself there, not
-  the lead's session, so a launch from it adds no one. `SessionEnd` retires the lead and its workers. A
-  Codex session that goes away without one has no connection routr could see close: the lead stays with
-  its workers, listed as stale once it has not been seen for two minutes, until its project is excluded or
-  Codex participation is turned off.
+- A shared server uses each call's session metadata to find the member bound by the hook. A thread
+  naming a different root session in its shell cannot run team commands as that lead.
 
 ## Claude Code team endpoints
 
@@ -2205,8 +2234,8 @@ These two harness processes speak their own protocols on standard input and outp
 Both take exactly one word after `routr team`, accept no flags and skip tracing, updates and advice.
 Bad arguments exit 2 with fixed usage on standard error. A hook event or MCP line is limited to 64 KiB of UTF-8.
 
-- `routr team claude-hook` reads one JSON document. A direct `SessionStart` with source `startup` offers a
-  short-lived startup record and returns fixed startup guidance in `hookSpecificOutput.additionalContext`.
+- `routr team claude-hook` reads one JSON document. A direct `SessionStart` with source `startup` or `resume`
+  finds or creates the lead, offers a short-lived server startup record and returns fixed startup guidance in `hookSpecificOutput.additionalContext`.
   A session needs a direct event of an interactive session with no worker marker, in a participating
   project. A busy project is retried for a short while, never past three seconds from the moment the hook
   has read its event. No terminal lookup is made, in herdr, herdr-core or anywhere else. The guidance contains no participant details or message text.
@@ -2221,14 +2250,14 @@ Bad arguments exit 2 with fixed usage on standard error. A hook event or MCP lin
   surviving connection can continue when a direct `SessionStart` with source `clear` and a new session ID
   arrives within ten seconds in the same process and checkout. A tool listing can
   wait briefly for that start. The address and worker ownership stay the same. Old approvals expire
-  immediately. A direct `resume`, or an unmatched clear, returns guidance in
+  immediately. An unmatched clear returns guidance in
   `hookSpecificOutput.additionalContext` and grants no access to the previous address.
   While waiting for a clear, delivery is `unavailable` and presence is `unknown`, and a worker's `ask` is
   refused. The next transaction after the ten seconds retires the lead and its workers. A `SessionEnd`
   for any other reason retires the lead and its workers at once. A session that ends without one (a
   crash, a kill) only closes its server: the lead stays, disconnected, with its address and its workers,
-  until its project is excluded or participation is turned off. Its workers can still read the mail they
-  have, and can ask nothing new.
+  until a command, hook or matching server reconnects it, or participation ends. While disconnected,
+  its workers can read their mail but cannot ask new questions.
   A snapshot without space to record the pause retires those addresses immediately too.
 - `routr team claude-mcp` negotiates MCP `2025-11-25` over newline-delimited JSON-RPC.
   Routr defines the tool names and who may use them. After initialization, `tools/list` advertises tools
@@ -2269,7 +2298,6 @@ The address belongs to the session. Its presence can become stale while its inbo
 A Codex lead's full inbox is skipped so the other recipients of a project notice or question still receive it.
 Use the returned recipient list to check delivery. A message with no eligible recipient fails, a private
 message or an answer to a full Codex inbox included.
-Only a fresh Codex session can join. Another session cannot resume its address.
 
 Use a fresh key from `roster` for each new message. For an uncertain result retry with exactly the same key,
 audience, request flag and text. The first publication fixes the recipients. Later arrivals never receive
@@ -2299,10 +2327,11 @@ membership unchanged.
 
 A team worker is one `routr launch` added to a lead's team (`team` in launch's answer). It has no tools and
 no connection: it uses two commands in its own shell, which find it by the `ROUTR_WORKER`,
-`ROUTR_WORKER_NAME` and `ROUTR_WORKER_RUN` launch put in its environment. Both follow "What every answer
+`ROUTR_WORKER_NAME`, `ROUTR_WORKER_RUN` and, when supplied, `ROUTR_TEAM_PROJECT` launch put in its environment. Both follow "What every answer
 says", change nothing but the team's mail, write no ledger line and send no telemetry or OpenTelemetry record.
 Each checks, on every call, that the record under that name still stands for that id (its own, or for a
-pane worker the id its pane's shell was given), that its folder is in the project and that the worker is in
+pane worker the id its pane's shell was given), that the project matches the record (older workers use the recorded
+folder's Git project) and that the worker is in
 the team of a lead whose membership has not ended. Otherwise `ok` is false, `state` is `failed` and `error`
 says the worker has no team lead and to go on with the task. A record or folder that cannot be read just now
 is not that: `error` says to run the command again once and, if it says so again, to go on with the task. A new question, an answer to the lead and a note to a

@@ -10,9 +10,9 @@ function entry(args, input = "") {
   return { code: p.exitCode, out: p.stdout.toString(), err: p.stderr.toString() };
 }
 
-test("team entry points accept only a protocol and never run updater, advice or tracing", () => {
+test("team endpoints accept only a protocol and never run updater, advice or tracing", () => {
   expect(COMMANDS.team).toMatchObject({ trace: false, autoUpdate: false, decisionModel: null, advice: false });
-  for (const args of [[], ["other"], ["claude-hook", "secret"], ["claude-mcp", "--config", "secret"],
+  for (const args of [["other"], ["claude-hook", "secret"], ["claude-mcp", "--config", "secret"],
     ["codex-hook", "secret"], ["codex-mcp", "--config", "secret"]]) {
     const { code, err, out } = entry(args);
     expect(code).toBe(2);

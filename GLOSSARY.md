@@ -13,14 +13,9 @@ steps name, and it calls the lead the orchestrator.
 _Avoid_: main agent
 
 **Local team**:
-Sessions working in the same Git project on one host for one user. A participant has a project address for
-correspondence. The address identifies a recipient. Access also requires a verified session for a lead, and for
-a worker the name and record id its launch gave its shell.
-
-**Lead harness**:
-A harness whose sessions can lead a local team: its hook and tool server join a session to the team and show that
-each tool call is that session's. Each has one entry in the table of lead harnesses, the only place the shared team
-code learns of a harness. A team worker's harness needs no entry: every harness can be one.
+A lead and its workers on one machine. Any supported harness can lead. The Git project where the lead
+runs routr, including linked worktrees, connects it to other leads. Each participant has an address for
+correspondence. The lead's shell names its session. Optional hooks and MCP tools use the same address.
 
 **Project announcement**
 A notice addressed to other leads in the local project. It requests no reply.
@@ -32,9 +27,9 @@ _Avoid_: agent, subagent (a subagent is what a worker or a lead spawns inside it
 session's subscription and has no ledger row)
 
 **Team worker**:
-A worker in its lead's local team: one a Claude Code or Codex lead's launch started and recorded, in a pane, a tab or
+A worker in its lead's local team: one its lead's launch started and recorded, in a pane, a tab or
 headless, on any harness. It asks its lead and reads its mail with routr commands, under the name and record
-id launch gave it, until it is cleaned up or its lead quits.
+id launch gave it, until it is cleaned up or its lead's membership ends.
 _Avoid_: enrolled worker
 
 **Peer note**
@@ -44,7 +39,7 @@ Their lead can inspect the exchange. Questions that need a decision still go to 
 **Worker marker**
 The fixed environment variable `ROUTR_WORKER=1` that tells other tools a process may descend from a worker.
 Beside it, `ROUTR_WORKER_NAME` and `ROUTR_WORKER_RUN` hold the worker's name and record id, which a
-team worker's commands go by. None of them identifies a lead.
+team worker's commands check. `ROUTR_TEAM_PROJECT` identifies its lead's project. None of them identifies a lead.
 
 **Local project**
 A Git checkout and the linked worktrees sharing its common Git directory, under one user's routr state folder.
@@ -95,7 +90,7 @@ the user's own choices the rebuild keeps. A first run and `--force` write it wit
 a guided `--force` run starts its questions and its review from it.
 
 **Harness registry**:
-The one place routr knows a harness, apart from what a lead harness adds for local teams: one entry each, with how to start it, read its sign-in and usage and what a finished session used, name it in
+The one place routr knows a harness, apart from optional team hooks and tools: one entry each, with how to start it, read its sign-in and usage and what a finished session used, name it in
 help and doctor, and what sets it apart, as properties named for the reason. Three measured tables beside it name
 the environment variables harnesses set or read, by variable rather than by harness: the lead's session variables a
 worker must not inherit and the config locations it keeps (worker environment), the lead's session ids routr reads

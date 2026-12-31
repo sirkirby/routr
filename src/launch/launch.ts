@@ -52,7 +52,7 @@ const values = ["subscription", "harness", "account-why", "name", "cwd", "model"
 type Account = NonNullable<ReturnType<typeof launchAccount>> & { own?: boolean; named?: boolean };
 type Flags = Partial<Record<typeof values[number], string>> & { timeout: string; dryRun: boolean; isolated?: boolean; copy?: string[]; continue?: boolean;
   "lead-session"?: string; leadWarnings?: string[] };
-export type LaunchArgs = Omit<Flags, "timeout"> & { timeout: number; subscription: string; kind: string; name: string; account?: Account };
+export type LaunchArgs = Omit<Flags, "timeout"> & { timeout: number; subscription: string; kind: string; name: string; account?: Account; teamProject?: string };
 export function parseLaunchArgs(args: string[], account: (name: string) => Account | null = () => null,
   pick: (flags: Flags & { harness: string }) => string | null = () => null): LaunchArgs {
   const lead = takeLeadSession(args); args = lead.args;
@@ -125,8 +125,8 @@ type Given = { task?: string; advice: Advice | null; problem: string | null };
 type Ranked = { subscription: string; usable: number | null; use: string; metered?: boolean; room_at?: string; due?: boolean; invalid?: boolean };
 // `team`: joins the worker a launch left a record of to the team of the lead that ran it (teams' shell entry), or
 // answers nothing where no team lead did. A test passes its own.
-type TeamCall<T> = (cwd: string, worker: { name: string; run: string }, o: { env: NodeJS.ProcessEnv }) => Promise<T>;
-export type Options = { team?: { joinTeam: TeamCall<{ participant: string } | undefined>; leaveTeam: TeamCall<void> }; run?: typeof runHerdr; sleep?: (ms: number) => Promise<void>; now?: () => number; env?: NodeJS.ProcessEnv;
+type Team = ReturnType<typeof import("../teams/shell.ts").launchTeam>;
+export type Options = { team?: Team; run?: typeof runHerdr; sleep?: (ms: number) => Promise<void>; now?: () => number; env?: NodeJS.ProcessEnv;
   ready?: typeof notReady; settings?: () => Config | ReturnType<typeof loadConfig>; models?(kind: string): Promise<string[] | null>;
   spawn?: typeof spawnSelf; hc?: typeof client; self?: typeof selfCommand };
 function checkAccount(o: LaunchArgs, rows: Ranked[], { named, config, env, out, stale, again }:
@@ -333,31 +333,36 @@ async function launchBody(args: string[], { team, run = runHerdr, sleep = delay,
     // A second launch into the worker's own pane decides as a first one does: with --isolated the worker is out of
     // the team from here on, if its first launch put it in.
     let joined: { participant: string } | null = null, unreached = false, kept = false, mine: { name: string; run: string } | null = null;
-    const teams = async () => team ?? await import("../teams/shell.ts");
-    // One of the lead's team tools, as its harness names it.
-    const tool = async (name: string) => (await import("../teams/shell.ts")).shellTool(env)(name);
+    // A new pane keeps its shell on a second launch, even if the first was isolated.
+    if (!o.isolated || backend === "pane") try {
+      team ??= (await import("../teams/shell.ts")).launchTeam(process.cwd(), { env });
+      o.teamProject = team?.project;
+    } catch {
+      if (o.isolated) kept = !!o.pane;
+      else unreached = true;
+    }
     const recorded = async (shell: string | null) => {
-      if (!shell) return;
+      if (!shell || !team) return;
       mine = { name: o.name, run: shell };
       try {
-        if (o.isolated) { if (o.pane) await (await teams()).leaveTeam(out.cwd, mine, { env }); }
-        else joined = await (await teams()).joinTeam(out.cwd, mine, { env }) ?? null;
+        if (o.isolated) { if (o.pane) await team.leaveTeam(mine); }
+        else joined = await team.joinTeam(mine) ?? null;
       } catch { if (o.isolated) kept = true; else unreached = true; }
     };
     outcome = await (await import("../workers/adapters.ts")).ADAPTERS[backend].start(o, out,
       { id, args, ledger, assigned, prompt, env, settings, ready, spawn, checkListed, recorded, hc, self, sleep, now, run, p, planFor });
     // A start that failed has no worker to write to, though its record may stay for cleanup: it is in no team.
-    if (joined && mine && (!out.worker || out.state === "failed")) {
-      try { await (await teams()).leaveTeam(out.cwd, mine, { env }); } catch { kept = true; }
+    if (team && joined && mine && (!out.worker || out.state === "failed")) {
+      try { await team.leaveTeam(mine); } catch { kept = true; }
       joined = null;
     }
     // Taking a worker out can fail as adding one can, and is said the same way: never silently.
-    if (kept) out.unavailable.push({ part: "team", code: "unreachable", why: `${o.name} may still be in your team: routr could not read the team's mail to take it out. Check with ${await tool("roster")}; cleaning the worker up takes it out.` });
+    if (kept) out.unavailable.push({ part: "team", code: "unreachable", why: `${o.name} may still be in your team: routr could not read the team's mail to take it out. Check with routr team; cleaning the worker up takes it out.` });
     // Said once the start is over, and only of a worker it left.
     if (out.worker && out.state !== "failed") {
       out.team = joined;
-      if (joined) out.next.push(doNext(`${o.name} is in your team: it can ask you a question with a command and wait for your answer inside its turn. A wait on it returns when it asks; answer with ${await tool("reply")}.`));
-      else if (unreached) out.unavailable.push({ part: "team", code: "unreachable", why: `${o.name} was started outside your team: routr could not read the team's mail or the worker's project. It works as any worker does, and cannot ask you a question through routr.` });
+      if (joined) out.next.push(doNext(`${o.name} is in your team: it can ask you a question with a command and wait for your answer inside its turn. A wait on it returns when it asks; read it with routr inbox read <id> and answer with routr message --reply <id> --task-file <path>.`));
+      else if (unreached) out.unavailable.push({ part: "team", code: "unreachable", why: `${o.name} was started outside your team: routr could not read the team's mail or your project. It works as any worker does, and cannot ask you a question through routr.` });
     }
   } catch (e) {
     launchFailed(out, e, false);

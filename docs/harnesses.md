@@ -1189,6 +1189,27 @@ ran with `sub` as their own folder, and each event's `cwd` named `sub` too. Befo
 folder the session started in. One run. Not measured: Codex, an interactive session, a folder outside the
 project.
 
+## Lead commands
+
+On 2026-12-30, one interactive session of each harness on macOS joined a command prototype
+(`f873e21`) from its shell alone. Codex ran without its daemon. One resumed Claude Code session
+also participated. The session names the prototype checked were as follows. Where two are listed,
+a successful join proves at least one was present and the values agreed if both were present.
+
+| Harness | Shell names for team commands |
+|---|---|
+| Claude Code | `CLAUDE_CODE_SESSION_ID` |
+| Codex | `CODEX_THREAD_ID`, `CODEX_SESSION_ID` |
+| Grok Build | `CURSOR_CONVERSATION_ID`, `GROK_SESSION_ID` |
+| Antigravity | `ANTIGRAVITY_CONVERSATION_ID` |
+| Kiro | `KIRO_SESSION_ID` |
+
+In one trial an Antigravity CLI 1.6.6 lead launched a Codex 0.180.0 worker in a Herdr app tab, saw
+its question in `routr wait` and answered by command while the worker waited. The prototype also
+exchanged questions and answers between leads. These trials establish neither noninteractive
+session behavior nor Windows or Linux behavior. The trace ID rules above are separate.
+The hook and MCP observations below describe the versions tested before command-based participation.
+
 ## Local team registration in Claude Code
 
 The [Claude Code changelog](https://code.claude.com/docs/en/changelog) records the addition of

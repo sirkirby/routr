@@ -154,18 +154,16 @@ its trace (the trace context); and a sandbox it runs commands in, from which a w
 When you try it in a throwaway home, empty `PATH` too: a harness that is not logged in there opens a browser to sign
 in.
 
-Every harness in the registry can be a worker of a local team: a team worker talks to its lead with routr commands
-in its own shell, and nothing about it is in the team code. A harness whose sessions can also lead a team has one
-entry in the table of lead harnesses, which is the only place the shared team code learns anything about a harness:
-the session its shell names, how a tool call is known to be that session's (a tool server each session holds, or a
-shared one with each call matched to its hook event), the name its model knows a team tool by, its hook and tool
-server, and the installer that puts them in the harness's own settings. The project store, members, mail and the
-tool protocol name no harness, a stored team names one only by its key in that table, and `routr team` serves
-`<key>-hook` and `<key>-mcp` for every entry and takes every key after `status`, `enable` and `disable`, which
-with no key cover them all. Uninstall waits on every entry's installer.
-Beside the entry, a lead harness has its own session module and its own installer and settings module; the variable
-its shell names a session by, in the environment table; and what its installer says to a person, which the
-`team` command and setup print after the harness's name.
+Any supported harness can lead or work in a local team. List its shell session variables in the worker
+environment table. Commands use them to find the lead in its Git project. Launch gives workers the
+project digest alongside the worker marker, name and run ID. The record and worker environment must
+agree, including after a headless resume or a second launch into a pane routr opened.
+
+For optional hooks and MCP tools, add an entry in the lead table. It says how to normalize session IDs
+where needed, how a tool call is known to be that session's, and which endpoints and installer to load.
+The project store, members, mail and tool protocol name no harness. Commands and tools share the lead
+operations. `routr team` serves `<key>-hook` and `<key>-mcp` for every entry and takes every key after
+`status`, `enable` and `disable`. Uninstall waits on every entry's installer.
 
 ## Testing an install
 

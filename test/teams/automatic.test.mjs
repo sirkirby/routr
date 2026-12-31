@@ -36,7 +36,7 @@ test("a new Git project follows the installation choice and revokes earlier sess
   automatic(true, "claude");
   expect(await server.invoke("requests", { callId: pending })).toBeUndefined();
   expect(f.api.roster(alpha)).toHaveLength(1);
-  expect(await who.start()).toBeUndefined();
+  expect((await who.start()).joined.participant).toBe(server.joined.participant);
   expect(await direct(f).start()).toBeDefined();
 });
 

@@ -4,19 +4,20 @@ import { join } from "node:path";
 import { claudeSession } from "../../src/teams/claude-session.ts";
 import { messageKey } from "../../src/teams/mail.ts";
 import { alpha, test } from "./fixture.mjs";
+import { leadCommand } from "../../src/teams/lead-command.ts";
 import { setup } from "./session-fixture.mjs";
 
-test("a session needs both endpoints and a single fresh startup", async () => {
+test("a hook joins once and only one server can hold its tools", async () => {
   const { open, hook, start, end, env, api, peer, clock, file, session } = await setup();
   const early = await open();
   expect(await early.connect()).toBeUndefined();
-  for (const extra of [{ agent_id: "native" }, { team_name: "" }, { source: "resume" }, { cwd: peer }, { session_id: crypto.randomUUID() }])
+  for (const extra of [{ agent_id: "native" }, { team_name: "" }, { cwd: peer }, { session_id: crypto.randomUUID() }])
     await hook({ ...start, ...extra });
   expect(await early.connect()).toBeUndefined();
   for (const extra of [{ ROUTR_WORKER: "1" }, { CLAUDE_CODE_ENTRYPOINT: "sdk-cli" }, { CLAUDE_CODE_ENTRYPOINT: "" }, { CLAUDE_CODE_SESSION_ID: "" }])
     expect(await open({ env: { ...env, ...extra } })).toBeUndefined();
   await hook(start);
-  expect(api.roster(alpha)).toHaveLength(2);
+  expect(api.roster(alpha)).toHaveLength(3);
   expect(await (await open({ env: { ...env, CLAUDE_CODE_SESSION_ID: crypto.randomUUID() } })).connect()).toBeUndefined();
   const other = await claudeSession(peer, { clock, env });
   expect(await other.connect()).toBeUndefined();
@@ -35,11 +36,9 @@ test("a session needs both endpoints and a single fresh startup", async () => {
   await hook(end);
   await hook(end);
   expect(api.roster(alpha)).toHaveLength(2);
-  await hook(start);
-  expect(await (await open()).connect()).toBeUndefined();
 });
 
-test("an expired start cannot admit a lead", async () => {
+test("an expired start cannot admit a tool server", async () => {
   const { open, hook, start, advance } = await setup();
   await hook(start);
   advance(10_000);
@@ -104,18 +103,6 @@ test("a startup and approval in separate processes reach exactly one server and 
   }
 });
 
-test("a late startup cannot reverse an end before attachment", async () => {
-  for (const pending of [false, true]) {
-    const { open, hook, start, end, api } = await setup();
-    const delayed = await open();
-    if (pending) await hook(start);
-    await hook(end);
-    await delayed.hook(start);
-    expect(await (await open()).connect()).toBeUndefined();
-    expect(api.roster(alpha)).toHaveLength(2);
-  }
-});
-
 test("a subordinate event cannot start a lead and a native child marker excludes a server", async () => {
   const { env, open, start } = await setup();
   const hookProcess = await open({ env: { ...env, CLAUDE_CODE_CHILD_SESSION: "1" } });
@@ -131,7 +118,7 @@ test("a subordinate event cannot start a lead and a native child marker excludes
 });
 
 test("a detached lead reconnects in its own session with its inbox and fresh permissions", async () => {
-  const { open, connect, env, api, event, hook } = await setup();
+  const { open, connect, env, api, event, hook, cwd, clock } = await setup();
   const { server, ask, approve } = await connect();
   const id = server.joined.participant, message_id = ask(alpha, "kept"), args = { message_id };
   const delivery = () => api.roster(alpha).find(m => m.participant === id).delivery;
@@ -140,6 +127,8 @@ test("a detached lead reconnects in its own session with its inbox and fresh per
   expect(delivery()).toBe("unavailable");
   expect(await hook(event("requests"))).toBeUndefined();
   expect(await (await open({ env: { ...env, CLAUDE_CODE_SESSION_ID: crypto.randomUUID() } })).connect()).toBeUndefined();
+  expect((await leadCommand("team", [], { env, cwd, clock })).participant).toBe(id);
+  expect(delivery()).toBe("inbox");
   const candidates = await Promise.all([(await open()).connect(), (await open()).connect()]);
   expect(candidates.filter(Boolean)).toHaveLength(1);
   const next = candidates.find(Boolean);
@@ -150,7 +139,7 @@ test("a detached lead reconnects in its own session with its inbox and fresh per
 });
 
 test("clear carries the inbox across new hook identities on the surviving server only", async () => {
-  const { open, env, connect, hook, start, end, event, api, file, session } = await setup();
+  const { open, env, connect, hook, start, end, event, api, file, session, clock, cwd } = await setup();
   const { server, ask, approve } = await connect();
   const id = server.joined.participant, message_id = ask(alpha, "kept"), args = { message_id };
   const grant = await approve("read", args);
@@ -185,11 +174,15 @@ test("clear carries the inbox across new hook identities on the surviving server
   expect(await server.invoke("requests", { callId: stale })).toBeUndefined();
   const lastId = crypto.randomUUID(), last = await child(lastId);
   expect(await last.hook({ ...clear, session_id: lastId })).toBe("startup");
+  await server.disconnect();
+  await last.hook({ ...start, source: "resume", session_id: lastId });
+  expect((await last.connect()).joined.participant).toBe(id);
   await last.hook({ ...end, session_id: lastId });
   expect(delivery()).toBeUndefined();
+  expect((await leadCommand("team", [], { env: { CLAUDE_CODE_SESSION_ID: lastId }, cwd, clock })).participant).toBe(id);
 });
 
-test("a late clear and a resume cannot claim a detached or retired address", async () => {
+test("a late clear cannot claim an address, while a resume keeps it", async () => {
   const { open, env, connect, hook, start, end, advance } = await setup();
   const { server } = await connect();
   await hook({ ...end, reason: "clear" });
@@ -198,8 +191,8 @@ test("a late clear and a resume cannot claim a detached or retired address", asy
   const other = await open({ env: { ...env, CLAUDE_CODE_SESSION_ID: next } });
   expect(await other.hook({ ...start, session_id: next, source: "clear" })).toBe("outside");
   await server.disconnect();
-  expect(await hook({ ...start, source: "resume" })).toBe("outside");
-  expect(await (await open()).connect()).toBeUndefined();
+  expect(await hook({ ...start, source: "resume" })).toBe("startup");
+  expect((await (await open()).connect()).joined.participant).toBe(server.joined.participant);
   advance(10 * 60_000);
   expect(await other.hook({ ...start, session_id: next, source: "clear" })).toBe("outside");
   expect(await (await open()).connect()).toBeUndefined();

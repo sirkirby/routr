@@ -49,7 +49,7 @@ const accountLine = (shell: Shell, fish: boolean, name: string, dir: string | nu
 // A new pane gets the checked carriers, BAGGAGE naming the worker and its lead among them, and the plan's environment:
 // subagent fallbacks, and an effort the harness takes there (launch gives no such effort to a pane that already exists,
 // and plans none). An existing pane gets no carrier, so launch names only those it inherited when it says so.
-export const paneEnvOf = (o: LaunchArgs, out: LaunchResult, env: NodeJS.ProcessEnv, p: Plan, id: string) => paneEnv({ worker: { name: o.name, id }, pane: o.pane, found: launchCarriers(env, o.pane ? undefined : o), plan: p.env, env }, out);
+export const paneEnvOf = (o: LaunchArgs, out: LaunchResult, env: NodeJS.ProcessEnv, p: Plan, id: string) => paneEnv({ worker: { name: o.name, id, team_project: o.teamProject }, pane: o.pane, found: launchCarriers(env, o.pane ? undefined : o), plan: p.env, env }, out);
 export const paneStartArgs = (o: LaunchArgs, p: Plan, pane: string, timeout: number) => ["agent", "start", o.name, "--kind", o.kind, "--pane", pane, "--timeout", String(timeout), "--", ...p.argv];
 export const panePromptArgs = (prompt: string, pane: string, timeout: number) => ["agent", "prompt", pane, prompt, "--wait", "--until", "working",
   "--until", "idle", "--until", "done", "--until", "blocked", "--timeout", String(timeout)];

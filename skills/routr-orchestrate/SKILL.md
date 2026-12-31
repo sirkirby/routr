@@ -35,7 +35,7 @@ there is none, ask for it and stop.
 ## For the rest of this session
 
 - Every piece that goes to a routr worker goes through `routr dispatch` on its brief. Use `routr launch --advice <that worker’s saved advice>`.
-  A worker a lead with the team tools launches joins its team and can ask it questions, as
+  Check `routr team` and `routr inbox` in your project. A worker in your team can ask you questions, as
   `../routr/references/launch.md` says. Add `--isolated` for a blind review.
   Research, exploration and reviews can be such pieces, read-only ones included. Do not skip routr for a piece that looks small: its `worker` field
   advises when to do it yourself.

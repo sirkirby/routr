@@ -1,9 +1,8 @@
-// A project takes part for each lead harness whose teams are on: one choice a harness, kept under its key in
-// the lead table. A start is a short-lived rendezvous between a harness's startup hook and a newly connected
-// server of its own. A racing end takes precedence over either.
+// Each hook integration has its own project choice. A start is a short-lived rendezvous between a harness's startup hook and a newly connected
+// server of its own.
 import { fields } from "../platform/fields.ts";
 import { leadHarness } from "./leads.ts";
-import { digest, end, exact, identifier, newId, timestamp, join, current, retiredSession, sameSession, type Archived, type Caller, type Member } from "./participants.ts";
+import { digest, end, exact, identifier, newId, timestamp, type Member } from "./participants.ts";
 
 type Start = { route: string; issued: number };
 // installation: the harness's switch when the project began to take part. generation: this project's own,
@@ -34,22 +33,10 @@ type Choice = { members: Member[]; leads?: Record<string, Participation>; exclud
 export const chosen = (s: Pick<Choice, "leads">, harness: string | undefined) =>
   harness !== undefined && s.leads && Object.hasOwn(s.leads, harness) ? s.leads[harness] : undefined;
 
-// A fresh session of a harness whose calls are proven one by one may announce itself without proving
-// ownership of any worker or acquiring an existing participant's address.
-export function joinCall(s: Choice, who: Caller, route: string, now: number, archived: Archived) {
-  if (!chosen(s, who.harness) || s.excluded || who.role !== "lead" || !digest(route) || retiredSession(who, archived) ||
-    s.members.some(m => m.route === route || sameSession(m, who))) return;
-  const result = join(s.members, who, now, undefined, archived);
-  if (result.state !== "joined") return;
-  const me = current(s.members, who, now);
-  me.route = route;
-  return me.id;
-}
-
 // Every harness's, or one's: its leads leave with their workers, and the project's choice for it goes.
 export function withdraw(s: Choice, harness?: string) {
   for (const m of s.members)
-    if (m.route && (!harness || harness === m.harness)) end(s.members, m);
+    if (!m.worker && (!harness || m.route && harness === m.harness)) end(s.members, m);
   if (harness && s.leads) delete s.leads[harness];
   if (!harness || s.leads && !Object.keys(s.leads).length) delete s.leads;
 }

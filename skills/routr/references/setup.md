@@ -169,6 +169,9 @@ Run doctor again, then one real call, and show the user the result:
 
 ## Optional local teams
 
+These settings control automatic hooks and MCP tools. Any supported session can use `routr team`,
+`routr inbox` and `routr message` in its Git project without registration.
+
 With an existing config, have the person run `routr setup` and choose **Local teams** to see which
 signed-in default accounts are on, off or not registered yet. They can turn each on or off, review
 and save. One that needs attention is left alone: choosing it says why and what to run. Off removes routr's hooks and tool server or keeps an unregistered harness out. It persists
@@ -176,7 +179,7 @@ until they turn it back on. Use an installed routr. From a source checkout the m
 
 Full setup registers missing user hooks and a user MCP server automatically for enabled, signed-in default Claude Code
 and Codex accounts unless disabled. Mention this when explaining setup. It registers none with `--config` or with `ROUTR_HOME`
-set: teams use routr's default home, and `routr team` refuses with that variable set. To defer registration, pass `--no-teams` or
+set. Team settings commands require the default home. To defer registration, pass `--no-teams` or
 choose **Skip teams this time** during review. If only proposed registrations are pending on a repeat run,
 choose **Exit and skip teams this time**.
 Tell the person about any skipped registrations and Codex's `/hooks` review. Leave permissions and trust to them.
@@ -198,18 +201,18 @@ Use `routr team disable codex` before uninstalling. If withdrawal is unconfirmed
 If participation is off but removal failed, check the user server named `routr` and
 the SessionStart, UserPromptSubmit, PreToolUse and SessionEnd groups. Never replace a conflicting entry.
 After an interrupted settings change, have the person verify and remove only the remaining Routr
-entries, then retry disable. Keep Codex signed in to check other settings. Project exclusions apply to both harnesses.
+entries, then retry disable. Keep Codex signed in to check other settings. Project exclusions apply to every harness.
 
 For Claude Code, use `routr team status claude` to check the global setting. If requested,
 use the installed `routr team enable claude` with the default signed-in Claude Code account and no home overrides.
 New registrations need a Claude Code version that supports separate hook arguments. If setup cannot
 confirm that, check `claude --version` and ask the person to update if needed.
-Pause other settings edits. This registers a user MCP server and adds four hook groups. Start a fresh
-interactive Claude Code session in any terminal. Sessions opened before the registration, resumed or run with `-p` have no team access, even where
-they list the tools: start fresh and check the roster before relying on one.
+Pause other settings edits. This registers a user MCP server and adds four hook groups. Start an interactive
+Claude Code session in any terminal to pick up the hooks. Listing tools alone proves no access.
+Check your address with `routr team`.
 
 Use `routr team exclude` in a Git project to withdraw it and its worktrees. `routr team include` clears
-that exclusion for new sessions. While still signed in, disable each registered harness before moving or uninstalling Routr.
+that exclusion. While still signed in, disable each registered harness before moving or uninstalling Routr.
 `routr team disable` covers both. Read each harness's line: one can fail while the other finishes.
 Repeat exclusions after moving or recloning a project. Uninstall deletes messages and exclusions.
 

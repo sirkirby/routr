@@ -3,24 +3,28 @@
 // and nothing is asked of a harness or a holder.
 import { placeOf } from "../platform/git-checkout.ts";
 import { recordStore, shellRun } from "../workers/worker-record.ts";
-import { end, type Member, type Run } from "./participants.ts";
-import { TeamError, type Project } from "./store.ts";
+import { digest, end, type Member, type Run } from "./participants.ts";
+import { TeamError, type Mailbox } from "./store.ts";
 
 // here: its record is this run's, in this project. gone: cleaned up, its name is another run's by now, or its
-// folder is another project's. unknown: a record or a folder that cannot be read just now, or a record with no
+// launch belongs to another project. unknown: a record or a folder that cannot be read just now, or a record with no
 // id to compare, proves neither, and ends no membership.
-export function recorded(project: Project, { run, name }: Run): "here" | "gone" | "unknown" | "busy" {
+export function recorded(project: Mailbox, { run, name }: Run): "here" | "gone" | "unknown" | "busy" {
   return recordStore(project.root).tryRead(name, (_dir, record, removed) => {
     if (removed) return "gone";
     const id = record && shellRun(record);
     if (!record || !id || typeof record.cwd !== "string") return "unknown";
     if (id !== run) return "gone";
+    if (record.team_project !== undefined) {
+      if (!digest(record.team_project)) return "unknown";
+      return record.team_project === project.project ? "here" : "gone";
+    }
     const place = placeOf(record.cwd, project.project);
     return place === "in" ? "here" : place === "out" ? "gone" : "unknown";
   }) ?? "busy";
 }
 // Mail reaches a lead through its own session. A worker reads its mail while its record stands.
-export function available(project: Project, m: Member, { strict = false } = {}) {
+export function available(project: Mailbox, m: Member, { strict = false } = {}) {
   if (!m.worker) return true;
   const state = recorded(project, m.worker);
   if (state === "here") return true;
@@ -29,7 +33,7 @@ export function available(project: Project, m: Member, { strict = false } = {}) 
 }
 // Cleanup and a launch over the name are the only ways a worker leaves. Its member ends
 // with it, which closes the questions it left open. Before its lead reads or addresses anything.
-export function retireGone(project: Project, members: Member[], owner: Member) {
+export function retireGone(project: Mailbox, members: Member[], owner: Member) {
   for (const m of members)
     if (m.status !== "ended" && m.worker?.owner === owner.id && recorded(project, m.worker) === "gone") end(members, m);
 }

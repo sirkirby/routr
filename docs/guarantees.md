@@ -29,7 +29,7 @@ reading and its headline names the model that answered; only no answer starts wi
 `check` also names an unreadable brief or report. `decision_model` continues to mean the model that answered
 (null in a fallback ledger row); `unavailable` is output only, never stored in the ledger or sent in telemetry.
 
-`record`, `setup`, `team`, `uninstall`, `key set`, `skill install`, `share`, `dash`, `update`, `telemetry on|off|send`, `feedback`,
+`record`, `setup`, `team`, `inbox`, `message`, `uninstall`, `key set`, `skill install`, `share`, `dash`, `update`, `telemetry on|off|send`, `feedback`,
 `launch`, `cleanup`, `send`, `stop`, `usage kiro`, and a team worker's `ask` and `mail` act, and each says what it did. Their read-only forms
 (`telemetry status`, `team status`, `setup --show`) only read. `workers`, `wait` and `cleanup --dry-run` may
 queue records and start the detached OpenTelemetry sender when export is on; `wait` also records which turns and which team questions it has reported in the worker's own run folder, and `workers` and `wait` keep there a terminal worker's session id once they find it, with export off too.
@@ -505,7 +505,7 @@ ledger or workers, and for a second, separate routr setup on one machine. What t
   back to your home folder. Not a full path: a relative path, `~/…`, one with a control character, one with `..` in it
   (routr would drop `x/..` as text where the file system follows a link at `x` first), and on Windows one that does
   not start at a drive or a share (`\routr` is a folder on whichever drive a process is on). `--help` still prints.
-  `routr statusline`, the detached OpenTelemetry sender and the team hook a lead harness runs itself read, print and
+  `routr statusline`, the detached OpenTelemetry sender and the team hook a harness runs itself read, print and
   write nothing, so a session started with such a value keeps working and joins no team. Its team tool server does
   the same when the harness hands it the value. Codex starts that server without it, and there its calls are
   refused as for any session that has not joined. One form still runs: the
@@ -868,7 +868,8 @@ Windows is not measured. What that means on your machine:
 routr sets `ROUTR_WORKER=1` on each headless harness start, including a resumed worker, on the harness in
 a herdr-core terminal and on the shell of a pane it splits. Beside it go the worker's name
 (`ROUTR_WORKER_NAME`) and its record id (`ROUTR_WORKER_RUN`), and no session ID. All three are set
-even when the lead ID is unknown or the trace carrier is full. The marker alone grants no access. The name
+even when the lead ID is unknown or the trace carrier is full. A team launch also supplies
+`ROUTR_TEAM_PROJECT`, the digest of the lead's Git project. The marker alone grants no access. The name
 and id are what a worker's team commands go by ([worker participation](#worker-participation)).
 routr starts interactive Codex workers with `--no-daemon` so their hooks run outside the shared server.
 routr leaves existing panes alone. A split shell can keep the marker after the worker exits, and later processes
@@ -1020,6 +1021,22 @@ printed. These diagnostics never enter the ledger or telemetry.
 
 ## Local team connections
 
+Any session orchestrating on a supported harness can lead from its shell in a Git checkout.
+A lead's `routr team`, `routr inbox`, `routr message`, team launch and wait for worker questions
+use the project of the command's current folder. Subfolders and linked worktrees share one project.
+Separate clones have separate mail. A project exclusion applies to every harness and entry point.
+
+On one person's machine routr trusts the [session name in the shell](harnesses.md#lead-commands).
+Anything running as you that supplies the same harness and session name can act as that lead and read
+its mail. A shell marked as a worker cannot lead. Lead commands refuse a missing session, multiple
+harnesses or conflicting names for one harness. Ordinary launch and wait still work without a lead.
+
+Commands, start hooks and tool servers use one member per harness and session in a project.
+Routr finds or creates it while holding the project guard. Resuming with the same name recovers the
+address and retained mail. Compaction removes an ended address only when no retained mail or worker
+needs it. What remains is a digest, so that session next gets a new address.
+Registration controls optional hooks and MCP tools. Lead commands need neither.
+
 Full setup registers enabled default accounts found signed in, unless you pass `--no-teams` or skip teams in the review.
 New Claude registrations require a confirmed Claude Code version of at least 2.1.139.
 Setup leaves existing registrations alone unless you change **Local teams** and save.
@@ -1052,9 +1069,9 @@ If the removal result is lost, Routr refuses to delete the same server again. Ve
 any remaining Routr entries yourself, then retry disablement.
 If the receipt goes missing, Routr still withdraws participation. When a recorded installation has
 unverified team references, disablement and uninstall report the problem and leave those entries intact.
-A successful withdrawal invalidates old session access at the next operation, even after re-enabling.
+A successful withdrawal invalidates old tool bindings at the next operation, even after re-enabling.
 
-For Codex, setup or `routr team enable` registers Codex leads. The app server writes the named server
+For Codex, setup or `routr team enable` registers Codex hooks and a tool server. The app server writes the named server
 in the default user's `config.toml` with a version check. It can reformat the edited tables.
 The four hook groups go where your Codex hooks already are, since Codex warns at each start when it
 loads hooks from both files: in `hooks.json` when Codex says it loads your hooks from there and none
@@ -1068,38 +1085,30 @@ the binary or uninstalling it. Routr keeps a record of an unfinished removal and
 until it can confirm the entries are gone. It never retries an uncertain deletion automatically.
 Codex can retain trust records and empty tables after removal.
 
-Each harness keeps its own setting: naming one after `enable` or `disable` leaves the other's unchanged. Project exclusions cover both harnesses.
+Each harness keeps its own setting: naming one after `enable` or `disable` leaves the other's unchanged. Project exclusions cover all harnesses.
 Codex project discovery skips marked workers and sessions with an explicit child identity. An unmarked session can appear as an extra lead.
 No terminal lookup or special Codex launch flag is needed. A shared server
 checks the matching hook approval for each call. An expired approval leaves the message unread.
 A prompt can signal a change. An idle session may miss it until its next prompt.
 
-The Claude Code team endpoints themselves leave harness settings alone. They require
-participation for this Git project and a matching interactive session: a hook and a server that the same
-Claude Code process started for the same session, in this checkout, with no worker marker. The checkout is
-matched by its top folder, so a session whose shell has moved into one of its subfolders is still that lead;
-one that has moved into another checkout, a linked worktree or a nested repository, is not. Any terminal
-serves, and routr asks nothing of it, a herdr pane and a herdr-core terminal included: the rule is the
-same everywhere. Whether the session is interactive is what Claude Code says in the
-environment it gives both: routr has no second source for it, and a print-mode run is
-kept out by that alone ([harness notes](harnesses.md#claude-code-leads-in-any-terminal)).
-Missing evidence never authorizes a tool call. Linked worktrees share a project. A moved or recloned common Git directory has a new identity.
-Exclude it again before starting sessions there. Uninstall also clears exclusions, even without `--purge`. A worker marker or a child marker on the server rules out lead
-access. A hook must separately match a direct event. An independent launch needs no special launcher. Each tool call also needs its own direct hook approval.
+For Claude Code tools, routr matches an interactive session's hook and server by process, session and
+checkout. A subfolder still matches. A different checkout requires its own tool binding, even where
+commands share the project. No terminal lookup is needed. Routr trusts what Claude Code says about
+interactive use in the environment ([harness notes](harnesses.md#claude-code-leads-in-any-terminal)).
+A worker marker or a child marker on the server rules out tool access. Each call needs a direct hook
+approval. The shared Codex server checks the approval against the session, thread, turn and call.
+Its `wait` tool returns immediately so other calls can proceed. A read and an acknowledgement are separate.
 
-A Codex lead has the tools a Claude Code lead has and owns the workers its own `routr launch` started. Its `wait`
-checks and returns without staying open, since one server can answer several Codex sessions, one call at a time.
-Its mail is read only by a call that the hook event of its own session and turn
-approved, also where several Codex sessions share one server. A thread Codex started for a subagent is not the
-lead: its calls are refused and its launch adds no team worker. A read and an acknowledgement are separate actions.
+A moved or recloned common Git directory has a new identity. Exclude it again before starting sessions
+there. Uninstall clears exclusions, even without `--purge`.
 
 Local team records live under `~/.local/state/routr/teams`. They include the text participants deliberately
 exchange. A notice or answer expires after seven days. A question expires after 30 days, shortened to at most seven more days on resolution. Expired text is cleared on the next successful transaction, with identifiers and
 retry records retained as needed to prevent replay. No background timer removes files while the project is idle.
-The endpoints send no team records to the decision model, ledger, telemetry or OpenTelemetry. A harness can
+Team commands and endpoints send no team records to the decision model, ledger, telemetry or OpenTelemetry. A harness can
 retain what it reads, including tool results, under its own policies.
 
-An orderly disconnection marks the inbox unavailable. A verified replacement in the same process and session
+A Claude Code server disconnect marks the inbox unavailable until the shell, hook or server returns. A verified replacement in the same process and session
 can wait for the old server to detach within the startup deadline, then reopen the inbox with fresh approvals. A crash or an unwritable project snapshot can leave stale presence.
 A Claude lead that runs `/clear` becomes unavailable until the matching start in the same Claude Code
 process and checkout. The surviving server can keep the address, correspondence and worker ownership.
@@ -1110,20 +1119,13 @@ and for changes to a lead's address during a clear. An older full snapshot that 
 approval keeps that space for reading mail. If a full development snapshot has no room to
 pause a lead on clear or exit, Routr retires that address and its worker addresses immediately.
 
-Quitting ends lead access and takes the lead's workers out of the team in the same step. Their team commands
-then find no team lead, and mail they had not read is no longer shown to them. An address waiting for a clear
-to complete stays visible with unavailable delivery for up to ten seconds. The next project operation after
-that retires it and its workers. Claude Code and Codex tell routr of a quit as the session ends. A session that
-goes away without doing so (a crash, a kill) leaves its lead in the team, with its address and its workers, until
-you turn participation off or exclude the project. A Claude Code lead is then disconnected: its workers can still
-read the mail they have and wait again for an answer, and can ask nothing new, answer nothing and send each other
-nothing. A Codex lead has no connection routr could see close, so it still counts as connected and is listed as
-stale after two minutes: a worker's question to it is taken and waits unanswered until the worker's wait ends.
-A new Claude process cannot inherit the inbox by resuming the conversation. A direct resume event in a
-participating project tells the lead how to check existing work and join afresh.
-Disabling participation or excluding the project still revokes access without waiting for expiry.
-Reading a question or using plain `reply` never starts another turn.
-
+A session-end hook retires the lead and its workers together. Its workers lose access to mail.
+During a clear the address stays visible with unavailable delivery for up to ten seconds. The next
+project operation after that retires the lead and workers if no matching start arrived.
+Without an end event routr cannot tell that a session quit. After two minutes without activity a
+reachable lead shows as stale and can still receive mail. A disconnected lead's workers can read their
+mail and check for answers but cannot send. Excluding the project ends participation. Disabling an
+integration withdraws its bindings and workers. A later command can still lead in an included project.
 
 A lead chooses the description that other local leads can see. A worker sees no roster and no description. The startup reminder
 contains no roster or mail. Nothing wakes an idle lead. At its next prompt, in Claude Code and in Codex, a hook
@@ -1134,14 +1136,9 @@ contents and sending an answer are separate operations. A message grants no perm
 
 ### Worker participation
 
-A worker joins a team in one way: a Claude Code or Codex lead in a participating project runs `routr launch`, and
-launch records the worker. The lead is the open lead address of the session its harness names in the
-environment of the shell that ran launch, with no worker marker there and no session of another harness
-named there (a harness the lead started that runs `routr launch` itself is not that lead). For Codex that is the
-thread the shell runs for, when it is the session's own: a subagent's thread is no lead. Launch chooses where the worker runs
-as it always does (a pane, a tab or headless) and takes any harness: the worker joins the same way on each.
-With `--isolated`, from a shell that is not such a lead's, or for a worker whose folder is in another Git
-project than the lead's or in none, no worker joins and the launch is otherwise the same. A launch whose
+A lead's `routr launch` adds the worker it records to the lead's team on every backend.
+The worker can run in another Git project or outside Git. A launch with `--isolated` or from a shell
+without a lead adds no worker to a team. A launch whose
 start failed leaves no worker in the team, though its record stays for cleanup. A launch into a pane of your
 own named with `--pane` adds no one. One into the pane routr opened for the same worker decides as a first
 launch does: the worker is in the team without `--isolated` and out of it with. An agent given a task under
@@ -1151,17 +1148,15 @@ not in the team. Joining adds nothing to the ledger, telemetry
 or OpenTelemetry.
 
 The workers launch starts carry the worker marker and cannot be leads, except in a pane you
-named with `--pane` or an agent taken over there: routr sets nothing in that pane's environment, so a Claude Code or Codex
-session there keeps what the pane already had. Where that is no marker, it can join as a lead of its own, like any session you start yourself.
+named with `--pane` or an agent taken over there: routr sets nothing in that pane's environment, so a session there keeps what the pane already had. Where that is no marker, it can join as a lead of its own, like any session you start yourself.
 
 A worker's team commands (`routr ask` and `routr mail`) are accepted from a process that carries that
-worker's name and record id in its environment, while the record that stands for that id is in routr's state
-folder and the membership of the lead that launched it has not ended. The id is the one routr gave the
-worker's shell when it started it: a pane worker keeps it when a second launch finishes the first in the same
-pane. A new question and a note to a teammate also need that lead connected; routr can see a Claude Code lead's
-connection close, and has none to watch for a Codex lead, which counts as connected until its session ends. routr gives both to the worker it starts. The worker's
-own subagents, and anything else it starts, inherit them and can read and send that worker's mail. The id
-tells one worker from another. It is no secret from your own account: it is in the worker's record, which
+worker's name, record ID and team project in its environment. The worker's record must still match
+and the membership must still stand. For earlier launches without a project in the record and shell,
+routr checks the Git project of the recorded folder. A pane worker keeps the identity its shell was
+given when a second launch finishes the first in the same pane. Sending needs a reachable lead.
+The worker's own subagents and other descendants can inherit those variables and act as that worker.
+The ID and project are in the worker's record, which
 any process running as you can read. No harness setting, hook or tool server is registered for a worker.
 
 A worker sees mail when it runs one of those commands. Nothing is typed into a worker for mail and no turn is
@@ -1170,7 +1165,7 @@ which starts a turn and can use subscription capacity, as any send does. `routr 
 question of a worker it watches once, by the worker's name and the message's id, never its text. When
 its last look could not read the team's mail, it says so in `unavailable` instead of reporting no question.
 Cleaning a worker up, or launching another under its name, takes it out of the team and closes the questions
-it left open, at its lead's next team tool call, next `routr launch` that adds a worker to the team in that
+it left open, at its lead's next team command or tool call, next `routr launch` that adds a worker to the team in that
 project or next `routr wait` on a worker in it. Its own team commands are refused from the moment its record is gone, and a teammate's
 `routr mail` no longer lists it. Retained messages remain readable by the lead until expiry. A record or a folder that cannot be
 read just now proves no departure.

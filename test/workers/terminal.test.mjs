@@ -145,7 +145,7 @@ test("off the app there are no app labels to give and no tab to name; it still c
 });
 
 test("a launched worker joins its lead's team by its name and record id; kept apart or with the team out of reach it starts all the same", async () => {
-  const joined = [], left = [], address = "c".repeat(32), team = { joinTeam: async (_cwd, worker) => { joined.push(worker); return { participant: address }; }, leaveTeam: async (_cwd, worker) => { left.push(worker); } };
+  const joined = [], left = [], address = "c".repeat(32), team = { joinTeam: async worker => { joined.push(worker); return { participant: address }; }, leaveTeam: async worker => { left.push(worker); } };
   const r = await fixture("claude", { team }).go();
   expect([r.state, r.team, joined]).toEqual(["prompted", { participant: address }, [{ name: "w1", run: recordOf().id }]]);
   expect(noted(r)).toContain("w1 is in your team");
@@ -402,6 +402,36 @@ test("a harness starts where the terminal is, on its stdio, with a caller and a 
   const ran = runRecord("w1").value;
   expect([ran.harness_pid, ran.exit_code, ran.signal, typeof ran.ended_at]).toEqual([77, 5, null, "string"]);
   if (process.platform !== "win32") expect(statSync(join(runDir("w1"), "run.json")).mode & 0o777).toBe(0o600);
+});
+
+test("a hookless lead launches into another Git project and answers a worker's question from its own project", async () => {
+  const { leadCommand } = await import("../../src/teams/lead-command.ts");
+  const { askCommand, mailCommand } = await import("../../src/teams/worker-mail.ts");
+  const env = { ANTIGRAVITY_CONVERSATION_ID: "trial-1" };
+  const f = fixture("grok", { env }), child = new EventEmitter();
+  fixtureGit(f.dir, "init", "-q");
+  const launch = await f.go();
+  expect(launch.team?.participant).toBeString();
+  expect(noted(launch)).toContain("routr message --reply");
+  let worker;
+  child.pid = 79;
+  const running = runWorker("w1", { env: CORE, begin: (_exe, _argv, opts) => { worker = opts.env; return child; }, on: () => {}, say: () => {} });
+  await Bun.sleep(0);
+  child.emit("exit", 0, null);
+  await running;
+  const file = join(f.dir, "text");
+  writeFileSync(file, "Which branch?");
+  expect((await mailCommand([], { env: { ...worker, ROUTR_TEAM_PROJECT: "f".repeat(64) } })).ok).toBe(false);
+  const { question } = await askCommand(["--question-file", file, "--timeout", "0"], { env: worker });
+  expect(question).toBeString();
+  const wait = await waitCommand(["--name", "w1", "--timeout", "0"], { env: { ...LEAD_ENV, ...env }, hc: f.hc.run, settings: () => cfg() });
+  expect(wait.questions).toEqual([{ name: "w1", question }]);
+  expect(await leadCommand("inbox", ["read", question], { env })).toMatchObject({ correspondence: "Which branch?" });
+  expect(await leadCommand("inbox", ["--open"], { env })).toMatchObject({ messages: [{ message_id: question, read: true }] });
+  writeFileSync(file, "Use main.");
+  const answer = await leadCommand("message", ["--reply", question, "--task-file", file], { env });
+  expect(await mailCommand(["--read", answer.message_id], { env: worker })).toMatchObject({ correspondence: "Use main." });
+  expect(await askCommand(["--question", question, "--timeout", "0"], { env: worker })).toMatchObject({ state: "answered", correspondence: "Use main." });
 });
 
 test("a terminal worker's harness starts with BAGGAGE naming its lead and itself, the lead's other members kept and the core's own dropped", async () => {
@@ -678,7 +708,7 @@ test("wait returns at a terminal question as needs input, with steps to read and
   const working = () => ({ settings: () => cfg(), env: { CLAUDE_CODE_SESSION_ID: crypto.randomUUID() }, hc: fakeHc({ sees: [{ status: { state: "working" }, turn: 1 }] }).run, asked });
   const q = await waitCommand(["--name", "w1", "--timeout", "60000ms"], working());
   expect([q.ok, q.state, q.headline, q.questions]).toEqual([true, "running", "routr: w1 asks you a question", [{ name: "w1", question }]]);
-  expect(q.next.map((n) => n.argv ?? n.why.slice(0, 44))).toEqual(["Read w1's question with mcp__routr__read (me", ["routr", "wait", "--name", "w1"]]);
+  expect(q.next.map((n) => n.argv ?? n.why.slice(0, 40))).toEqual(["Read w1's question with routr inbox read", ["routr", "wait", "--name", "w1"]]);
   expect((await waitCommand(["--name", "w1", "--timeout", "0"], working())).questions).toEqual([]);
   // A look that could not read the team's mail is said, not passed over as "no question".
   const blind = await waitCommand(["--name", "w1", "--timeout", "0"], { ...working(), asked: async () => ({ questions: [], unread: true }) });

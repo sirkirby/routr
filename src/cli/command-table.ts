@@ -41,7 +41,7 @@ const registry: Record<string, Help> = HARNESSES;
 const having = (test: (h: Help) => unknown) => KINDS.filter((n) => test(registry[n]));
 const labels = (kinds: string[], key: "label" | "shortLabel" = "label") => kinds.map((n) => registry[n][key]);
 // The team command, for the lead harnesses of the lead table: a setting covers each of them, or the one named.
-const teamUsage = `status|enable|disable [${leadHarnesses().join("|")}]|exclude|include|${leadHarnesses().flatMap((h) => [h + "-hook", h + "-mcp"]).join("|")}`;
+const teamUsage = `describe <text>|peers <a> <b>|status|enable|disable [${leadHarnesses().join("|")}]|exclude|include|${leadHarnesses().flatMap((h) => [h + "-hook", h + "-mcp"]).join("|")}`;
 const FRESH = having((h) => h.usage.check);
 // The harnesses with a skills folder of their own, in the order help has always named them (a test holds it to the registry).
 export const OWN_SKILL_FOLDERS = "Claude Code, Kiro, Antigravity";
@@ -120,7 +120,7 @@ export const COMMANDS = {
   launch: {
     name: "launch",
     contract: { fields: ["state", "kind", "subscription", "name", "pane", "cwd", "model", "effort", "start", "steps", "ran", "would_run", "prompt_chars", "advice", "worktree", "needs_input", "screen", "launch_id", "run_id", "takes_over", "account", "worker", "where", "lead_terminal", "team"] },
-    description: `start a worker with matching task advice: in a herdr pane; in a herdr-core terminal (the Herdr app), the harness in its own terminal under HC_TERMINAL_ID (lead_terminal names the expected parent and space, and a placement warning gives a check before more launches), followed with hc; or anywhere else a headless ${list(labels(KINDS), "or")} worker; new pane shells, terminal workers and headless workers get ROUTR_WORKER=1, their name (ROUTR_WORKER_NAME) and their record's id (ROUTR_WORKER_RUN); run by the lead of a local team, the worker joins that team (the answer's team) unless --isolated is given or --pane names a pane of your own; \`routr wait\` follows a worker wherever it runs; unavailable carries the saved decision-model entries and recovery action (older advice names no attempted model); follow next for recovery, recording and cleanup`,
+    description: `start a worker with matching task advice: in a herdr pane; in a herdr-core terminal (the Herdr app), the harness in its own terminal under HC_TERMINAL_ID (lead_terminal names the expected parent and space, and a placement warning gives a check before more launches), followed with hc; or anywhere else a headless ${list(labels(KINDS), "or")} worker; new pane shells, terminal workers and headless workers get ROUTR_WORKER=1, their name (ROUTR_WORKER_NAME) and their record's id (ROUTR_WORKER_RUN); run by the lead of a local team, the worker gets the lead's project (ROUTR_TEAM_PROJECT) and joins that team (the answer's team) unless --isolated is given or --pane names a pane of your own; \`routr wait\` follows a worker wherever it runs; unavailable carries the saved decision-model entries and recovery action (older advice names no attempted model); follow next for recovery, recording and cleanup`,
     flags: [
       { name: "--lead-session", arg: "<id>", description: "your known session id when routr cannot read it from the harness environment; UUIDv4, UUIDv7 or 16–64 lowercase hex characters; malformed values are ignored with a fixed warning; never invent one", required: false },
       { name: "--harness", arg: "<name>", description: `the harness the model runs on (${KINDS.join(", ")}); launch takes its account from the advice: that harness's first with room, by use (first, then normal, then fallback). Needs a task`, required: "required unless --subscription is given" },
@@ -192,6 +192,34 @@ export const COMMANDS = {
     ],
     reach: "first", exit: "ok", trace: { state: true, lead: true, links: true }, autoUpdate: false, decisionModel: null, advice: false,
     run: async ({ args, settings }: First) => (await import("../workers/workers.ts")).sendCommand(args, settings),
+  },
+  inbox: {
+    name: "inbox",
+    contract: { fields: ["messages", "message_id", "sender", "correspondence", "to", "request", "reply_to", "created", "expires", "read", "acknowledged", "answered", "withdrawn", "expired"] },
+    description: "list unread mail for this lead. Only read prints the text",
+    args: [{ name: "read|ack <id>", description: "read a message or acknowledge a note", required: false }],
+    flags: [
+      { name: "--open", description: "list open questions, including ones already read", required: false },
+      { name: "--peer", description: "list your workers' notes to one another or inspect one with read <id>", required: false },
+    ],
+    reach: "first", exit: "ok", trace: NOT_TRACED, autoUpdate: false, decisionModel: null, advice: false,
+    run: async ({ args }: First) => (await import("../teams/lead-command.ts")).leadCommand("inbox", args),
+  },
+  message: {
+    name: "message",
+    contract: { fields: ["message_id", "recipients", "reply_to"] },
+    description: "send team mail as this lead. Repeat an identical send on the same UTC day to recover its receipt",
+    args: [{ name: "status|cancel <id>", description: "check delivery and answer ids or withdraw unanswered deliveries", required: false }],
+    flags: [
+      { name: "--task-file", arg: "<file>", description: "message or answer text, at most 4096 bytes", required: "required to send or reply" },
+      { name: "--to", arg: "<address>", description: "one participant from routr team", required: false },
+      { name: "--project", description: "other leads in this Git project", required: false },
+      { name: "--team", description: "your workers", required: false },
+      { name: "--request", description: "ask for an answer from each recipient", required: false },
+      { name: "--reply", arg: "<id>", description: "answer a question you read, in place of an audience", required: false },
+    ],
+    reach: "first", exit: "ok", trace: NOT_TRACED, autoUpdate: false, decisionModel: null, advice: false,
+    run: async ({ args }: First) => (await import("../teams/lead-command.ts")).leadCommand("message", args),
   },
   ask: {
     name: "ask",
@@ -305,18 +333,27 @@ export const COMMANDS = {
   },
   team: {
     name: "team",
-    description: `control local teams. status, enable and disable cover every harness whose sessions can lead a team (${list(labels(leadHarnesses()), "and")}), or the one named after them (${leadHarnesses().join(", ")}). Enable registers the ones found installed and signed in; disable removes checked entries. Exclude and include apply to one Git project and its worktrees`,
-    args: [{ name: teamUsage, description: "a participation setting or a harness endpoint on standard input", required: true }],
-    flags: [],
+    description: `list this lead, other project leads and your workers. status, enable and disable control optional hooks and tool servers (${list(labels(leadHarnesses()), "and")}), or the one named after them (${leadHarnesses().join(", ")}). Enable registers the ones found installed and signed in; disable removes checked entries. Exclude and include apply to one Git project and its worktrees`,
+    contract: { fields: ["participant", "members", "described", "allowed"] },
+    args: [{ name: teamUsage, description: "publish one line (200 bytes), pair two worker addresses, change a setting or serve a harness", required: false }],
+    flags: [
+      { name: "--allow", description: "allow notes between these workers with peers", required: false },
+      { name: "--revoke", description: "stop notes between these workers with peers", required: false },
+    ],
     reach: "first", exit: "own", trace: NOT_TRACED, autoUpdate: false, decisionModel: null, advice: false,
-    run: async ({ args }: First) => {
+    run: async ({ args, print }: First) => {
+      if (!args.length || ["describe", "peers", "--allow", "--revoke"].includes(args[0])) {
+        const result = await (await import("../teams/lead-command.ts")).leadCommand("team", args);
+        print(result);
+        return okCode(result);
+      }
       // An endpoint a harness's own settings name: `<harness>-hook`, one hook event, or `<harness>-mcp`, its tool server.
       const [, harness, endpoint] = endpointLine(["team", ...args]) ? ENDPOINT.exec(args[0]!)! : [];
       // Loaded before standard input is touched.
       const lead = harness ? await loadLead(harness) : undefined;
       if (!lead) {
         const code = await (await import("../setup/team-control.ts")).teamCommand(args);
-        if (code === undefined) console.error("usage: routr team " + teamUsage);
+        if (code === undefined) console.error("usage: routr team [" + teamUsage + "] (peers requires --allow or --revoke)");
         return code ?? 2;
       }
       const { teamHook, teamServer } = await import("../teams/stdio.ts");
@@ -364,7 +401,7 @@ export const COMMANDS = {
   },
   setup: {
     name: "setup",
-    description: "do what doctor says is missing: write your settings for the harnesses found, and choose a first decision model and optional backup, and ask for their keys. Full setup registers local teams for supported signed-in harnesses unless previously disabled. At a terminal it is a guided screen (run again: a menu to change one thing or turn local teams on or off per harness; nothing is written until you review it); an agent passes --yes. Run it again with a flag to change one setting. Unknown flags are refused before any changes; saving removes obsolete account settings",
+    description: "do what doctor says is missing: write your settings for the harnesses found, and choose a first decision model and optional backup, and ask for their keys. Full setup registers local team hooks and tools for supported signed-in harnesses unless previously disabled. At a terminal it is a guided screen (run again: a menu to change one thing or turn hooks and tools on or off per harness; nothing is written until you review it); an agent passes --yes. Run it again with a flag to change one setting. Unknown flags are refused before any changes; saving removes obsolete account settings",
     flags: [
       { name: "--yes", description: "ask nothing: take the defaults and the flags given (the way an agent runs it)", required: false },
       { name: "--model", arg: "<subscription>=<model id>", description: `your everyday model on a subscription, from the harness's live list (${having((h) => h.openList).map((n) => `${registry[n].label} also ${registry[n].openList}`).join("; ")}); repeatable. Also changes it on an existing config`, required: false, repeatable: true },

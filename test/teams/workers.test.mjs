@@ -2,13 +2,16 @@
 import { expect } from "bun:test";
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { Readable } from "node:stream";
+import { leadCommand } from "../../src/teams/lead-command.ts";
 import { codexSession } from "../../src/teams/codex-session.ts";
-import { joinTeam, workerQuestions } from "../../src/teams/shell.ts";
+import { launchTeam, workerQuestions } from "../../src/teams/shell.ts";
 import { teamHook } from "../../src/teams/stdio.ts";
 import { loadLead } from "../../src/teams/leads.ts";
 import { automatic } from "../../src/teams/store.ts";
 import { alpha, fixture, spec, test } from "./fixture.mjs";
 import { setup } from "./session-fixture.mjs";
+
+const joinTeam = (cwd, worker, options) => launchTeam(cwd, options)?.joinTeam(worker);
 
 // A Claude Code lead in its session, and what its shell does when it runs launch: `launch(worker)` is the
 // record a start leaves and the join that follows it.
@@ -17,7 +20,7 @@ async function team() {
   automatic(true, "claude");
   const { server, use } = await f.connect();
   const launch = async (worker, kind) => { prepare(worker, kind); return (await joinTeam(peer, worker, { env, clock }))?.participant; };
-  const asked = () => workerQuestions({ env, clock })([peer]).questions;
+  const asked = () => workerQuestions({ env, clock, cwd: peer })().questions;
   return { ...f, lead: server.joined.participant, use, launch, asked };
 }
 
@@ -59,7 +62,7 @@ test("a Codex lead's launch puts the worker in its team: the worker asks, the le
   const id = (await joinTeam(peer, writer, { env, clock })).participant;
   expect((await use("roster")).members.find((m) => m.participant === id)).toMatchObject({ role: "worker", name: "writer", delivery: "inbox" });
   const w = f.shell(writer), first = await w.ask("Which branch do I build on?");
-  expect(workerQuestions({ env, clock })([peer])).toEqual({ questions: [{ name: "writer", question: first.question }], unread: false });
+  expect(workerQuestions({ env, clock, cwd: peer })()).toEqual({ questions: [{ name: "writer", question: first.question }], unread: false });
   expect((await use("read", { message_id: first.question })).correspondence).toBe("Which branch do I build on?");
   await use("reply", { reply_to: first.question, text: "On main." });
   expect(await w.again(first.question)).toMatchObject({ ok: true, state: "answered", correspondence: "On main." });
@@ -68,7 +71,7 @@ test("a Codex lead's launch puts the worker in its team: the worker asks, the le
   // A team store that cannot be read is said, not passed over as no question.
   const stored = readFileSync(f.file, "utf8");
   writeFileSync(f.file, "{");
-  expect(workerQuestions({ env, clock })([peer])).toEqual({ questions: [], unread: true });
+  expect(workerQuestions({ env, clock, cwd: peer })()).toEqual({ questions: [], unread: true });
   writeFileSync(f.file, stored);
   // The lead's session ends: its worker leaves the team with it.
   await hook("SessionEnd");
@@ -76,7 +79,7 @@ test("a Codex lead's launch puts the worker in its team: the worker asks, the le
 });
 
 test("a lead's question reaches its worker's mail, and two workers write to each other only while their lead allows it", async () => {
-  const { use, launch, shell } = await team(), a = spec("left", "a"), b = spec("right", "b");
+  const { use, launch, shell, env, cwd, clock } = await team(), a = spec("left", "a"), b = spec("right", "b");
   const left = await launch(a), right = await launch(b, "grok"), l = shell(a), r = shell(b);
   const { key } = await use("roster");
   const asked = await use("message", { to: left, request: true, key, text: "Is the index built?" });
@@ -93,10 +96,13 @@ test("a lead's question reaches its worker's mail, and two workers write to each
   expect((await use("status", { message_id: asked.message_id })).recipients[0].answer).toBe(answer.message.message_id);
 
   expect((await l.mail("--to", "right", "--text-file", l.text("The schema is v3."))).ok).toBe(false);
-  await use("peers", { left, right, allow: true });
+  expect((await leadCommand("team", ["peers", left, right, "--allow"], { env, cwd, clock })).allowed).toBe(true);
   const note = await l.mail("--to", "right", "--text-file", l.text("The schema is v3."));
   expect(note).toMatchObject({ ok: true, state: "sent" });
-  expect((await r.mail()).peers).toEqual(["left"]);
+  const history = await leadCommand("inbox", ["--peer"], { env, cwd, clock });
+  expect(history.messages).toMatchObject([{ sender: left, to: right, message_id: note.message.message_id }]);
+  expect((await leadCommand("inbox", ["read", note.message.message_id, "--peer"], { env, cwd, clock })).correspondence).toBe("The schema is v3.");
+  expect(await r.mail()).toMatchObject({ peers: ["left"], messages: [{ read: false }] });
   expect(await r.mail("--read", note.message.message_id)).toMatchObject({ correspondence: "The schema is v3.", message: { from: "worker", name: "left", request: false } });
   // The lead can read what they said to each other.
   expect((await use("peer_history", { message_id: note.message.message_id })).correspondence).toBe("The schema is v3.");

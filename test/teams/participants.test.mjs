@@ -3,7 +3,7 @@ import { expect } from "bun:test";
 import { chmodSync, linkSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { projectStore } from "../../src/teams/store.ts";
-import { test, alpha, beta, fixture, lead } from "./fixture.mjs";
+import { test, alpha, beta, fixture } from "./fixture.mjs";
 
 test("a planning lead joins immediately across worktrees, with only its shareable description", () => {
   const { api, peer, open, file, advance } = fixture(), second = open(peer);
@@ -23,27 +23,6 @@ test("a planning lead joins immediately across worktrees, with only its shareabl
     expect(statSync(file).mode & 0o077).toBe(0);
     expect(statSync(dirname(file)).mode & 0o077).toBe(0);
   }
-  expect(() => api.join({ ...alpha, role: "native" })).toThrow();
-  expect(() => api.join({ ...alpha, agent_id: "child" })).toThrow();
-});
-
-test("two claimants suspend delivery until a verified resume, a late previous instance cannot retire the new one", () => {
-  const { api, open, advance } = fixture(), next = { ...alpha, instance: "new" };
-  const joined = api.join(alpha);
-  api.join(beta);
-  expect(open().join(next)).toEqual({ state: "conflict" });
-  expect(api.roster(beta)[0].delivery).toBe("unavailable");
-  for (const who of [alpha, next]) expect(() => api.roster(who)).toThrow();
-  expect(() => api.join(next, "wrong")).toThrow();
-  advance(5000);
-  expect(open().join(next, alpha.instance)).toEqual(joined);
-  expect(() => api.join(alpha)).toThrow();
-  expect(() => api.leave(alpha)).toThrow();
-  expect(api.roster(next)[0].presence).toBe("active");
-  api.leave(next);
-  expect(api.roster(beta)).toHaveLength(1);
-  expect(() => open().join(next, next.instance)).toThrow();
-  expect(() => open().join(lead("fork"), next.instance)).toThrow();
 });
 
 test("replaced Git metadata, foreign files, links and malformed state are preserved and never adopted", () => {

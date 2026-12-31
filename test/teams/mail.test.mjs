@@ -15,7 +15,7 @@ function setup() {
   return { ...f, a, b, key, ask: { key: key(), to: b, request: true, text } };
 }
 
-test("one resolution survives a verified resume and fresh retry keys without leaking text or claiming completion", () => {
+test("one resolution survives a resume and fresh retry keys without leaking text or claiming completion", () => {
   const { api, open, peer, key, ask } = setup(), other = open(peer);
   const saved = api.message(alpha, ask), id = saved.message_id;
   const reply = { reply_to: id, key: key(), text: "Use both fields" };
@@ -31,8 +31,8 @@ test("one resolution survives a verified resume and fresh retry keys without lea
   expect(api.status(alpha, id).recipients[0]).toMatchObject({ acknowledged: true, read: false, answer: null });
   expect(JSON.stringify([saved, ack, other.inbox(beta), api.status(alpha, id)])).not.toContain(text);
   const resumed = { ...beta, instance: "now" };
-  other.join(resumed, beta.instance);
-  expect(() => api.read(beta, id)).toThrow();
+  api.leave(beta);
+  other.join(resumed);
   expect(other.read(resumed, id).text).toBe(text);
   expect(other.inbox(resumed)).toHaveLength(0);
   expect(other.inbox(resumed, true)).toHaveLength(1);

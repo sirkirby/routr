@@ -63,8 +63,8 @@ test("server first, exact hook permission, metadata only, repeated call and revo
   const { clock, hook, server, api } = await setup();
   const pending = server.respond(list);
   const hint = await hook({ hook_event_name: "SessionStart", source: "startup" });
-  for (const name of ["roster", "inbox", "read", "reply"])
-    expect(hint.hookSpecificOutput.additionalContext).toContain("mcp__routr__" + name);
+  for (const name of ["routr team", "routr inbox", "routr inbox read", "routr message --reply"])
+    expect(hint.hookSpecificOutput.additionalContext).toContain(name);
   const tools = (await pending).result.tools;
   expect(tools.map(t => t.name)).toEqual(["roster", "describe", "message", "status", "cancel", "inbox", "ack", "requests", "read", "reply", "wait", "peers", "peer_history"]);
   const target = api.roster(alpha)[1];
@@ -172,7 +172,7 @@ test("actual stream EOF cancels a pending startup even with an unanswered list",
   await Bun.sleep(30);
   await hook({ hook_event_name: "SessionStart", source: "startup" });
   await done;
-  expect(api.roster(alpha)).toHaveLength(1);
+  expect(api.roster(alpha)).toHaveLength(2);
   expect(rows).toHaveLength(1);
 });
 
