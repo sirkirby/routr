@@ -1312,8 +1312,8 @@ deadline, whichever comes first. One that lasts longer ends the listener with `o
 says the team's mail could not be read and to check `routr team`, then listen again. Ending or clearing the session revokes the registration.
 
 When background completion is known not to start a turn or its effect is unknown,
-`where.listener` warns that the listener may not start a turn. With a known place, senders can
-give notice in that terminal. Without one, nothing starts a turn here for mail and the warning
+`where.listener` warns that the listener may not start a turn. Where routr could confirm this lead's
+terminal and its harness takes a notice, senders can give notice in that terminal. Without one, nothing starts a turn here for mail and the warning
 directs the lead to `routr inbox`. The wait still runs.
 
 On mail, `messages` contains the same entries as `routr inbox`, without text. The headline gives the number
@@ -2178,8 +2178,8 @@ Worker recipients and subsequent status and cancel results omit it.
 
 A refusal confirming no input gives `next`. An unclassified lookup or send failure adds `wake_error: true`.
 An app send still running after a second gives `notice` and continues detached. A Kiro lead gets no notice:
-`listener` or `next`. After a notice, later mail gives `next` for 90 seconds, or until that lead reads a
-message; for ten minutes when the app was still holding the line. The mail remains saved
+`listener` or `next`. After a notice, later mail gives `next` for 90 seconds, or until that lead reads or
+dismisses a message. The mail remains saved
 even if typing fails. No route proves a read or an answer. Use `routr message status <id>`.
 
 ## Local team settings
@@ -2405,7 +2405,7 @@ launch to finish adding it. Text files hold nonblank text of at most 4096 UTF-8 
 - Used when given: `--timeout <duration>` (default `90s`; `0` looks once).
 - Own fields: `state`, `question` (the message id, null when none was sent), `correspondence` (the answer's
   text, when `answered`). Sending or trying to wake the lead adds `wake` and, on an uncertain failure,
-  `wake_error` for its own lead only, as on a recipient of `routr message`. Each look while waiting retries
+  `wake_error` for its own lead only, as on a recipient of `routr message`. While waiting, every ten seconds routr retries
   the wake for an unread question under the same rules, including suppression of recent notices.
   Waiting again sends no second question.
 - `state`: `answered` (the answer is marked read); `waiting` (no answer within the timeout: `next` has the

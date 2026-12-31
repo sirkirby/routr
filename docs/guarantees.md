@@ -9,7 +9,7 @@ tests in the same pull request.
 The advice commands (`subagent`, `dispatch`, `check`, `doctor`, `assess`, and `usage` but for `usage kiro`) change nothing of
 yours (`doctor --fix` is `setup` under another name). What they do besides answering:
 
-- refresh an existing lead's wake state after a move, a change of pane process or a terminal notice, as described below.
+- refresh an existing lead's wake state after a move or a change of pane process, as described below.
 - read your harnesses in the foreground, through each harness's own CLI (its status command, Claude's `/usage`);
 - keep routr's own bookkeeping under `~/.cache/routr` (which harnesses are signed in, and in `usage/`, one file per
   subscription, its last good usage reading and its last try: windows, class and note, as the harness reported them,
@@ -1156,8 +1156,8 @@ background completion starts a turn, a live listener or a wait covering the mess
 covers only questions from watched runs. Otherwise routr may submit exactly one line to the lead's idle
 terminal, `You have routr mail. Run routr inbox.` It contains no message, brief, description or other outside
 text. Routr never prompts a worker for mail. It never waits for a recipient to take a turn. It types no line
-for a Kiro lead: neither herdr nor the app tells Kiro's questions from idle, so a line submitted there could
-answer one. A Kiro lead is woken by its listener.
+for a Kiro lead: herdr has read one of Kiro's questions as idle and ready, and Kiro reports nothing to the app
+at it, so a line submitted there could answer one. A Kiro lead is woken by its listener while one runs.
 
 The lead's commands record its pane or terminal address and a socket digest when available.
 Routr skips a notice when the sender is on a different known socket of the same kind. A session
@@ -1180,12 +1180,14 @@ up to its own limit. Text left in the input box longer is submitted with the not
 with text left in a pane's input box is unknown.
 
 Concurrent senders claim one notice under the project guard. The claim lasts 90 seconds or until the
-lead reads a message; listing mail or running another routr command does not end it. A refusal
-confirming nothing was typed releases it early. An uncertain result keeps the claim. If `hc send` is
-still running after a second, the app is holding the line for a person who is typing: routr leaves it
-running detached, and the claim then lasts ten minutes, so a second line is not queued behind it. A
-later refusal can go unseen. While a worker waits in `routr ask`, it tries again every ten seconds until
-the lead reads the question. A lead's message has no such retry. The next prompt
+lead reads or dismisses a message, or another process takes its place in that terminal; listing mail
+or running another routr command does not end it. A refusal confirming nothing was typed releases it
+early. An uncertain result keeps the claim. If `hc send` is still running after a second, routr leaves
+it running detached: the app may be holding the line for a person who is typing, or waiting to see the
+harness start. A later refusal can go unseen, and while a person types for longer than the claim lasts,
+a second line can be queued behind the first. A wrapper that outlives its harness as the terminal's
+foreground process is not told from it. While a worker waits in `routr ask`, it tries again every ten
+seconds until the lead reads the question. A lead's message has no such retry. The next prompt
 hook where available and the unread count still apply.
 
 A listener (`routr wait --mail`) ends on unread mail or worker news. The harness decides whether a
@@ -1203,7 +1205,7 @@ Each command's JSON answer can show `unread`. Other commands point to `routr inb
 listing points to the command that reads each message. This optional count checks only
 the current project's bounded snapshot, without starting Git, taking a lock, creating folders, joining or
 updating presence. Separately, even a read-only command can refresh routr's internal wake state for an
-existing lead after a move, a change of pane process or a notice. That update tries the guard once. Unavailable mail leaves the answer alone. The count and the step are added after tracing
+existing lead after a move or a change of pane process. That update tries the guard once. Unavailable mail leaves the answer alone. The count and the step are added after tracing
 and go to neither the ledger nor telemetry.
 
 ### Worker participation
