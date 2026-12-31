@@ -121,11 +121,15 @@ export async function wake(project: Mailbox, id: string, lead: Member, run: stri
     }));
     if (typeof claim !== "number") return claim;
     if (place.in === "terminal") {
-      // hc's `--if` takes idle and working only: a terminal that reports done is sent without it, and hc still
+      // hc's `--if` takes idle and working only, so a terminal that reports done is sent without it. Look once more
+      // just before: a harness that quit to its shell or took a turn since the first look is not typed at. hc still
       // refuses a blocked program.
-      const sent = await sendToTerminal(place.id, notice, hc, word, budget);
-      if (sent.code === "handed_to_harness" || sent.code === "held") return { wake: "notice" };
-      if (sent.code !== "refused") return failed;
+      const again = word === "done" ? await foregroundHarness(place.id, h, hc, budget) : undefined;
+      if (word !== "done" || again?.idle && again.pid === place.pid && again.created === place.created) {
+        const sent = await sendToTerminal(place.id, notice, hc, again?.word ?? word, budget);
+        if (sent.code === "handed_to_harness" || sent.code === "held") return { wake: "notice" };
+        if (sent.code !== "refused") return failed;
+      }
     } else {
       const sent = await callHerdr(herdr, ["agent", "prompt", place.id, notice], budget);
       if (sent.ok) return { wake: "notice" };
