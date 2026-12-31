@@ -2329,8 +2329,8 @@ Bad arguments exit 2 with fixed usage on standard error. A hook event or MCP lin
   A direct `UserPromptSubmit` finds or creates the lead by session, marks it as seen even without a
   matching start and can return `additionalContext` saying that
   the leads listed changed or that mail is waiting. In both harnesses the note covers unread mail
-  still open that no earlier prompt or wait reaching the lead has reported. A listing, a typed notice,
-  a continuation or acknowledging a question leaves that note pending. Each is said once when routr can record that the harness
+  still open that no earlier prompt or foreground wait tool has reported. A listing, a finished shell
+  wait, a typed notice, a continuation or acknowledging a question leaves that note pending. Each is said once when routr can record that the harness
   took the line, within three seconds of reading the event; otherwise it is said again at the next prompt.
   It holds no description and no message text, and routr uses none of the prompt the event carries.
   A direct `Stop` uses the [turn-end hook](#turn-end-hook) above.

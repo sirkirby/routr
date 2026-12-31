@@ -5,7 +5,7 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
-- A Claude Code or Codex lead that is mid-turn when mail arrives is told once when that turn ends, and the sender sees `wake: turn_end`. Run `routr doctor --fix` once to add the new hook; Codex will ask you to review it. (#381)
+- A Claude Code or Codex lead that is mid-turn when mail arrives is told once when that turn ends. Where routr can see that coming, the sender's answer says `wake: turn_end`. Codex asks you to review the new hook. (#381)
 
 - `routr doctor` checks skills, hooks, local MCP entries and the project's team store. Setup, updates, doctor and Codex team commands tell you when routr's hooks need your review. (#380)
 

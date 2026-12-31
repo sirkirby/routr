@@ -1162,8 +1162,8 @@ on return.
 A lead chooses the description that other local leads can see. A worker sees no roster and no description. The startup reminder
 contains no roster or mail. At its next prompt, in Claude Code and in Codex, a hook
 can report a change of leads or unread mail still open, without a description or a message's text.
-The mail note covers messages that no earlier prompt or wait reaching the lead has reported.
-Listing mail, acknowledging a question, a typed notice and a turn-end reminder leave that note available.
+The mail note covers messages that no earlier prompt or foreground wait tool has reported.
+Listing mail, a finished shell wait, acknowledging a question, a typed notice and a turn-end reminder leave that note available.
 The hook is given the prompt by the harness and uses none of it. A message addresses a participant or an explicit group. The first successful
 submission freezes its audience. A tool retry with the same key cannot reach later arrivals.
 Each `routr message` send is new. Project broadcasts skip full inboxes. Acknowledging a notice, reading its

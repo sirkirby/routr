@@ -176,7 +176,7 @@ point it to new mail. It gives the inbox commands without any message text. If d
   Uninstall clears the reminder. If you turn off hooks in Codex, wiring clears it and
   reports `skipped`. If you disable a single hook and the rest are allowed, wiring reports
   `hook_trust` as `turned_off`.
-  For `unknown`, routr keeps a reminder it already had. Check `/hooks` yourself
+  For `unknown`, routr could not tell. Check `/hooks` yourself
   once the commands are in place. If you continue without
   trusting them, Codex may ask again at each start. Codex warns when it loads hooks from both `hooks.json`
   and `config.toml`. To keep your hooks in one file, routr adds its groups to `hooks.json` when Codex says it

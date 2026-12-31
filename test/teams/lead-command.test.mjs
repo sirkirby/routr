@@ -176,7 +176,11 @@ for (const harness of ["claude", "codex"]) test(harness + " listener stays liste
       expect(JSON.parse(await end()).decision).toBe("block");
       const prompt = await codexSession(cwd, here).hook({ cwd, session_id: session, hook_event_name: "UserPromptSubmit" });
       expect(prompt.hookSpecificOutput.additionalContext).toContain("routr inbox");
-    } else expect(await end()).toBe("");
+    } else {
+      expect(await end()).toBe("");
+      const prompt = await (await claudeSession(cwd, here)).hook({ cwd, session_id: session, hook_event_name: "UserPromptSubmit" });
+      expect(prompt.text).toContain("routr inbox");
+    }
   } finally { process.chdir(before); }
 });
 

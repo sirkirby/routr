@@ -12,7 +12,7 @@ const keyDay = (key: string) => Date.parse(key.slice(0, 10) + "T00:00:00Z");
 export const validKey = (key: unknown): key is string => typeof key === "string" && /^\d{4}-\d\d-\d\d\.[0-9a-f]{32}$/.test(key) &&
   Number.isFinite(keyDay(key)) && new Date(keyDay(key)).toISOString().slice(0, 10) === key.slice(0, 10);
 export const messageKey = (now = Date.now()) => new Date(now).toISOString().slice(0, 10) + "." + newId();
-// Only true consumes the prompt note (a prompt or a wait that reaches the lead).
+// Only true consumes the prompt note (a prompt or the foreground wait tool).
 // "stop" consumes just the continuation, including when the lead listed the mail.
 // "notice" does the same, but can be released if the terminal refuses the handoff.
 type Receipt = { participant: string; presented: boolean | "notice" | "stop"; read: boolean; acknowledged: boolean; withdrawn: boolean; answer: string | null };
