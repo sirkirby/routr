@@ -89,7 +89,7 @@ It asks without showing a secret, saves it to `~/.config/routr/env` readable onl
 (`--no-verify` stores it without the call).
 Storing a key keeps the list as it is; for a provider not in your list, Ollama included, `key set` also prints the
 command that adds it. Plain `routr key set` chooses the first listed provider that needs a key; a local-only list
-says none is needed. Then run `routr doctor`: each decision model gets its own line saying whether it answers and why it does not.
+says none is needed. Then run `routr doctor`: it names the decision models that answer, and gives each that does not a line of its own saying why.
 
 If you would rather manage keys yourself, exporting `TYPESAFE_API_KEY` (or `CLOUDFLARE_API_TOKEN` and
 `CLOUDFLARE_ACCOUNT_ID`) in your shell profile works too, and wins over the saved file. For OpenAI, use `routr key set
@@ -103,7 +103,7 @@ and `check` leaves the report to the lead.
 
 For each subscription you settle:
 
-- your everyday model there, from the harness's live list, which `routr doctor` prints (twelve at most; `routr doctor --json` has all; Claude Code lists only its aliases,
+- your everyday model there, from the harness's live list, which `routr doctor --verbose` prints (twelve at most; `routr doctor --json` has all; Claude Code lists only its aliases,
   and its help says it also takes a model's full name; Grok Build's names model families, and it also takes one with an
   effort ending such as `-high`);
 - the hardest work you will send it: `basic`, `standard`, or `strong` (what each means is below);
@@ -334,7 +334,7 @@ twice only the first counts: give the decision models as one comma-separated lis
 
 | To… | Run |
 |---|---|
-| change the everyday model on a subscription | `routr setup --yes --model grok=<id>` (from the harness's live list: `routr doctor` prints it; for Claude Code the list is its aliases, and its help says a model's full name also works; Grok Build also takes a listed id with an effort ending such as `-high`) |
+| change the everyday model on a subscription | `routr setup --yes --model grok=<id>` (from the harness's live list: `routr doctor --verbose` prints it; for Claude Code the list is its aliases, and its help says a model's full name also works; Grok Build also takes a listed id with an effort ending such as `-high`) |
 | change the everyday effort | `routr setup --yes --effort codex=high` (one of the levels that harness takes for that model; Kiro's `auto` leaves it to the model; a Grok Build level is saved unchecked, since Grok Build lists none, and refused beside a model id that ends in an effort) |
 | set or remove a model for a work level | `routr setup --yes --basic '<subscription>=<model>[=<effort>]'`, or use `--standard` or `--strong`. Model and effort use the everyday checks. Use `<subscription>=off` to remove just that entry: that works signed out too. Editing an inherited table starts from what the harness supplies, and an entry the account already reads changes nothing. |
 | change the hardest work a subscription may take | `routr setup --yes --hardest grok=strong` (`basic`, `standard`, or `strong`) |

@@ -135,6 +135,10 @@ request to judge missing readings applies only to true fallback or unavailable u
   the effective list it kept. A change of list that takes dropped entries out with it says how many. Comparisons use the shared settings check, so ignored entries never become the old
   model in a change message. A first run reports the file it wrote; only a real change to an existing effective
   list is described as a changed decision list.
+- `doctor`'s text is short: this routr and any newer release, one line of the subscriptions ready for work and
+  the decision models that answer, a `!!` line for each thing that stops routr working as intended, the steps to
+  take, and a count of the checks it left out. `--verbose` prints every check instead, one line each; what follows
+  about a line of the text is about that listing. `--json` is the same with either.
 - `doctor` tests every entry independently in effective order, even after a ready entry or a refused key. Text has
   one decision-model line per entry. JSON has `decision`, a list replacing the former single `key` object: each
   entry carries `provider`, `label`, `asked`, `measured`, `local`, `where`, optional `unversioned`, `found`, `works`;
@@ -2221,7 +2225,10 @@ even if typing fails. Routr never resends a lead's message. No route proves a re
 The installers and every updater run `routr skill install` on the new binary. It installs both skills
 and checks hooks and the local user MCP server for each supported harness independently. First setup
 (even with flags), full setup (guided or `--yes`) and `routr doctor --fix` run the same wiring step.
-`routr doctor --fix` is setup without its questions, in a terminal too: it repairs and prints what it did.
+`routr doctor --fix` is setup without its questions, in a terminal too. It prints `Fixed` with one line for
+each thing it wrote (the skills, a config, a harness whose hooks and local MCP entry it put in place), or
+`Nothing needed fixing.`, then doctor's short text for what still needs you. `--verbose` with it prints setup's
+own lines instead: each harness's state, each note, and every check.
 A settings flag on an existing config skips registration. So do `--config`, `ROUTR_HOME`, a source
 checkout and `skill install --dry-run`. Skills still follow the usual folder rules.
 
@@ -2235,6 +2242,7 @@ Each row names the `harness`, `checked` parts (`skill`, and where applicable `ho
 and one `state`:
 
 - `wired` changed a skill or registration. `next` can give a review step.
+  A row of any state has `repaired: true` when this run wrote the harness's hooks or local MCP entry.
 - `unchanged` leaves matching files, receipts and the installation generation alone.
 - `skipped` gives `why` a registration was left alone. A missing harness or a subscription turned off
   in settings gets no new registration. Turning off routing leaves existing registrations in place.

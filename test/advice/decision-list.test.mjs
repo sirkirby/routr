@@ -195,7 +195,7 @@ test("source CLI: dispatch/check/doctor/setup/key, launch and record preserve ba
   const checked = JSON.parse(run(["check", "--brief", brief, "--report", report])); expect(checked.decision_model).toBe(cf.model); expect(checked.unavailable).toHaveLength(1);
   const doctor = JSON.parse(run(["doctor", "--json"])); expect(doctor).not.toHaveProperty("key");
   expect(doctor.decision).toMatchObject([{ provider: "typesafe", works: false, code: "provider_error" }, { provider: "cloudflare", works: true, model: "clef" }]);
-  const doctorText = run(["doctor"]); expect(doctorText).toContain("key found but the test call failed"); expect(doctorText).toContain("clef answers");
+  const doctorText = run(["doctor", "--verbose"]); expect(doctorText).toContain("key found but the test call failed"); expect(doctorText).toContain("clef answers");
   // Unlike advice, doctor still checks the backup after a refused key.
   const refused = JSON.parse(run(["doctor", "--json"], { replies: { typesafe: "http401" } }));
   expect(refused.decision).toMatchObject([{ works: false, code: "key_refused" }, { works: true }]);

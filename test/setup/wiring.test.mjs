@@ -248,7 +248,7 @@ function doctorTools({ root, teams, codex, registry, path }) {
   };
   const check = () => {
     const before = [teams, join(root, ".claude"), join(root, ".codex")].map(snapshot), server = read(registry);
-    const result = JSON.parse(doctor("--json")), text = doctor();
+    const result = JSON.parse(doctor("--json")), text = doctor("--verbose");
     expect([teams, join(root, ".claude"), join(root, ".codex")].map(snapshot)).toEqual(before);
     expect(read(registry)).toBe(server);
     return { ...result, text };

@@ -229,7 +229,7 @@ export async function setup(args: string[], { installer, inspect: look = inspect
   // The folder is made first: Codex refuses to sign in to one that does not exist (measured 2026-11-12, codex-cli 0.167.0).
   accountLogin = (a) => { try { mkdirSync(a.dir, { recursive: true }); } catch {} return attended(HARNESSES[a.kind].executable, HARNESSES[a.kind].auth.login!, { account: a.env }); }, accountOpen = (a) => attended(HARNESSES[a.kind].executable, HARNESSES[a.kind].permissions, { account: a.env }), ui: makeUI, isStandalone = standalone, otelStart = startOtelSender, otelHome, writeConfig = writeJsonAtomic }: Options = {}) {
   for (let i = 0; i < args.length; i++) {
-    if (args[i] === "--fix") continue; // doctor --fix forwards its arguments here
+    if (args[i] === "--fix" || args[i] === "--verbose" && args.includes("--fix")) continue; // doctor --fix forwards its arguments here
     const option = COMMANDS.setup.flags.find((f) => f.name === args[i]);
     if (!option) return { ok: false, error: `Unknown setup flag or argument: ${optionSaid(args[i])}. See routr setup --help; account use is --use <name>=first, normal or fallback` };
     if ("arg" in option && option.arg) i++;
@@ -238,7 +238,7 @@ export async function setup(args: string[], { installer, inspect: look = inspect
   const path = flag("--config") ?? CONFIG_PATH();
   // `doctor --fix` is a repair someone asked for by name: it asks nothing, in a terminal too. It opened the guided
   // screen there, and leaving that screen with Escape repaired nothing.
-  const fix = args.includes("--fix"), interactive = tty && !args.includes("--yes") && !fix;
+  const fix = args.includes("--fix"), verbose = args.includes("--verbose"), interactive = tty && !args.includes("--yes") && !fix;
   const say = (s: string) => { if (!args.includes("--json")) print(s); };
   const did: string[] = [], skipped: string[] = [];
   const repairQueue = (config: unknown) => {
@@ -284,7 +284,7 @@ export async function setup(args: string[], { installer, inspect: look = inspect
     spin.stop(`${ready.length} signed in (${ready.join(", ") || "none"}) · decision model ${r.decision.some((k) => k.works) ? "answers" : "not answering yet"}`);
   } else {
     say("Looking at what is installed…");
-    r = await look({ setup: true, configPath: path, quiet: args.includes("--json") });
+    r = await look({ setup: true, configPath: path, quiet: args.includes("--json"), verbose: verbose || !fix });
   }
   // Only a harness that is installed AND signed in, or has an extra account that is (takesSettings), can be set up:
   // one signed out gets no work until the user signs in.
@@ -379,6 +379,9 @@ export async function setup(args: string[], { installer, inspect: look = inspect
   // Writing them again is always safe, and it is done whatever the person chose, since it is not a setting. From a
   // source checkout (0.0.0-dev) a release's skill never matches, and rewriting it would fight the installed binary: a
   // release's skills already there are left alone, and the person is told what to run instead.
+  // For a repair's own answer: a harness row's note says a state in routr's words, so it is said there by what was
+  // written instead, and what still needs the person stands in the report's steps below it.
+  const rowNotes = new Set<string>(), repaired: string[] = [];
   const wiringStep = async (draft: File | null) => {
     const base = baseVersion(ROUTR_VERSION);
     // An account added in this run has no link in its folder yet: the same step makes it.
@@ -407,6 +410,8 @@ export async function setup(args: string[], { installer, inspect: look = inspect
         row.hook_trust === "turned_off" ? "a routr hook is turned off in Codex" : "";
       const note = [HARNESSES[row.harness].label, row.state, trust, row.why, row.next].filter(Boolean).join(" · ");
       (row.state === "wired" ? did : skipped).push(note);
+      rowNotes.add(note);
+      if (row.repaired) repaired.push(`${HARNESSES[row.harness].label}: routr's hooks and local MCP entry are now in place`);
     }
     return out.wiring;
   };
@@ -663,7 +668,11 @@ export async function setup(args: string[], { installer, inspect: look = inspect
     return result;
   }
   if (args.includes("--json")) return result;
-  say(`\n${did.map((d) => `${paint(32, "done")} ${d}`).concat(skipped.map((x) => `${paint(33, "note")} ${x}`)).join("\n")}\n\n${render(after)}`);
+  if (fix && !verbose) {
+    // A repair someone asked for: what was fixed, then only what still needs them. --verbose prints every line.
+    const fixed = [...did.filter((d) => !rowNotes.has(d)), ...repaired];
+    say(`\n${fixed.length ? `${paint(1, "Fixed")}\n${fixed.map((d) => `  ${paint(32, "done")} ${d}`).join("\n")}` : "Nothing needed fixing."}\n\n${render(after)}`);
+  } else say(`\n${did.map((d) => `${paint(32, "done")} ${d}`).concat(skipped.map((x) => `${paint(33, "note")} ${x}`)).join("\n")}\n\n${render(after, { verbose: true })}`);
   if (!interactive && !args.includes("--yes") && !fix && !flagged) say("\nNot a terminal, so nothing was asked: suggestions were used. An agent changes a setting with a flag: routr setup --help lists them.");
   if (found.length && did.some((d) => d.startsWith("wrote"))) say(`\nYour settings are plain JSON at ${path}: ${Object.entries(config.subscriptions).filter(([n]) => Object.hasOwn(HARNESSES, n)).map(([n, x]) => settingSummary(n, asRead(x))).join("; ")}. Change one any time: routr setup --yes --model <name>=<id> (or --effort, --hardest, --reserve, --use, --share, --disable, --channel, --decision), or ask your agent.`);
   return result;

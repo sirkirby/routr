@@ -730,7 +730,7 @@ a[0] === "auth" ? console.log(JSON.stringify({ loggedIn: w })) : a[0] === "--hel
   const doc = JSON.parse(Bun.spawnSync([process.execPath, SCRIPT, "doctor", "--json", "--config", path], { env: cliEnv(dir, { PATH: dir, ROUTR_NO_UPDATE: "1" }) }).stdout.toString());
   expect(["claude", "codex"].map((n) => [doc.harnesses[n].signed_in, doc.harnesses[n].models])).toEqual([[false, ["m-work"]], [false, ["m-b"]]]);
   expect([doc.accounts["claude-out"].signed_in, doc.next_steps.filter((s) => s.startsWith("claude-out"))]).toEqual([false, []]); // turned off: no step of its own
-  const text = Bun.spawnSync([process.execPath, SCRIPT, "doctor", "--config", path], { env: cliEnv(dir, { PATH: dir, ROUTR_NO_UPDATE: "1" }) }).stdout.toString();
+  const text = Bun.spawnSync([process.execPath, SCRIPT, "doctor", "--verbose", "--config", path], { env: cliEnv(dir, { PATH: dir, ROUTR_NO_UPDATE: "1" }) }).stdout.toString();
   expect(text.split("\n").filter((l) => /claude-(work|out) /.test(l)).map((l) => l.trim().split(" · ")[0].slice(0, 2) + " " + l.includes("turned off in your settings"))).toEqual(["ok false", "-- true"]); // its harness is off; each account is on or off on its own
   expect(text).toContain("routr setup --enable claude-out");
   const { guided } = await import("../../src/setup/setup-guided.ts"), offered = [];
@@ -806,7 +806,7 @@ test("doctor gives each extra account a line of its own, and its own step when i
   const doc = JSON.parse(doctor("--json")), stale = "codex-stopped's usage has not been read for 30 h, and its last try failed (no_response), so remaining capacity is unknown: an update of codex may have changed what routr reads. Try reading codex-stopped's usage again: routr usage codex-stopped";
   expect([doc.accounts["codex-b"].usage_stale, doc.accounts["codex-stopped"].usage_stale]).toEqual([undefined, stale]);
   expect(doc.next_steps).toContain(stale);
-  expect(doctor()).toContain("ok codex-b codex account · usage none: ");
+  expect(doctor("--verbose")).toContain("ok codex-b codex account · usage none: ");
 }, 60_000); // starts doctor, a process with harness probes: slow on Windows
 
 test("a failed read of an extra account's usage gives its harness's step by hand, with its folder and its own name", () => {

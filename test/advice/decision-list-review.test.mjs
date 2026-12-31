@@ -61,7 +61,7 @@ test("doctor tests a broken backup even after a ready first model", () => {
   const m = machine([ts, cf]), replies = { cloudflare: "network" };
   const r = m.run(["doctor", "--json"], { replies }).json();
   expect(r.decision).toMatchObject([{ provider: "typesafe", works: true }, { provider: "cloudflare", works: false, code: "unreachable" }]);
-  const text = m.run(["doctor"], { replies }).stdout;
+  const text = m.run(["doctor", "--verbose"], { replies }).stdout;
   expect(text).toContain("jev-1.16.0 answers"); expect(text).toContain("clef: key found but the test call failed");
 });
 

@@ -105,6 +105,8 @@ const NO_HC_HERE = (core: Inspection["core"]) => `You are in a terminal of the H
 const needsHerdrSkill = (r: Inspection) => !r.herdr.skill && (!r.core?.path || r.herdr.inside_session);
 const skillRepair = (r: Inspection) => !r.wiring ? "routr skill install"
   : r.from_source && otherSkillVersions(r).length ? "the installed routr doctor --fix" : "routr doctor --fix";
+const skillsNeedRepair = (r: Inspection) => Boolean(skillsMissing(r).length || skillsIncomplete(r).length || skillsStale(r).length ||
+  r.wiring?.some(row => row.skill === "missing" || row.skill === "outdated"));
 export function nextSteps(r: Inspection): string[] {
   const steps = [];
   // Every configured entry is tested independently; one working backup does not hide a broken first choice.
@@ -136,8 +138,7 @@ export function nextSteps(r: Inspection): string[] {
   }
   // One repair run covers both skills and every registration. Keep manual steps
   // (including a review alongside a missing MCP entry) separate.
-  const skills = skillsMissing(r).length || skillsIncomplete(r).length || skillsStale(r).length ||
-    r.wiring?.some(row => row.skill === "missing" || row.skill === "outdated");
+  const skills = skillsNeedRepair(r);
   const fix = registrationRepair(r.from_source), repairs = [], manual = [];
   let command = fix;
   for (const row of r.wiring ?? []) {
@@ -178,7 +179,7 @@ export function nextSteps(r: Inspection): string[] {
 }
 
 // Everything doctor reports, as data. `routr setup` starts from the same inspection.
-type InspectOptions = { setup?: boolean; configPath?: string | null; quiet?: boolean };
+type InspectOptions = { setup?: boolean; configPath?: string | null; quiet?: boolean; verbose?: boolean };
 export async function inspect(options: InspectOptions = {}) {
   const r = await examine(options);
   // Skills already have a shared step. Add their advice to the individual
@@ -193,7 +194,7 @@ export async function inspect(options: InspectOptions = {}) {
   }
   return { ...r, next_steps };
 }
-async function examine({ configPath, quiet, setup }: InspectOptions) {
+async function examine({ configPath, quiet, setup, verbose }: InspectOptions) {
   const bun = fields(fields(globalThis).Bun).version;
   const harnesses: Record<string, Check> = {}, decision: Decision[] = [], extra: { accounts?: Record<string, AccountCheck> } = {};
   const r = { where: whereOf(process.env), from_source: !standalone(), runtime: `routr ${ROUTR_VERSION} (${standalone() ? "standalone binary" : `from source under ${bun ? "bun " + bun : "node " + process.version}`})`, core: { path: which("hc"), off_path: which("hc") ? null : offPath("hc"), inside_terminal: inCore(process.env) }, herdr: { path: which("herdr") ?? offPath("herdr"), inside_session: process.env.HERDR_ENV === "1",
@@ -204,7 +205,7 @@ async function examine({ configPath, quiet, setup }: InspectOptions) {
   // A person at a terminal sees each one finish, on stderr so the report and `--json` stay clean.
   const found = KINDS.filter((n) => which(HARNESSES[n].executable));
   const tty = Boolean(process.stderr.isTTY) && !quiet;
-  const step = async <T>(label: string, p: Promise<T>) => { try { return await p; } finally { if (tty) process.stderr.write(`  checked ${label}\n`); } };
+  const step = async <T>(label: string, p: Promise<T>) => { try { return await p; } finally { if (tty && verbose) process.stderr.write(`  checked ${label}\n`); } };
   const path = configPath ?? CONFIG_PATH();
   const { config, notes } = loadConfig(path); // read once: the usage step and the config report use the same reading
   // An extra account of a harness found here, on or off, is asked and read as its harness is, with its folder: its
@@ -369,10 +370,10 @@ async function examine({ configPath, quiet, setup }: InspectOptions) {
   return { ...result, ...updates, telemetry, otel };
 }
 
-export async function doctor({ json, configPath }: InspectOptions & { json?: boolean }, print: import("../cli/contexts.ts").Global["print"]) {
-  const r = await inspect({ configPath, quiet: json });
+export async function doctor({ json, configPath, verbose }: InspectOptions & { json?: boolean }, print: import("../cli/contexts.ts").Global["print"]) {
+  const r = await inspect({ configPath, quiet: json, verbose });
   if (json) return print(r, 1);
-  console.log(`routr doctor (changes nothing)\n\n${render(r)}`);
+  console.log(`routr doctor (changes nothing)\n\n${render(r, { verbose })}`);
 }
 
 // Colour only for a person at a terminal, and never when NO_COLOR is set (https://no-color.org).
@@ -380,13 +381,24 @@ const COLOUR = Boolean(process.stdout.isTTY) && !process.env.NO_COLOR;
 export const paint = (code: number | string, s: string) => (COLOUR ? `\x1b[${code}m${s}\x1b[0m` : s);
 
 // `!!` (red) stops routr from working as intended; `--` (yellow) is optional or absent; `ok` (green) is fine.
-export function render(r: Report) {
-  const out = [];
+// A person reads this to learn what needs them: by default it holds one line of what is ready and the steps to take,
+// each of which says its reason, plus any `!!` line that no step restates. `verbose` lists every check, as the whole
+// report did before 2026-12-31, when a repair's one line that mattered stood among forty that did not.
+export function render(r: Report, { verbose = false } = {}) {
+  const out: string[] = [];
+  let hidden = 0;
   const mark = (state: boolean | string) => (state === true || state === "ok" ? paint(32, "ok ") : state === "need" ? paint("1;31", "!! ") : paint(33, "-- "));
-  const line = (state: boolean | string, text: string) => out.push(mark(state) + (state === "need" ? paint(31, text) : text));
+  const line = (state: boolean | string, text: string, show = state === "need") => { if (verbose || show) out.push(mark(state) + (state === "need" ? paint(31, text) : text)); else hidden++; };
   const { notes, problems = [] } = r.config;
   const seen = r.update_seen_hours_ago == null ? "" : `, seen ${r.update_seen_hours_ago} h ago`;
-  line(!r.update_available, `${r.runtime}${r.update_available ? ` · ${r.update_available} is available${seen}: run \`routr update\`` : ""}`);
+  line(!r.update_available, `${r.runtime}${r.update_available ? ` · ${r.update_available} is available${seen}: run \`routr update\`` : ""}`, true);
+  if (!verbose) {
+    const off = (n: string) => r.config.off?.includes(n);
+    const ready = [...Object.entries(r.harnesses).filter(([n, h]) => h.installed && h.signed_in && !off(n)).map(([n]) => n),
+      ...Object.entries(r.accounts ?? {}).filter(([n, a]) => a.signed_in && !off(n)).map(([n]) => n)];
+    const models = r.decision.filter((k) => k.works).map((k) => k.model);
+    if (ready.length || models.length) out.push(mark("ok") + [ready.length ? `ready for work: ${ready.join(", ")}` : "", models.length ? `decision ${models.length > 1 ? "models answer" : "model answers"}: ${models.join(", ")}` : ""].filter(Boolean).join(" · "));
+  }
   // Not in a herdr-core terminal with no hc: the next line says what is wrong there, and a launch would fail on it.
   if (r.where && !(r.where.execution === "terminal" && !r.core?.path)) line(true, `you are in ${r.where.lead}: ${r.where.workers}`);
   if (r.core?.inside_terminal) line(Boolean(r.core.path), r.core.path ? "herdr-core (inside its terminal): each worker runs in a terminal of its own, a tab of its own in the Herdr app, which you follow with hc" : `herdr-core terminal, but \`hc\` is not on PATH${r.core.off_path ? ` (it is at ${r.core.off_path})` : ""}: routr launch needs it here and starts no worker without it`);
@@ -397,29 +409,30 @@ export function render(r: Report) {
   // One line per skill and version: the folders routr's copies are in, and whether they match this routr; then any copy
   // missing a file, and any folder of that name that is not routr's.
   const run = r.wiring ? "" : ": run `routr skill install`";
+  const stepped = !skillsNeedRepair(r); // false: a step names the repair, so the short text does not say it twice
   for (const name of SKILLS) {
     const all = r.skill.filter((k) => (k.name ?? "routr") === name), ours = all.filter((k) => k.ours !== false);
-    if (!ours.length && !all.some(x => x.where === SHARED_AT(name))) line("need", `${name} skill not installed for your agents${run}`);
+    if (!ours.length && !all.some(x => x.where === SHARED_AT(name))) line("need", `${name} skill not installed for your agents${run}`, stepped);
     // The shared copy on its own (skillsMissing): Codex and Grok Build read only that one, whatever else is installed.
-    else if (skillsMissing(r).includes(name)) line("need", `${name} skill missing from ${SHARED_AT(name)}, the copy Codex and Grok Build read${run}`);
+    else if (skillsMissing(r).includes(name)) line("need", `${name} skill missing from ${SHARED_AT(name)}, the copy Codex and Grok Build read${run}`, stepped);
     for (const v of [...new Set(ours.map((k) => k.version))]) {
       const copies = ours.filter(k => k.version === v), at = copies.map(k => k.where);
       const issue = !r.from_source && baseVersion(v) !== base ? ` but this routr is ${base}${run}`
         : copies.some(k => k.outdated) ? " · files differ from this routr" : "";
-      line(issue ? "need" : "ok", `${name} skill ${at.join(", ")} ${at.length > 1 ? "are" : "is"} ${v}${issue}`);
+      line(issue ? "need" : "ok", `${name} skill ${at.join(", ")} ${at.length > 1 ? "are" : "is"} ${v}${issue}`, Boolean(issue) && stepped);
     }
     // The same missing file can show up through every harness link.
     const incomplete = ours.filter(k => k.missing?.length);
     for (const missing of new Set(incomplete.map(k => k.missing.join(", ")))) {
       const at = incomplete.filter(k => k.missing.join(", ") === missing).map(k => k.where);
-      line("need", `${name} skill ${at.join(", ")} ${at.length > 1 ? "are" : "is"} incomplete (no ${missing})${run}`);
+      line("need", `${name} skill ${at.join(", ")} ${at.length > 1 ? "are" : "is"} incomplete (no ${missing})${run}`, stepped);
     }
-    for (const u of (r.skill_unlinked ?? []).filter((x) => x.name === name)) line("need", `${name} skill not linked for ${u.for} (${u.where})${run}`);
-    for (const k of ours.filter((x) => x.extra?.length)) line("need", hasExtras(k.where, k.extra));
+    for (const u of (r.skill_unlinked ?? []).filter((x) => x.name === name)) line("need", `${name} skill not linked for ${u.for} (${u.where})${run}`, stepped);
+    for (const k of ours.filter((x) => x.extra?.length)) line("need", hasExtras(k.where, k.extra), false);
     for (const k of all.filter((x) => x.ours === false)) line("absent", k.why ? `${k.where}: ${k.why}` : `${k.where} is not routr's: routr leaves it as it is`);
   }
   if (r.team_store) line(r.team_store === "unavailable" ? "need" : r.team_store === "outside_git" ? "absent" : "ok",
-    "team store · " + ({ empty: "no team saved for this project", outside_git: "outside a Git project", readable: "readable", unavailable: "could not read this project's team" })[r.team_store]);
+    "team store · " + ({ empty: "no team saved for this project", outside_git: "outside a Git project", readable: "readable", unavailable: "could not read this project's team" })[r.team_store], false);
   const any = Object.values(r.harnesses).some((h) => h.installed);
   // `byAccount`: the list stands under an extra account. The harness's own list command would ask its default
   // login, the one signed out there, so the rest is pointed at where this answer already holds it (this command, whatever settings file it was run with).
@@ -440,13 +453,16 @@ export function render(r: Report) {
     // what the signed-out login offers.
     const row = r.wiring?.find(row => row.harness === n);
     const skills = h.installed && row?.skill && row.skill !== "kept" ? ` · skills ${row.skill}` : "";
-    line(off ? "absent" : h.installed ? (h.signed_in ? "ok" : r.config.subscriptions.includes(n) ? "need" : "absent") : h.off_path || !any || r.config.subscriptions.includes(n) ? "need" : "absent", `${n.padEnd(7)} ${where}${skills}${h.signed_in ? modelsOf(n) : ""}`);
+    line(off ? "absent" : h.installed ? (h.signed_in ? "ok" : r.config.subscriptions.includes(n) ? "need" : "absent") : h.off_path || !any || r.config.subscriptions.includes(n) ? "need" : "absent", `${n.padEnd(7)} ${where}${skills}${h.signed_in ? modelsOf(n) : ""}`,
+      !off && !h.installed && Boolean(h.off_path) && !r.config.subscriptions.includes(n)); // installed off PATH and in no step
     if (!h.installed || !row) continue;
     if (row.checked.includes("hooks")) {
-      line(row.hooks === "current" ? "ok" : row.state === "skipped" ? "absent" : "need", `${n} hooks · ${row.hooks ?? "not verified"}`);
+      const unsaid = !row.next || row.state === "skipped"; // no step speaks for this row
+      line(row.hooks === "current" ? "ok" : row.state === "skipped" ? "absent" : "need", `${n} hooks · ${row.hooks ?? "not verified"}`, unsaid && row.hooks !== "current" && row.state !== "skipped");
       if (row.hook_trust) line(row.hook_trust === "allowed" ? "ok" : row.hook_trust === "unknown" || row.hook_trust === "turned_off" ? "absent" : "need",
-        `${n} hook trust · ${({ allowed: "allowed", not_allowed: "not yet allowed", changed: "changed", turned_off: "a routr hook is turned off in Codex", unknown: "routr cannot tell" })[row.hook_trust]}`);
-      line(row.mcp === "present" ? "ok" : row.state === "skipped" ? "absent" : "need", `${n} local MCP entry · ${row.mcp ?? "not verified"}`);
+        `${n} hook trust · ${({ allowed: "allowed", not_allowed: "not yet allowed", changed: "changed", turned_off: "a routr hook is turned off in Codex", unknown: "routr cannot tell" })[row.hook_trust]}`,
+        unsaid && (row.hook_trust === "not_allowed" || row.hook_trust === "changed"));
+      line(row.mcp === "present" ? "ok" : row.state === "skipped" ? "absent" : "need", `${n} local MCP entry · ${row.mcp ?? "not verified"}`, unsaid && row.mcp !== "present" && row.state !== "skipped");
     }
     if (row.why && row.state === "skipped") line("absent", n + " · " + row.why);
   }
@@ -455,15 +471,15 @@ export function render(r: Report) {
     const off = r.config.off?.includes(n);
     const models = !r.harnesses[a.harness]?.signed_in && n === accounts.find(([, x]) => x.harness === a.harness && x.signed_in)?.[0] ? modelsOf(a.harness, true) : "";
     line(off ? "absent" : a.signed_in ? "ok" : "need", `${n} ${a.harness} account${off ? ` · turned off in your settings (${a.signed_in ? "" : `${a.sign_in}, then `}routr setup --enable ${n})`
-      : a.signed_in ? ` · usage ${a.usage}` : `, but ${a.sign_in!.replace(/^`[^`]+` /, "it ")}. routr leaves it out until then`}${models}`);
+      : a.signed_in ? ` · usage ${a.usage}` : `, but ${a.sign_in!.replace(/^`[^`]+` /, "it ")}. routr leaves it out until then`}${models}`, false);
   }
   for (const k of r.decision) {
     const asked = k.asked && k.model !== k.asked ? `, asked as ${k.asked}` : "";
     const measured = k.measured === false ? " · not a model routr has measured (ROUTR_DECISION_MODEL)" : k.unversioned ? ` · ${k.label} does not version this name: docs/evidence.md says what was measured` : "";
     line(k.works ? "ok" : "need", `decision model ${k.label}: ${k.works ? `${k.model}${asked} answers (${k.ms} ms)${measured}${k.note ? ` · ${k.note}` : ""}`
-      : k.local ? `${k.asked} does not answer: ${k.error}` : `${k.asked}: ${k.found ? "key found but the test call failed" : "key missing"}: ${k.error}`}`);
+      : k.local ? `${k.asked} does not answer: ${k.error}` : `${k.asked}: ${k.found ? "key found but the test call failed" : "key missing"}: ${k.error}`}`, false);
   }
-  line(r.config.exists && !problems.length ? "ok" : "need", `config ${r.config.path}${r.config.exists ? ` · subscriptions: ${r.config.subscriptions.join(", ") || "none"}` : " not found: run `routr setup` to create it"}${r.config.exists && [...problems, ...notes].length ? `\n   ${[...problems, ...notes].join("\n   ")}` : ""}`);
+  line(r.config.exists && !problems.length ? "ok" : "need", `config ${r.config.path}${r.config.exists ? ` · subscriptions: ${r.config.subscriptions.join(", ") || "none"}` : " not found: run `routr setup` to create it"}${r.config.exists && [...problems, ...notes].length ? `\n   ${[...problems, ...notes].join("\n   ")}` : ""}`, r.config.exists && notes.length > 0);
   const au = r.auto_update;
   if (r.otel) {
     const t = r.otel;
@@ -486,9 +502,10 @@ export function render(r: Report) {
     else if (t.daily_send?.problem) said.push(t.daily_send.problem);
     if (t.pending && t.pending > 0 && (t.quiet_hours ?? 0) > 48) said.push(`no send for over 48 h, ${rows(t.pending)} pending`);
     else if (t.pending && t.pending > 0 && t.daily_send?.why_not) said.push(`${rows(t.pending)} pending`);
-    line(t.needs_attention ? "need" : "ok", `telemetry sends: ${said.join(" · ")}`);
+    line(t.needs_attention ? "need" : "ok", `telemetry sends: ${said.join(" · ")}`, false);
   }
   out.push("", r.next_steps.length ? paint(1, "Next steps") : paint(32, "Everything routr needs is in place."));
   r.next_steps.forEach((s, i) => out.push(`  ${i + 1}. ${s}`));
+  if (hidden) out.push("", `\`routr doctor --verbose\` lists every check (${hidden} more ${hidden === 1 ? "line" : "lines"}).`);
   return out.join("\n");
 }

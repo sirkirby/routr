@@ -5,6 +5,8 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
+- `routr doctor` is short: what is ready, then the steps to take, each problem said once. `routr doctor --verbose` lists every check as before. `routr doctor --fix` now starts with `Fixed` and one line for each thing it wrote, or says nothing needed fixing. If a script or guide of yours reads a line of doctor's text, add `--verbose`, or read `--json`, which is unchanged. (#386)
+
 - A routr hook can no longer stop a prompt by failing: every hook call ends quietly, also one this routr does not know. `routr doctor --fix` repairs in a terminal without opening setup. A build compiled from a checkout is never replaced by a release. (#385)
 
 - A lead on Claude Code, Codex, Grok Build or Antigravity that is mid-turn when mail arrives is told when the turn ends even where no turn-end hook has run: a routr process waits for its Herdr app tab or herdr pane to go idle and types the usual one-line notice. (#382)

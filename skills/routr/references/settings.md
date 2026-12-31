@@ -21,7 +21,7 @@ can go in one run. A flag that names a subscription (`--model`, `--effort`, `--b
 
 | The user wants to… | Run |
 |---|---|
-| change the everyday model on a subscription | `routr setup --yes --model grok=<id>`, an id from the harness's list (`routr doctor` shows the first of it and where the rest is; Claude Code also takes a model's full name, and Grok Build a listed id with an effort ending such as `-high`). To have no everyday model, the guided screen has "leave it to the lead agent" |
+| change the everyday model on a subscription | `routr setup --yes --model grok=<id>`, an id from the harness's list (`routr doctor --verbose` shows the first of it and where the rest is; Claude Code also takes a model's full name, and Grok Build a listed id with an effort ending such as `-high`). To have no everyday model, the guided screen has "leave it to the lead agent" |
 | change the everyday effort | `routr setup --yes --effort codex=high`, a level that harness takes for that model; Kiro's `auto` leaves it to the model. A Grok Build level is saved unchecked, since Grok Build lists none, and refused beside a model id that ends in an effort |
 | set a model by work level | `routr setup --yes --basic '<subscription>=<model>[=<effort>]'`, or use `--standard` or `--strong`. Model and effort use the everyday checks. Use `<subscription>=off` to remove an entry: that works signed out too. |
 | change the hardest work a subscription may take | `routr setup --yes --hardest grok=strong` (`basic`, `standard` or `strong`) |
@@ -138,7 +138,7 @@ only with their yes.
 ## routr's folders somewhere else
 
 When `ROUTR_HOME` is set in your environment, routr's settings, keys, ledger, worker records and cache are under that
-folder, not the home folder: `routr doctor` prints the settings file's real path, and a path in this skill that
+folder, not the home folder: `routr doctor --verbose` prints the settings file's real path, and a path in this skill that
 starts `~/.config/routr`, `~/.local/share/routr`, `~/.local/state/routr` or `~/.cache/routr` is under that folder.
 Harness sign-ins and the skills stay where they are. Workers you launch get the same value, so their routr commands use the same folders; an existing pane
 keeps its own, and launch warns. Commands run without it, or with another folder, do not see these workers. Do not

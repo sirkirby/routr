@@ -557,7 +557,7 @@ ledger or workers, and for a second, separate routr setup on one machine. What t
   the setting first, start none there while uninstall runs, then remove what routr made under that folder yourself: `.config/routr`, `.cache/routr`,
   `.local/share/routr` and `.local/state/routr`.
 - **Fixed text.** Help, and a few sentences that name a default place (`~/.config/routr/config.json`), say the home
-  folder's path whatever the setting. `routr doctor` prints the settings file's real path.
+  folder's path whatever the setting. `routr doctor --verbose` prints the settings file's real path.
 
 ## Processes and platforms
 

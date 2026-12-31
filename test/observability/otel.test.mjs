@@ -385,7 +385,7 @@ else if (a.join(' ') === 'usage --json') {
   expect(seed({ KIRO_SESSION_ID: "nonmember" }, "workers")).not.toHaveProperty("unread");
   expect(snapshot()).toEqual(before);
   const cases = [
-    ["dispatch", "safe task"], ["subagent", "safe task"], ["check", "--brief", advice, "--report", advice], ["doctor", "--json"], ["doctor"], ["setup", "--show"],
+    ["dispatch", "safe task"], ["subagent", "safe task"], ["check", "--brief", advice, "--report", advice], ["doctor", "--json"], ["doctor", "--verbose"], ["setup", "--show"],
     ["key", "set", "otel-headers"], ["launch", "--dry-run"], ["cleanup", "--dry-run"], ["workers"], ["wait", "--timeout", "1ms"], ["send"], ["stop"], ["watch"], ["usage"], ["usage", "grok"],
     ["record", "--advice", advice, "--ledger", ledger, "--subscription", "codex", "--model", "fixture", "--effort", "low", "--verdict", "done", "--check", "pass"],
     ["assess", "--ledger", ledger], ["board"], ["top"], ["dash", "--no-open"], ["share", "--ledger", ledger, "--out", join(f.home, "share.jsonl")], ["telemetry", "status"], ["feedback"], ["skill", "install", "--dry-run"], ["uninstall", "--dry-run", "--json"], ["update", "--help"], ["statusline"], ["team", "claude-hook"], ["team", "claude-mcp"],

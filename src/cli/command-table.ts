@@ -463,15 +463,16 @@ export const COMMANDS = {
   },
   doctor: {
     name: "doctor",
-    description: "test every decision-list entry in order, showing which answer and each failure; check sign-in, skills, hooks, Codex hook trust, local MCP entries and this Git project’s team store. Lists fixes and manual steps without changing settings",
+    description: "test every decision-list entry in order, showing which answer and each failure; check sign-in, skills, hooks, Codex hook trust, local MCP entries and this Git project’s team store. Prints what is ready, what needs you and the steps to take, without changing settings; --verbose lists every check",
     flags: [
       { name: "--config", arg: "<path>", description: "path to config file", required: false, default: "~/.config/routr/config.json" },
       { name: "--json", arg: null, description: "output JSON instead of text", required: false, default: false },
+      { name: "--verbose", arg: null, description: "list every check, not only what needs you; with --fix, every line of the repair too", required: false, default: false },
       { name: "--fix", arg: null, description: "repair skills and local team registrations, leaving hook trust to you. Runs `routr setup` without its questions (takes its flags): like it, writes a missing config and adds a signed-in harness your settings do not list, with suggested settings", required: false, default: false },
     ],
     reach: "globals", exit: "zero", trace: NOT_TRACED, autoUpdate: true, decisionModel: "probe", advice: true,
     // It prints its own text. `doctor --fix` is setup (command-line.ts).
-    run: async ({ args, configPath, print }: Global) => { await (await import("../setup/doctor.ts")).doctor({ json: args.includes("--json"), configPath }, print); },
+    run: async ({ args, configPath, print }: Global) => { await (await import("../setup/doctor.ts")).doctor({ json: args.includes("--json"), verbose: args.includes("--verbose"), configPath }, print); },
   },
   check: {
     name: "check",

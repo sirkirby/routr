@@ -12,7 +12,7 @@ import { installSkill, sharedPath, type Folder } from "./skill-install.ts";
 export const registrationRepair = (fromSource: boolean) => fromSource ? "Run the installed routr doctor --fix." : "Run routr doctor --fix.";
 // Why a person has to review routr's hooks in the harness. Only they can; no repair of routr's does it.
 export const reviewWhy = { not_allowed: "Codex has not been allowed to run routr's hooks yet.", changed: "routr's hooks changed and need allowing again." };
-export type Wiring = RegistrationCheck & { skill?: "current" | "missing" | "outdated" | "conflict" | "kept"; harness: string; checked: string[]; state: "wired" | "unchanged" | "skipped" | "needs_you"; why?: string; next?: string };
+export type Wiring = RegistrationCheck & { skill?: "current" | "missing" | "outdated" | "conflict" | "kept"; harness: string; checked: string[]; state: "wired" | "unchanged" | "skipped" | "needs_you"; repaired?: true; why?: string; next?: string };
 type Options = {
   diagnose?: boolean; args: string[]; full?: boolean; binary?: string; accounts?: Folder[]; install?: typeof installSkill | null;
   installer?: (name: string) => Promise<Installer>;
@@ -63,6 +63,8 @@ export async function wire(config: { subscriptions: Partial<Record<string, { ena
       }
       if (problem && result.skipped) return skillIssue;
       if (!result.ok) return { ...row, state: result.skipped ? "skipped" : "needs_you", why: result.text, next: result.next ?? "Retry routr skill install." };
+      // What this run wrote, said whatever else the row still needs: a kept skill beside it once hid a repair of hooks.
+      if (!diagnose && result.changed) row.repaired = true;
       const why = [], next = [];
       if (problem) { why.push(skillIssue.why); next.push(skillIssue.next); }
       if (diagnose && result.changed) {

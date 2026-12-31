@@ -88,7 +88,7 @@ own, outside the conversation: the command asks for the key there.
     routr key set typesafe        # or: routr key set cloudflare (the token, then the account ID), or routr key set openai
 
 - Do not ask the user to paste a key to you, and never print or log one.
-- Afterwards run `routr doctor`: each decision model has its own line saying whether it answers, and why not.
+- Afterwards run `routr doctor`: it names the decision models that answer, and says why for each that does not.
 - A user who manages keys themselves can export `TYPESAFE_API_KEY`, or `CLOUDFLARE_API_TOKEN` and
   `CLOUDFLARE_ACCOUNT_ID`, in their shell profile: it wins over the saved one.
 - For OpenAI, use `routr key set openai` and leave `OPENAI_API_KEY` unset: an exported one reaches every worker
@@ -102,8 +102,8 @@ Ask whether they have a second Claude Code or Codex account to use: "Another acc
 
 For each subscription, settle with the user:
 
-- **its everyday model and effort:** `routr doctor` shows the start of each harness's list and the command for the
-  rest;
+- **its everyday model and effort:** `routr doctor --verbose` shows the start of each harness's list and the
+  command for the rest;
 - **its optional models by work level:** ask if they prefer a model and optionally an effort for `basic`, `standard`
   or `strong` work on that account. Use `--basic`, `--standard` or `--strong` with `<subscription>=<model>[=<effort>]`.
   That gives the lead the user's starting choice at that level.
