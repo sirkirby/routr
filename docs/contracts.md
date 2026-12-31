@@ -2400,12 +2400,14 @@ Bad arguments exit 2 with fixed usage on standard error. A hook event or MCP lin
   until a command, hook or server reconnects it.
   A snapshot without space to record the pause retires the lead immediately too.
 - `routr team claude-mcp` and `routr team codex-mcp` speak MCP over newline-delimited JSON-RPC, in one of two
-  revisions, settled by a client's first request for the life of the connection. A client that asks
-  `server/discover`, or names a revision in a request's `_meta`, gets revision `2026-07-28`: no handshake, every
-  result with `resultType: "complete"`, and `ttlMs` and `cacheScope: "private"` on the answers to
-  `server/discover` and `tools/list`. Another revision named there gets error `-32022` with the supported one.
-  A client that sends `initialize` gets revision `2025-11-25` with its handshake. The tools and their answers
-  are the same in both.
+  revisions. The first request routr accepts settles which, for the life of the connection.
+  `server/discover`, or another request that names a revision in its `_meta`, selects revision `2026-07-28`:
+  no handshake, every result with `resultType: "complete"`, and `ttlMs` and `cacheScope: "private"` on the
+  answers to `server/discover` and `tools/list`. There, a request naming another revision gets error `-32022`
+  with the supported revision and the one asked for, and settles nothing. `initialize` selects revision
+  `2025-11-25` with its handshake, whatever its `_meta` names. The tools and their answers are the same in
+  both, and a call to a tool that takes no input may leave `arguments` out. A cancellation notice is not acted
+  on in either revision: a call ends by itself, `wait` within five seconds, and its answer is still sent.
 - `routr team claude-mcp` needs an interactive Claude Code session in a Git checkout with no worker or child
   marker.
   On connection it finds or creates the lead from `CLAUDE_CODE_SESSION_ID` in its environment.

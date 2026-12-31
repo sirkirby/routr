@@ -67,8 +67,8 @@ test("a client on the stateless revision lists and calls with no handshake, and 
   expect((await ask("server/discover")).result).toMatchObject({ resultType: "complete", supportedVersions: ["2026-07-28"],
     capabilities: { tools: {} }, ttlMs: expect.any(Number), cacheScope: "private", _meta: { "io.modelcontextprotocol/serverInfo": { name: "routr", version: ROUTR_VERSION } } });
   const listed = (await ask("tools/list")).result;
-  expect([listed.resultType, listed.tools.some(t => t.name === "roster")]).toEqual(["complete", true]);
-  const called = (await ask("tools/call", { name: "roster", arguments: {} })).result;
+  expect([listed.resultType, listed.tools.some(t => t.name === "roster"), listed.cacheScope, listed.ttlMs > 0]).toEqual(["complete", true, "private", true]);
+  const called = (await ask("tools/call", { name: "roster" })).result;
   expect(called.resultType).toBe("complete");
   expect(JSON.parse(called.content[0].text).participant).toMatch(/^[a-f0-9]{32}$/);
   expect((await ask("tools/call", { name: "read", arguments: { message_id: "0".repeat(32) } })).result).toMatchObject({ resultType: "complete", isError: true });
