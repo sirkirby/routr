@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<script>
+// Apply an explicit choice before the first paint. CSS follows the system when no override is set.
+const appearanceKey='routr.appearance';
+function applyAppearance(mode){
+ if(mode==='dark'||mode==='light')document.documentElement.dataset.theme=mode;
+ else delete document.documentElement.dataset.theme;
+}
+try{applyAppearance(localStorage.getItem(appearanceKey))}catch{/* Private storage may be unavailable. */}
+</script>
+    <title>@@TITLE@@</title>
+    <meta
+      name="description"
+      content="@@DESCRIPTION@@"
+    />
+    <meta name="robots" content="index,follow,max-image-preview:large" />
+    <link
+      rel="alternate"
+      type="text/plain"
+      href="https://routr.build/llms.txt"
+      title="routr documentation index for AI assistants"
+    />
+    <link rel="canonical" href="@@URL@@" />
+    <meta property="og:title" content="@@TITLE@@" />
+    <meta property="og:site_name" content="routr" />
+    <meta
+      property="og:description"
+      content="@@DESCRIPTION@@"
+    />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="@@URL@@" />
+    <meta property="og:image" content="https://routr.build/routr-social.png" />
+    <meta
+      property="og:image:alt"
+      content="One lead agent. Every subscription. A routing example shows usable quota for two Codex accounts and Claude Code."
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="@@TITLE@@" />
+    <meta
+      name="twitter:description"
+      content="@@DESCRIPTION@@"
+    />
+    <meta name="twitter:image" content="https://routr.build/routr-social.png" />
+    <meta
+      name="twitter:image:alt"
+      content="One lead agent. Every subscription. A routing example shows usable quota for two Codex accounts and Claude Code."
+    />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareSourceCode",
+        "name": "routr",
+        "url": "https://routr.build/",
+        "description": "An open-source CLI and skill for orchestrating coding agents across AI subscriptions.",
+        "codeRepository": "https://github.com/sirkirby/routr",
+        "license": "https://github.com/sirkirby/routr/blob/main/LICENSE",
+        "programmingLanguage": "TypeScript",
+        "image": "https://routr.build/routr-social.png",
+        "targetProduct": {
+          "@type": "SoftwareApplication",
+          "name": "routr",
+          "applicationCategory": "DeveloperApplication",
+          "operatingSystem": ["macOS", "Linux", "Windows"],
+          "installUrl": "https://routr.build/#install"
+        }
+      }
+    </script>
+
+<link rel="icon" href="/favicon.ico"><link rel="stylesheet" href="/site.css">
+<script defer src="/site.js"></script>
+</head>
+<body>
+<a href="#content" class="skip">Skip to content</a>
+<header><div class="wrap bar">
+<a class="brand" href="/" aria-label="routr home"><img src="/mark.png" width="37" height="37" alt="">rout<b>r</b></a>
+<nav id="nav"><a href="/#how">How it works</a><a href="/docs/start/">Docs</a><a href="/docs/releases/">Releases</a></nav>
+<div class="utilities"><button class="search" title="Search documentation" aria-label="Search documentation" data-icon="search"></button><details class="appearance">
+<summary aria-label="Appearance"><i id="modeIcon"></i><i data-icon="chevron"></i></summary>
+<div role="group" aria-label="Appearance">
+<button data-choice="system"><i data-icon="system"></i>System<i data-icon="check"></i></button>
+<button data-choice="light"><i data-icon="light"></i>Light<i data-icon="check"></i></button>
+<button data-choice="dark"><i data-icon="dark"></i>Dark<i data-icon="check"></i></button>
+</div>
+</details>
+<a href="https://github.com/sirkirby/routr" class="git" aria-label="GitHub repository" data-icon="github"></a><a class="smallcta" href="/#install">Get started <i data-icon="arrow"></i></a><button class="mobile" aria-label="Menu" aria-controls="nav" aria-expanded="false" data-icon="menu"></button></div>
+</div></header>
+<main id="content" tabindex="-1">
+@@BODY@@
+</main>
+<footer><div class="wrap foot"><div><a class="brand" href="/"><img src="/mark.png" width="32" height="32" alt="">rout<b>r</b></a><p>Open source · MIT License</p></div>
+<div><strong>Product</strong><a href="/#how">Routing</a><a href="/#teams">Communication</a><a href="/#verify">Steering &amp; review</a><a href="/docs/releases/">Releases</a></div>
+<div><strong>Documentation</strong><a href="/docs/start/">Quickstart</a><a href="/docs/setup/">Settings</a><a href="/docs/commands/">Commands</a><a href="/docs/help/">Troubleshooting</a></div>
+<div><strong>Project</strong><a href="/docs/guarantees/">Guarantees</a><a href="/docs/evidence/">Evidence</a><a href="/docs/harnesses/">Harness notes</a><a href="https://github.com/sirkirby/routr">GitHub ↗</a></div>
+</div></footer>
+<dialog id="markdown" aria-label="Markdown source"><div class="query"><strong>@@FILE@@</strong><button data-close>Close</button></div><pre tabindex="0" aria-label="Markdown text">@@MARKDOWN@@</pre></dialog>
+<dialog id="finder" aria-label="Search documentation"><div class="query"><i data-icon="search"></i><input aria-label="Search documentation" placeholder="Search documentation…" type="search" autocomplete="off"><button data-close>Esc</button></div><div id="hits"></div></dialog>
+<dialog id="drawer" aria-label="Documentation menu"><div class="line">Documentation<button aria-label="Close" data-close data-icon="close"></button></div><div>@@NAV@@</div></dialog>
+</body></html>

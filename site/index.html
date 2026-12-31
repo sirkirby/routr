@@ -1,217 +1,90 @@
-<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>routr — Orchestrate coding agents across AI subscriptions</title>
-    <meta
-      name="description"
-      content="Give one coding agent a team across Claude Code, Codex, Grok Build, Antigravity and Kiro. Route work by task, available quota and your model preferences."
-    />
-    <meta name="robots" content="index,follow,max-image-preview:large" />
-    <link
-      rel="alternate"
-      type="text/plain"
-      href="https://routr.build/llms.txt"
-      title="routr documentation index for AI assistants"
-    />
-    <link rel="canonical" href="https://routr.build/" />
-    <meta property="og:title" content="routr — Orchestrate coding agents across AI subscriptions" />
-    <meta property="og:site_name" content="routr" />
-    <meta
-      property="og:description"
-      content="Give one coding agent a team. Route tasks across your subscriptions using available quota and your model preferences."
-    />
-    <meta property="og:image:width" content="1200" />
-    <meta property="og:image:height" content="630" />
-    <meta property="og:type" content="website" />
-    <meta property="og:url" content="https://routr.build/" />
-    <meta property="og:image" content="https://routr.build/routr-social.png" />
-    <meta
-      property="og:image:alt"
-      content="One lead agent. Every subscription. A routing example shows usable quota for two Codex accounts and Claude Code."
-    />
-    <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="routr — Orchestrate coding agents across AI subscriptions" />
-    <meta
-      name="twitter:description"
-      content="Give one coding agent a team. Route tasks across your subscriptions using available quota and your model preferences."
-    />
-    <meta name="twitter:image" content="https://routr.build/routr-social.png" />
-    <meta
-      name="twitter:image:alt"
-      content="One lead agent. Every subscription. A routing example shows usable quota for two Codex accounts and Claude Code."
-    />
-    <script type="application/ld+json">
-      {
-        "@context": "https://schema.org",
-        "@type": "SoftwareSourceCode",
-        "name": "routr",
-        "url": "https://routr.build/",
-        "description": "An open-source CLI and skill for orchestrating coding agents across AI subscriptions.",
-        "codeRepository": "https://github.com/sirkirby/routr",
-        "license": "https://github.com/sirkirby/routr/blob/main/LICENSE",
-        "programmingLanguage": "JavaScript",
-        "image": "https://routr.build/routr-social.png",
-        "targetProduct": {
-          "@type": "SoftwareApplication",
-          "name": "routr",
-          "applicationCategory": "DeveloperApplication",
-          "operatingSystem": ["macOS", "Linux", "Windows"],
-          "installUrl": "https://routr.build/#install"
-        }
-      }
-    </script>
-    <link rel="icon" href="favicon.ico" />
-    <link rel="stylesheet" href="site.css" />
-    <script defer src="site.js"></script>
-  </head>
-  <body>
-    <header>
-      <a href="#" class="brand"
-        ><img width="36" height="36" src="mark.png" alt="" /><span>rout<em>r</em></span></a
-      >
-      <nav>
-        <a href="#how">How it works</a><a href="#install">Install</a
-        ><a href="https://github.com/sirkirby/routr">GitHub ↗</a>
-      </nav>
-    </header>
-    <main>
-      <div class="hero">
-        <div>
-          <h1>One lead agent.<br /><em>Every subscription.</em></h1>
-          <p>
-            Give one coding agent a plan. By default, TypeSafe’s System One model Jev sizes up each task. Set
-            your preferred model and effort for each level of work. routr shows your lead which subscriptions
-            have room after your reserves.
-          </p>
-          <div class="actions">
-            <a class="cta" href="#install">↓ Install routr</a><a href="#how">How routing works ↘</a>
-          </div>
-          <small>macOS　 Linux　 Windows</small>
-        </div>
-        <div class="instrument" hidden>
-          <div class="demo-line">
-            <span>Try a work level</span>
-            <div id="levels" role="group" aria-label="Example work level">
-              <button>Basic</button><button>Standard</button><button>Strong</button>
-            </div>
-          </div>
-          <div id="panel"></div>
-          <div class="controls">
-            <label class="demo-line"
-              >Lead picks
-              <select id="tool">
-                <option>Codex</option>
-                <option>Claude Code</option>
-              </select></label
-            ><button id="toggle"><i></i>Codex 1 at reserve</button>
-          </div>
-          <div id="choice" aria-live="polite"></div>
-        </div>
-      </div>
-      <div class="tools">
-        <span><i style="color: #ffae78">✳</i> Claude Code</span
-        ><span><i style="color: #75e8e3">⬡</i> Codex</span
-        ><span><i style="color: #e0e9fa">⊘</i> Grok Build</span
-        ><span><i style="color: #84aaff">△</i> Antigravity</span
-        ><span><i style="color: #c5a3ff">◇</i> Kiro</span>
-      </div>
-      <section id="how">
-        <div class="label">Inside routr</div>
-        <h2>What does the work need?<br /><em>Which account has room?</em></h2>
-        <div class="steps">
-          <article>
-            <h3><em>01</em>Read the brief</h3>
-            <p>
-              “Fix the timeout” leaves the cause open. “Change the timeout to 30 seconds” gives a precise
-              instruction. By default, Jev answers narrow questions about that difference and suggests a work
-              level. We tuned the questions against real briefs and checked the advice against verified
-              outcomes.
-            </p>
-          </article>
-          <article>
-            <h3><em>02</em>Rank the accounts</h3>
-            <p>
-              Use multiple subscriptions for the same coding tool. Set aside quota for your own sessions and
-              choose which accounts to use as fallbacks. routr checks each usage window and gradually releases
-              your reserve as the reset approaches. By default, fallback accounts wait until no eligible
-              everyday account has room.
-            </p>
-          </article>
-          <article>
-            <h3><em>03</em>Set your defaults</h3>
-            <p>
-              Pick a model and effort for basic, standard and strong tasks in each coding tool. Extra accounts
-              inherit those choices unless you give them their own. You can also limit an account to the hardest
-              work you want it to take.
-            </p>
-          </article>
-          <article>
-            <h3><em>04</em>Check the work</h3>
-            <p>
-              Your lead picks the tool, model and effort. routr launches the worker on the account your settings
-              put first. When the report comes back, routr checks it against the brief for gaps. Your lead
-              verifies the work, requests fixes if needed and records the outcome locally.
-            </p>
-          </article>
-        </div>
+<div id="landing">
+<div class="aurora"><div id="hero" class="wrap">
+<div class="leadcopy"><h1>One lead agent.<br><em>Every subscription.</em></h1><p>Give your coding agent a plan. routr runs on your machine and helps your lead choose accounts, coordinate workers and verify the result.</p>
+<div class="calls"><a class="cta" href="#install"><i data-icon="down"></i> Install routr</a><a class="secondary" href="/docs/start/"><i data-icon="book"></i> Read the docs</a></div><div class="os">macOS <b>·</b> Linux <b>·</b> Windows</div></div>
+<div class="demo"><noscript>Explore the <a href="/docs/start/">quickstart</a> and <a href="/docs/teams/">messaging preview</a>.</noscript></div></div></div>
+<div class="wrap"><div class="brands" id="brands"></div></div>
+<section class="wrap" id="how">
+<div class="eyebrow">Routing</div>
+<h2>Size the work. <em>Pick the worker.</em></h2>
+<p class="dek">Jev, the default System One model, estimates how hard the task is. routr ranks accounts by your settings and available capacity. The lead can accept your preset or adjust the level, model or effort.</p>
+<div class="lab panel">
+<div class="labbar"><span>Try a brief</span><div id="tasks" role="group" aria-label="Example briefs"><button>Update labels</button><button>Trace a timeout</button><button>Protect data</button></div>
+<button id="configure"><i data-icon="sliders"></i> Sample settings</button></div>
+<div class="journey">
+<svg id="traces" aria-hidden="true"></svg>
+<div class="sizing"><h3><b>01</b> Size the brief</h3>
+<div id="brief"></div>
+<div id="sizer">
+<div class="jevcpu" aria-hidden="true"><svg viewBox="0 0 56 56" fill="none"><g stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M7 29h3m5-9v16m6-9v4m7-20v34m7-26v18m7-13v8m6-4h1"/></g></svg></div>
+<div><small>Jev · System One</small><strong id="sized"></strong></div>
+</div>
+<p id="why"></p>
+</div>
+<div class="ranking"><h3><b>02</b> Rank accounts <small id="eligible"></small></h3>
+<div id="balances"></div>
+<button role="switch" aria-checked="false" id="reserve"><span></span> Put Codex 1 at reserve</button>
+</div>
+<div class="choice"><h3><b>03</b> Your lead decides</h3>
+<div id="outcome">
+<div id="proposal"></div>
+<div id="result" role="status"></div>
+<select id="modelPick" aria-label="Model family and effort for this task"></select>
+</div>
+<div class="leadctrl">
+<span id="assess">Lead’s work level</span>
+<div class="options" id="assessments" role="group" aria-labelledby="assess"><button>Basic</button><button>Standard</button><button>Strong</button></div>
+<button id="accept"></button>
+</div></div>
+</div>
+<div class="reason"><i data-icon="info"></i><span id="accountWhy"></span><button id="reroute">↻ Replay</button></div>
+</div>
+<div class="under"><span><i data-icon="sliders"></i> Sample accounts and models. Percentages show room after reserves.</span><a href="/docs/ranking/" class="more">How routing works <i data-icon="arrow"></i></a></div>
+</section>
+<dialog id="sample" aria-labelledby="sampleTitle">
+<form id="preferences">
+<div class="line"><h3 id="sampleTitle">Sample settings</h3><button type="button" id="dismiss" aria-label="Close sample settings" data-icon="close"></button></div>
+<p>Set each account’s work limit and preferred model for each level. This example keeps every subscription in the same priority group.</p>
+<label>Subscription<select id="settingAccount"></select></label>
+<label>Hardest work<select id="limit"></select></label>
+<fieldset><legend>Model family and effort by work level</legend><div id="presets"></div></fieldset>
+<p>These are illustrative presets. Availability varies by harness and account. Run <code>routr setup</code> to choose from the models your harness offers.</p>
+<div class="line"><button id="defaults" type="button">Reset examples</button><button class="cta">Apply settings</button></div>
+</form></dialog>
+<div class="tint">
+<section id="teams" class="wrap">
+<div class="eyebrow">Communication · Preview</div>
+<h2>Agents can <em>ask each other.</em></h2>
+<p class="dek">A worker finds a retry in the export code. Does the timeout start over? It can ask the lead while it works, then share the answer with the test writer if the lead allows it.</p>
+<div class="conversation">
+<div id="channels" aria-label="Example conversations" role="group"></div>
+<div class="panel chatbox"><div class="chatselect"><label for="examples">Lead → worker</label><select id="examples"></select></div><div id="chat" aria-live="polite"></div></div></div>
+<div class="under"><span><i data-icon="lock"></i> Agents coordinate on your machine, within one Git project.</span><a class="more" href="/docs/teams/">How agents coordinate <i data-icon="arrow"></i></a></div>
+</section></div>
+<section class="wrap proof" id="verify">
+<div class="eyebrow">Steering &amp; verification · Preview</div>
+<h2>Change course <em>mid-task.</em></h2>
+<p class="dek">The export timeout just dropped from 30 seconds to 20. Watch your lead redirect both workers and verify the fix.</p>
+<div class="studio panel" id="review">
+<div class="windowbar"><i aria-hidden="true"></i><strong>Herdr</strong><span> / </span>nightly-export <small>Preview replay</small></div>
+<div id="panes"></div>
+<div class="transport">
+<button id="run"></button>
+<div id="scenes" role="group" aria-label="Jump to a step"></div>
+<small id="clock"></small>
+</div>
+</div>
+<div class="under"><span><i data-icon="info"></i> Here, both workers reply while they work. Timing varies by harness.</span><a class="more" href="/docs/review/">How steering and review work <i data-icon="arrow"></i></a></div>
+</section>
+<section id="install" class="wrap">
+<div class="eyebrow">Get started</div><h2>Install <em>routr.</em></h2>
+<div class="installgrid"><div><div class="options installtabs"><button>macOS / Linux</button><button>PowerShell</button><button>Upgrade</button></div>
+<div id="installinfo"><a href="/docs/install/">Installation instructions for macOS, Linux and Windows</a></div></div>
+<div class="first"><h3>Give your lead a plan</h3>
+<p>Open a coding agent in your project. Try a task you can verify and tell the lead what to check before making changes.</p>
+<div class="codebox"><code>Use routr to orchestrate an investigation into the nightly export timeout. Have one worker trace the failure and another check the tests. Report both findings before making changes.</code><button class="copy" aria-label="Copy example prompt" data-icon="copy"></button></div>
+<p>Watch workers in Herdr tabs or panes, or run them headless and follow along with <code>routr top</code>.</p>
+<a class="more" href="/docs/start/">Read the quickstart <i data-icon="arrow"></i></a></div></div>
+</section></div>
 
-        <div class="links">
-          <a href="https://github.com/sirkirby/routr/blob/main/docs/evidence.md">Explore the measurements ↗</a
-          ><a href="https://github.com/sirkirby/routr/blob/main/docs/ranking.md">How accounts are ranked ↗</a>
-        </div>
-        <p>
-          The demo uses sample balances and model preferences. Your lead decides whether a preset fits the task.
-        </p>
-        <div id="example" class="terminal">
-          <div class="top">routr dispatch · example</div>
-          <pre><b>$</b> routr dispatch "Find and fix the nightly export timeout. Add a regression test."</pre>
-        </div>
-      </section>
-      <section id="install">
-        <div class="label">Get started</div>
-        <h2>Install routr</h2>
-        <p>
-          Start with at least one supported coding tool installed and signed in. The installer adds a standalone
-          binary and the routr skills. You don’t need Node or Bun.
-        </p>
-        <div class="tabs" hidden><button>macOS / Linux</button><button>Windows PowerShell</button></div>
-        <div class="terminal install">
-          <code>curl -fsSL https://raw.githubusercontent.com/sirkirby/routr/main/install.sh | sh</code
-          ><button hidden>Copy</button>
-        </div>
-        <div class="terminal install">
-          <code>irm https://raw.githubusercontent.com/sirkirby/routr/main/install.ps1 | iex</code
-          ><button hidden>Copy</button>
-        </div>
-        <p>
-          The installer starts <code>routr setup</code> in an interactive terminal. Run it again anytime to
-          change reserves, model preferences or your decision provider. Jev needs a TypeSafe API key. For local
-          decisions, use Clef Flash through Ollama.
-          <a href="https://github.com/sirkirby/routr/blob/main/docs/setup.md">Compare setup options ↗</a>
-        </p>
-        <p>Run <code>routr doctor</code> to check your setup.</p>
-        <h3>Give your lead a plan</h3>
-        <p>
-          In a new coding session, type <code>/routr-orchestrate</code> followed by your plan. In Codex, use
-          <code>$routr-orchestrate</code>. You can also ask in plain language.
-        </p>
-        <div class="terminal">
-          <pre>
-Use routr to investigate the export timeout, fix it and have another agent review the change.</pre>
-        </div>
-        <p>
-          Workers run in <a href="https://herdr.dev/">Herdr</a> tabs or panes, or headless elsewhere. Run
-          <code>routr top</code> beside your lead to see account capacity, recent launches and outcomes.
-        </p>
-      </section>
-    </main>
-    <footer>
-      <b>routr · MIT License</b
-      ><a href="https://github.com/sirkirby/routr/blob/main/docs/evidence.md">Read the evidence ↗</a
-      ><a href="https://github.com/sirkirby/routr/blob/main/INSTALL.md">Install guide ↗</a
-      ><a href="/llms.txt">llms.txt</a>
-    </footer>
-  </body>
-</html>
+<script defer src="/demo.js"></script>
