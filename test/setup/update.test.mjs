@@ -402,6 +402,25 @@ test("on beta, the official release replaces its own last beta", async () => {
   expect(asked.filter((u) => !u.includes("api.github.com")).every((u) => u.includes("/releases/download/v1.1.0/"))).toBe(true);
 });
 
+// A binary compiled from a checkout reads 0.0.0-dev, below every release. Its hooks in a harness name commands a
+// release may not have, so no release ever takes its place: not the daily job, under any settings, and not a forced update.
+test("a development build is never replaced by a release", async () => {
+  const { update, backgroundUpdate, updatesOff, UPDATE_LOG } = await import("../../src/setup/update.ts");
+  const { UPDATE_STAMP } = await import("../../src/platform/state-files.ts");
+  const self = join(scratch("upd-dev"), "routr");
+  writeFileSync(self, "DEV");
+  const asked = [];
+  const forced = await update({ channel: "stable", current: "0.0.0-dev", force: true, self, base: undefined, fetchFn: await fakeGitHub(asked), spawn: () => ({ status: 0, stdout: "" }), isStandalone: () => true });
+  expect(forced).toMatchObject({ ok: true, updated: false, note: "this routr is a development build, which no release replaces: build it again from its checkout (latest release: 0.5.1)" });
+  expect(asked.every((u) => u.includes("api.github.com"))).toBe(true);  // nothing downloaded
+  expect(readFileSync(self, "utf8")).toBe("DEV");
+  expect(updatesOff({ auto_update: true }, { isStandalone: () => true, env: {}, current: "0.0.0-dev" })).toBe("a development build, which no release replaces");
+  let ran = false;
+  try { await backgroundUpdate({ current: "0.0.0-dev", run: async () => { ran = true; return { ok: true, updated: false }; } }); }
+  finally { rmSync(UPDATE_LOG(), { force: true }); rmSync(UPDATE_STAMP(), { force: true }); }
+  expect(ran).toBe(false);
+});
+
 test("going back to stable on a pre-release never downgrades by itself, and --force installs the newest stable", async () => {
   const { update } = await import("../../src/setup/update.ts");
   const self = join(scratch("upd-down"), "routr");
@@ -443,10 +462,10 @@ test("the background job makes a new release visible to doctor without a second 
   const run = async (o) => { asked.push(o); return { ok: true, updated: false, latest: "0.7.0", note: "0.7.0 is available" }; };
   try {
     process.env.ROUTR_NO_UPDATE = "1";
-    await backgroundUpdate({ run });
+    await backgroundUpdate({ run, current: "0.5.0" });
     expect(asked).toEqual([]);
     delete process.env.ROUTR_NO_UPDATE;
-    await backgroundUpdate({ run });
+    await backgroundUpdate({ run, current: "0.5.0" });
     expect(asked).toEqual([{ channel: "stable" }]);
     const { autoUpdateStatus } = await import("../../src/setup/update.ts");
     const status = autoUpdateStatus({ update_channel: "stable" }, { isStandalone: () => true, env: {}, current: "0.5.0" });

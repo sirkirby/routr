@@ -118,7 +118,9 @@ test("a ROUTR_HOME that is not a full path stops every command before it reads o
     ["workers", "--run", "x", "--id", "--version"], ["workers", "--run", "--version", "--id", "0".repeat(32)], ["workers", "--run", "x", "--id", "0".repeat(32), "--version"], ["workers", "--run", "x", "--id", "0".repeat(32), "--json"]])
     expect([args.join(" "), run(args, env, work)]).toEqual([args.join(" "), { code: 2, out: "", err: `routr: ${ROUTR_HOME_PROBLEM}\n` }]);
   // What a harness runs itself: an exit of 2 from a hook would block the person's prompt there.
-  for (const args of [["team", "claude-hook"], ["team", "codex-hook"], ["team", "claude-mcp"]]) expect([args[1], run(args, env, work)]).toEqual([args[1], { code: 0, out: "", err: "" }]);
+  for (const args of [["team", "claude-hook"], ["team", "codex-hook"], ["team", "claude-mcp"], ["team", "newer-hook"]]) expect([args[1], run(args, env, work)]).toEqual([args[1], { code: 0, out: "", err: "" }]);
+  // Also with a usable home: a hook this routr does not know, left in a harness's settings by a newer routr, blocks nothing.
+  expect(run(["team", "newer-hook"], { ...env, ROUTR_HOME: join(work, "home") }, work)).toEqual({ code: 0, out: "", err: "" });
   expect(run(["--help"], env, work)).toMatchObject({ code: 0, out: expect.stringContaining("routr") });
   expect(run(["dispatch", "--help"], env, work)).toMatchObject({ code: 0, out: expect.stringContaining("dispatch") });
   // Given a Claude Code turn's usage, which it would otherwise print as a line and write as a snapshot.
@@ -202,7 +204,7 @@ test("an update under ROUTR_HOME: the daily job's stamp, lock and result are tha
   try {
     // A folder with nothing in it yet: the job stamps, runs holding both locks, records, and lets both go.
     let during;
-    await backgroundUpdate({ run: async (o, { owned }) => { during = [existsSync(UPDATE_LOCK()), existsSync(BINARY_LOCK()), owned()]; return { ok: true, updated: false, latest: "0.7.0", note: "0.7.0 is available" }; } });
+    await backgroundUpdate({ current: "0.5.0", run: async (o, { owned }) => { during = [existsSync(UPDATE_LOCK()), existsSync(BINARY_LOCK()), owned()]; return { ok: true, updated: false, latest: "0.7.0", note: "0.7.0 is available" }; } });
     expect(during).toEqual([true, true, true]);
     expect([existsSync(UPDATE_STAMP()), JSON.parse(readFileSync(UPDATE_LOG(), "utf8")).latest, existsSync(UPDATE_LOCK()), existsSync(BINARY_LOCK())]).toEqual([true, "0.7.0", false, false]);
     expect(UPDATE_LOG()).toBe(join(own, ".cache/routr", "update.log"));
@@ -212,7 +214,7 @@ test("an update under ROUTR_HOME: the daily job's stamp, lock and result are tha
     rmSync(UPDATE_STAMP());
     writeFileSync(BINARY_LOCK(), String(process.pid));
     let ran = 0; const run = async () => { ran++; return { ok: true }; };
-    await backgroundUpdate({ run });
+    await backgroundUpdate({ run, current: "0.5.0" });
     expect([ran, existsSync(UPDATE_STAMP()), existsSync(UPDATE_LOCK())]).toEqual([0, true, false]);
     expect(JSON.parse(readFileSync(UPDATE_LOG(), "utf8"))).toMatchObject({ ok: true, updated: false, latest: null, error: null, note: "another routr setup was updating the binary, so this one looked for no release" });
     expect(await lockedUpdate({}, { run })).toEqual({ ok: false, updated: false, error: `another routr update is running (${BINARY_LOCK()}): nothing was changed. Try again once it finishes` });
@@ -220,7 +222,7 @@ test("an update under ROUTR_HOME: the daily job's stamp, lock and result are tha
     rmSync(BINARY_LOCK());
     // This setup's job is running: a second one does nothing at all, the binary's lock untouched.
     rmSync(UPDATE_STAMP()); writeFileSync(UPDATE_LOCK(), String(process.pid));
-    await backgroundUpdate({ run });
+    await backgroundUpdate({ run, current: "0.5.0" });
     expect([ran, existsSync(UPDATE_STAMP()), existsSync(BINARY_LOCK())]).toEqual([0, false, false]);
     rmSync(UPDATE_LOCK());
   } finally {

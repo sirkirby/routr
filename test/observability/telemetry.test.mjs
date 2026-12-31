@@ -819,7 +819,7 @@ test("the daily update survives a pending withdrawal and an unwritable telemetry
         }
         off?.();
       }));
-      try { await backgroundUpdate({ run: async () => { ran = true; return { ok: true, updated: false }; } }); }
+      try { await backgroundUpdate({ current: "0.5.0", run: async () => { ran = true; return { ok: true, updated: false }; } }); }
       finally { lookup.mockRestore(); }
       expect(ran).toBe(true);
       if (mode === "renew") {

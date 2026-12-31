@@ -10,7 +10,7 @@ import { type Config, loadConfig } from "./config.ts";
 import { BINARY_LOCK, CACHE_DIR, ensureParent, lockIsStale, lockOwned, lockToken, releaseFileLock, takeLock, TELEMETRY_LOG, UPDATE_LOCK, UPDATE_STAMP, writeJsonAtomic } from "../platform/state-files.ts";
 import { spawnSelf, standalone, startSync } from "../platform/processes.ts";
 import { forgetConsentUnlessOn, telemetryState, hoursAgo, sendRows, telemetryStatus } from "../observability/telemetry.ts";
-import { newer, ROUTR_VERSION } from "../platform/version.ts";
+import { newer, ROUTR_VERSION, unreleased } from "../platform/version.ts";
 
 type Download = { fetchFn?: typeof fetch; stallMs?: number; maxMs?: number };
 type Output = Download & { write?: (fd: number, bytes: Uint8Array, offset: number, length: number) => number };
@@ -260,8 +260,11 @@ export async function update({ configPath, checkOnly = false, force = false, bas
   if (!checkOnly) sweepStaging(self);
   try {
     out.latest = base ? "(from ROUTR_DOWNLOAD_BASE)" : await latestVersion(4000, channel, fetchFn);
-    // A source checkout reads 0.0.0-dev, so every release looks newer; it is updated with git, never by this.
+    // A source checkout reads 0.0.0-dev, so every release looks newer; it is updated with git, never by this. Nor is
+    // a binary compiled from one, forced or not: on 2026-12-31 the daily job of such a build, run under a ROUTR_HOME
+    // without its owner's settings, put the release in its place, which lacked the hook command that build's hooks named.
     if (!base && !isStandalone()) return { ...out, ok: true, note: `this routr runs from a source checkout: update it with \`git pull\` (latest release${on}: ${out.latest})` };
+    if (!base && unreleased(current)) return { ...out, ok: true, note: `this routr is a development build, which no release replaces: build it again from its checkout (latest release${on}: ${out.latest})` };
     const available = base ? true : newer(out.latest, current);
     // Never a downgrade by itself: someone on 0.5.0-beta.2 who goes back to stable keeps it until a stable release is
     // newer. --force installs the channel's newest now, older or not.
@@ -284,10 +287,12 @@ export async function update({ configPath, checkOnly = false, force = false, bas
       const parts: Buffer[] = []; await streamDownload(`${from}/SHA256SUMS`, "SHA256SUMS", (c) => parts.push(Buffer.from(c)), dl);
       const want = Buffer.concat(parts).toString("utf8").split("\n").map((l) => l.trim().split(/\s+/)).find((p) => p[1] === asset)?.[0];
       if (!want || want !== got) throw new Error(`checksum mismatch for ${asset}; nothing was changed`);
-      // Last thing before the swap: never replace a binary that is already this release or newer (installedVersion).
+      // Last thing before the swap: never replace a binary that is already this release or newer (installedVersion),
+      // or a development build put there since this run started, forced or not.
       // ROUTR_DOWNLOAD_BASE names no version to compare, so it is not asked there.
+      const there = base ? null : installedVersion(self, spawn);
+      if (unreleased(there)) return { ...out, ok: true, installed: there!, note: `the routr at ${self} is now a development build, which no release replaces (installed since this run started): not replaced` };
       if (!base && !force) {
-        const there = installedVersion(self, spawn);
         if (there && !newer(out.latest, there)) return { ...out, ok: true, installed: there,
           note: `the routr at ${self} is already ${there}${there === out.latest ? "" : `, newer than ${out.latest}`} (installed since this run started): not replaced. \`routr update --force\` installs ${out.latest}` };
       }
@@ -347,19 +352,21 @@ const DAY = 24 * 60 * 60 * 1000;
 export const dueForCheck = (lastCheckMs: number, nowMs = Date.now()) => !Number.isFinite(lastCheckMs) || nowMs - lastCheckMs > DAY;
 
 // Why automatic updates are off, or null when they are on: the one answer doctor, setup's channel note and the daily job
-// all use. A source checkout is updated with git, never by the job (it starts only from a release binary).
-export const updatesOff = (config: Pick<Config, "auto_update">, { isStandalone = standalone, env = process.env } = {}) =>
-  !isStandalone() ? "running from source" : env.ROUTR_NO_UPDATE ? "ROUTR_NO_UPDATE is set" : config?.auto_update === false ? "auto_update is false in your config" : null;
-// The job runs only from a release binary (maybeAutoUpdate checks that first), so it asks the rest.
-const updatesOn = (config: Config) => !updatesOff(config, { isStandalone: () => true });
+// all use. A source checkout is updated with git, never by the job (it starts only from a compiled binary), and a
+// binary compiled from one is built again there.
+export const updatesOff = (config: Pick<Config, "auto_update">, { isStandalone = standalone, env = process.env, current = ROUTR_VERSION } = {}) =>
+  !isStandalone() ? "running from source" : unreleased(current) ? "a development build, which no release replaces"
+    : env.ROUTR_NO_UPDATE ? "ROUTR_NO_UPDATE is set" : config?.auto_update === false ? "auto_update is false in your config" : null;
+// The job runs only from a compiled binary (maybeAutoUpdate checks that first), so it asks the rest.
+const updatesOn = (config: Config, current?: string) => !updatesOff(config, { isStandalone: () => true, current });
 
 // The daily job: the update check and the telemetry send share one detached process and one stamp.
 // `isStandalone` and `spawn` are seams, so a test can check which runs start without a release binary.
-export function maybeAutoUpdate(config: Config, { isStandalone = standalone, spawn = spawnSelf } = {}) {
+export function maybeAutoUpdate(config: Config, { isStandalone = standalone, spawn = spawnSelf, current = ROUTR_VERSION } = {}) {
   try {
     if (!isStandalone()) return false;
     try { rmSync(`${process.execPath}.old`, { force: true }); } catch {} // Windows: the binary a previous update moved aside
-    if (!updatesOn(config) && !telemetryStatus(config).on) return false; // ROUTR_NO_UPDATE stops updates, not a send the person turned on
+    if (!updatesOn(config, current) && !telemetryStatus(config).on) return false; // ROUTR_NO_UPDATE stops updates, not a send the person turned on
     let last = NaN; try { last = statSync(UPDATE_STAMP()).mtimeMs; } catch {}
     if (!dueForCheck(last)) return false;
     return spawn(["update", "--background"]);
@@ -374,8 +381,8 @@ export const updateRecord = (r: UpdateResult, channel: string, at = new Date().t
   ({ at, ok: r.ok, updated: r.updated, note: r.note, error: r.error ?? null, latest: CHANNEL_TAGS.beta.test(String(r.latest ?? "")) ? r.latest : null, channel: channel ?? "stable",
     ...(r.wiring && { wiring: r.wiring }), ...(r.skill_reinstalled !== undefined ? { skill_reinstalled: r.skill_reinstalled } : {}), ...(r.skill ? { skill: r.skill } : {}), ...(r.skill_repair ? { skill_repair: r.skill_repair } : {}) });
 
-// `run` is a seam: a test drives the job with a fake update, and no network.
-export async function backgroundUpdate({ run = update } = {}) {
+// `run` and `current` are seams: a test drives the job with a fake update, and no network.
+export async function backgroundUpdate({ run = update, current = ROUTR_VERSION } = {}) {
   const job = hold([LOCK()]);
   if (!job.release) return; // one daily job at a time in a setup
   try {
@@ -389,7 +396,7 @@ export async function backgroundUpdate({ run = update } = {}) {
     }
     // Telemetry first: it is quick, and an update that swaps the binary should not take it with it.
     if (telemetryStatus(config).on) { const t = await sendRows().catch((e) => ({ ok: false, error: String(fields(e).message ?? e).slice(0, 160) })); writeJsonAtomic(TELEMETRY_LOG(), { at: new Date().toISOString(), ...t }, { preserveOnError: true }); }
-    if (!updatesOn(config)) return;
+    if (!updatesOn(config, current)) return;
     // The binary is every setup's: while another setup's updater has it, this one swaps nothing, and records that it
     // looked for no release, so the stamp written above is not read as a check of one.
     const binary = hold([BINARY_LOCK()]);
@@ -405,7 +412,7 @@ export async function backgroundUpdate({ run = update } = {}) {
 // and it is newer than this binary. With updates off the record is no longer refreshed, so nothing is offered and the
 // person is told how to look by hand. `isStandalone`, `env`, `now`, `current`, `log` and `stamp` are test seams.
 export function autoUpdateStatus(config: Pick<Config, "auto_update" | "update_channel">, { isStandalone = standalone, env = process.env, now = Date.now(), current = ROUTR_VERSION, log = UPDATE_LOG(), stamp = UPDATE_STAMP() } = {}) {
-  const why_off = updatesOff(config, { isStandalone, env }), on = !why_off, channel = config?.update_channel ?? "stable";
+  const why_off = updatesOff(config, { isStandalone, env, current }), on = !why_off, channel = config?.update_channel ?? "stable";
   let checked = null, last: unknown = null;
   try { checked = Math.round((now - statSync(stamp).mtimeMs) / 3600000); } catch {}
   try { last = JSON.parse(readFileSync(log, "utf8")); } catch {}

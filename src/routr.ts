@@ -22,7 +22,11 @@ if (argv[0] === "--otel-sender") {
 const asksHelp = (args: string[]) => args.includes("--help") || args.includes("-h");
 if (argv[0] === "statusline" && !asksHelp(argv)) { if (!homeProblem) (await import("./views/statusline.ts")).statusline(); process.exit(0); }
 
-const { COMMANDS, endpointLine, runnerLine, watcherLine } = await import("./cli/command-table.ts");
+const { COMMANDS, endpointLine, hookLine, runnerLine, watcherLine } = await import("./cli/command-table.ts");
+// A harness runs a hook itself at a prompt or a turn's end and reads an exit of 2 as "block it". No hook of routr's
+// blocks anything: whatever a hook call meets, also one this routr does not know, it ends with 0.
+const hook = hookLine(argv);
+if (hook) for (const failure of ["uncaughtException", "unhandledRejection"]) process.on(failure, () => process.exit(0));
 const { guardRefusal, route } = await import("./cli/command-line.ts");
 // Where this line goes, read once: the command runs there, and its trace is that command's.
 const routed = route(argv, COMMANDS);
@@ -34,7 +38,7 @@ if (routed.to === "help") {
 const way = routed;
 // A harness runs its team hook itself at every prompt, and reads an exit of 2 as "block this prompt": as the
 // statusline does, a harness's endpoint does nothing and says nothing.
-if (homeProblem && (endpointLine(argv) || watcherLine(argv))) process.exit(0);
+if (homeProblem && (endpointLine(argv) || hook || watcherLine(argv))) process.exit(0);
 if (homeProblem && !runnerLine(argv)) { console.error(`routr: ${homeProblem}`); process.exit(2); }
 
 let traceOutput: (result: unknown) => void = () => {};
@@ -140,4 +144,5 @@ if (way.to === "run" && !endpointLine(argv) && !watcherLine(argv) && !runnerLine
   try { await (await import("./teams/shell.ts")).refreshHere(); } catch { /* optional */ }
 }
 const code = await invoke();
+if (hook) process.exit(0);
 if (code != null) process.exit(code);
