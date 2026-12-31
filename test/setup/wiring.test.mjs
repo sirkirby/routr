@@ -218,8 +218,8 @@ fixture("uninstall works signed out and lists only the manual steps left by abse
   expect(existsSync(teams)).toBe(false);
 });
 
-fixture("doctor checks both registrations without repair, and Codex leads see a reminder until a hook runs", async f => {
-  const { run, root, teams, codex, registry, path } = f;
+// Doctor as a person runs it, in a Git project, with the check that it wrote nothing.
+function doctorTools({ root, teams, codex, registry, path }) {
   const cwd = scratch("doctor-project");
   const env = cliEnv(root, { PATH: root, ROUTR_WORKER: "" });
   const doctor = (...args) => {
@@ -238,6 +238,12 @@ fixture("doctor checks both registrations without repair, and Codex leads see a 
   const trust = (value, options = {}) => write(codex, { ...json(codex), trust: value, disabled: undefined, features: undefined, ...options });
   process.env.PATH = path;
   try { fixtureGit(cwd, "init", "-q"); } finally { process.env.PATH = root; }
+  return { cwd, env, check, trust };
+}
+
+// Two tests, so that each stays inside the fixture's time limit on Windows, where every doctor run is slow.
+fixture("doctor checks both registrations without repair", async f => {
+  const { run, root, teams, codex, registry } = f, { check, trust } = doctorTools(f);
   trust("trusted");
   const allowed = (await run()).wiring[1];
   expect(allowed).toMatchObject({ hook_trust: "allowed", state: "wired" });
@@ -290,6 +296,13 @@ fixture("doctor checks both registrations without repair, and Codex leads see a 
   expect(broken.text).toContain("routr's hooks changed and need allowing again");
   expect((await run()).wiring[1].hook_trust).toBe("changed");
   expect(json(registry).mcpServers.routr).toBeDefined();
+  expect(existsSync(join(teams, "codex-hook-review"))).toBe(true);
+});
+
+fixture("Codex leads see a reminder until a hook runs or the person turns the hooks off", async f => {
+  const { run, teams, path } = f, { cwd, env, check, trust } = doctorTools(f);
+  trust("modified");
+  expect((await run()).wiring[1]).toMatchObject({ hook_trust: "changed", state: "needs_you" });
   const reminder = join(teams, "codex-hook-review");
   const pending = snapshot(teams);
   expect(existsSync(reminder)).toBe(true);
