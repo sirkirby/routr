@@ -10,7 +10,7 @@ import { basename, dirname, join } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { fields } from '../platform/fields.ts';
 import { type Folder, type Skill, notOursWhy, owner, removeOwned, skillPlaces } from "./skill-install.ts";
-import { CACHE_DIR, CONFIG_DIR, DATA_DIR, folderId, lockIsStale, home as userHome, releaseFileLock, routrHomeSet, STATE_DIR, takeLock, UNINSTALL_LOCK, writeJsonAtomic, WORKTREES_DIR } from "../platform/state-files.ts";
+import { CACHE_DIR, CONFIG_DIR, DATA_DIR, folderId, lockActive, lockIsStale, home as userHome, releaseFileLock, routrHomeSet, STATE_DIR, takeLock, UNINSTALL_LOCK, writeJsonAtomic, WORKTREES_DIR } from "../platform/state-files.ts";
 import { standalone, start } from "../platform/processes.ts";
 import { recordStore } from "../workers/worker-record.ts";
 import { isOurStatusline } from "../views/statusline.ts";
@@ -149,10 +149,12 @@ export async function uninstall(args: string[], { home = userHome(), env = proce
   // folder from here on sees the lock and backs out (worker-start.ts reserve). The lock goes with the state folder.
   const lock = UNINSTALL_LOCK(home);
   try { mkdirSync(STATE_DIR(home), { recursive: true, mode: 0o700 }); } catch {}
-  // Never taken over, even from a process that is gone: two uninstalls could both decide it is stale.
-  if (!takeLock(lock, () => false)) {
-    let gone = false; try { gone = lockIsStale(lock); } catch {}
-    return { ok: false, error: `routr uninstall removed nothing: ${!existsSync(lock) ? `it could not write ${lock}` : gone ? `an earlier routr uninstall that is no longer running left ${lock}: remove that file, then run uninstall again` : "another routr uninstall is running"}` };
+  // takeLock checks again under the takeover guard, so only one retry
+  // can replace a dead owner's marker.
+  if (!takeLock(lock, lockIsStale)) {
+    const why = lockActive(lock) ? "Another routr uninstall is running. Let it finish."
+      : "Routr could not take the uninstall lock. Check access to the state folder.";
+    return { ok: false, error: `routr uninstall removed nothing. ${why} Run routr uninstall again.` };
   }
   let late;
   try { late = blockedBy(leftovers(home), purge); } catch (e) { releaseLock(lock); throw e; }

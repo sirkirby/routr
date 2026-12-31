@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { HARNESSES } from "../harnesses/harnesses.ts";
 import { signInState } from "../harnesses/signin.ts";
 import { probe } from "../platform/processes.ts";
-import { home, realOr, lockIsStale, lockOwned, lockToken, releaseFileLock, routrHomeSet, takeLock, UNINSTALL_LOCK, writeJsonAtomic } from "../platform/state-files.ts";
+import { home, realOr, lockActive, lockIsStale, lockOwned, lockToken, releaseFileLock, routrHomeSet, takeLock, UNINSTALL_LOCK, writeJsonAtomic } from "../platform/state-files.ts";
 import { automatic, checkTeamAccess, finishTeamRemoval, installationStatus, retryBusy, teamDirectory, TeamFolderError } from "../teams/store.ts";
 import { Problem, requireSafe, signInIssue, snapshot, stat } from "./team-files.ts";
 
@@ -35,8 +35,8 @@ export async function register(name: string, action: Action, plan: (r: Registrat
     const { dir, recorded, enabled } = installationStatus(root, name);
     const proof = join(dir, name + "-install.json"), lock = join(dir, name + "-install.lock");
     const marker = join(dir, name + "-manual");
-    const uninstalling = () => wire && stat(UNINSTALL_LOCK(root));
-    if (uninstalling() || stat(lock) && !lockIsStale(lock)) busy();
+    const uninstalling = () => wire && lockActive(UNINSTALL_LOCK(root));
+    if (uninstalling() || lockActive(lock)) busy();
     const before = snapshot(proof);
     if (!wire && !recorded && !before.raw) return { ok: true, text: "No registration." };
     let raw = before.raw, token: ReturnType<typeof lockToken> | undefined;
@@ -44,12 +44,16 @@ export async function register(name: string, action: Action, plan: (r: Registrat
       requireSafe(!dry && teamDirectory() === realOr(dir));
       if (!token) {
         if (!takeLock(lock, lockIsStale)) {
-          if (stat(lock)) busy();
+          if (lockActive(lock)) busy();
           throw new Problem("Routr could not take its registration lock.", "Check write access to the private team folder and retry.");
         }
         token = lockToken(lock);
       }
-      if (!lockOwned(lock, token) || uninstalling()) busy();
+      if (uninstalling()) busy();
+      if (!lockOwned(lock, token)) {
+        if (lockActive(lock)) busy();
+        throw new Problem("Routr lost the registration lock.", "Check access to the private team folder and retry.");
+      }
       requireSafe(snapshot(proof).raw === raw);
     };
     const save = (record: object) => {

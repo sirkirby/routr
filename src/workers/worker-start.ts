@@ -12,7 +12,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { join } from "node:path";
 import { privateDir } from "./channel.ts";
 import { recordStore, runDir } from "./worker-record.ts";
-import { lockIsStale, UNINSTALL_LOCK } from "../platform/state-files.ts";
+import { lockActive, UNINSTALL_LOCK } from "../platform/state-files.ts";
 import { copyInto, makeWorktree, newWorktree, unmakeWorktree } from "../platform/worktree.ts";
 import { HARNESSES } from "../harnesses/harnesses.ts";
 import { configOf, workerDisabled } from "../setup/config.ts";
@@ -67,9 +67,7 @@ export function reserve(name: string, { beforeOwn = () => {}, afterOwn = () => {
   try { writeFileSync(join(dir, OWNER), token, { flag: "wx", mode: 0o600 }); } // EEXIST: another reservation's folder
   catch (e) { if (fields(e).code === "ENOENT") throw new Error(`${name}'s run folder was removed while launch was making it; run launch again`); throw e; }
   afterOwn(); // and here
-  let held = false;
-  try { held = existsSync(UNINSTALL_LOCK()) && !lockIsStale(UNINSTALL_LOCK()); } catch { held = existsSync(UNINSTALL_LOCK()); }
-  if (held) {
+  if (lockActive(UNINSTALL_LOCK())) {
     beforeBackout(); // and here
     throw new Error("routr is being uninstalled on this machine: no worker can start now");
   }

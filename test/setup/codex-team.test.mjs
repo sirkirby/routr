@@ -126,6 +126,37 @@ scenario("hooks join the person's own in hooks.json, so Codex reads one hook fil
   expect(f.config.mcp_servers.routr).toBeDefined();
 });
 
+scenario("a hooks.json edit during the Codex server write survives and the next run keeps it", async f => {
+  const file = join(f.folder, "hooks.json");
+  const theirs = { hooks: { SessionStart: f.config.hooks.SessionStart } };
+  f.config.hooks = {};
+  f.config.mcp_servers = {};
+  writeFileSync(file, JSON.stringify(theirs));
+  const changed = JSON.stringify({ ...theirs, description: "personal edit" }, null, 2);
+  const call = async (method, params) => {
+    const reply = await f.call(method, params);
+    if (method === "config/batchWrite") writeFileSync(file, changed);
+    return reply;
+  };
+  expect((await f.run("wire", { call })).ok).toBe(false);
+  expect(readFileSync(file, "utf8")).toBe(changed);
+  expect((await f.run("wire")).ok).toBe(true);
+  expect(f.updates).toHaveLength(1);
+  expect(JSON.parse(readFileSync(file, "utf8")).description).toBe("personal edit");
+  // A kill after the last TOML entry was removed leaves only the JSON edit.
+  const cutOff = await f.run("remove", { call: async (method, params) => {
+    const result = await f.call(method, params);
+    if (method === "config/batchWrite") {
+      writeFileSync(f.layer.name.file, "");
+      throw new Error("lost reply");
+    }
+    return result;
+  } });
+  expect(cutOff.ok).toBe(false);
+  expect((await f.run("remove")).ok).toBe(true);
+  expect(JSON.parse(readFileSync(file, "utf8"))).toEqual(JSON.parse(changed));
+});
+
 scenario("an existing entry, conflicting hook or different config layer prevents registration", async f => {
   const check = async () => {
     expect((await f.run("wire")).ok).toBe(false);
@@ -148,7 +179,7 @@ scenario("an existing entry, conflicting hook or different config layer prevents
   await check();
 });
 
-scenario("a lost batch reply resumes only with exact Codex entries", async f => {
+scenario("a lost batch reply resumes with the recorded Codex command and arguments", async f => {
   const attempt = await f.run("wire", { call: async (method, params) => {
     const result = await f.call(method, params);
     if (method === "config/batchWrite") throw new Error("private-value");
@@ -157,11 +188,14 @@ scenario("a lost batch reply resumes only with exact Codex entries", async f => 
   expect(attempt.ok).toBe(false);
   expect(JSON.stringify(attempt)).not.toContain("private-value");
   expect(f.on()).toBe(false);
-  f.config.mcp_servers.routr.enabled = false;
+  const server = f.config.mcp_servers.routr;
+  server.enabled = false;
+  server.args.push("--other");
   expect((await f.run("wire")).ok).toBe(false);
   expect((await f.run("remove")).ok).toBe(false);
-  delete f.config.mcp_servers.routr.enabled;
+  server.args.pop();
   expect((await f.run("wire")).ok).toBe(true);
+  expect(f.config.mcp_servers.routr.enabled).toBe(false);
   expect(f.on()).toBe(true);
   expect(f.updates).toHaveLength(1);
   expect((await f.run("remove")).ok).toBe(true);
@@ -234,18 +268,25 @@ scenario("offline removal of the whole registration does not require signing bac
   }
 });
 
-scenario("an uncertain removal cannot delete a registration restored by someone else", async f => {
+scenario("a Codex removal with no reply can resume in either direction and still refuses changed commands", async f => {
   expect((await f.run("wire")).ok).toBe(true);
-  const restored = structuredClone(f.config);
-  const answer = await f.run("remove", { call: async (method, params) => {
-    const result = await f.call(method, params);
-    if (method === "config/batchWrite") throw new Error("lost result");
-    return result;
+  f.config.mcp_servers.routr.enabled = false;
+  const before = structuredClone(f.config);
+  const interrupt = () => f.run("remove", { call: (method, params) => {
+    if (method === "config/batchWrite") throw new Error("lost reply");
+    return f.call(method, params);
   } });
-  expect(answer.ok).toBe(false);
-  Object.assign(f.config, structuredClone(restored));
+  expect((await interrupt()).ok).toBe(false);
+  f.config.mcp_servers.routr.command += ".other";
+  expect((await f.run("wire")).ok).toBe(false);
   expect((await f.run("remove")).ok).toBe(false);
-  expect(f.config).toEqual(restored);
+  Object.assign(f.config, structuredClone(before));
+  expect((await f.run("wire")).ok).toBe(true);
+  expect(f.config).toEqual(before);
+  expect(f.on()).toBe(true);
+  expect((await interrupt()).ok).toBe(false);
+  expect((await f.run("remove")).ok).toBe(true);
+  expect(f.config).toEqual(f.original);
   expect(f.updates).toHaveLength(2);
 });
 

@@ -122,7 +122,7 @@ scenario("an edited hook stops removal until repaired, without withdrawing the l
   expect(read(settings)).toEqual(original);
 });
 
-scenario("a concurrent edit after registration survives interruption and manual reconciliation", async ({ act, settings, mcp, registry }) => {
+scenario("a concurrent edit after registration survives interruption and retry", async ({ act, settings, mcp }) => {
   expect(await act("wire", { mcp: async args => {
     expect(await act("remove")).toBe(false);
     write(settings, { ...original, changed: true });
@@ -130,19 +130,18 @@ scenario("a concurrent edit after registration survives interruption and manual 
   } })).toBe(false);
   expect(automatic(undefined, "claude")).toBe(false);
   expect(await act("remove", { mcp: async () => false })).toBe(false);
-  expect(await act("remove")).toBe(false);
-  write(registry, { mcpServers: neighbor });
   expect(await act("remove")).toBe(true);
   expect(read(settings)).toEqual({ ...original, changed: true });
 });
 
-scenario("after an interrupted add only the exact server can be finished or removed", async ({ act, mcp, registry, settings, calls, proof }) => {
+scenario("an interrupted add checks the command and arguments and preserves server preferences", async ({ act, mcp, registry, settings, calls, proof }) => {
   const interrupt = () => act("wire", { mcp: async args => { await mcp(args); return false; } });
   expect(await interrupt()).toBe(false);
   expect(read(proof).stage).toBe("adding");
   const exact = read(registry);
+  exact.mcpServers.routr.env = { OTHER: "personal-setting" };
   const edited = structuredClone(exact);
-  edited.mcpServers.routr.env = { OTHER: "personal-setting" };
+  edited.mcpServers.routr.args.push("--other");
   write(registry, edited);
   expect(await act("wire")).toBe(false);
   expect(await act("remove")).toBe(false);
@@ -150,6 +149,7 @@ scenario("after an interrupted add only the exact server can be finished or remo
   write(registry, exact);
   expect(await act("wire")).toBe(true);
   expect(read(proof).stage).toBe("ready");
+  expect(read(registry)).toEqual(exact);
   expect(read(settings).hooks.SessionStart).toHaveLength(2);
   expect(calls).toHaveLength(1);
   expect(await act("remove")).toBe(true);
@@ -193,14 +193,29 @@ scenario("a lost receipt cannot leave a false clean removal or let uninstall str
   expect((await dry()).ok).toBe(false);
 });
 
-scenario("an uncertain Claude removal cannot authorize deletion of a restored server", async ({ act, mcp, calls, registry }) => {
+scenario("a Claude removal that stopped after removing hooks can be rewired or finished", async ({ act, mcp, calls, registry, settings, proof }) => {
+  const add = async args => {
+    await mcp(args);
+    const doc = read(registry);
+    delete doc.mcpServers.routr.env;
+    doc.mcpServers.routr.preference = "keep";
+    write(registry, doc);
+    return true;
+  };
+  expect(await act("wire", { mcp: add })).toBe(true);
+  const before = read(registry), registered = read(settings);
+  const interrupt = () => act("remove", { mcp: async () => false });
+  expect(await interrupt()).toBe(false);
+  expect(read(proof).stage).toBe("removing");
+  expect(read(settings)).toEqual(original);
   expect(await act("wire")).toBe(true);
-  const before = read(registry);
-  expect(await act("remove", { mcp: async args => { await mcp(args); return false; } })).toBe(false);
-  write(registry, before);
-  expect(await act("remove")).toBe(false);
   expect(read(registry)).toEqual(before);
-  expect(calls).toHaveLength(2);
+  expect(read(settings)).toEqual(registered);
+  expect(calls).toHaveLength(1);
+  expect(await interrupt()).toBe(false);
+  expect(await act("remove")).toBe(true);
+  expect(read(registry).mcpServers).toEqual(neighbor);
+  expect(existsSync(proof)).toBe(false);
 });
 
 scenario("quoted team commands remain protected after an edit", async ({ act, calls, settings, binary }) => {

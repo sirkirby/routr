@@ -7,7 +7,7 @@ import { isDeepStrictEqual } from "node:util";
 
 type Data = Record<string, unknown>;
 type Receipt = { version: 2; binary: string; root: boolean; events: string[]; managed?: string[] };
-type Input = { binary: string; settings: unknown; server?: unknown; receipt?: unknown; enabled: boolean; adding?: boolean };
+type Input = { binary: string; settings: unknown; server?: unknown; receipt?: unknown; enabled: boolean };
 const object = (x: unknown): x is Data => !!x && typeof x === "object" && Object.getPrototypeOf(x) === Object.prototype;
 function refuse(): never { throw new Error("team settings unavailable"); }
 function group(binary: string, event: string) {
@@ -52,7 +52,7 @@ function serverPlan(input: Input) {
     basename(binary) !== (process.platform === "win32" ? "routr.exe" : "routr")) refuse();
   const server = { type: "stdio", command: binary, args: ["team", "claude-mcp"], env: {} };
   const prior = input.receipt === undefined ? undefined : proof(input.receipt, binary);
-  verifyServer(input.server, server, !!prior, !!input.adding);
+  verifyServer(input.server, server, !!prior);
 
   return { server, prior };
 }

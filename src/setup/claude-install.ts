@@ -9,7 +9,7 @@ import { run, standalone } from "../platform/processes.ts";
 import { compareVersions, isVersion } from "../platform/version.ts";
 import { home } from "../platform/state-files.ts";
 import { checkTeamAccess } from "../teams/store.ts";
-import { checkSettingsSize, noAnswer, Problem, requireSafe, settingsFolder, snapshot, stat, teamServer, writeSettings } from "./team-files.ts";
+import { checkSettingsSize, matchesServer, noAnswer, Problem, requireSafe, settingsFolder, snapshot, stat, teamServer, writeSettings } from "./team-files.ts";
 import { referencesTeam, teamSettings } from "./claude-settings.ts";
 
 function files(root: string, allowAbsent: boolean, binary: string, original: unknown, missing: boolean) {
@@ -19,9 +19,11 @@ function files(root: string, allowAbsent: boolean, binary: string, original: unk
   if (!missing) requireSafe(!stat(join(dir, ".claude.json")));
   const settings = join(dir, "settings.json"), doc = snapshot(settings, "~/.claude/settings.json");
   // Claude updates unrelated keys throughout a session. Check only our
-  // complete server entry and possible renamed copies on each read.
+  // launch command and possible renamed copies on each read.
   const servers = missing ? undefined : snapshot(join(root, ".claude.json"), "~/.claude.json").data.mcpServers;
-  return { path: settings, raw: doc.raw, settings: doc.data, server: teamServer(servers, "claude-mcp", binary, original) };
+  const server = teamServer(servers, "claude-mcp", binary, original);
+  const { command, args } = fields(server);
+  return { path: settings, raw: doc.raw, settings: doc.data, server: server === undefined ? undefined : { command, args } };
 }
 
 const claudeVersion = () => run(HARNESSES.claude.executable, ["--version"], { cwd: home(), exitZero: true, maxBytes: 1024, lost: "again" });
@@ -62,12 +64,10 @@ export async function configureClaude(action: Action, { binary = standalone() ? 
     if (saved) {
       requireSafe(saved.plan && Object.keys(saved).length === 2 &&
         typeof saved.stage === "string" && ["adding", "repairing", "server", "writing", "ready", "removing"].includes(saved.stage));
-      if (saved.stage === "removing" && before.server !== undefined)
-        throw new Problem("An earlier Claude server removal was not confirmed.", "Verify the user server and remove only the original routr entry before retrying.");
       if (saved.stage === "server" || saved.stage === "adding" && before.server === undefined)
         requireSafe(!referencesTeam(before.settings, undefined));
     }
-    const next = teamSettings({ binary, ...before, receipt: saved?.plan, enabled: wire, adding: saved?.stage === "adding" || saved?.stage === "repairing" });
+    const next = teamSettings({ binary, ...before, receipt: saved?.plan, enabled: wire });
     const hooks = !isDeepStrictEqual(next.settings, before.settings);
     const server = before.server !== undefined;
     if (wire && server && !hooks && saved?.stage === "ready" && isDeepStrictEqual(saved.plan, next.receipt)) return;
@@ -81,7 +81,7 @@ export async function configureClaude(action: Action, { binary = standalone() ? 
         requireSafe(await mcp(["add", "--scope", "user", "--transport", "stdio", "routr", "--", binary, "team", "claude-mcp"]));
         guard();
         current = read();
-        requireSafe(next.server && isDeepStrictEqual(current.server, next.server));
+        requireSafe(next.server && matchesServer(current.server, next.server));
         save({ stage: saved ? "writing" : "server", plan: next.writing });
         requireSafe(current.raw === before.raw);
       }

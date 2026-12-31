@@ -897,15 +897,14 @@ test("a headless launch that reserves its run folder while uninstall holds its l
     // A folder removed before this reservation could own it is said plainly.
     writeFileSync(UNINSTALL_LOCK(), "999999999");
     expect(() => reserve("w5", { beforeOwn: () => rmSync(runDir("w5"), { recursive: true }) })).toThrow("removed while launch was making it");
-    // An uninstall lock left by one that is gone is not taken over: uninstall says which file to remove.
+    // Once the workers are gone, uninstall can reclaim the dead owner’s marker.
     for (const n of ["w3", "w4", "w6", "w7"]) rmSync(runDir(n), { recursive: true });
     const left = Bun.spawnSync([process.execPath, SCRIPT, "uninstall", "--yes", "--json"], { env: cliEnv(home) });
-    expect(JSON.parse(left.stdout.toString()).error).toContain("remove that file");
-    rmSync(UNINSTALL_LOCK());
+    expect(JSON.parse(left.stdout.toString()).ok).toBe(true);
+    expect(existsSync(UNINSTALL_LOCK())).toBe(false);
     // A linked state folder is unlinked, never walked: what it points at stays.
     if (process.platform !== "win32") {
       const elsewhere = join(home, "elsewhere"); mkdirSync(elsewhere); writeFileSync(join(elsewhere, "important.txt"), "keep");
-      rmSync(join(home, ".local/state/routr"), { recursive: true });
       (await import("node:fs")).symlinkSync(elsewhere, join(home, ".local/state/routr"), "dir");
       const linked = removeState(home, join(home, ".local/state/routr", "uninstalling"));
       expect(linked.failed).toEqual([]);

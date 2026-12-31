@@ -43,10 +43,8 @@ export async function configureCodex(action: Action, { binary = standalone() ? p
     const wire = action === "wire", root = home(), config = join(root, ".codex");
     if (!missing && process.env.CODEX_HOME && realOr(process.env.CODEX_HOME) !== realOr(config))
       throw new Problem("Codex is using an account override.", "Unset CODEX_HOME and retry with the default Codex account.");
-    if (!wire && !missing && emptyConfig(root)) {
-      requireSafe(!hasCodexHook(snapshot(join(config, "hooks.json"), "~/.codex/hooks.json").data.hooks));
-      return;
-    }
+    const emptyUserFile = !wire && !missing && emptyConfig(root);
+    if (emptyUserFile && !hasCodexHook(snapshot(join(config, "hooks.json"), "~/.codex/hooks.json").data.hooks)) return;
     let prior;
     if (saved) {
       const { hooks, stage, binary: original } = saved;
@@ -56,18 +54,23 @@ export async function configureCodex(action: Action, { binary = standalone() ? p
         typeof stage === "string" && ["adding", "writing", "ready", "removing"].includes(stage) &&
         empty.every(name => managed.includes(name)) && isDeepStrictEqual(saved,
           { version: 1, stage, binary: original, hooks, empty, ...(saved.managed !== undefined && { managed }) }));
-      prior = { place: hooks, binary: original, empty, managed, adding: stage === "adding" } as const;
+      prior = { place: hooks, binary: original, empty, managed } as const;
     }
-    if (missing) {
+    // Codex may have removed the last TOML entry just before a kill.
+    // The separately recorded hooks.json edit still needs to finish.
+    if (missing || emptyUserFile) {
       const directory = stat(config);
       if (!directory) return;
       requireSafe(directory.isDirectory() && prior);
       checkTeamAccess(directory, "~/.codex");
-      if (stat(join(config, "config.toml"))?.size) {
+      if (missing && stat(join(config, "config.toml"))?.size) {
         leave(serverStep);
         if (prior.place === "toml") leave(tomlStep);
       }
-      if (prior.place !== "json") return;
+      if (prior.place !== "json") {
+        requireSafe(missing);
+        return;
+      }
       const remove = removeJsonHooks(join(config, "hooks.json"), binary, prior);
       return remove && (async () => { guard(); remove(); });
     }
@@ -78,8 +81,6 @@ export async function configureCodex(action: Action, { binary = standalone() ? p
     const plan = await codexPlan(call, file, binary, wire, prior);
     userFile(root, wire);
     if (!plan.present && !wire) return;
-    if (plan.present && saved?.stage === "removing" && !(plan.place === "json" && !plan.server))
-      throw new Problem("An earlier Codex removal was not confirmed.", "Check the remaining routr entries and remove only verified ones before retrying.");
     const ready = { version: 1, binary, stage: "ready", empty: plan.empty, hooks: plan.place,
       ...(saved?.managed || !isDeepStrictEqual(events, originalEvents) ? { managed: events } : {}) };
     if (!plan.changed && isDeepStrictEqual(saved, ready)) return;

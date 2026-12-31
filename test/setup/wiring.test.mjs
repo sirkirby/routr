@@ -172,7 +172,11 @@ fixture("live installer and uninstall locks leave a pending repair untouched and
   expect((await run()).wiring[0]).toMatchObject({ state: "skipped", why: expect.stringContaining("turned off") });
   expect(json(claude)).toEqual({ disableAllHooks: true });
   writeFileSync(claude, personal);
+  for (const lock of [UNINSTALL_LOCK(root), join(teams, "claude-install.lock")]) write(lock, { pid: 999999999, token: "gone" });
   expect((await run()).wiring[0].state).toBe("wired");
+  expect(json(claude).hooks.SessionStart).toHaveLength(2);
+  expect((await remove(false)).ok).toBe(true);
+  expect(existsSync(UNINSTALL_LOCK(root))).toBe(false);
 });
 
 fixture("uninstall works signed out and lists only the manual steps left by absent commands", async f => {

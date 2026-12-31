@@ -88,7 +88,7 @@ async function hookPlace(call: CodexCall, file: string, separate: string): Promi
   return from.has(realOr(separate)) && !from.has(realOr(file)) ? "json" : "toml";
 }
 
-type Prior = { empty: string[]; managed: string[]; place: HookPlace; binary: string; adding?: boolean };
+type Prior = { empty: string[]; managed: string[]; place: HookPlace; binary: string };
 
 function hookChanges(hooks: Data, where: HookPlace, wire: boolean, prior: Prior | undefined, groups: ReturnType<typeof entries>["groups"]) {
   const names = groups.map(group => group.name), kept = { ...hooks };
@@ -116,8 +116,8 @@ function hookChanges(hooks: Data, where: HookPlace, wire: boolean, prior: Prior 
   return { kept, empty, edits };
 }
 
-// Without the Codex CLI the receipt can still identify the exact groups
-// routr wrote directly. Never attempt a local interpretation of TOML.
+// When the CLI or its TOML entries are gone, the receipt still identifies
+// the exact groups routr wrote directly in JSON.
 export function removeJsonHooks(file: string, binary: string, prior: Prior) {
   requireSafe(prior.place === "json" && prior.binary === binary);
   const read = () => snapshot(file, "~/.codex/hooks.json");
@@ -146,7 +146,7 @@ export async function codexPlan(call: CodexCall, file: string, binary: string, w
     if (other === layer) continue;
     const data = fields(other.config);
     if (teamServer(data.mcp_servers, "codex-mcp", binary, original) !== undefined)
-      throw new Problem("Another Codex settings layer defines a server named routr.", "Check that server before retrying the user registration.");
+      throw new Problem("Another Codex settings layer defines a server named routr.", "Check the conflicting server before retrying.");
     if (hasCodexHook(data.hooks)) hookConflict();
   }
   const config = fields(layer.config);
@@ -159,7 +159,7 @@ export async function codexPlan(call: CodexCall, file: string, binary: string, w
   if (hasCodexHook(where === "json" ? config.hooks : json.data.hooks)) hookConflict();
   const registered = teamServer(config.mcp_servers, "codex-mcp", binary, original);
   const present = registered !== undefined || hasCodexHook(hooks);
-  verifyServer(registered, server, !!prior, !!prior?.adding);
+  verifyServer(registered, server, !!prior);
   if (present && (!prior || original !== binary)) hookConflict();
   const { kept, empty, edits } = hookChanges(hooks, where, wire, prior, groups);
   if (wire !== (registered !== undefined))

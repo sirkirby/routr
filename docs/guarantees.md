@@ -492,8 +492,8 @@ checks run again just before anything is removed, under a lock a headless launch
 folder, so a launch that starts meanwhile either backs out or is seen. routr's state folder, which holds that lock,
 is emptied last, the lock released only once the rest of it is gone; a worker launched after that keeps the folder,
 and so does the empty reservation of a launch that backed out after the sweep: uninstall says so instead of removing
-it. A lock an earlier uninstall left when it was stopped is never taken
-over: uninstall names the file to remove (launches treat it as free).
+it. Launch and registration ignore an uninstall lock whose owner has exited. A later uninstall
+checks ownership again under the lock guard before taking over.
 
 ## routr's folders somewhere other than your home folder
 
@@ -1072,7 +1072,7 @@ Routr checks each harness for renamed team servers before removing its registrat
 If the same team command appears under a different name, verify the entry and restore its original
 name or remove it yourself before retrying.
 
-Avoid editing Claude settings during wiring or removal. Routr checks the complete `routr` server entry
+Avoid editing Claude settings during wiring or removal. Routr checks the `routr` server command and arguments
 and looks for renamed copies, so unrelated changes to `~/.claude.json` can proceed. Routr checks
 `settings.json` again before replacing it. Another writer could still race the final check or the CLI.
 Claude settings and the registry must be ordinary unlinked JSON files if present. On Unix, you must own
@@ -1080,10 +1080,10 @@ the harness settings files, their harness folders and the parents of the team st
 Group writes are allowed. World writes are refused. Use a group you trust with those files and folders.
 The team folder and its state must remain private to you. Routr does not change permissions to gain access.
 Routr preserves other JSON entries when changing its hooks. A harness can reformat files it writes.
-If an add was interrupted, a receipt recording the add and an exact match in every field are enough
-to finish it or remove the entry. A server with extra preferences only qualifies after confirmation.
-A lost receipt or an unconfirmed removal cannot authorize deletion of a server found later. Check the
-account and restore the original entries or manually remove only verified routr entries. Retry
+If an add or removal was interrupted, the same receipt, server name, command and arguments let
+wiring complete the registration or uninstall finish removing it. Other fields belong to the harness.
+A lost receipt or changed command cannot authorize deletion. Check the account and restore the
+original entries or manually remove only verified routr entries. Retry
 `routr skill install` or `routr uninstall` as appropriate.
 
 Removal requires no sign-in. If a harness command is missing from PATH, routr can still remove

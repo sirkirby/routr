@@ -37,19 +37,19 @@ export function hookConflict(): never {
 export function requireSafe(ok: unknown): asserts ok { if (!ok) throw new Error(); }
 
 // The harness can store per-tool approvals and other preferences alongside the launch command.
-function matchesServer(entry: unknown, expected: { command: string; args: string[] }) {
+export function matchesServer(entry: unknown, expected: { command: string; args: string[] }) {
   const { command, args } = fields(entry);
   return command === expected.command && Array.isArray(args) && args.length === expected.args.length &&
     expected.args.every((arg, i) => args[i] === arg);
 }
 
-// An interrupted add has no confirmed registration yet. Require every
-// field. Once confirmed, preferences saved on the server belong to the user.
-export function verifyServer(entry: unknown, expected: { command: string; args: string[] }, recorded: boolean, adding: boolean) {
+// The harness owns every field except the launch command and arguments.
+// A receipt and that same launch identify the named server at every stage.
+export function verifyServer(entry: unknown, expected: { command: string; args: string[] }, recorded: boolean) {
   if (entry === undefined) return;
   if (!recorded) throw new Problem("A server named routr has no matching receipt.",
     "Check the user MCP server named routr. Rename your own server or remove only a verified leftover and retry.");
-  if (adding ? !isDeepStrictEqual(entry, expected) : !matchesServer(entry, expected))
+  if (!matchesServer(entry, expected))
     throw new Problem("The recorded routr MCP server was changed.", "Restore the original routr server or remove only the verified entry and retry.");
 }
 
