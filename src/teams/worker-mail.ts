@@ -77,6 +77,8 @@ const edit = <T>(project: Mailbox, id: Run, fn: (s: State, now: number, mine: Mi
 
 function parse(args: string[], cmd: string, values: string[]) {
   const o: Record<string, string> = {};
+  // A flag may carry its value after "=", as a lead's does.
+  args = args.flatMap((a) => { const at = a.indexOf("="); return at > 2 && a.startsWith("--") && values.includes(a.slice(2, at)) ? [a.slice(0, at), a.slice(at + 1)] : [a]; });
   for (let i = 0; i < args.length; i++) {
     const key = args[i].replace(/^--/, "");
     if (!args[i].startsWith("--") || !values.includes(key)) throw new Error(`Unknown ${cmd} option: ${optionSaid(args[i])}`);
@@ -156,9 +158,12 @@ function mailOptions(cmd: "inbox" | "message", args: string[]): Record<string, s
     if (args.length === 2 && (verb === "read" || verb === "ack") && !id.startsWith("--")) return { [verb]: id };
     throw new Error("workers use routr inbox, routr inbox read <id> or routr inbox ack <id>");
   }
-  if (verb === "status" || verb === "cancel" || args.some(a => ["--project", "--team", "--request"].includes(a)))
-    throw new Error("workers use routr message --reply <id> or routr message --to <worker>, each with --task-file <file>");
-  const o = parse(args, cmd, ["reply", "to", "task-file"]);
+  // Every refusal of a worker's arguments ends with what a worker can type: the command is also a lead's, whose
+  // forms a worker may have read in help.
+  const forms = "workers use routr message --reply <id> or routr message --to <worker>, each with --task-file <file>";
+  if (args.some(a => a === "status" || a === "cancel" || /^--(project|team|request)(=|$)/.test(a))) throw new Error(forms);
+  let o: Record<string, string>;
+  try { o = parse(args, cmd, ["reply", "to", "task-file"]); } catch (e) { throw new Error(`${e instanceof Error ? e.message : "invalid arguments"}: ${forms}`); }
   if ((o.reply != null) === (o.to != null) || !o["task-file"])
     throw new Error("give --task-file <file> and exactly one of --reply <id> or --to <worker>");
   return o;
@@ -170,7 +175,8 @@ export async function mailCommand(cmd: "inbox" | "message", args: string[], { en
   try {
     const o = mailOptions(cmd, args);
     const text = o["task-file"] == null ? null : body(o["task-file"], "--task-file");
-    if (o.to != null && !WORKER_NAME.test(o.to)) throw new Error("--to takes a worker's name");
+    // A worker writes to a teammate by name, never by address (an address is 32 hex digits), and to its lead with ask.
+    if (o.to != null && (!WORKER_NAME.test(o.to) || /^[0-9a-f]{32}$/.test(o.to))) throw new Error("--to takes a worker's name, from peers in routr inbox");
     const id = identity(env), project = await enter(id, { clock, pause, env });
     // A worker knows its lead as its lead and another worker by its name: never an address. The role is its own
     // field, since a worker may be named anything, lead included.
@@ -202,7 +208,7 @@ export async function mailCommand(cmd: "inbox" | "message", args: string[], { en
     if (o.to != null && text != null) {
       const send = await edit(project, id, (s, now, { me, lead }) => {
         const peer = s.members.find((m) => m.status === "open" && m !== me && m.worker?.owner === lead.id && m.worker.name === o.to);
-        if (!peer || !pair(s.pairs, me.id, peer.id)?.active) throw new Refusal(`your lead has not allowed notes between you and ${o.to}`);
+        if (!peer || !pair(s.pairs, me.id, peer.id)?.active) throw new Refusal(`your lead has not allowed notes between you and ${o.to}. The names you may write to are in peers of routr inbox; routr ask reaches your lead`);
         // By the teammate's name: the same text again is the same note, and never reaches a worker launched since
         // under that name (a retry cannot widen who a note went to).
         return sendMail(project, s, me, now, { key: key(now, id.run, "note", o.to, text), to: peer.id, text, request: false }, eligible(project));

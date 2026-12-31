@@ -3,6 +3,7 @@ import { projectStore } from "../../src/teams/store.ts";
 import { describe, end, enrol, findOrMake, sameSession, roster } from "../../src/teams/participants.ts";
 import { available, retireGone } from "../../src/teams/run.ts";
 import { leadCommand } from "../../src/teams/lead-command.ts";
+import { COMMANDS } from "../../src/cli/command-table.ts";
 import { askCommand } from "../../src/teams/worker-mail.ts";
 import { test as run } from "bun:test";
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
@@ -81,6 +82,12 @@ export function fixture() {
   // What cleanup leaves of it: nothing.
   const cleanup = (s) => rmSync(recordStore().runDir(s.name), { recursive: true, force: true });
   // The worker's own shell: its routr commands, with what launch put in its environment.
+  // Every answer a worker's command gives in these flows holds only the fields its contract lists.
+  const listed = (command) => (r) => {
+    const stray = Object.keys(r).filter((k) => !["ok", "headline", "unavailable", "warnings", "next", "error", ...COMMANDS[command].contract.fields].includes(k));
+    if (stray.length) throw new Error(`a worker's ${command} returned ${stray.join(", ")}, which its contract does not list`);
+    return r;
+  };
   function shell(s, over = {}) {
     const env = { ROUTR_HOME: home, ROUTR_WORKER: "1", ROUTR_WORKER_NAME: s.name, ROUTR_WORKER_RUN: s.run, ...over };
     let n = 0;
@@ -90,8 +97,8 @@ export function fixture() {
       env, text,
       ask: (body, timeout = "0s") => askCommand(["--question-file", text(body), "--timeout", timeout], setup),
       again: (question, timeout = "0s") => askCommand(["--question", question, "--timeout", timeout], setup),
-      inbox: (...args) => leadCommand("inbox", args, setup),
-      message: (...args) => leadCommand("message", args, setup),
+      inbox: (...args) => leadCommand("inbox", args, setup).then(listed("inbox")),
+      message: (...args) => leadCommand("message", args, setup).then(listed("message")),
     };
   }
   return { home, cwd, peer, file, api, open, start, prepare, cleanup, shell, clock, advance(ms) { time += ms; } };

@@ -199,7 +199,7 @@ export const COMMANDS = {
   inbox: {
     name: "inbox",
     contract: { fields: ["state", "peers", "message", "messages", "message_id", "sender", "correspondence", "to", "request", "reply_to", "created", "expires", "read", "acknowledged", "answered", "withdrawn", "expired"] },
-    description: "list unread mail for a lead. For a worker, list waiting mail and the workers you may write to. Only read prints the text",
+    description: "list unread mail for this lead. The unread count on command answers points here. For a worker, list waiting mail and the workers you may write to. Only read prints the text",
     args: [{ name: "read|ack <id>", description: "read a message or acknowledge a note", required: false }],
     flags: [
       { name: "--open", description: "lead only: list open questions, including ones already read", required: false },
@@ -211,7 +211,7 @@ export const COMMANDS = {
   message: {
     name: "message",
     contract: { fields: ["message_id", "recipients", "reply_to", "state", "message", "wake", "wake_error"] },
-    description: "as a worker, reply to your lead or send a note your lead can read to an allowed teammate. As a lead, each send is new. Each recipient lead has wake (listener, notice, turn_end or next). Leads check delivery with routr message status <id>",
+    description: "send team mail as this lead. Each send is new. Each recipient lead has wake (listener, notice, turn_end or next). Check delivery with routr message status <id>. As a worker, answer your lead or send a note your lead can read to an allowed teammate",
     args: [{ name: "status|cancel <id>", description: "lead only: check delivery and answer ids or withdraw unanswered deliveries", required: false }],
     flags: [
       { name: "--task-file", arg: "<file>", description: "message or answer text, at most 4096 bytes", required: "required to send or reply" },

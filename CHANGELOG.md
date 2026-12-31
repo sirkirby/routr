@@ -5,7 +5,6 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
-- Workers now use `routr inbox` and `routr message` like leads. These replace `routr mail`. (#391)
 - routr's local MCP speaks the 2026-07-28 revision of the protocol, which Claude Code and Codex ask for first, and still answers a client on the revision before it. The team tools are unchanged. (#389)
 - Team tools in Claude Code follow a session you resume, with `/resume` or from the resume picker, without reconnecting routr, and are refused where routr cannot show a call is the current session's. `routr doctor --fix` adds the hook this needs. (#388)
 - `routr doctor` is short: what is ready, then the steps to take, with a problem said once where a step names it. `routr doctor --verbose` lists every check as before. `routr doctor --fix` now says `Fixed` with one line for each thing that changed, `Could not fix` for what it could not put right, or that nothing needed fixing, then what still needs you. If a script or guide of yours reads a line of doctor's text, add `--verbose`, or read `--json`, which keeps its fields: in `next_steps` a step two decision models share is now given once and names them, and `doctor --fix --json` gives doctor's steps after the repair. (#386)
@@ -35,7 +34,7 @@ A short history of what changed in each routr release, one line per change. Each
 - See the registration result for each lead harness in `routr setup`. (#368)
 - Add routr's Codex team hooks to your `hooks.json` when your Codex hooks are only there, instead of always to `config.toml`, which made Codex warn about hooks in two files. (#369)
 - Local teams: the Claude Code and Codex sessions you start in one Git project on one machine, across its linked worktrees, find each other and exchange notes, questions and answers through routr's team tools, in any terminal on macOS, Linux and Windows. Separate clones stay apart. (#322, #326, #327, #328, #344, #345, #347)
-- A worker a Claude Code or Codex lead launches joins that lead's team, in a pane, a tab or headless and on any harness: it asks its lead with `routr ask` and reads its mail with `routr mail`, and the lead's `routr wait` returns when it asks. `routr launch --isolated` starts a worker outside the team, for a review. (#330, #357, #358)
+- A worker a Claude Code or Codex lead launches joins that lead's team, in a pane, a tab or headless and on any harness: it asks its lead with `routr ask` and reads and answers its mail with `routr inbox` and `routr message`, the commands a lead uses, and the lead's `routr wait` returns when it asks. `routr launch --isolated` starts a worker outside the team, for a review. (#330, #357, #358, #391)
 - Let two workers exchange short notes once their lead allows that pair. The lead can read the notes. (#331)
 - Tell a lead at its next prompt that team mail is waiting or the leads listed changed, and tell leads in the skill to read each waiting message and how to wait for an answer. (#347, #351, #352)
 - Keep a Claude Code lead's address and its workers across `/clear`, and tell a resumed session how to check existing work and join afresh. (#338, #343)

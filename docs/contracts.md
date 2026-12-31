@@ -2540,7 +2540,7 @@ launch to finish adding it. Text files hold nonblank text of at most 4096 UTF-8 
 
 **`routr inbox`** lists and reads what reached the worker. Only leads can use `--open` or `--peer`.
 
-- With no option: `state: "listed"`, `messages` (each `{ message_id, from, request, reply_to, created,
+- With no argument: `state: "listed"`, `messages` (each `{ message_id, from, request, reply_to, created,
   read }`, without text; `from` is `lead` or `worker`, and a worker's message also has `name`, the teammate's
   name, or null once routr has dropped that teammate's record) and `peers` (the names of the workers the lead lets this one write to
   whose records still stand).
@@ -2555,7 +2555,9 @@ Only leads can use `--project`, `--team`, `--request`, `status` or `cancel`.
   `{ message_id }`. Only the asker receives it. The answer also has `wake` and, on error, `wake_error`
   for the worker's lead as in `ask`. A peer note has no lead recipient and neither field.
 - `--to <worker> --task-file <path>`: a note to one teammate the lead has allowed. `state: "sent"`,
-  `message` `{ message_id }`. Refused when the lead has not allowed that pair.
+  `message` `{ message_id }`. Refused when the lead has not allowed that pair. The same text to the same
+  teammate on the same UTC day is the same note: a repeated command returns the first one's `message_id` and
+  sends nothing again.
 
 Peer notes use the same size limit and retention as other messages. A worker can have up to
 32 outstanding peer notes across all its peers, leaving room for the lead. A lead can enable a pair
