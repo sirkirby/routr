@@ -1562,12 +1562,12 @@ routr's own server offers no events.
   subscribing, Claude Code showed the person a question naming the event and its description, to allow or
   refuse. Once allowed, it sent `events/stream` with a null cursor, and the server answered with
   `notifications/events/active`.
-- **An event while the session was idle.** The server sent `notifications/events/event` 60 seconds after the
-  stream opened, at least 40 seconds after the session's last turn had ended on screen. The session then took
+- **An event while the session was idle.** The server sent `notifications/events/event` about 60 seconds after
+  the stream opened, at least 40 seconds after the session's last turn had ended on screen. The session then took
   a turn by itself: its prompt hook ran with a notice that one event waited, and it read the event with a tool
   of its own and answered. The server sent two more events two seconds apart, and the session read both.
-- **A notice that events may have been missed** was given to the session twice, once before any event was
-  sent and once after the third. Every heartbeat the server sent carried a null cursor, also after events
+- **Notices that events may have been missed.** The session reported two, one before it read the first event
+  and one after it read the third. Every heartbeat the server sent carried a null cursor, also after events
   that carried one; whether that is why was not looked into.
 - **`/clear`.** After `/clear` the server got `notifications/cancelled` naming the stream's request. The
   throwaway server sends events only to streams it still holds, so one triggered afterwards was not sent, and
