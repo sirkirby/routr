@@ -43,8 +43,6 @@ import { terminalId } from "../platform/herdr-ids.ts";
 import { fields } from "../platform/fields.ts";
 import { resultOf } from "../platform/process-boundary.ts";
 
-export { worktreesFromGit };
-
 type Pane = { pane_id: string; terminal_id?: string; workspace_id?: string; agent_status: string };
 type Space = { workspace_id: string; worktree?: { checkout_path: string; repo_root?: string; is_linked_worktree: boolean } };
 type Tree = { path: string; branch: string | null; is_linked_worktree?: boolean; is_prunable?: boolean; is_detached?: boolean; open_workspace_id?: string | null };

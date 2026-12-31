@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { unmakeWorktree } from "../../src/platform/worktree.ts";
-import { worktreesFromGit } from "../../src/workers/cleanup.ts";
+import { worktreesFromGit } from "../../src/platform/worktree-status.ts";
 import { callGit } from "../../src/platform/process-boundary.ts";
 import { read as ledgerRows, runOfLaunch } from "../../src/ledger/ledger.ts";
 import { launch } from "../../src/launch/launch.ts";
