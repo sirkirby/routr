@@ -137,7 +137,7 @@ test("a lead's listeners and its inbox all see the same unread mail across workt
   } finally { for (const child of children) if (child.exitCode === null) child.kill(); }
 });
 
-const notice = "You have team mail. Run routr inbox.";
+const notice = "You have routr mail. Run routr inbox.";
 for (const harness of ["claude", "codex"]) test(harness + " listener stays listed past an ordinary wait and covers mail only where it starts a turn", async () => {
   const { cwd, clock, advance, file, shell } = fixture(), before = process.cwd();
   const session = crypto.randomUUID();
@@ -197,7 +197,7 @@ test("without a watcher, a working lead still hears new mail once through its tu
   const task = shell({ name: "sender" }).text("private mail");
   const send = async () => (await leadCommand("message", ["--to", to, "--task-file", task], other)).recipients[0].wake;
   const end = extra => stop("codex", cwd, env, clock, session, extra);
-  const block = '{"decision":"block","reason":"You have team mail — run routr inbox and use routr inbox read <id> for each message."}\n';
+  const block = '{"decision":"block","reason":"You have routr mail — run routr inbox and use routr inbox read <id> for each message."}\n';
   expect(await stop("codex", cwd, env, clock, crypto.randomUUID())).toBe("");
   const worker = spec("writer", "a");
   start({ harness: "codex", session }, worker);

@@ -15,7 +15,7 @@ import { announce, newMail, releaseNotice, savedReply, sent, submit, wakeable } 
 import { identifier, listed, listenerHeartbeat, listening, newId, reachable, watching, sessionKey, sessionMember, validPlace, type Member, type Origin, type Place } from "./participants.ts";
 import { mailboxHere, retryBusy, watcherMailbox, type Mailbox, type State } from "./store.ts";
 
-const notice = "You have team mail. Run routr inbox.";
+const notice = "You have routr mail. Run routr inbox.";
 const budget = 1000, slice = 10_000;
 export type Clients = { hc?: typeof client; herdr?: typeof runHerdr; startWatcher?: typeof startWatcher };
 export type Wake = { wake: "listener" | "notice" | "turn_end" | "next"; wake_error?: true };
@@ -36,7 +36,7 @@ export function turnEnd(cwd: string, origin: Origin, active: unknown, clock = Da
 }
 
 // Both harnesses take the same JSON on stdout. Never include the incoming event or any mail.
-export const continuation = { decision: "block", reason: "You have team mail — run routr inbox and use routr inbox read <id> for each message." };
+export const continuation = { decision: "block", reason: "You have routr mail — run routr inbox and use routr inbox read <id> for each message." };
 
 // `notified` is the time until which no further notice is typed. hc holds a draft for up to 60 s after the last
 // key: 90 s allows for that and for the harness to show working, even if the receipt was lost. A send still

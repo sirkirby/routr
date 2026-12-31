@@ -397,7 +397,7 @@ else if (a.join(' ') === 'usage --json') {
     }
     if (hook) {
       expect(result.exitCode).toBe(0);
-      expect(JSON.parse(result.stdout)).toEqual({ decision: "block", reason: "You have team mail — run routr inbox and use routr inbox read <id> for each message." });
+      expect(JSON.parse(result.stdout)).toEqual({ decision: "block", reason: "You have routr mail — run routr inbox and use routr inbox read <id> for each message." });
     }
     if (!["team", "inbox", "message"].includes(args[0])) expect(snapshot()).toEqual(prior);
     const stdout = result.stdout.toString(), stderr = result.stderr.toString();

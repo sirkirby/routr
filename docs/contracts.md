@@ -2309,7 +2309,7 @@ A session end or Claude Code clear drops the evidence.
 With a boolean `stop_hook_active` and unread mail still to announce, stdout is one JSON line:
 
 ```json
-{"decision":"block","reason":"You have team mail — run routr inbox and use routr inbox read <id> for each message."}
+{"decision":"block","reason":"You have routr mail — run routr inbox and use routr inbox read <id> for each message."}
 ```
 
 Routr claims all such messages before asking the harness to continue. Each can continue a turn only

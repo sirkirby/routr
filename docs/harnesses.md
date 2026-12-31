@@ -1591,12 +1591,12 @@ for a worker. The task could only be finished with a word the lead knew.
   first turn. A fifth worker, launched with `--isolated`, had `team` null, was told it had no team lead and
   reported the word missing.
 - **Lead to worker.** The lead asked the Grok Build worker a question with `message` and sent it a line with
-  `routr send`. The worker read the question and answered it, and the lead read the answer.
+  `routr send`. The worker read the question with `routr mail` and answered it, and the lead read the answer.
 - **Pane and tab.** A lead in a private herdr 0.9.5 session launched a Claude Code worker in a split pane,
   and a lead in a herdr-core 0.1.23 terminal launched a Codex worker in a tab. Both joined, asked and were
   answered the same way.
 - **Leaving.** After `routr cleanup` of one worker and `/exit` of the lead, every worker's membership was
-  ended, and a worker's inbox check and `routr ask` said it had no team lead.
+  ended, and a worker's `routr mail` and `routr ask` said it had no team lead.
 - **Linux.** On Ubuntu 24.04 arm64 with Claude Code 2.1.346 in tmux, the same build's lead launched two
   headless Claude Code workers in two folders of one project. Both joined, asked and were answered, and the
   lead's wait named each question once.
@@ -1665,7 +1665,7 @@ had a `team` address. Each worker asked its lead with `routr ask`, the lead's `r
 `<name> asks you a question`, the lead read and answered with `read` and `reply`, and each worker
 finished with the answer inside its first turn. The roster listed both workers. `peers` for the pair,
 `wait` and `peer_history` each returned a result. On `/quit` the lead and both workers were ended within
-six seconds, and a worker's inbox check then said it had no team lead. One run.
+six seconds, and a worker's `routr mail` then said it had no team lead. One run.
 
 A second Codex lead ran with its default sandbox. In its shell routr's state folder was read-only and
 `/proc` listed five processes: the sandbox has its own process list. No variable there named the sandbox

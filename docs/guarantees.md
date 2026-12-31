@@ -1230,7 +1230,7 @@ this session has run the hook. Routr cannot confirm the reminder.
 Mail is saved before routr tries to wake a lead. A failed route never undoes delivery. On a harness where
 background completion starts a turn, a live listener or a wait covering the message suffices. A worker wait
 covers only questions from watched runs. Otherwise routr may submit exactly one line to the lead's idle
-terminal, `You have team mail. Run routr inbox.` It contains no message, brief, description or other outside
+terminal, `You have routr mail. Run routr inbox.` It contains no message, brief, description or other outside
 text. Routr never prompts a worker for mail. It never waits for a recipient to take a turn. It types no line
 for a Kiro lead: herdr has read one of Kiro's questions as idle and ready, and Kiro reports nothing to the app
 at it, so a line submitted there could answer one. A Kiro lead is woken by its listener while one runs.
