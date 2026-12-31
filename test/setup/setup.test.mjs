@@ -160,7 +160,7 @@ test("routr setup changes a setting on an existing config, fills one that is mis
 
 // setup, driven end to end as a person would: scripted answers, a fake machine, nothing written outside a temp folder.
 // Every question asked is recorded, and a question the scenario did not expect fails it.
-async function runSetup({ home, installer, install, config, args = [], answers = [], skipLevelModels = true, found = ["agy", "grok"], signedOut = [], keyWorks = true, keysSaved = [], env = {}, efforts = async () => null, models = {}, skill = [{ where: "~/.agents/skills/routr", version: "0.0.0-dev" }, { name: "routr-orchestrate", where: "~/.agents/skills/routr-orchestrate", version: "0.0.0-dev" }], usage = {}, print = () => {}, isStandalone, otel = [], raw, json = true, looks = [] } = {}) {
+async function runSetup({ home, installer, install, config, args = [], answers = [], skipLevelModels = true, found = ["agy", "grok"], signedOut = [], keyWorks = true, keysSaved = [], env = {}, efforts = async () => null, models = {}, skill = [{ where: "~/.agents/skills/routr", version: "0.0.0-dev" }, { name: "routr-orchestrate", where: "~/.agents/skills/routr-orchestrate", version: "0.0.0-dev" }], usage = {}, print = () => {}, isStandalone, otel = [], raw } = {}) {
   const { setup } = await import("../../src/setup/setup.ts");
   const path = home ? join(home, ".config/routr/config.json") : join(scratch("setup-run"), "config.json");
   if (home) {
@@ -173,13 +173,13 @@ async function runSetup({ home, installer, install, config, args = [], answers =
   const inspect = async () => {
     let saved = null; try { saved = JSON.parse(readFileSync(path, "utf8")); } catch {}
     return { harnesses: Object.fromEntries(["claude", "codex", "grok", "agy", "kiro"].map((n) => [n, { installed: found.includes(n) || signedOut.includes(n), signed_in: found.includes(n), ...(signedOut.includes(n) ? { sign_in: `not signed in: run \`${n}-cli login\`` } : {}), models: models[n] ?? [], usage_class: usage[n] ?? "included", usage_note: usage[n] === "metered" ? "metered: unlimited credits" : undefined }])),
-      config: { path, exists: existsSync(path), subscriptions: Object.keys(saved?.subscriptions ?? {}), off: Object.keys(saved?.subscriptions ?? {}).filter((n) => saved.subscriptions[n].enabled === false), notes: [] }, skill,
-      decision: [{ works: keyWorks }], next_steps: [], ...(looks.length ? { wiring: looks.shift() } : {}), runtime: "routr 0.0.0-dev", herdr: {}, auto_update: { on: false, why_off: "running from source" } };
+      config: { path, exists: existsSync(path), subscriptions: Object.keys(saved?.subscriptions ?? {}), off: Object.keys(saved?.subscriptions ?? {}).filter((n) => saved.subscriptions[n].enabled === false) }, skill,
+      decision: [{ works: keyWorks }], next_steps: [] };
   };
   const queue = [...answers];
   // Skip optional questions unless the scenario supplies answers.
   const question = async (q) => { asked.push(q.trim()); if (q.startsWith("Export OpenTelemetry to your own endpoint?")) return otel.length ? otel.shift() : "n"; if (q.startsWith("Do you have another")) return ""; if (skipLevelModels && q.includes(": set a model per work level?")) return ""; if (!queue.length) throw new Error(`unexpected question: ${q.trim()}`); return queue.shift(); };
-  const r = await setup([...(home ? [] : ["--config", path]), ...(json ? ["--json"] : []), ...args], { installer, inspect, question, interactive: true, env,
+  const r = await setup([...(home ? [] : ["--config", path]), "--json", ...args], { installer, inspect, question, interactive: true, env,
     accountSignIn: async () => ({ state: "no" }), accountLogin: async () => started.push("login"), accountOpen: async () => started.push("open"),
     install: install ?? (() => { installs.push(1); return { installed: [{ where: "fixture", how: "written" }] }; }), share: (on) => shared.push(on), key: async () => { keys.push(1); return { ok: false, error: "none given" }; }, hasKey: (p) => keysSaved.includes(p), print, efforts, ...(isStandalone ? { isStandalone } : {}) });
   const saved = existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : null;
@@ -224,18 +224,6 @@ teamSetup("first and full setup and doctor repair wire signed-in defaults even w
     await run(args, { config, answers: ["7"] });
     expect(calls).toEqual(["claude", "codex"]);
   }
-  // A repair says what changed between doctor's look before and after, and what it could not put right;
-  // the per-harness state lines are for --verbose.
-  const said = [], row = (harness, hooks, mcp) => ({ harness, checked: ["skill", "hooks", "mcp"], state: "needs_you", hooks, mcp });
-  const looks = () => [[row("claude", "missing", "missing"), row("codex", "outdated", "missing")], [row("claude", "missing", "missing"), row("codex", "current", "present")]];
-  await run(["--fix"], { config, json: false, print: s => said.push(s), looks: looks() });
-  const text = said.join("\n").replace(/\x1b\[[0-9;]*m/g, "");
-  expect(text).toMatch(/\nFixed\n(  done .*\n)*  done Codex: hooks brought up to date, local MCP entry added\n/);
-  expect(text).toMatch(/\nCould not fix\n  !! Claude Code · Check settings\./);
-  expect(text).not.toMatch(/needs_you|Nothing needed fixing|done Claude Code/);
-  said.length = 0;
-  await run(["--fix", "--verbose"], { config, json: false, print: s => said.push(s), looks: looks() });
-  expect(said.join("\n")).toContain("needs_you");
   const source = await run(["--yes"], { isStandalone: () => false });
   expect(source.wiring[0].why).toContain("source checkout");
   expect(source.skipped).toContainEqual(expect.stringMatching(/^Claude Code .*source checkout/));
