@@ -108,7 +108,7 @@ scenario("hooks join the person's own in hooks.json, so Codex reads one hook fil
   expect(f.updates[0].edits.map(e => e.keyPath)).toEqual(["mcp_servers.routr"]);
   expect(f.config.hooks).toEqual(f.original.hooks);
   expect(read().hooks.SessionStart).toEqual([...theirs.hooks.SessionStart, { hooks: [{ type: "command", command: codexHookCommand(f.binary, process.platform === "win32"), timeout: 5 }] }]);
-  expect(Object.keys(read().hooks)).toEqual(["SessionStart", "UserPromptSubmit", "PreToolUse", "SessionEnd"]);
+  expect(Object.keys(read().hooks)).toEqual(["SessionStart", "UserPromptSubmit", "PreToolUse", "SessionEnd", "Stop"]);
   if (process.platform !== "win32") expect(statSync(separate).mode & 0o777).toBe(0o640);
   // A hook the person adds to config.toml later moves nothing: the receipt says where routr's are.
   f.config.hooks.Stop = [theirs.hooks.SessionStart[0]];

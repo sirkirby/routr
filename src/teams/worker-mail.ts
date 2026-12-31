@@ -11,7 +11,7 @@ import { envOn } from "../platform/worker-env.ts";
 import { recordStore, shellRun, WORKER_NAME } from "../workers/worker-record.ts";
 import { body, retryKey as key } from "./mail-input.ts";
 import { pair } from "./peers.ts";
-import { answerTo, inbox, receive, savedReply } from "./mail.ts";
+import { answerTo, inbox, receive, savedReply, wakeable } from "./mail.ts";
 import { digest, identifier, reachable, workerOf, type Member, type Run } from "./participants.ts";
 import { sendMail, wake, type Clients, type Wake } from "./wake.ts";
 import { available, recorded } from "./run.ts";
@@ -122,7 +122,7 @@ export async function askCommand(args: string[], { env = process.env, clock = Da
         const reply = answerTo(s, me, question);
         away = !reachable(lead);
         if (!reply) {
-          if (retry && inbox(s, lead, "unread", new Set([question])).length) return { lead, now };
+          if (retry && wakeable(s, lead, question)) return { lead, now };
           return;
         }
         const letter = receive(s, me, reply.id, "read");

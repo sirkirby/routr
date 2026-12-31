@@ -7,7 +7,8 @@ import { fields } from "../platform/fields.ts";
 import { childSession, directSession, teamGuidance, sessionId } from "./session-event.ts";
 import { envOn } from "../platform/worker-env.ts";
 import type { Endpoints } from "./leads.ts";
-import { rememberHookReview } from "./codex-trust.ts";
+import { continuation, turnEnd } from "./wake.ts";
+import { hookRan } from "./codex-trust.ts";
 import { noticed, promptNotice } from "./mail.ts";
 import { bind, endRoute, findOrMake, newId, projectLeads, sameSession } from "./participants.ts";
 import { chosen } from "./participation.ts";
@@ -19,6 +20,11 @@ const token = (value: unknown): value is string => typeof value === "string" && 
 const harness = "codex", server = "routr";
 const prefix = "mcp__" + server + "__";
 const context = (hookEventName: string, additionalContext: string) => ({ hookSpecificOutput: { hookEventName, additionalContext } });
+
+function directThread(cwd: string, event: Record<string, unknown>) {
+  const session = directSession(cwd, event)?.toLowerCase();
+  if (session && (!("thread_id" in event) || sessionId(event.thread_id) && event.thread_id.toLowerCase() === session)) return session;
+}
 
 // Match the trusted PreToolUse event to one MCP call without inserting a
 // permission into model arguments or the session history. Metadata alone
@@ -47,15 +53,15 @@ export function codexSession(cwd: string, { env = process.env, clock = Date.now 
     },
     async hook(input: unknown, deliver?: (result: object) => Promise<void>) {
       try {
-        const event = fields(input), name = event.hook_event_name, session = directSession(project.path, event)?.toLowerCase();
-        if (!session || "thread_id" in event && (!sessionId(event.thread_id) || event.thread_id.toLowerCase() !== session)) return;
+        const event = fields(input), name = event.hook_event_name, session = directThread(project.path, event);
+        if (!session) return;
         if (name === "PreToolUse" && (typeof event.tool_name !== "string" || !event.tool_name.startsWith(prefix))) return;
         const result = await retryBusy(() => project.edit((s, now, archived) => {
           const bound = binding(s, session);
           if (!bound) return;
           const { route, who } = bound;
           if (name === "UserPromptSubmit" || name === "PreToolUse" || name === "SessionEnd" ||
-            name === "SessionStart" && (event.source === "startup" || event.source === "resume")) rememberHookReview("allowed");
+            name === "SessionStart" && (event.source === "startup" || event.source === "resume")) hookRan(name);
           if (name === "SessionEnd") return endRoute(s.members, who, route, archived);
           if (name === "SessionStart") {
             if (event.source !== "startup" && event.source !== "resume") return;
@@ -113,7 +119,15 @@ export function codexSession(cwd: string, { env = process.env, clock = Date.now 
 }
 
 export const endpoints: Endpoints = {
-  hook: async (cwd, event, deliver, options) => codexSession(cwd, options)?.hook(event, deliver),
+  async hook(cwd, event, deliver, options) {
+    const input = fields(event);
+    if (input.hook_event_name !== "Stop") return codexSession(cwd, options)?.hook(event, deliver);
+    const session = directThread(cwd, input);
+    if (!session || envOn(options?.env ?? process.env, "ROUTR_WORKER") === "1") return;
+    const resume = turnEnd(cwd, { harness, session }, input.stop_hook_active, options?.clock);
+    if (resume !== undefined) hookRan("Stop");
+    if (resume) await deliver(continuation);
+  },
   // Nothing is held for a session here: each call brings its own proof.
   async server(cwd, options) {
     const session = codexSession(cwd, options);

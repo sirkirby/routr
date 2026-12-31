@@ -50,7 +50,7 @@ export function validPlace(value: unknown): value is Place {
 // A lead holding its own tool server can keep its address through a /clear.
 // Until the names are settled, cleared names the successor and hook is its approval route.
 // A worker has no session of its own here, and no harness: its key is its run.
-export type Member = { place?: Place; notified?: number; listeners?: Listener[]; id: string; route?: string; hook?: string; pause?: string; harness?: string; roster?: string; cleared?: string; session: string; instance: string | null; retired: string[]; seen: number;
+export type Member = { place?: Place; notified?: number; turnEnd?: true; listeners?: Listener[]; id: string; route?: string; hook?: string; pause?: string; harness?: string; roster?: string; cleared?: string; session: string; instance: string | null; retired: string[]; seen: number;
   description: string; status: "open" | "detached" | "conflict" | "ended"; worker: Worker | null };
 export const identifier = (v: unknown): v is string => typeof v === "string" && /^[a-f0-9]{32}$/.test(v);
 export const newId = () => randomUUID().replaceAll("-", "");
@@ -88,6 +88,7 @@ function validMember(value: unknown): value is Member {
   if (Object.hasOwn(m, "pause") && (!lead || m.status !== "detached" || !digest(m.pause))) return false;
   if (Object.hasOwn(m, "roster") && !digest(m.roster)) return false;
   if (Object.hasOwn(m, "place") && (!validPlace(m.place) || m.status === "ended" || m.pause)) return false;
+  if (Object.hasOwn(m, "turnEnd") && (m.turnEnd !== true || !leadHarness(m.harness) || m.status === "ended" || m.pause)) return false;
   if (m.notified === true) delete m.notified; // An undated mark cannot prove a recent notice.
   if (Object.hasOwn(m, "notified") && (!timestamp(m.notified) || m.status === "ended" || m.pause)) return false;
   if (Object.hasOwn(m, "listeners") && (!Array.isArray(m.listeners) || !m.listeners.length ||
@@ -95,7 +96,7 @@ function validMember(value: unknown): value is Member {
   // Commands and start hooks can arrive before any tool server.
   const unbound = m.instance === null && (m.status === "open" || m.status === "ended" || lead);
   if (!leadHarness(m.harness) && !unbound) return false;
-  return exact(m, ["id", "harness", ...(m.place ? ["place"] : []), ...(m.notified !== undefined ? ["notified"] : []), ...(m.listeners ? ["listeners"] : []), ...(m.hook ? ["hook"] : []), ...(m.cleared ? ["cleared"] : []), ...(m.pause ? ["pause"] : []), ...(m.route ? ["route"] : []), ...(m.roster ? ["roster"] : []), "session", "instance", "retired", "seen", "description", "status", "worker"]) &&
+  return exact(m, ["id", "harness", ...(m.place ? ["place"] : []), ...(m.turnEnd ? ["turnEnd"] : []), ...(m.notified !== undefined ? ["notified"] : []), ...(m.listeners ? ["listeners"] : []), ...(m.hook ? ["hook"] : []), ...(m.cleared ? ["cleared"] : []), ...(m.pause ? ["pause"] : []), ...(m.route ? ["route"] : []), ...(m.roster ? ["roster"] : []), "session", "instance", "retired", "seen", "description", "status", "worker"]) &&
     identifier(m.id) && digest(m.session) && (unbound || digest(m.instance)) &&
     Array.isArray(m.retired) && m.retired.every(digest) && unique(m.retired) && (!digest(m.instance) || !m.retired.includes(m.instance)) &&
     timestamp(m.seen) && description(m.description) && (m.status === "open" || m.status === "detached" && digest(m.route) || m.status === "conflict" || m.status === "ended");
@@ -265,6 +266,7 @@ export function end(members: Member[], me: Member) {
   delete me.listeners;
   delete me.place;
   delete me.notified;
+  delete me.turnEnd;
   me.status = "ended";
 }
 // The worker a lead's launch left a record of. A name is free again only once the

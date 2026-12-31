@@ -1210,6 +1210,49 @@ exchanged questions and answers between leads. These trials establish neither no
 session behavior nor Windows or Linux behavior. The trace ID rules above are separate.
 The hook and MCP observations below describe the versions tested before command-based participation.
 
+### Mail at the end of a turn
+
+Checked 2026-12-31 on macOS arm64, signed out in a throwaway home with `CLAUDE_CONFIG_DIR` and
+`CODEX_HOME` unset. Each fixture had two separate `Stop` groups, a routr-shaped command and a neighbor.
+
+- Claude Code 2.1.358: `claude plugin validate --json` listed both command handlers in a fixture
+  plugin's `hooks/hooks.json`, including the separate `team`, `claude-hook` arguments. With the event
+  renamed to an unknown event it listed neither and warned. This checked the validator only.
+- Codex CLI 0.180.0: the app server's `hooks/list` for the home directory listed both user
+  `hooks.json` commands as `eventName: stop`, enabled and untrusted.
+- A literal byte search found `stop_hook_active` and `last_assistant_message` in both executables.
+  Codex also contained a diagnostic requiring a nonempty reason for a block.
+
+The [Claude Code reference](https://code.claude.com/docs/en/hooks#stop) and
+[Codex reference](https://developers.openai.com/codex/hooks/#stop) consulted that day describe
+`Stop` with the common session and directory fields, a boolean `stop_hook_active` for a continuation
+and the last assistant message. Codex also gives a turn ID. Both accept exit 0 with a JSON
+`decision` of `block` and a `reason` for the model. Claude runs matching hooks in parallel and
+deduplicates identical settings handlers. Codex runs matching hooks from multiple files and a
+`continue: false` from any one overrides a continuation. The reason acts as a new prompt in Codex.
+
+Both references describe `stop_hook_active: true` as evidence of a previous continuation. Claude
+Code documents repeated blocks, with a default limit of eight consecutive continuations that resets
+on a tool call. Codex documents no restriction on a new block when the flag is true.
+
+On 2026-12-31 the lead ran one signed-in session each on Linux with Claude Code 2.1.346 and
+Codex CLI 0.177.4. In each run doctor reported `outdated` with four groups and `current` after wiring
+added the fifth. With new mail at turn end, Claude Code showed “Stop hook reported a problem” and
+Codex showed “Blocked by hook”. Each continued once with only the fixed inbox sentence and no
+message text. A second turn end with only that mail passed. After uninstall the settings files
+matched their original bytes.
+
+On 2026-12-31 on macOS arm64 the lead ran signed-in Claude Code 2.1.358 sessions in a Herdr app
+tab, with the five hooks given to those sessions alone and a scratch routr home. For mail during a
+session's first working turn the sender got `next`, and the session was reminded at that turn's end.
+For mail during a later working turn the sender got `turn_end`, nothing was typed, and the session
+continued once and read both messages. For mail sent seconds after a continued turn ended unread the
+sender got `notice`, and the typed line started a turn. One run each.
+
+The runs did not establish repeated blocks for later mail in the same turn, the full event payload
+or interactions with other hooks. No signed-in Codex turn-end run on macOS and no run on Windows
+was measured here.
+
 ### Waking an idle lead
 
 On 2026-12-30 on macOS, leads in the command prototype ran a loop checking `routr inbox` as a
@@ -1580,6 +1623,15 @@ inode and modification time. A real Codex session then asked "Hooks need review.
 (four were routr's); continued without trusting, Codex ran none of them ("hook approval required"), and
 `routr team` run inside that session carried the reminder. Not run: allowing the hooks on Codex's review
 screen and a session after it, which is the person's to do.
+
+Later that day in the same test account, after its four hooks were allowed on Codex's review screen, a
+local build wired a fifth over them. Wiring reported `not_allowed` and Codex 0.177.4 asked "Hooks need
+review. 1 hook is new or changed". In a session continued without trusting, the allowed hooks ran (its lead
+was registered at session start) and the new one did not; `routr team` inside it carried the reminder.
+After the hook was allowed with `/hooks`, the reminder stayed through a fresh session's first turn and
+ended when that turn ended and the new hook ran; doctor then read `allowed`. In a first wiring with all
+five waiting, allowing them with `/hooks` and leaving that session ended the reminder before the next
+session started. One run each.
 
 On 2026-12-26, PowerShell on macOS rejected a quoted executable followed by the two hook arguments
 without a call operator. Its parser accepted the generated Windows command with a literal path

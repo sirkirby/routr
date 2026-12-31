@@ -162,8 +162,8 @@ agree, including after a headless resume or a second launch into a pane routr op
 For optional hooks and MCP tools, add an entry in the lead table. It says how to normalize session IDs
 where needed, how a tool call is known to be that session's, and which endpoints and installer to load.
 The project store, members, mail and tool protocol name no harness. Commands and tools share the lead
-operations. `routr team` serves `<key>-hook` and `<key>-mcp` for every entry and takes every key after
-`status`, `enable` and `disable`. Uninstall waits on every entry's installer.
+operations. `routr team` serves `<key>-hook` and `<key>-mcp` for every entry.
+Uninstall waits on every entry's installer.
 
 ## Testing an install
 

@@ -13,10 +13,12 @@ import { active, approvalRoute, clearGrace, end, endRoute, identifier, bind, fin
 import { chosen as choice, startLimit, validStart } from "./participation.ts";
 import { noticed, promptNotice } from "./mail.ts";
 import { approveRequest, invokeRequest } from "./requests.ts";
+import { continuation, turnEnd } from "./wake.ts";
 import { teamGuidance } from "./session-event.ts";
 import { projectStore, retryBusy, TeamError, type State } from "./store.ts";
 
 const harness = "claude";
+const interactive = (env: NodeJS.ProcessEnv) => env.CLAUDE_CODE_ENTRYPOINT === "cli" && envOn(env, "ROUTR_WORKER") !== "1";
 
 // The server can open first. Allow two seconds of skew, three for
 // the hook and two for observing its record.
@@ -31,11 +33,10 @@ export async function claudeSession(cwd: string, { env = process.env, clock = Da
   // (a terminal another terminal opened, a multiplexer nested in one), and
   // leads joined, corresponded, cleared and enrolled a worker with no Core on
   // macOS, Linux and Windows (routr-lab outside-core, 2026-12-27).
-  const independent = () => env.CLAUDE_CODE_ENTRYPOINT === "cli" && envOn(env, "ROUTR_WORKER") !== "1";
   // Claude marks direct hooks as children too. Check that marker on the
   // server only. The hook must instead pass the direct event checks.
   const server = () => !envOn(env, "CLAUDE_CODE_CHILD_SESSION");
-  if (!isAbsolute(cwd) || !session || parent <= 1 || !independent()) return;
+  if (!isAbsolute(cwd) || !session || parent <= 1 || !interactive(env)) return;
   const project = projectStore(cwd, clock, harness), { path, checkout } = project;
   // A hook's first look shares the three seconds its later steps have, so a busy project ends it there.
   const generation = await retryBusy(() => project.edit(s => choice(s, harness)?.generation), opening ? { until: deadline, signal: opening } : "mail",
@@ -47,7 +48,7 @@ export async function claudeSession(cwd: string, { env = process.env, clock = Da
   // Only a matched clear may change the hook session while the server lives.
   const terminal = createHash("sha256").update(JSON.stringify([project.project, generation, checkout, parent])).digest("hex");
   const hookOwner = (s: State) => s.members.find(m => !m.worker && m.harness === harness && approvalRoute(m) === route);
-  const bound = () => process.ppid === parent && env.CLAUDE_CODE_SESSION_ID === session && independent();
+  const bound = () => process.ppid === parent && env.CLAUDE_CODE_SESSION_ID === session && interactive(env);
   const chosen = (s: State) => bound() && choice(s, harness)?.generation === generation ? choice(s, harness) : undefined;
   const live = async () => bound();
   // A start or a clear is taken only within its hook's (or tools/list's)
@@ -91,6 +92,7 @@ export async function claudeSession(cwd: string, { env = process.env, clock = Da
             delete me.listeners;
             delete me.place;
             delete me.notified;
+            delete me.turnEnd;
             me.pause = terminal;
             me.seen = now;
           }, s => {
@@ -138,7 +140,7 @@ export async function claudeSession(cwd: string, { env = process.env, clock = Da
           }), "mail", () => ready(until));
         }
         if (event.hook_event_name === "UserPromptSubmit") {
-          // A prompt shows the lead is there, and is the one moment an idle lead can be told of mail. The notice
+          // A prompt shows the lead is there. The notice
           // and its record share the start's three seconds, so a busy project cannot hold a prompt past the hook's five.
           return shown = await retryBusy(() => project.edit((s, now) => {
             if (!chosen(s)) return;
@@ -289,6 +291,13 @@ async function hookResponse(session: Awaited<ReturnType<typeof claudeSession>>, 
 
 export const endpoints: Endpoints = {
   async hook(cwd, event, deliver, options) {
+    const input = fields(event);
+    if (input.hook_event_name === "Stop") {
+      const env = options?.env ?? process.env, origin = direct(cwd, event);
+      if (!origin || origin.session !== env.CLAUDE_CODE_SESSION_ID || !interactive(env) || process.ppid <= 1) return;
+      if (turnEnd(cwd, origin, input.stop_hook_active, options?.clock)) await deliver(continuation);
+      return;
+    }
     const session = await claudeSession(cwd, options), response = await hookResponse(session, event);
     if (!response) return;
     await deliver(response);

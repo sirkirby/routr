@@ -152,6 +152,9 @@ when the installer skips guided setup. Turning off a subscription leaves existin
 Use the installed `routr skill install` to retry without prompts. Check `wiring` even on exit 0.
 A source checkout, `--config` or `ROUTR_HOME` skips hook and server changes.
 Keep `CLAUDE_CONFIG_DIR` unset and `CODEX_HOME` at its default.
+Claude Code and Codex get five command groups. The `Stop` hook can continue a lead's turn once to
+point it to new mail. It gives the inbox commands without any message text. If doctor reports
+`outdated` hooks, run `routr doctor --fix` to add the missing group.
 
 - `skipped` can mean the harness is missing from PATH or you disabled hooks in the harness, including
   Claude Code's `disableAllHooks`. If another run holds the lock, let it finish.
@@ -166,17 +169,17 @@ Keep `CLAUDE_CONFIG_DIR` unset and `CODEX_HOME` at its default.
   follow the `manual` steps for the entries left behind.
 - New Claude registrations require Claude Code 2.1.139 or later for separate hook arguments.
   If routr cannot confirm the version, check `claude --version`, update if needed and retry.
-- For Codex, `hook_trust` says whether the four commands may run. `allowed` needs no action.
+- For Codex, `hook_trust` says whether all five commands may run. `allowed` needs no action.
   For `not_allowed` (first review) or `changed` (review again), open Codex, review routr's hooks
   with `/hooks` and start a fresh session. Only you can allow them. A Codex lead's team commands
-  can remind you until a lead hook runs, you uninstall, or wiring confirms permission. If you turn
-  off hooks in Codex, wiring clears the reminder and reports `skipped`. If you disable a routr hook
-  there, it clears the reminder and reports `hook_trust` as `turned_off`, unless another of the hooks
-  still waits for review.
-  For `unknown`, routr cannot tell and leaves any reminder in place. Check `/hooks` yourself
+  can remind you until one of the hooks that waited runs for a lead, or wiring finds none waiting.
+  Uninstall clears the reminder. If you turn off hooks in Codex, wiring clears it and
+  reports `skipped`. If you disable a single hook and the rest are allowed, wiring reports
+  `hook_trust` as `turned_off`.
+  For `unknown`, routr could not tell. Check `/hooks` yourself
   once the commands are in place. If you continue without
   trusting them, Codex may ask again at each start. Codex warns when it loads hooks from both `hooks.json`
-  and `config.toml`. To keep your hooks in one file, routr adds its four to `hooks.json` when Codex says it
+  and `config.toml`. To keep your hooks in one file, routr adds its groups to `hooks.json` when Codex says it
   loads your hooks from there and none from `config.toml`, and to `config.toml` otherwise, also when Codex
   cannot say. They stay in that file. With hooks of your own in both files the warning is yours to
   settle. Avoid editing `hooks.json` during registration and removal.

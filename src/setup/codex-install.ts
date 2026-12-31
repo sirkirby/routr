@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { standalone } from "../platform/processes.ts";
 import { home, realOr } from "../platform/state-files.ts";
-import type { HookTrust } from "../teams/leads.ts";
+import type { HookReview } from "../teams/leads.ts";
 import { rememberHookReview } from "../teams/codex-trust.ts";
 import { checkTeamAccess } from "../teams/store.ts";
 import { codexCall, codexPlan, hasCodexHook, removeJsonHooks } from "./codex-settings.ts";
@@ -41,10 +41,10 @@ const tomlStep = "In ~/.codex/config.toml, remove only hook groups that run rout
 const jsonStep = "In ~/.codex/hooks.json, remove only hook groups that run routr team codex-hook.";
 
 export async function configureCodex(action: Action, { binary = standalone() ? process.execPath : "", check = () => authenticated("codex"), call = codexCall, missing = false } = {}) {
-  let trust: (() => Promise<HookTrust>) | undefined;
+  let trust: (() => Promise<HookReview>) | undefined;
   const leaveOff = "Routr leaves that choice in place.";
   function hooksOff(): never {
-    if (action === "wire") rememberHookReview("turned_off");
+    if (action === "wire") rememberHookReview({ trust: "turned_off", waiting: [], unknown: [] });
     throw new Problem("Hooks are turned off in Codex user settings.", leaveOff, true);
   }
   const result = await register("codex", action, async ({ parts, saved, guard, save, leave }) => {
@@ -122,9 +122,9 @@ export async function configureCodex(action: Action, { binary = standalone() ? p
   // hold its lock. Doctor already started both reads together.
   if (!result.ok || !trust) return result;
   try {
-    const hook_trust = await trust();
-    if (action === "wire") rememberHookReview(hook_trust);
-    return { ...result, hook_trust };
+    const review = await trust();
+    if (action === "wire") rememberHookReview(review);
+    return { ...result, hook_trust: review.trust };
   } catch {
     return { ...result, ok: false, hook_trust: "unknown" as const, text: "Codex did not answer the hook trust check.",
       next: "Run routr doctor --fix to try again." };

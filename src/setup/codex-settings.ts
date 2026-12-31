@@ -2,7 +2,7 @@
 // config/read guards the entire batch, including the worker marker.
 import { basename, dirname, isAbsolute, join, normalize } from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import type { HookTrust } from "../teams/leads.ts";
+import type { HookReview } from "../teams/leads.ts";
 import { HARNESSES } from "../harnesses/harnesses.ts";
 import { fields } from "../platform/fields.ts";
 import { powerShellQuote, quote } from "../platform/herdr.ts";
@@ -71,7 +71,7 @@ function safeNumbers(value: unknown): boolean {
 }
 
 // Codex reads a person's hooks from hooks.json and from config.toml, and warns at every start when one folder has
-// hooks in both. So routr's four go where the person's already are: hooks.json when Codex loads their hooks from
+// hooks in both. So routr's groups go where the person's already are: hooks.json when Codex loads their hooks from
 // there and none from config.toml, otherwise config.toml. Codex says which it loads (hooks/list): a hooks.json
 // it rejects, or an event it does not know, holds no hook for it. A Codex without that answer gets config.toml.
 // The receipt keeps the place, since a later hook of theirs can change the answer.
@@ -93,21 +93,25 @@ function hookPlace(list: Data[], file: string, separate: string): HookPlace {
 
 // Only after the settings plan has matched the exact groups to the receipt.
 // Never infer permission from presence, a neighbor on the same event or a hash.
-function hookTrust(list: Data[], file: string, groups: ReturnType<typeof entries>["groups"]): HookTrust {
+function hookTrust(list: Data[], file: string, groups: ReturnType<typeof entries>["groups"]): HookReview {
   const path = realOr(file);
   const local = list.filter(h => isAbsolute(String(h.sourcePath)) && realOr(String(h.sourcePath)) === path);
   const states = groups.map(({ name, group }) => {
     const matches = local.filter(h => h.eventName === name[0]!.toLowerCase() + name.slice(1) &&
       h.handlerType === "command" && h.command === group.hooks[0]!.command && (h.matcher ?? undefined) === group.matcher);
     const hook = matches[0];
-    if (matches.length === 1 && hook?.isManaged === false) return hook;
+    if (matches.length !== 1 || hook?.isManaged !== false) return { name, state: "unknown" };
+    if (hook.enabled === false) return { name, state: "turned_off" };
+    const status = hook.trustStatus;
+    return { name, state: hook.enabled === true && (status === "modified" || status === "untrusted" || status === "trusted")
+      ? status : "unknown" };
   });
   // A hook the person turned off waits for nobody; the ones still on are judged first.
-  const trust = states.filter(h => h?.enabled !== false).map(h => h?.enabled === true ? h.trustStatus : undefined);
-  if (trust.includes("modified")) return "changed";
-  if (trust.includes("untrusted")) return "not_allowed";
-  if (!trust.every(s => s === "trusted")) return "unknown";
-  return states.some(h => h?.enabled === false) ? "turned_off" : trust.length ? "allowed" : "unknown";
+  const waiting = states.filter(h => h.state === "modified" || h.state === "untrusted").map(h => h.name);
+  const unknown = states.filter(h => h.state === "unknown").map(h => h.name);
+  const trust = states.some(h => h.state === "modified") ? "changed" : waiting.length ? "not_allowed" :
+    unknown.length || !states.length ? "unknown" : states.some(h => h.state === "turned_off") ? "turned_off" : "allowed";
+  return { trust, waiting, unknown };
 }
 
 type Prior = { empty: string[]; managed: string[]; place: HookPlace; binary: string };
@@ -201,8 +205,8 @@ export async function codexPlan(call: CodexCall, file: string, binary: string, w
   return {
     present, server: registered !== undefined, place: where, empty, changed: edits.length > 0 || changeJson,
     hooks: changeHooks ? hasCodexHook(hooks) ? "outdated" as const : "missing" as const : "current" as const,
-    async trust(): Promise<HookTrust> {
-      if (changeHooks || !prior) return "unknown";
+    async trust(): Promise<HookReview> {
+      if (changeHooks || !prior) return { trust: "unknown", waiting: [], unknown: events };
       if (list === null) throw noAnswer("The Codex hook list");
       return hookTrust(list ?? await listedHooks(call), where === "json" ? separate : file, groups);
     },

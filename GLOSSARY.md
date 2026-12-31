@@ -31,7 +31,11 @@ from a watched worker. Listing mail leaves it unread.
 
 **Wake route**
 How routr draws a lead's attention to saved mail. A matching wait can return, a terminal can get a
-notice, or the lead can see the mail at its next prompt or command.
+notice, a turn-end hook can continue the work, or the lead can see the mail at its next prompt or command.
+
+**Turn-end hook**
+The harness's `Stop` event lets routr ask a working lead to continue for mail it has yet to hear about.
+The session stays open when a turn ends.
 
 **Terminal notice**
 The fixed line routr submits to a lead's idle terminal to tell it to run `routr inbox`. It contains no mail text.

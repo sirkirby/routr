@@ -27,6 +27,8 @@ export type Endpoints = {
 // `turned_off`: the person disabled a routr hook in Codex. Their choice, so it asks for nothing, and it never hides a
 // hook that still needs allowing or a registration that needs repair.
 export type HookTrust = "allowed" | "not_allowed" | "changed" | "turned_off" | "unknown";
+// Only routr's own event names cross from the settings check to the local reminder.
+export type HookReview = { trust: HookTrust; waiting: string[]; unknown: string[] };
 export type RegistrationCheck = { hooks?: "current" | "missing" | "outdated"; mcp?: "present" | "missing"; hook_trust?: HookTrust };
 export type Installer = {
   configure(action: "wire" | "diagnose" | "inspect" | "remove", options?: { binary?: string; missing?: boolean; check?: () => Promise<boolean> }): Promise<RegistrationCheck & {

@@ -80,10 +80,10 @@ export function perform(project: Project, s: State, me: Member, now: number, cal
     case "status": case "cancel":
       return sent(s, me, now, call.key, call.name === "cancel", delivery);
     case "requests":
-      return questions(s, me).map(({ message_id, sender, created, expires, read }) =>
+      return inbox(s, me, "requests").map(({ message_id, sender, created, expires, read }) =>
         ({ message_id, sender, created, expires, read }));
     case "inbox":
-      return inbox(s, me, "unread");
+      return inbox(s, me, "list");
     case "ack":
       return receive(s, me, call.key, "ack");
     case "read": {

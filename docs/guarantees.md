@@ -1094,7 +1094,7 @@ and uninstall list manual steps. Uninstall continues with the other harnesses an
 
 For Codex, the app server writes the named server
 in the default user's `config.toml` with a version check. It can reformat the edited tables.
-The four hook groups go where your Codex hooks already are, since Codex warns at each start when it
+The five hook groups go where your Codex hooks already are, since Codex warns at each start when it
 loads hooks from both files: in `hooks.json` when Codex says it loads your hooks from there and none
 from `config.toml`, and otherwise in `config.toml`, written by the app server in the same step.
 Routr writes `hooks.json` itself only if it has not changed since the read. The receipt keeps the
@@ -1107,10 +1107,12 @@ or updating a lead's presence. The usual sign-in and usage bookkeeping still app
 For hook trust routr asks the Codex app server for `hooks/list`. It compares user hooks from the recorded file
 with routr's verified events and commands. Only a complete set of enabled, trusted matches counts as allowed.
 Routr never consults or edits Codex's trust records, stores its hashes or prints its hook list.
-Only a person can allow the hooks. Wiring can leave an empty review reminder in routr's private team
-folder. Wiring keeps it through uncertain answers and clears it on permission or an explicit choice
-to turn off hooks, or a routr hook while none of the others waits for review. Uninstall and a direct Codex lead hook also clear it.
-A worker hook or another harness cannot clear it.
+Only a person can allow the hooks. Wiring can leave a review reminder in routr's private team
+folder with only routr's event names, up to 64 names of 64 characters each. A direct Codex lead
+hook removes it only when its own event is one that waited: that shows the person has reviewed
+since. Wiring drops each event it finds allowed, turned off or removed and keeps an event that
+already waited through an uncertain answer. The reminder ends when none remain or on uninstall. A
+worker hook, a hook that was already allowed or another harness cannot clear it.
 The reminder goes only to the printed answer, after tracing. It grants no access and changes no approvals.
 
 Routr never grants hook trust or tool permissions. Codex can retain trust records and empty tables
@@ -1120,7 +1122,7 @@ uninstall before it removes the binary or state. An interruption can leave some 
 Codex project discovery skips marked workers and sessions with an explicit child identity. An unmarked session can appear as an extra lead.
 No terminal lookup or special Codex launch flag is needed. A shared server
 checks the matching hook approval for each call. An expired approval leaves the message unread.
-A prompt can signal a change. An idle session may miss it until its next prompt.
+A prompt can signal a change. For mail, routr can also prompt a verified idle terminal.
 
 For Claude Code tools, routr matches an interactive session's hook and server by process, session and
 checkout. A subfolder still matches. A different checkout requires its own tool binding, even where
@@ -1159,11 +1161,28 @@ it leaves the roster and receives no project broadcasts. Its address and unexpir
 on return.
 A lead chooses the description that other local leads can see. A worker sees no roster and no description. The startup reminder
 contains no roster or mail. At its next prompt, in Claude Code and in Codex, a hook
-tells it that mail is waiting or that the leads listed changed, without a description or a message's text.
+can report a change of leads or unread mail still open, without a description or a message's text.
+The mail note covers messages that no earlier prompt or foreground wait tool has reported.
+Listing mail, a finished shell wait, acknowledging a question, a typed notice and a turn-end reminder leave that note available.
 The hook is given the prompt by the harness and uses none of it. A message addresses a participant or an explicit group. The first successful
 submission freezes its audience. A tool retry with the same key cannot reach later arrivals.
 Each `routr message` send is new. Project broadcasts skip full inboxes. Acknowledging a notice, reading its
 contents and sending an answer are separate operations. A message grants no permission to merge or release.
+
+On Claude Code and Codex, the turn-end hook can ask the harness to continue for unread mail alone.
+It checks a direct session against the project's existing leads and tries the local store once. It
+starts no process, waits for no lock, makes no network call and uses none of the assistant's reply.
+The only output is the [fixed inbox reminder](contracts.md#turn-end-hook) in a continuation request.
+It contains no names, message text or other outside text. Workers, other sessions, an empty or already
+announced inbox, a missing or invalid continuation flag and errors all get silence and exit 0.
+
+Routr records the messages under the project guard before returning the reminder. Even if the output
+is lost, each message can continue a turn at most once. Later mail gets its own chance even if a
+hook already continued the turn. Mail the lead listed or acknowledged, or that a prompt hook,
+terminal notice or wait reaching the lead covered, cannot continue the turn. The foreground wait
+tool counts. A shell wait can finish in the background, so it counts only where that starts a turn.
+A sender sees `turn_end` only for a verified working terminal after this session has run the hook.
+Routr cannot confirm the reminder. An interruption, a busy store or another hook can prevent it.
 
 Mail is saved before routr tries to wake a lead. A failed route never undoes delivery. On a harness where
 background completion starts a turn, a live listener or a wait covering the message suffices. A worker wait
@@ -1194,15 +1213,16 @@ own prompt submission mechanism. Routr cannot see drafts. The app holds the line
 up to its own limit. Text left in the input box longer is submitted with the notice. What herdr does
 with text left in a pane's input box is unknown.
 
-Concurrent senders claim one notice under the project guard. The claim lasts 90 seconds or until the
+Concurrent senders claim one notice under the project guard. A notice suppresses
+further typing for 90 seconds or until the
 lead reads a message or dismisses a note or an answer, or another process takes its place in that terminal; listing mail
 or running another routr command does not end it. A refusal confirming nothing was typed releases it
-early. An uncertain result keeps the claim. If `hc send` is still running after a second, routr leaves
+early. An uncertain result keeps the quiet period but leaves the mail eligible for the turn-end hook. If `hc send` is still running after a second, routr leaves
 it running detached: the app may be holding the line for a person who is typing, or waiting to see the
 harness start. A later refusal can go unseen, and while a person types for longer than the claim lasts,
 further lines can be queued behind the first, one for each time the claim runs out. A wrapper that outlives its harness as the terminal's
 foreground process is not told from it. While a worker waits in `routr ask`, it tries again every ten
-seconds until the lead reads the question. A lead's message has no such retry. The next prompt
+seconds until the lead reads the question, even after a turn-end reminder. A lead's message has no such retry. The next prompt
 hook where available and the unread count still apply.
 
 A listener (`routr wait --mail`) ends on unread mail or worker news. The harness decides whether a
