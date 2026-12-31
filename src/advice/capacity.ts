@@ -41,12 +41,14 @@ export function capacityView(level: string, usage: RankingRow[], config: Config,
 // the ranking goes on to the next one: without this nothing in an answer says the person's account has dropped out,
 // and a harness signs a person out on its own after some days. One entry each: `warning` for a command's
 // `warnings`, `tell` for the first of its steps, since only the lead can tell the person. The reason is the
-// sign-in gate's own (what to run, with an extra account's folder).
+// sign-in gate's own: what to run, with an extra account's folder, or that the harness did not answer its check,
+// which may be nothing to do with sign-in. So the step says the reason and no more; what to do with the work is
+// the capacity steps' to say.
 function idleAccounts(usage: RankingRow[], config: Config) {
   return usage.flatMap((p) => p.signedIn === false && config.subscriptions[p.pool] && config.subscriptions[p.pool]!.enabled !== false ? [{
     subscription: p.pool,
     warning: warning("account_idle", `${p.pool} is set up in routr but gets no work: ${p.note}`),
-    tell: doNext(`Tell the user, once in this session: ${p.pool} is set up in routr but gets no work (${p.note}). routr goes on with their other accounts until they sign in or turn it off`),
+    tell: doNext(`Tell the user, once in this session: ${p.pool} is set up in routr but gets no work (${p.note}). routr doctor checks it again`),
   }] : []);
 }
 // The words a headline adds for them.

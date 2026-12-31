@@ -531,6 +531,10 @@ test("one set up but signed out is never asked anything and is not turned on, an
   expect(one.left).toBe(0);
   expect(one.asked.find((a) => a.startsWith("Subscriptions"))).toContain("Codex (model left to the lead agent · strong work · reserve 20% · not signed in: run `codex-cli login`)");
   expect(said.join("\n")).toContain("Codex: not signed in: run `codex-cli login`, then change its settings here.");
+  // Setup opens by naming the one that is on and gets no work, and not one that was never set up.
+  const opening = said.join("\n").replace(/\n[│|]\s+/g, " ");
+  expect(opening).toContain("Needs you"); expect(opening).toContain("Codex is set up in routr but gets no work: not signed in: run `codex-cli login`");
+  expect(opening).not.toContain("Kiro is set up in routr but gets no work");
   expect(one.asked.some((a) => a.startsWith("Codex: which setting?"))).toBe(false);
   // An agent cannot turn it on either; it can still turn one off, or change a setting that asks nothing of the harness.
   expect((await runSetup({ config, found: ["grok"], signedOut: ["kiro"], args: ["--yes", "--enable", "kiro"] })).r.error).toBe("--enable kiro: not signed in: run `kiro-cli login`");

@@ -347,7 +347,7 @@ plain, with `--level`, or named):
 | advice note on a user preference | "The user prefers strong for debugging work; routr reads this piece as standard." | "Go with strong unless the work is plainly rote" |
 | advice note on high risk | "A mistake here could be costly (85% likely high risk)." | "Do not go below standard, and review the result" |
 | `subscriptions.note`, normal | "Your settings put agy first for strong work: the most room of the subscriptions set to first (80% to use); then claude; after those, set to fallback: codex." | "Start from agy, on <model>, the user's own choice for strong work there" (the start of dispatch's account step) |
-| `subscriptions.note`, everything at its reserve | "every subscription that takes strong work is at its reserve" | "Hold the work or ask the user: every subscription that takes strong work is at its reserve", first in `next`, in place of the launch step |
+| `subscriptions.note`, everything at its reserve | "every subscription that takes strong work is at its reserve" | "Hold the work or ask the user: every subscription that takes strong work is at its reserve", first of the capacity steps in `next`, in place of the launch step |
 | `subscriptions.note`, an account without room that has a `room_at` (added to either of the above) | "No room now, and room again: claude in 2 h. Ask again then" | none |
 | `subscriptions.note`, nothing takes the level | "no eligible subscriptions for strong work", followed by each exclusion’s reason | "Hold the work, or choose a lower level and refresh with routr usage --level, or ask the user" when the level excluded an account; otherwise use an eligible subscription or ask the user. Never offer a level below basic |
 | `subscriptions.note`, nothing configured | "no subscriptions are configured: routr setup sets them up" | "Tell the user routr is not set up (routr setup), and ask which subscription to use meanwhile" |
@@ -413,8 +413,11 @@ moves to `subscriptions.note`, the same place as in `dispatch`.
 that is on in the settings and not signed in (or whose harness does not answer its sign-in check) is left out of
 the ranking, which goes on to the next one. So that this is said and not only skipped, `dispatch`, `usage` and
 `board` add a `warnings` line for each such account (`<name> is set up in routr but gets no work: <why>`, the
-sentence `routr doctor` has for it; `<why>` is the sign-in gate's reason: what to run, with an extra account's folder), and put first in `next` a step for the lead to tell
-the user, once in a session; the headline of `dispatch` and of an unnamed `usage` ends by naming the account. The
+sentence `routr doctor` has for it; `<why>` is the sign-in gate's reason: what to run, with an extra account's
+folder, or that the harness did not answer its sign-in check), and put before every other step in `next` one for
+the lead to tell the user that reason, once in a session, and that `routr doctor` checks it again; the headline
+of `dispatch` and of an unnamed `usage` names the account. A named `usage` of a default account that is the
+same sign-in as an extra account here says only that, as before. The
 account stays in `subscriptions.excluded` with the same reason. One the user turned off gets no line. Guided setup
 opens with a note, "Needs you", holding `routr doctor`'s step for each.
 
@@ -1746,7 +1749,7 @@ that is on and gets no work", above); a reader that stopped working ("A reader t
 working", above); Kiro's leftover usage session; a named `kiro` that is not configured, so not ranked (also named in `subscriptions.excluded`). `next`, each step only in its situation ("Explanation or instruction"),
 for plain usage, `--level` and a named subscription alike:
 
-- an account that is on and gets no work: tell the user, once in a session, with what signs it in (before every other step);
+- an account that is on and gets no work: tell the user its reason, once in a session (before every other step);
 - every subscription that takes the level is at its reserve: hold the work or ask the user (first of the capacity steps);
 - no eligible subscription: hold the work, use an eligible subscription or ask the user. Only an unnamed view
   above basic with an exclusion due to work level offers choosing a lower level and refreshing with `routr usage --level`;
