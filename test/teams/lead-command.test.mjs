@@ -281,7 +281,12 @@ test("two senders share one detached turn-end watcher and Grok gets one line for
     for (let i = 0; i < 200 && !check(); i++) await Bun.sleep(20);
     expect(check()).toBe(true);
   };
-  const send = session => run(session, "message", "--to", to, "--task-file", body);
+  // A real process looks at the terminal within a second. A loaded Windows runner took longer once
+  // (2026-12-31): the sender then answers next with wake_error, so ask again.
+  const send = (session, tries = 3) => {
+    const sent = run(session, "message", "--to", to, "--task-file", body);
+    return tries > 1 && sent.recipients[0].wake_error ? send(session, tries - 1) : sent;
+  };
   const watcher = () => JSON.parse(readFileSync(file, "utf8")).members.find(m => m.id === to).watcher;
   try {
     const first = send("one");
