@@ -1,17 +1,30 @@
 import { expect, test } from "bun:test";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { CONFIG_ENV, fixtureGit, LEAD_ENV, mark } from "../helpers.mjs";
-import { BRIEF, SENT, world, filesUnder, rpcs, turnsOf, carriersIn, nameIn } from "./headless-fixture.mjs";
+import { CONFIG_ENV, fixtureGit, LEAD_ENV, mark, SCRIPT } from "../helpers.mjs";
+import { BRIEF, SENT, world, filesUnder, rpcs, turnsOf, carriersIn, nameIn, until } from "./headless-fixture.mjs";
 
 test("a headless worker asks its lead from another checkout with the environment its harness received", async () => {
   const w = world({ KIRO_SESSION_ID: "lead", ROUTR_WORKER: "" }), log = join(w.home, "env.jsonl");
   w.env.FAKE_ENV = log;
   fixtureGit(w.work, "init", "-q");
   fixtureGit(w.inputs, "init", "-q");
+  // Start with no workers, then with the same worker idle. Neither wait knows the next turn yet.
+  const listen = async (act, turn) => {
+    const child = Bun.spawn([process.execPath, SCRIPT, "wait", "--mail", "--timeout", "20s"], { cwd: w.work, env: w.env, stdout: "pipe" });
+    try {
+      expect(await until(() => w.run(["team"]).members?.some(m => m.listening))).toBe(true);
+      const result = act();
+      const news = JSON.parse(await new Response(child.stdout).text());
+      expect(news).toMatchObject({ state: "finished", workers: [{ name: "writer", turns: [{ turn }] }] });
+      return result;
+    } finally { if (child.exitCode === null) child.kill(); await child.exited; }
+  };
   try {
-    const launched = w.launch("writer", w.task(BRIEF), ["--cwd", w.inputs]);
+    const launched = await listen(() => w.launch("writer", w.task(BRIEF), ["--cwd", w.inputs]), 1);
     expect(launched.team?.participant).toBeString();
+    expect(await w.settled("writer")).toBe(true);
+    await listen(() => w.run(["send", "--name", "writer", "--kind", "other", "--task-file", w.task(SENT)]), 2);
     expect(await w.settled("writer")).toBe(true);
     const [turn] = turnsOf("claude", readFileSync(log, "utf8").trim().split("\n").map(l => JSON.parse(l)));
     const asked = w.run(["ask", "--question-file", w.task("Which branch?"), "--timeout", "0"], turn.env);

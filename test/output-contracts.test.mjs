@@ -354,7 +354,9 @@ else if (a.join(' ') === 'usage --json') {
   }).stdout);
   const lead = seed(LEAD, "team");
   expect(lead).not.toHaveProperty("unread");
-  expect(seed(crypto.randomUUID(), "message", "--to", lead.participant, "--task-file", f.task).ok).toBe(true);
+  const sentMail = seed(crypto.randomUUID(), "message", "--to", lead.participant, "--task-file", f.task);
+  expect(sentMail.ok).toBe(true);
+  expect(seed(LEAD, "inbox").next.map(step => step.command)).toEqual(["routr inbox read " + sentMail.message_id]);
   const invoke = (command, args = [], mode = "ordinary", input) => {
     const result = Bun.spawnSync([process.execPath, SCRIPT, command, ...args], { cwd: f.dir, env: { ...env, ROUTR_WORKER: "", FAKE_MODE: mode }, stdin: input == null ? "ignore" : Buffer.from(input) });
     expect(result.stderr.toString()).toBe("");
@@ -362,7 +364,7 @@ else if (a.join(' ') === 'usage --json') {
     const r = contract(JSON.parse(result.stdout.toString()), command);
     invoked.add(command);
     expect(r.unread).toBe(1);
-    expect(r.next).toContainEqual(expect.objectContaining({ command: "routr inbox" }));
+    expect(r.next.some(step => step.command === "routr inbox")).toBe(command !== "inbox");
     const allowed = new Set(['unread', 'ok', 'headline', 'unavailable', 'warnings', 'next', 'error', ...fields[command]]);
     for (const key of Object.keys(r)) expect(allowed.has(key)).toBe(true);
     expect(withoutScreen(r)).not.toContain(MARK);

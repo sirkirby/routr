@@ -166,8 +166,8 @@ turns, a terminal worker's prompt, and a headless worker's reports. It can also 
 **Worker record**:
 What routr saved about a worker when it launched: its name, harness, model, backend and folder, and where it runs (a
 pane worker's pane, the terminal in it, and its herdr session), and, for a launch run from a herdr pane or a Herdr app
-terminal, that place. An unnamed wait checks the recorded lead session first and uses the place when
-the session is unknown. A name is one worker until that worker is cleaned up.
+terminal, that place. An unnamed wait checks the run's team owner, then the recorded lead session,
+then the place when neither is known. A name is one worker until that worker is cleaned up.
 
 **Where**:
 What routr tells a lead about its own place, in the answers a lead reads first (`where`): the backend its workers get,

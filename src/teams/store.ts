@@ -6,7 +6,7 @@ import { dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fields } from "../platform/fields.ts";
 import { localCheckout, outsideGit, projectOnDisk, stillInProject } from "../platform/git-checkout.ts";
-import { folderId, ownRoot, realPath, STATE_DIR, underGuard, writeJsonAtomic } from "../platform/state-files.ts";
+import { folderId, ownRoot, readJsonFile, realPath, STATE_DIR, underGuard, writeJsonAtomic } from "../platform/state-files.ts";
 import { leadHarness, leadHarnesses } from "./leads.ts";
 import { chosen, followInstallation, validLeads, validStart, withdraw, type Participation } from "./participation.ts";
 import { activePermits, permitReserve, validPermits, type Permit } from "./permits.ts";
@@ -118,7 +118,7 @@ function compact(s: State, minimum = 256) {
 function installation(file: string) {
   if (!stat(file)) return null;
   check(file, false);
-  const data = fields(JSON.parse(readFileSync(file, "utf8")));
+  const data = fields(readJsonFile(file).value);
   if (!exact(data, ["generation"]) || data.generation !== null && !identifier(data.generation)) throw new Error();
   return data.generation;
 }
@@ -245,7 +245,7 @@ function mailbox(project: string, clock: () => number, harness: string, path?: s
       const transaction = () => {
         const present = stat(file);
         if (present) check(file, false);
-        const state: unknown = present ? JSON.parse(readFileSync(file, "utf8")) : { format: 1, project, members: [], messages: [], pairs: [] };
+        const state: unknown = present ? readJsonFile(file).value : { format: 1, project, members: [], messages: [], pairs: [] };
         const now = clock();
         if (!valid(state, project) || !timestamp(now)) throw new Error("invalid team state");
         const before = readOnly ? "" : JSON.stringify(state), allowed = permissions();

@@ -46,7 +46,7 @@ const print: import("./cli/contexts.ts").First["print"] = async (r, indent) => {
     if (unread && r && typeof r === "object") {
       const next = "next" in r && Array.isArray(r.next) ? r.next : [];
       const { runNext } = await import("./cli/next.ts");
-      r = { ...r, unread, next: [...next, runNext("List your unread mail.", ["routr", "inbox"])] };
+      r = { ...r, unread, next: way.to === "run" && way.entry.name === "inbox" ? next : [...next, runNext("List your unread mail.", ["routr", "inbox"])] };
     }
   } catch {} // An unavailable mailbox must never cost the caller its answer.
   console.log(JSON.stringify(r, null, indent));

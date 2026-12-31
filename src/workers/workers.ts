@@ -15,7 +15,7 @@ import { sandboxOf } from "./worker-start.ts";
 import { HARNESSES, notReady } from "../harnesses/harnesses.ts";
 import { configOf, loadConfig, oneReading } from "../setup/config.ts";
 import { readTask } from "../advice/advice-file.ts";
-import { doNext, optionSaid, runNext, templateCommand } from "../cli/next.ts";
+import { doNext, optionSaid, readMessageNext, runNext, templateCommand } from "../cli/next.ts";
 import { answer } from "../cli/output.ts";
 import { readJsonFile, writeJsonAtomic } from "../platform/state-files.ts";
 import { NAME_RULE, WORKER_NAME } from "./worker-record.ts";
@@ -66,8 +66,8 @@ const seenOf = (w: Handle) => { const s = fields(readJsonFile(SEEN(w)).value); r
 // The questions the workers have open with the lead whose shell this is (teams' shell
 // entry): none where no team lead runs the wait. Ids only, and whether the team's mail could not be read this
 // time. One reader for a whole wait, which keeps what it found out about the project.
-async function askedOf(watched: Handle[], env: NodeJS.ProcessEnv) {
-  try { return (await import("../teams/shell.ts")).workerQuestions(watched, { env }); }
+async function askedOf(watched: Handle[], env: NodeJS.ProcessEnv, clock: () => number) {
+  try { return (await import("../teams/shell.ts")).workerQuestions(watched, { env, clock }); }
   catch { return () => ({ questions: [], unread: true }); }
 }
 // needs_input: a terminal worker at a question, which returns for the lead to answer.
@@ -110,18 +110,25 @@ async function waitCommandBody(args: string[], { now = () => Date.now(), pause =
     const shell = await import("../teams/shell.ts");
     if (o.mail) listener = await shell.listen(env, now);
     const ws = workersFor({ env, ...opts }), here = leadPlace(env);
-    const all = o.names.length ? [] : ws.all({ strangers: true });
     const owner = shell.launchOwner(env), origin = shell.leadShell(env);
+    let teamOwns = shell.teamOwnership(origin, now);
     // With no saved session keep the place rule, including records whose place is unknown.
     const own = (scope: Handle["scope"]) => {
+      const member = scope && teamOwns(scope.record);
+      if (member !== undefined) return member;
       if (scope?.owner != null) return scope.owner === owner;
       if (scope?.legacy) return typeof origin !== "string" && scope.legacy === origin.session;
       return !here || !scope || samePlace(scope.lead, here) || (scope.lead == null && scope.backend !== "headless");
     };
     let messages = listener?.first;
-    const watched = o.names.length ? [...new Set(o.names)].map((n) => ws.one(n)) : all.filter((w) => !messages?.length && own(w.scope) && w.pending(seenOf(w).turn));
-    out.elsewhere = all.filter((w) => !own(w.scope)).map((w) => w.name);
-    for (const w of watched) if (!w.record && !w.unreadable) throw new Error(`no worker named ${w.name}; routr workers lists them`);
+    const discover = () => {
+      out.elsewhere = [];
+      return ws.all({ strangers: true }).filter(w => {
+        if (!own(w.scope)) { out.elsewhere.push(w.name); return false; }
+        return w.pending(seenOf(w).turn);
+      });
+    };
+    let watched = o.names.length ? [...new Set(o.names)].map(n => ws.one(n)) : discover();
     const none = () => {
       const n = out.elsewhere.length, place = owner || !here ? "this session" : here.in === "pane" ? "this pane" : "this terminal";
       out.ok = true; out.state = "none";
@@ -140,9 +147,11 @@ async function waitCommandBody(args: string[], { now = () => Date.now(), pause =
     const scoped = !o.names.length, only = scoped ? own : undefined;
     const theirs = (w: Handle) => { try { const now = ws.one(w.name); return !own(now.scope); } catch { return false; } };
     const deadline = now() + timeout;
-    const poll = asked ?? await askedOf(messages?.length ? [] : watched, env);
+    let poll = asked ?? await askedOf(watched, env, now);
     let views: Reading[] = [], lastCheck = -Infinity, relooked = false, lastAsked = -Infinity, unread = false, questions: (Asked & { w: Handle; seen: string[] })[] = [], open = new Map<string, Asked>();
-    while (!messages?.length) {
+    for (;;) {
+      for (const w of watched) if (!w.record && !w.unreadable) throw new Error(`no worker named ${w.name}; routr workers lists them`);
+      teamOwns = shell.teamOwnership(origin, now);
       const check = now() - lastCheck >= 5000;
       if (check) lastCheck = now();
       // Each with the worker it is of: one cleaned up meanwhile has no look, and is left out.
@@ -156,10 +165,11 @@ async function waitCommandBody(args: string[], { now = () => Date.now(), pause =
         if (!l?.view || l.view.gen == null) return null;
         return { w, v: l.view, malformed: "malformed" in l && l.malformed === true, warnings: "warnings" in l ? l.warnings ?? [] : [], next: l.next, still: "still" in l ? l.still : undefined, outsideTurns: "outsideTurns" in l ? l.outsideTurns : undefined };
       }))).filter((x) => x !== null);
-      if (listener) messages = await listener.poll();
+      if (listener && !messages?.length) messages = await listener.poll(deadline);
       // A worker can ask while its turn is still running. Finish all asynchronous reads
       // before checking who owns each name and marking news as reported.
       const look = now() - lastAsked >= 1000 ? await poll() : undefined;
+      teamOwns = shell.teamOwnership(origin, now);
       if (scoped) for (const w of watched.filter(theirs)) { watched.splice(watched.indexOf(w), 1); if (!out.elsewhere.includes(w.name)) out.elsewhere.push(w.name); }
       views = views.filter(({ w }) => watched.includes(w));
       if (!watched.length && !listener) return none(); // every one it watched is another lead's now
@@ -177,10 +187,21 @@ async function waitCommandBody(args: string[], { now = () => Date.now(), pause =
       if (questions.length || messages?.length) break;
       if (views.some(({ w, v, malformed }) => malformed || isNews(v, seenOf(w))) || !listener && !views.some(({ v }) => pending(v)) || now() >= deadline) break;
       await pause(Math.min(500, Math.max(0, deadline - now())));
+      if (listener && scoped) {
+        // Launch and send can both happen while the lead is listening. Keep the
+        // question reader (and its one-time presence refresh) until the runs change.
+        teamOwns = shell.teamOwnership(origin, now);
+        const current = discover();
+        if (current.length !== watched.length || current.some((w, i) => w.name !== watched[i]?.name || w.record?.id !== watched[i]?.record?.id)) {
+          watched = current;
+          poll = asked ?? await askedOf(watched, env, now);
+          lastAsked = lastCheck = -Infinity;
+        }
+      }
     }
     if (messages?.length) {
       out.messages = messages;
-      for (const m of messages) out.next.push(runNext("Read this message.", ["routr", "inbox", "read", m.message_id]));
+      out.next.push(...messages.map(readMessageNext));
     } else if (!watched.length) return none();
     const done: {v: Waiting; turns: Waiting["turns"]; noticed: boolean; next: Step[]}[] = [];
     for (const { w, v, next, still, outsideTurns } of views) {

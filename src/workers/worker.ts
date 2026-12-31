@@ -46,7 +46,7 @@ function scopeOf(worker: Stored) {
     const prefix = BAGGAGE_MEMBERS.lead + "=";
     if (lead?.startsWith(prefix) && name === BAGGAGE_MEMBERS.name + "=" + worker.name) legacy = sessionId(lead.slice(prefix.length));
   }
-  return { lead: worker.lead, backend: worker.backend, owner, legacy };
+  return { lead: worker.lead, backend: worker.backend, owner, legacy, record: worker };
 }
 type Scope = ReturnType<typeof scopeOf>;
 type Found = { worker?: RecordHere; scope?: Scope; unreadable?: string; invalidId?: unknown };

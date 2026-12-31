@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import * as otel from "../../src/observability/otel.ts";
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { cliEnv, fakeExecutable, fixtureGit, scratch, SCRIPT } from "../helpers.mjs";
 import { ROUTR_VERSION } from "../../src/platform/version.ts";
@@ -363,6 +363,14 @@ else if (a.join(' ') === 'usage --json') {
   }).stdout);
   const who = seed("reader", "team").participant;
   expect(seed("sender", "message", "--to", who, "--task-file", mail).ok).toBe(true);
+  const teams = join(f.home, ".local/state/routr/teams");
+  const snapshot = () => readdirSync(teams).sort().map(name => {
+    const file = join(teams, name), { ino, mtimeMs } = statSync(file);
+    return [name, ino, mtimeMs, readFileSync(file, "utf8")];
+  });
+  const before = snapshot();
+  expect(seed("nonmember", "workers")).not.toHaveProperty("unread");
+  expect(snapshot()).toEqual(before);
   const cases = [
     ["dispatch", "safe task"], ["subagent", "safe task"], ["check", "--brief", advice, "--report", advice], ["doctor", "--json"], ["doctor"], ["setup", "--show"],
     ["key", "set", "otel-headers"], ["launch", "--dry-run"], ["cleanup", "--dry-run"], ["workers"], ["wait", "--timeout", "1ms"], ["send"], ["stop"], ["watch"], ["usage"], ["usage", "grok"],
@@ -372,11 +380,16 @@ else if (a.join(' ') === 'usage --json') {
   ];
   expect(new Set(cases.map((a) => a[0])).size).toBe(Object.keys(COMMANDS).length);
   for (const args of cases) {
+    const prior = snapshot();
     const result = Bun.spawnSync([process.execPath, SCRIPT, ...args], { cwd: f.home, env: cliEnv(f.home, { PATH: f.home, ROUTR_OTEL_HEADERS: marker, KIRO_SESSION_ID: "reader", ROUTR_WORKER: "" }), stdin: Buffer.from(`authorization=${marker}\n`) });
+    if (!["team", "inbox", "message"].includes(args[0])) expect(snapshot()).toEqual(prior);
     const stdout = result.stdout.toString(), stderr = result.stderr.toString();
     for (const secret of [marker, briefMarker, mailMarker]) expect(stdout + stderr).not.toContain(secret);
-    if (stdout.startsWith("{") && !endpointLine(args)) expect(JSON.parse(stdout)).toMatchObject({ unread: 1,
-      next: expect.arrayContaining([expect.objectContaining({ command: "routr inbox" })]) });
+    if (stdout.startsWith("{") && !endpointLine(args)) {
+      const result = JSON.parse(stdout);
+      expect(result.unread).toBe(1);
+      expect(result.next.some(step => step.command === "routr inbox")).toBe(args[0] !== "inbox");
+    }
     if (args[0] === "usage") expect(JSON.parse(stdout).subscriptions.ranked).toContainEqual(expect.objectContaining({ subscription: "grok", usage: "live" }));
   }
   for (const secret of [marker, mailMarker]) {

@@ -33,7 +33,7 @@ reading and its headline names the model that answered; only no answer starts wi
 `launch`, `cleanup`, `send`, `stop`, `usage kiro`, and a team worker's `ask` and `mail` act, and each says what it did. Their read-only forms
 (`telemetry status`, `team status`, `setup --show`) only read. `workers`, `wait` and `cleanup --dry-run` may
 queue records and start the detached OpenTelemetry sender when export is on. From a lead shell, `wait`
-refreshes its lead once in each watched worker's team project where the session already leads, wherever the
+refreshes its lead when it starts watching a set of runs in projects where the session already leads, wherever the
 command runs. Checking a worker never creates a lead. A listener (`wait --mail`) finds or creates one only
 in the caller's project and records its presence there. A wait can also take the lead's mail back after
 its tool server drops. Even with export off, `wait` records which turns and team questions it
@@ -773,7 +773,7 @@ harnesses only Claude Code was run through all of these commands in a pane. What
   keeps the worktree, and launch says the earlier pane is left for you to close. Where that harness still sits in
   it under the worker's name, launch asks herdr to take the name off that agent, since herdr gives a name to one
   agent at a time, and changes nothing else of it. Launch says when herdr did.
-- **A wait with no names** checks the lead session first on every backend, including for isolated launches.
+- **A wait with no names** checks the team owner first on every backend, then the launch session for a worker outside the team.
   A pane worker also needs the same herdr session for an unnamed wait. For records without a lead session,
   the fallback place is the launching pane's id and 12 hex characters of a hash of the session's socket path.
   A pane worker without either identifier and a record routr cannot read are checked from any place.
@@ -1032,7 +1032,10 @@ Anything running as you that supplies the same harness and session name can act 
 its mail. A shell marked as a worker cannot lead. Lead commands refuse a missing session, multiple
 harnesses or conflicting names for one harness. Ordinary launch and wait still work without a lead.
 
-An unnamed wait compares the launching harness and session, saved as a digest in the worker record.
+An unnamed wait follows the owner of the worker's run in its launch project. A lead that keeps its
+address across a Claude Code `/clear` keeps those workers even if the original session resumes separately.
+Without a team owner, the wait compares the launching harness and session, saved as a digest in the
+worker record. An isolated worker stays with the original launch session.
 For older records it recognizes a session name from routr's leading conversation and worker-name pair
 in the saved carriers. The wait checks ownership again as it follows the name. With no recorded session,
 the pane or tab is the fallback. Outside both, this fallback covers all workers without a saved session.
@@ -1148,14 +1151,17 @@ contents and sending an answer are separate operations. A message grants no perm
 
 A listener (`routr wait --mail`) ends on unread mail or worker news. The harness decides whether a
 background command ending starts another turn. A listener uses the lead's own session in this project,
-even when watching workers from other projects. It lists messages without text and leaves them unread.
+even when watching workers from other projects. It picks up later launches and new turns as it waits,
+limited to the given names when named. It lists messages without text and leaves them unread. Even
+when mail was already waiting, it reports what the workers are doing. It retries brief store outages.
 Ending or clearing the session revokes its listeners. Each registers separately, renews every 30 seconds
 while idle and removes its own registration on normal exit. The roster shows `listening: true` only for
 a reachable lead with a heartbeat less than 90 seconds old and a process seen alive. The check uses the
 process id, machine start and process namespace where available, as for a headless holder. A reused pid can
 look live until the heartbeat expires. A listener in a different process namespace cannot be confirmed.
 
-Each command's JSON answer can show `unread` and a step to list the inbox. This optional read checks only
+Each command's JSON answer can show `unread`. Other commands point to `routr inbox`, and the inbox
+listing points to the command that reads each message. This optional count checks only
 the current project's bounded snapshot, without starting Git, taking a lock, creating folders, joining or
 updating presence. Unavailable mail leaves the answer alone. The count and the step are added after tracing
 and go to neither the ledger nor telemetry.

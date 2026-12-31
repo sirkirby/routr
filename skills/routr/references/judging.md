@@ -9,12 +9,15 @@ result against the project's own standards, not just the brief.
 - Wait with `routr wait --name <worker>`. It returns on new outcomes, input, a team worker's question, malformed records, or timeout.
   When its `unavailable` names `team`, it could not read your team's mail (a sandbox around the command can cause it): check `routr inbox --open` for a worker's question.
   Read the worker's row and `next` for the screen, report or recovery step. Wait by name only on workers you launched.
-  An unnamed wait follows your session's workers and lists the others in `elsewhere`. For records without
-  a session it uses your pane or tab, including unknown places. Outside both it includes all such records.
+  An unnamed wait follows your team workers across a clear when you keep your address. For workers
+  outside the team it checks the launch session. After a clear, follow your isolated workers by name.
+  Other workers appear in `elsewhere`. With neither team nor session it uses your pane or tab, including
+  unknown places. Outside both it includes all such records.
   Worker news is usually reported once. A harness question can repeat. Answer a worker's `questions` entry
   when you see it.
 - When all you can do is wait, run `routr wait --mail` in the background in your Git project. Add `--name <worker>`
-  to narrow the workers. Mail can need an answer while the worker is still working. Read each of the
+  to narrow the workers. The listener picks up new turns and, without names, new launches too.
+  Check the worker rows even when unread mail ends the wait. Read each of the
   `messages` with `routr inbox read <id>` before listening again, or the same unread mail will return at once.
 - Give a worker a message with `routr send --name <worker> --kind <fix|other> --task-file <file>`
   (to a pane worker, at most 30,000 bytes with the reminder routr adds; `state: "unknown"` means routr cannot

@@ -2,11 +2,12 @@
 // alternate spellings, but a command needs neither hooks nor a server.
 import { processClaim } from "../platform/process-claim.ts";
 import { envOn, shellHarnesses, shellSession } from "../platform/worker-env.ts";
+import { shellRun, type Stored } from "../workers/worker-record.ts";
 import { leadHarness } from "./leads.ts";
 import { inbox } from "./mail.ts";
 import { end, enrol, findOrMake, listenerHeartbeat, newId, reachable, registerListener, sessionKey, sessionMember, workerOf, type Member, type Origin, type Run } from "./participants.ts";
 import { recorded, retireGone } from "./run.ts";
-import { projectIfAny, readHere, retryBusy, TeamError, workerProject, type Mailbox, type State } from "./store.ts";
+import { projectIfAny, readHere, retryBusy, TeamError, TeamFolderError, workerProject, type Mailbox, type State } from "./store.ts";
 
 export function leadShell(env: NodeJS.ProcessEnv): Origin | string {
   if (envOn(env, "ROUTR_WORKER") === "1") return "this is a worker shell. Use routr ask or routr mail";
@@ -24,6 +25,26 @@ export function launchOwner(env: NodeJS.ProcessEnv) {
   const origin = leadShell(env);
   if (typeof origin !== "string") try { return sessionKey(origin); } catch { /* invalid session */ }
   return null;
+}
+
+// A clear can give the original session name to a different lead. Match the run to
+// its owner's address first. No membership (including --isolated) leaves the launch
+// session as the evidence. Share one snapshot per project within a synchronous look.
+export function teamOwnership(origin: Origin | string, clock: () => number) {
+  const projects = new Map<string, { members: Member[]; lead?: string } | null>();
+  return (record: Stored) => {
+    const project = record.team_project, run = shellRun(record);
+    if (typeof project !== "string" || !run || typeof origin === "string") return;
+    if (!projects.has(project)) {
+      try {
+        projects.set(project, workerProject(record, clock)?.read(({ members }) =>
+          ({ members, lead: sessionMember(members, origin)?.id })) ?? null);
+      } catch { projects.set(project, null); }
+    }
+    const team = projects.get(project);
+    const member = team && workerOf(team.members, { name: record.name, run });
+    if (member?.worker) return member.worker.owner === team?.lead;
+  };
 }
 
 // The count is a look at this shell's existing address, even on a command that failed.
@@ -81,6 +102,7 @@ export async function listen(env: NodeJS.ProcessEnv, clock: () => number) {
     return inbox(s, me, "unread");
   }), "mail");
   const look = (s: State, now: number, renew: boolean) => {
+    if (!s.members.length && !s.excluded) throw new TeamError("unavailable");
     const me = sessionMember(s.members, origin), listener = me?.listeners?.find(l => l.id === id);
     if (!me || !listener) throw new TeamError("this session is no longer listening. Check routr team");
     if (!renew && (now < listener.at || now - listener.at >= listenerHeartbeat || !reachable(me))) return;
@@ -90,9 +112,23 @@ export async function listen(env: NodeJS.ProcessEnv, clock: () => number) {
     }
     return inbox(s, me, "unread");
   };
+  let missingSince: number | undefined;
   return {
     first,
-    poll: async () => project.read((s, now) => look(s, now, false)) ?? retryBusy(() => project.edit((s, now) => look(s, now, true)!), "mail"),
+    async poll(deadline: number) {
+      try {
+        const messages = project.read((s, now) => look(s, now, false)) ?? await retryBusy(() => project.edit((s, now) => look(s, now, true)!), "mail");
+        missingSince = undefined;
+        return messages;
+      } catch (error) {
+        // Keep looking at workers during a short outage. A revoked registration is final.
+        if (!(error instanceof TeamFolderError || error instanceof TeamError && ["busy", "unavailable"].includes(error.message))) throw error;
+        const now = clock();
+        missingSince ??= now;
+        if (now >= deadline || now - missingSince >= 2_000) throw error;
+        return [];
+      }
+    },
     close: () => retryBusy(() => project.edit(s => {
       const me = sessionMember(s.members, origin);
       if (!me?.listeners) return;
