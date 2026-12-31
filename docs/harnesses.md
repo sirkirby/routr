@@ -1432,7 +1432,7 @@ tools. Whether the harness lists a tool does not by itself establish access.
 
 ### Claude Code and Codex leads: tools without hooks, reconnect, clear and resume
 
-On 2026-12-31 on macOS arm64, local builds of the change that removed hook-issued approvals (#NNN) ran with
+On 2026-12-31 on macOS arm64, local builds of the change that removed hook-issued approvals (#384) ran with
 Claude Code 2.1.358 and Codex CLI 0.180.0 in tabs of the Herdr app (herdr-core 0.1.23), with a temporary routr
 state folder, a scratch Git project and the hooks and server given to each session on its command line. Each
 line is one run unless it says otherwise. No worker was started.
