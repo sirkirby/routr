@@ -5,6 +5,8 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
+- A routr hook can no longer stop a prompt by failing: every hook call ends quietly, also one this routr does not know. `routr doctor --fix` repairs in a terminal without opening setup. A build compiled from a checkout is never replaced by a release. (#NNN)
+
 - A lead on Claude Code, Codex, Grok Build or Antigravity that is mid-turn when mail arrives is told when the turn ends even where no turn-end hook has run: a routr process waits for its Herdr app tab or herdr pane to go idle and types the usual one-line notice. (#382)
 
 - A Claude Code or Codex lead that is mid-turn when mail arrives is told once when that turn ends. Where routr can see that coming, the sender's answer says `wake: turn_end`. Codex asks you to review the new hook. (#381)

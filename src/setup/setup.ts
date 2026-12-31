@@ -234,7 +234,9 @@ export async function setup(args: string[], { installer, inspect: look = inspect
   }
   const flag = (n: string) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : undefined; };
   const path = flag("--config") ?? CONFIG_PATH();
-  const interactive = tty && !args.includes("--yes");
+  // `doctor --fix` is a repair someone asked for by name: it asks nothing, in a terminal too. It opened the guided
+  // screen there, and leaving that screen with Escape repaired nothing.
+  const fix = args.includes("--fix"), interactive = tty && !args.includes("--yes") && !fix;
   const say = (s: string) => { if (!args.includes("--json")) print(s); };
   const did: string[] = [], skipped: string[] = [];
   const repairQueue = (config: unknown) => {
@@ -660,7 +662,7 @@ export async function setup(args: string[], { installer, inspect: look = inspect
   }
   if (args.includes("--json")) return result;
   say(`\n${did.map((d) => `${paint(32, "done")} ${d}`).concat(skipped.map((x) => `${paint(33, "note")} ${x}`)).join("\n")}\n\n${render(after)}`);
-  if (!interactive && !args.includes("--yes") && !flagged) say("\nNot a terminal, so nothing was asked: suggestions were used. An agent changes a setting with a flag: routr setup --help lists them.");
+  if (!interactive && !args.includes("--yes") && !fix && !flagged) say("\nNot a terminal, so nothing was asked: suggestions were used. An agent changes a setting with a flag: routr setup --help lists them.");
   if (found.length && did.some((d) => d.startsWith("wrote"))) say(`\nYour settings are plain JSON at ${path}: ${Object.entries(config.subscriptions).filter(([n]) => Object.hasOwn(HARNESSES, n)).map(([n, x]) => settingSummary(n, asRead(x))).join("; ")}. Change one any time: routr setup --yes --model <name>=<id> (or --effort, --hardest, --reserve, --use, --share, --disable, --channel, --decision), or ask your agent.`);
   return result;
 }

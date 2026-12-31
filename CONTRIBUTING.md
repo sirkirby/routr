@@ -249,6 +249,7 @@ Merging to `main` releases nothing. **A release happens when a version tag is pu
 For a pre-release use `vX.Y.Z-rc.1` (`-alpha.N`, `-beta.N`, `-rc.N`). The tag is the only place a version is set:
 in the repository `src/platform/version.ts`, `package.json`, and the `version` lines in `skills/routr/SKILL.md` and `skills/routr-orchestrate/SKILL.md` all read
 `0.0.0-dev` (a test checks it), so there is nothing to bump before a release and nothing to write back after one.
+A binary you compile from a checkout reads `0.0.0-dev` too, and routr's updater never replaces it with a release.
 
 `CHANGELOG.md` is the short history beside the release notes below, and only summarizes and links: a pull request with a user-facing change adds one line for it under Unreleased, with its PR number; a stable
 release moves those lines into a new `## vX.Y.Z — YYYY-MM-DD` section linking its notes file, and leaves an empty

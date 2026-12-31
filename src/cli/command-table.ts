@@ -63,6 +63,8 @@ export function danglingFlag(args: string[], valueFlags: string[]) {
 const ENDPOINT = /^(.+)-(hook|mcp)$/;
 export const watcherLine = (line: string[]) => line[0] === "team" && line[1] === "--watch-mail";
 export const endpointLine = (line: string[]) => line.length === 2 && line[0] === "team" && !!leadHarness(ENDPOINT.exec(line[1]!)?.[1]);
+// A hook call by its shape alone, also for a harness this routr does not know: hooks a newer routr wrote can outlast it.
+export const hookLine = (line: string[]) => line.length === 2 && line[0] === "team" && ENDPOINT.exec(line[1]!)?.[2] === "hook";
 // A terminal worker's own program, by its whole form as launch writes it and nothing more: `workers --run <run folder>
 // --id <id>`, neither of them a flag. The command and the entry's refusals know it by this one test.
 export const runnerLine = (line: string[]) => line.length === 5 && line[0] === "workers" && line[1] === "--run" && Boolean(line[2]) && !line[2].startsWith("-") && line[3] === "--id" && Boolean(line[4]) && !line[4].startsWith("-");
@@ -319,7 +321,7 @@ export const COMMANDS = {
   },
   update: {
     name: "update",
-    description: "replace this routr with the newest release on your update channel now (checksum verified) and refresh skills, hooks and local MCP entries. routr also does this by itself in the background at most once a day; \"auto_update\": false in the config turns that off. The channel is a setting, stable unless you choose beta: routr setup --channel beta|stable",
+    description: "replace this routr with the newest release on your update channel now (checksum verified) and refresh skills, hooks and local MCP entries. routr also does this by itself in the background at most once a day; \"auto_update\": false in the config turns that off. A build compiled from a checkout is never replaced. The channel is a setting, stable unless you choose beta: routr setup --channel beta|stable",
     flags: [
       { name: "--check", description: "only say whether a newer release exists", required: false },
       { name: "--force", description: "install the channel's newest release even if this one is current or newer (back to stable from a beta)", required: false },
@@ -360,6 +362,7 @@ export const COMMANDS = {
       // Loaded before standard input is touched.
       const lead = harness ? await loadLead(harness) : undefined;
       if (!lead) {
+        if (hookLine(["team", ...args])) return 0;
         console.error("usage: routr team [" + teamUsage + "] (peers requires --allow or --revoke)");
         return 2;
       }
@@ -464,7 +467,7 @@ export const COMMANDS = {
     flags: [
       { name: "--config", arg: "<path>", description: "path to config file", required: false, default: "~/.config/routr/config.json" },
       { name: "--json", arg: null, description: "output JSON instead of text", required: false, default: false },
-      { name: "--fix", arg: null, description: "repair skills and local team registrations, leaving hook trust to you. Runs `routr setup` (takes its flags, such as --yes)", required: false, default: false },
+      { name: "--fix", arg: null, description: "repair skills and local team registrations, leaving hook trust to you. Runs `routr setup` without its questions (takes its flags)", required: false, default: false },
     ],
     reach: "globals", exit: "zero", trace: NOT_TRACED, autoUpdate: true, decisionModel: "probe", advice: true,
     // It prints its own text. `doctor --fix` is setup (command-line.ts).

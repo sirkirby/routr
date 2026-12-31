@@ -132,6 +132,10 @@ limit. The background job records the wiring result in `~/.cache/routr/update.lo
 `-rc.N`, never alpha) and never downgrades by itself. `"auto_update": false` turns it off. It never runs from a source
 checkout or from `statusline`.
 
+A development build, a binary someone compiled from a checkout, is never replaced by a release: not by the daily
+update, whatever settings a run reads, and not by `routr update`, forced or not. Its hooks in a harness name commands
+a release may not have. Build it again from its checkout.
+
 ## A harness whose name in routr changed
 
 Grok Build's name in routr is `grok`; it was `cursor` while the harness was the Cursor CLI. What was written under
@@ -1032,6 +1036,11 @@ A lead's `routr team`, `routr inbox`, `routr message`, `routr wait --mail` and t
 current folder. A wait checks each watched worker's launch project for questions, even from outside Git.
 Subfolders and linked worktrees share one project.
 Separate clones have separate mail. An old project exclusion no longer affects participation.
+
+A hook routr placed in a harness never stops your prompt, a tool call or the end of a turn by failing. A harness
+reads a hook's exit code 2 as "block", so a hook call always ends with 0 and prints nothing it was not asked for:
+with a store it cannot read, an error of its own, a `ROUTR_HOME` it cannot use, or a hook this routr does not know,
+which a newer routr can leave in a harness's settings.
 
 On one person's machine routr trusts the [session name in the shell](harnesses.md#lead-commands).
 Anything running as you that supplies the same harness and session name can act as that lead and read
