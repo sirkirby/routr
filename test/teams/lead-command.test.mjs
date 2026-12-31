@@ -269,8 +269,16 @@ test("two senders share one detached turn-end watcher and Grok gets one line for
     expect(result.exitCode, result.stderr.toString()).toBe(0);
     return JSON.parse(result.stdout);
   };
-  const to = run("lead", "team").participant, body = shell({ name: "sender" }).text("private mail");
+  const body = shell({ name: "sender" }).text("private mail");
   const calls = () => readFileSync(log, "utf8").trim().split("\n").map(line => JSON.parse(line));
+  // The lead's own look at its terminal has the same one-second limit as a sender's. When a loaded runner
+  // misses it, the lead is recorded without its process and every send answers next, with no wake_error
+  // (Windows CI, twice on 2026-12-31): the lead's next command looks again, so run it until the look was in time.
+  const joined = (until = Date.now() + 15_000) => {
+    const me = run("lead", "team").participant;
+    return JSON.parse(readFileSync(file, "utf8")).members.find(m => m.id === me).place?.pid || Date.now() >= until ? me : joined(until);
+  };
+  const to = joined();
   const waitFor = async check => {
     for (let i = 0; i < 200 && !check(); i++) await Bun.sleep(20);
     expect(check()).toBe(true);
