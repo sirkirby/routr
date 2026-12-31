@@ -419,7 +419,11 @@ test("concurrent sends share one fixed notice until the lead runs a command or t
   const here = { cwd, clock, env: { CODEX_THREAD_ID: session, HC_TERMINAL_ID: tab.address }, hc: hc.run };
   const to = (await leadCommand("team", [], here)).participant;
   const other = { cwd, clock, env: { KIRO_SESSION_ID: "sender" }, startWatcher: () => undefined, hc: hc.run };
+  // A lead other leads see as a blank line is told how to say what it works on, until it has.
+  expect((await leadCommand("team", [], other)).next).toEqual([{ kind: "do", template: 'routr team describe "<what you are working on>"',
+    why: "Other leads in this project see no description for you. Say in one line what this session is working on." }]);
   await leadCommand("team", ["describe", "private description"], other);
+  expect((await leadCommand("team", [], other)).next).toEqual([]);
   const task = shell({ name: "sender" }).text("private brief\nnot a command");
   const send = () => leadCommand("message", ["--to", to, "--task-file", task], other);
   const sends = () => hc.calls.filter(c => c.args[0] === "send").map(c => c.args);

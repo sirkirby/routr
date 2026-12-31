@@ -2,7 +2,7 @@
 // returns correspondence. Never echo rejected arguments, paths or file text.
 import { parseArgs } from "node:util";
 import { answer, refusal } from "../cli/output.ts";
-import { readMessageNext } from "../cli/next.ts";
+import { doNext, readMessageNext } from "../cli/next.ts";
 import { messageKey } from "./mail.ts";
 import { body, MailInputError } from "./mail-input.ts";
 import { eligible, operation, perform } from "./operations.ts";
@@ -85,7 +85,11 @@ export async function leadCommand(cmd: Command, args: string[], { env = process.
       requests: "listed open questions", read: "read the message", ack: "acknowledged the message",
       peer_history: "looked up worker notes", peers: "updated the worker pair", message: "sent the message",
       status: "checked delivery", cancel: "withdrew unanswered deliveries", reply: "answered the question" }[call.name];
-    const next = Array.isArray(result) && (call.name === "inbox" || call.name === "requests") ? result.map(readMessageNext) : [];
+    // A lead with no description is a blank line in every other lead's roster: the roster says so once it is read.
+    const blank = call.name === "roster" && "members" in result && result.members?.find(m => m.participant === result.participant)?.description === "";
+    const next = Array.isArray(result) && (call.name === "inbox" || call.name === "requests") ? result.map(readMessageNext) :
+      blank ? [doNext("Other leads in this project see no description for you. Say in one line what this session is working on.",
+        'routr team describe "<what you are working on>"')] : [];
     return answer({ ok: true, headline: "routr: " + action, next, ...data });
   } catch (error) {
     return refusal(cmd, error instanceof TeamError && error.message === "busy" ? "team busy. Try again" :

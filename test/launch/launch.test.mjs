@@ -108,6 +108,17 @@ test("Grok Build gets its effort in its environment and never by its flag, in a 
   // The effort is still checked as given: beside an id that ends in one it is refused, existing pane or not.
   const refused = await launch(["--subscription", "grok", "--name", "worker", "--model", "grok-4.7-high", "--effort", "low", "--pane", "w1:p9", "--dry-run"], fakeHerdr({ kind: "grok" }).deps);
   expect(refused).toMatchObject({ ok: false, error: expect.stringContaining("already ends in an effort") });
+  // One that repeats the ending is taken as if it were left off: the same start, answer and row as without it.
+  const ending = ["--subscription", "grok", "--name", "worker", "--model", "grok-4.7-high", "--task", "Fix the parser. Verify with bun test."];
+  const rows = [];
+  for (const effort of [[], ["--effort", "high"]]) {
+    const file = join(scratch("launch-grok-ending"), "ledger.jsonl"), h = fakeHerdr({ kind: "grok" });
+    const r = await launch([...ending, ...effort, "--ledger", file], h.deps);
+    rows.push({ state: r.state, effort: r.effort, start: r.start, why: r.next.map((n) => n.why), warnings: r.warnings, chose: read(file)[0].chose, split: h.calls.find((a) => a[1] === "split").join(" ") });
+  }
+  expect(rows[0]).toMatchObject({ state: "prompted", effort: null, chose: { model: "grok-4.7-high", effort: "high", effort_from: "model id" } });
+  const same = (row) => JSON.parse(JSON.stringify(row).replace(/[0-9a-f]{8}-[0-9a-f-]{27}|[0-9a-f]{32}/g, "id")); // each run has its own ids
+  expect(same(rows[1])).toEqual(same(rows[0]));
 });
 
 test("launch prompt preserves the required opening, task with verification, and closing verbatim", () => {
