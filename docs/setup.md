@@ -25,9 +25,10 @@ below call `routr` by name. Run in a terminal, the script goes straight on to `r
 
 ## 1. Check
 
-    routr doctor
+    routr doctor --verbose
 
-It changes nothing. It reports which harnesses are installed and signed in, which have a live usage source, whether
+It changes nothing. Plain `routr doctor` is the short form: what is ready, then the steps to take. With
+`--verbose` it reports which harnesses are installed and signed in, which have a live usage source, whether
 each decision-list entry answers, and whether a config exists. A harness that is installed but not signed in gets no work
 (dispatch, launch) until you sign in, and setup neither adds it, turns it on, nor asks it for models or effort
 levels, unless one of its extra accounts is signed in; one already on can still be turned off. Setup shows the
@@ -47,7 +48,7 @@ needs no repair. If it is unreadable, check the checkout and your access to the 
 For Grok Build, routr runs the command `grok`, so that name must be on PATH. Its subscription is named `grok`.
 routr does not run the Cursor CLI (`cursor-agent`), which Grok Build is replacing. Its vendor's way across is a
 command you run yourself, so a machine can have the Cursor CLI and no `grok`: there, `routr doctor` and `routr
-setup` say so, with that command, beside the harness.
+setup` say so, with that command.
 
 ## 2. Decision models
 
@@ -153,8 +154,9 @@ Use the installed `routr skill install` to retry without prompts. Check `wiring`
 A source checkout, `--config` or `ROUTR_HOME` skips hook and server changes.
 Keep `CLAUDE_CONFIG_DIR` unset and `CODEX_HOME` at its default.
 Claude Code and Codex get five command groups. The `Stop` hook can continue a lead's turn once to
-point it to new mail. It gives the inbox commands without any message text. If doctor reports
-`outdated` hooks, run `routr doctor --fix` to add the missing group.
+point it to new mail. It gives the inbox commands without any message text. If doctor says a
+registration is missing or incomplete (`outdated` hooks in its `--verbose` listing), run `routr doctor --fix` to
+add the missing group.
 
 - `skipped` can mean the harness is missing from PATH or you disabled hooks in the harness, including
   Claude Code's `disableAllHooks`. If another run holds the lock, let it finish.
@@ -233,8 +235,8 @@ the command that fixes it.
   - `hardest_work`: the hardest work routr may send to it. `basic`: rote or well-specified work; a small, fast model
     is enough. `standard`: the worker must find something out or choose an approach. `strong`: a wrong or shallow
     result would be expensive and hard to notice.
-  - `default_model` and `default_effort`: your everyday model on that harness, chosen from the live list doctor
-    prints (routr keeps no model list of its own). Claude Code lists only its aliases, and its help says it also takes a
+  - `default_model` and `default_effort`: your everyday model on that harness, chosen from the live list
+    `routr doctor --verbose` prints (routr keeps no model list of its own). Claude Code lists only its aliases, and its help says it also takes a
     model's full name, so for Claude an id off the list is kept as typed. The orchestrator starts from it and moves up or down with the
     work. Doctor warns when the harness no longer offers it. It cannot check a Claude id off the alias list: if Claude
     Code stops taking one, a pane worker's pane says so, and a headless worker's turn fails. Grok Build's list leaves out
@@ -359,7 +361,7 @@ off keeps every setting and gets no work, in dispatch or launch, until it is on 
 OpenTelemetry export is separate from anonymous telemetry, and an agent never turns it on unasked.
 `--otel-endpoint` takes HTTPS, or HTTP on loopback, without userinfo, query or fragment; path prefixes
 are kept. Set header values with `routr key set otel-headers`, never through an agent's conversation: it takes
-hidden input or a pipe, as comma-separated OTLP `name=value` headers. `doctor` and `setup --show` report its
+hidden input or a pipe, as comma-separated OTLP `name=value` headers. `doctor --verbose` and `setup --show` report its
 status and whether headers are set, absent or invalid. `--otel-off` revokes queued batches through the detached
 sender. `--yes` alone never turns it on. `DO_NOT_TRACK` and CI do not turn it off; `OTEL_SDK_DISABLED=true` or
 `ROUTR_OTEL=0` do. After reinstall, a valid endpoint can remain on while its queue folders are missing: ordinary
@@ -395,7 +397,7 @@ beside the lead (in the Herdr app, a herdr pane, or any terminal).
 its path.
 
 For pane workers, routr's orchestrator part uses herdr's own skill for pane and agent commands. Both belong to herdr
-and are installed from herdr, not bundled with routr. If `routr doctor` shows either missing and you want pane
+and are installed from herdr, not bundled with routr. If `routr doctor --verbose` shows either missing and you want pane
 workers, install them; the app and headless workers need neither:
 
     curl -fsSL https://herdr.dev/install.sh | sh                 # herdr itself (see herdr.dev for brew and Windows)

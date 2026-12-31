@@ -1,7 +1,8 @@
 # Troubleshooting
 
 Start with `routr doctor`. It changes nothing and says what is missing: the key, the config, a harness that is not on
-your PATH, herdr or its skill. Each harness's usage line names where the reading came from.
+your PATH, herdr or its skill. `routr doctor --verbose` lists every check; each harness's usage line there names where the
+reading came from.
 
 ## `routr: command not found`
 

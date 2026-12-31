@@ -177,7 +177,7 @@ Separate from anonymous telemetry. Never turn it on unasked.
 - **On:** `routr setup --yes --otel-endpoint <url>`, with the person's own base endpoint: HTTPS, or HTTP on
   loopback, with no user name, password, query or fragment in it. routr adds each signal's path.
 - **Headers:** the person sets them, in their own terminal, with `routr key set otel-headers`, as comma-separated
-  `name=value` pairs. Do not ask for a header value or pass one through this conversation. `routr doctor` and
+  `name=value` pairs. Do not ask for a header value or pass one through this conversation. `routr doctor --verbose` and
   `routr setup --show` say whether headers are set, absent or invalid, without showing them.
 - **Off:** `routr setup --yes --otel-off` removes the person's consent and has what is still queued discarded.
   `OTEL_SDK_DISABLED=true` or `ROUTR_OTEL=0` only stop export for the processes that have that variable: they

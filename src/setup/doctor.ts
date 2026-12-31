@@ -110,12 +110,16 @@ const skillsNeedRepair = (r: Inspection) => Boolean(skillsMissing(r).length || s
 export function nextSteps(r: Inspection): string[] {
   const steps = [];
   // Every configured entry is tested independently; one working backup does not hide a broken first choice.
+  // Two entries of one provider can need the same key: the step is said once and names them.
+  const shared = new Map<string, string[]>();
   for (const k of r.decision) {
     const P = PROVIDERS[k.provider] ?? PROVIDERS[DEFAULT_PROVIDER], get = typeof P.get === "function" ? P.get(k.asked) : P.get;
-    if (!k.works) steps.push(k.code ? k.error! : P.local ? `Make the local decision model answer: ${k.error}`
-      : k.found ? `The ${P.label} key was found but the test call failed (${k.error}). ${get}` : `Add your ${P.label} key. ${get}`);
-    else if (k.note) steps.push(k.note);
+    const step = !k.works ? (k.code ? k.error! : P.local ? `Make the local decision model answer: ${k.error}`
+      : k.found ? `The ${P.label} key was found but the test call failed (${k.error}). ${get}` : `Add your ${P.label} key. ${get}`) : k.note;
+    if (step) shared.set(step, [...shared.get(step) ?? [], ...(k.asked ? [k.asked] : [])]);
   }
+  // One entry keeps its step word for word: the same fixed sentence every command gives for that failure.
+  for (const [step, asked] of shared) steps.push(asked.length > 1 ? `${step} (for ${asked.join(" and ")})` : step);
   if (!r.config.exists) steps.push("Create your config (your defaults for each subscription found): routr setup");
   else if (r.config.problems?.length) steps.push(`Fix your settings: ${r.config.problems.join("; ")}`);
   else if (Object.entries(r.harnesses).some(([n, h]) => h.signed_in && !r.config.subscriptions.includes(n))) steps.push(`Add the harnesses found since the config was written (${Object.entries(r.harnesses).filter(([n, h]) => h.signed_in && !r.config.subscriptions.includes(n)).map(([n]) => n).join(", ")}): routr setup`);
@@ -386,15 +390,19 @@ export const paint = (code: number | string, s: string) => (COLOUR ? `\x1b[${cod
 // report did before 2026-12-31, when a repair's one line that mattered stood among forty that did not.
 export function render(r: Report, { verbose = false } = {}) {
   const out: string[] = [];
-  let hidden = 0;
+  let hidden = 0, needs = 0;
   const mark = (state: boolean | string) => (state === true || state === "ok" ? paint(32, "ok ") : state === "need" ? paint("1;31", "!! ") : paint(33, "-- "));
-  const line = (state: boolean | string, text: string, show = state === "need") => { if (verbose || show) out.push(mark(state) + (state === "need" ? paint(31, text) : text)); else hidden++; };
+  const line = (state: boolean | string, text: string, show = state === "need") => {
+    if (state === "need") needs++;
+    if (verbose || show) out.push(mark(state) + (state === "need" ? paint(31, text) : text)); else hidden++;
+  };
   const { notes, problems = [] } = r.config;
   const seen = r.update_seen_hours_ago == null ? "" : `, seen ${r.update_seen_hours_ago} h ago`;
-  line(!r.update_available, `${r.runtime}${r.update_available ? ` · ${r.update_available} is available${seen}: run \`routr update\`` : ""}`, true);
+  line(!r.update_available, `${r.runtime}${r.update_available ? ` · ${r.update_available} is available${seen}${verbose ? ": run `routr update`" : ""}` : ""}`, true);
   if (!verbose) {
     const off = (n: string) => r.config.off?.includes(n);
-    const ready = [...Object.entries(r.harnesses).filter(([n, h]) => h.installed && h.signed_in && !off(n)).map(([n]) => n),
+    // Ready is what routr may hand work to: signed in, in the settings and not turned off there.
+    const ready = [...Object.entries(r.harnesses).filter(([n, h]) => h.installed && h.signed_in && r.config.subscriptions.includes(n) && !off(n)).map(([n]) => n),
       ...Object.entries(r.accounts ?? {}).filter(([n, a]) => a.signed_in && !off(n)).map(([n]) => n)];
     const models = r.decision.filter((k) => k.works).map((k) => k.model);
     if (ready.length || models.length) out.push(mark("ok") + [ready.length ? `ready for work: ${ready.join(", ")}` : "", models.length ? `decision ${models.length > 1 ? "models answer" : "model answers"}: ${models.join(", ")}` : ""].filter(Boolean).join(" · "));
@@ -454,7 +462,8 @@ export function render(r: Report, { verbose = false } = {}) {
     const row = r.wiring?.find(row => row.harness === n);
     const skills = h.installed && row?.skill && row.skill !== "kept" ? ` · skills ${row.skill}` : "";
     line(off ? "absent" : h.installed ? (h.signed_in ? "ok" : r.config.subscriptions.includes(n) ? "need" : "absent") : h.off_path || !any || r.config.subscriptions.includes(n) ? "need" : "absent", `${n.padEnd(7)} ${where}${skills}${h.signed_in ? modelsOf(n) : ""}`,
-      !off && !h.installed && Boolean(h.off_path) && !r.config.subscriptions.includes(n)); // installed off PATH and in no step
+      // What no step says: a harness outside the settings that is installed off PATH, or that an earlier command of its vendor can become.
+      !off && !h.installed && Boolean(h.off_path || h.before) && !r.config.subscriptions.includes(n));
     if (!h.installed || !row) continue;
     if (row.checked.includes("hooks")) {
       const unsaid = !row.next || row.state === "skipped"; // no step speaks for this row
@@ -479,11 +488,18 @@ export function render(r: Report, { verbose = false } = {}) {
     line(k.works ? "ok" : "need", `decision model ${k.label}: ${k.works ? `${k.model}${asked} answers (${k.ms} ms)${measured}${k.note ? ` · ${k.note}` : ""}`
       : k.local ? `${k.asked} does not answer: ${k.error}` : `${k.asked}: ${k.found ? "key found but the test call failed" : "key missing"}: ${k.error}`}`, false);
   }
-  line(r.config.exists && !problems.length ? "ok" : "need", `config ${r.config.path}${r.config.exists ? ` · subscriptions: ${r.config.subscriptions.join(", ") || "none"}` : " not found: run `routr setup` to create it"}${r.config.exists && [...problems, ...notes].length ? `\n   ${[...problems, ...notes].join("\n   ")}` : ""}`, r.config.exists && notes.length > 0);
+  const settings = `config ${r.config.path}${r.config.exists ? ` · subscriptions: ${r.config.subscriptions.join(", ") || "none"}` : " not found: run `routr setup` to create it"}`;
+  const under = (said: string[]) => (r.config.exists && said.length ? `\n   ${said.join("\n   ")}` : "");
+  if (verbose) line(r.config.exists && !problems.length ? "ok" : "need", settings + under([...problems, ...notes]));
+  else {
+    // A step names a missing file and each problem; the notes of what routr leaves out are said only here.
+    if (!r.config.exists || problems.length) line("need", settings, false);
+    if (r.config.exists && notes.length) line("ok", settings + under(notes), true);
+  }
   const au = r.auto_update;
   if (r.otel) {
     const t = r.otel;
-    line(t.queue_error ? "need" : "ok", `OpenTelemetry export ${t.on ? `on · ${t.endpoint_origin}` : `off: ${t.why_off}`} · headers ${t.headers} · queued ${t.queued_files} · oldest ${t.oldest_age_sec ?? "none"} s · dropped ${t.dropped_total}${t.queue_error ? ` · ${t.queue_error}` : ""}`);
+    line(t.queue_error ? "need" : "ok", `OpenTelemetry export ${t.on ? `on · ${t.endpoint_origin}` : `off: ${t.why_off}`} · headers ${t.headers} · queued ${t.queued_files} · oldest ${t.oldest_age_sec ?? "none"} s · dropped ${t.dropped_total}${t.queue_error ? ` · ${t.queue_error}` : ""}`, false);
     const last = fields(t.last_export);
     if (t.last_export) line(last.ok ? "ok" : "need", `OpenTelemetry last export ${last.at}: ${last.sent} sent, ${last.refused} refused${last.error ? ` · ${last.error}` : ""}`);
     if (Object.keys(t.dropped_by_code).length) line("ok", `OpenTelemetry counts ${JSON.stringify(t.dropped_by_code)}`);
@@ -504,8 +520,10 @@ export function render(r: Report, { verbose = false } = {}) {
     else if (t.pending && t.pending > 0 && t.daily_send?.why_not) said.push(`${rows(t.pending)} pending`);
     line(t.needs_attention ? "need" : "ok", `telemetry sends: ${said.join(" · ")}`, false);
   }
-  out.push("", r.next_steps.length ? paint(1, "Next steps") : paint(32, "Everything routr needs is in place."));
+  // No all-clear under a `!!` line that has no step of its own (a failed export).
+  if (r.next_steps.length) out.push("", paint(1, "Next steps"));
+  else if (!needs) out.push("", paint(32, "Everything routr needs is in place."));
   r.next_steps.forEach((s, i) => out.push(`  ${i + 1}. ${s}`));
-  if (hidden) out.push("", `\`routr doctor --verbose\` lists every check (${hidden} more ${hidden === 1 ? "line" : "lines"}).`);
+  if (hidden) out.push("", `Add \`--verbose\` to list every check (${hidden} more).`);
   return out.join("\n");
 }

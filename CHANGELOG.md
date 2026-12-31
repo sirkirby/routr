@@ -5,7 +5,7 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
-- `routr doctor` is short: what is ready, then the steps to take, each problem said once. `routr doctor --verbose` lists every check as before. `routr doctor --fix` now starts with `Fixed` and one line for each thing it wrote, or says nothing needed fixing. If a script or guide of yours reads a line of doctor's text, add `--verbose`, or read `--json`, which is unchanged. (#386)
+- `routr doctor` is short: what is ready, then the steps to take, with a problem said once where a step names it. `routr doctor --verbose` lists every check as before. `routr doctor --fix` now says `Fixed` with one line for each thing that changed, `Could not fix` for what it could not put right, or that nothing needed fixing, then what still needs you. If a script or guide of yours reads a line of doctor's text, add `--verbose`, or read `--json`: plain doctor's is unchanged, a step two decision models share is given once and names them, and `doctor --fix --json` gives doctor's steps after the repair. (#386)
 
 - A routr hook can no longer stop a prompt by failing: every hook call ends quietly, also one this routr does not know. `routr doctor --fix` repairs in a terminal without opening setup. A build compiled from a checkout is never replaced by a release. (#385)
 

@@ -34,9 +34,9 @@ It downloads the binary for this machine from the latest GitHub release, checks 
 Code, Kiro and Antigravity where they are set up. If it says
 `~/.local/bin` is not on the PATH, offer to add it to the user's shell profile, and use the full path meanwhile.
 
-**2. Check.** Run `routr doctor`. It changes nothing. It shows which harnesses are installed and signed in (one that
+**2. Check.** Run `routr doctor --verbose`. It changes nothing. It shows which harnesses are installed and signed in (one that
 is not signed in gets no work until the user signs in; doctor names the command), which have live usage, whether the
-decision model answers, each signed-in harness's current model list (the first twelve in text; `--json` has all; for Claude Code, its aliases; its help says it also takes a model's full name), and a numbered list of what is left to do.
+decision model answers, each signed-in harness's current model list (the first twelve in text; `--json` has all; for Claude Code, its aliases; its help says it also takes a model's full name), and a numbered list of what is left to do. Plain `routr doctor` is the short form: what is ready, then that list.
 
 **3. Set up.** Read `~/.agents/skills/routr/references/setup.md` and follow it with the user: which decision model
 reads the briefs (TypeSafe's Jev by default, with a key from https://console.typesafe.ai/keys; Cloudflare's Clef,

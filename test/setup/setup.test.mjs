@@ -160,7 +160,7 @@ test("routr setup changes a setting on an existing config, fills one that is mis
 
 // setup, driven end to end as a person would: scripted answers, a fake machine, nothing written outside a temp folder.
 // Every question asked is recorded, and a question the scenario did not expect fails it.
-async function runSetup({ home, installer, install, config, args = [], answers = [], skipLevelModels = true, found = ["agy", "grok"], signedOut = [], keyWorks = true, keysSaved = [], env = {}, efforts = async () => null, models = {}, skill = [{ where: "~/.agents/skills/routr", version: "0.0.0-dev" }, { name: "routr-orchestrate", where: "~/.agents/skills/routr-orchestrate", version: "0.0.0-dev" }], usage = {}, print = () => {}, isStandalone, otel = [], raw, json = true } = {}) {
+async function runSetup({ home, installer, install, config, args = [], answers = [], skipLevelModels = true, found = ["agy", "grok"], signedOut = [], keyWorks = true, keysSaved = [], env = {}, efforts = async () => null, models = {}, skill = [{ where: "~/.agents/skills/routr", version: "0.0.0-dev" }, { name: "routr-orchestrate", where: "~/.agents/skills/routr-orchestrate", version: "0.0.0-dev" }], usage = {}, print = () => {}, isStandalone, otel = [], raw, json = true, looks = [] } = {}) {
   const { setup } = await import("../../src/setup/setup.ts");
   const path = home ? join(home, ".config/routr/config.json") : join(scratch("setup-run"), "config.json");
   if (home) {
@@ -174,7 +174,7 @@ async function runSetup({ home, installer, install, config, args = [], answers =
     let saved = null; try { saved = JSON.parse(readFileSync(path, "utf8")); } catch {}
     return { harnesses: Object.fromEntries(["claude", "codex", "grok", "agy", "kiro"].map((n) => [n, { installed: found.includes(n) || signedOut.includes(n), signed_in: found.includes(n), ...(signedOut.includes(n) ? { sign_in: `not signed in: run \`${n}-cli login\`` } : {}), models: models[n] ?? [], usage_class: usage[n] ?? "included", usage_note: usage[n] === "metered" ? "metered: unlimited credits" : undefined }])),
       config: { path, exists: existsSync(path), subscriptions: Object.keys(saved?.subscriptions ?? {}), off: Object.keys(saved?.subscriptions ?? {}).filter((n) => saved.subscriptions[n].enabled === false), notes: [] }, skill,
-      decision: [{ works: keyWorks }], next_steps: [], runtime: "routr 0.0.0-dev", herdr: {}, auto_update: { on: false, why_off: "running from source" } };
+      decision: [{ works: keyWorks }], next_steps: [], ...(looks.length ? { wiring: looks.shift() } : {}), runtime: "routr 0.0.0-dev", herdr: {}, auto_update: { on: false, why_off: "running from source" } };
   };
   const queue = [...answers];
   // Skip optional questions unless the scenario supplies answers.
@@ -224,15 +224,17 @@ teamSetup("first and full setup and doctor repair wire signed-in defaults even w
     await run(args, { config, answers: ["7"] });
     expect(calls).toEqual(["claude", "codex"]);
   }
-  // A repair says what it fixed, by harness, and leaves the per-harness state lines to --verbose.
-  const said = [];
-  const fixed = await run(["--fix"], { config, json: false, print: s => said.push(s) });
-  expect(fixed.wiring[1]).toMatchObject({ harness: "codex", repaired: true });
+  // A repair says what changed between doctor's look before and after, and what it could not put right;
+  // the per-harness state lines are for --verbose.
+  const said = [], row = (harness, hooks, mcp) => ({ harness, checked: ["skill", "hooks", "mcp"], state: "needs_you", hooks, mcp });
+  const looks = () => [[row("claude", "missing", "missing"), row("codex", "outdated", "missing")], [row("claude", "missing", "missing"), row("codex", "current", "present")]];
+  await run(["--fix"], { config, json: false, print: s => said.push(s), looks: looks() });
   const text = said.join("\n").replace(/\x1b\[[0-9;]*m/g, "");
-  expect(text).toMatch(/\nFixed\n(  done .*\n)*  done Codex: routr's hooks and local MCP entry are now in place\n/);
-  expect(text).not.toContain("needs_you");
+  expect(text).toMatch(/\nFixed\n(  done .*\n)*  done Codex: hooks brought up to date, local MCP entry added\n/);
+  expect(text).toMatch(/\nCould not fix\n  !! Claude Code · Check settings\./);
+  expect(text).not.toMatch(/needs_you|Nothing needed fixing|done Claude Code/);
   said.length = 0;
-  await run(["--fix", "--verbose"], { config, json: false, print: s => said.push(s) });
+  await run(["--fix", "--verbose"], { config, json: false, print: s => said.push(s), looks: looks() });
   expect(said.join("\n")).toContain("needs_you");
   const source = await run(["--yes"], { isStandalone: () => false });
   expect(source.wiring[0].why).toContain("source checkout");
@@ -1158,7 +1160,7 @@ test("doctor reports both skills with their versions, setup repairs a missing on
   expect(short).toContain("ok decision model answers: jev\n\nNext steps\n");
   expect(short).toContain(". Install the routr skills that match this routr: routr skill install\n");
   expect(short).not.toMatch(/skills\/routr|not installed for your agents/);
-  expect(short).toMatch(/`routr doctor --verbose` lists every check \(\d+ more lines\)\./);
+  expect(short).toMatch(/Add `--verbose` to list every check \(\d+ more\)\./);
   expect(nextSteps(r)).toContain("Install the routr skills that match this routr: routr skill install");
   // A person who leaves setup unchanged still gets the missing skill installed (it is not a setting).
   const kept = await runSetup({ config: { telemetry: false, subscriptions: { agy: { hardest_work: "standard", reserve: 0.1 } } }, found: ["agy"], skill: r.skill, answers: ["7"] });

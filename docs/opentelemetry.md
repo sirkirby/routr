@@ -156,7 +156,7 @@ routr's skill folders.
 
 ## Status
 
-`routr doctor` and `routr setup --show` report the same `otel` object; reading it changes nothing:
+`routr doctor --json` and `routr setup --show` report the same `otel` object, and `routr doctor --verbose` prints it as text; reading it changes nothing:
 
 | Field | Meaning |
 |---|---|

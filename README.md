@@ -79,7 +79,7 @@ model and an optional backup. Then it finds the harnesses that are installed and
 ones routr may use and each one's everyday model, effort, hardest work, reserve and account use. Arrow keys choose and Esc goes back.
 A key is saved when you type it. Claude Code's usage needs no setup: routr reads it from Claude's own `/usage` in each
 call. `routr doctor` then says what is ready and lists anything left to do (`--verbose` lists every check), and
-`routr doctor --fix` repairs what it can without asking anything and says what it fixed: skills, hooks and local MCP entries, a missing config, and a
+`routr doctor --fix` repairs what it can without asking anything, then says what it fixed and what it could not: skills, hooks and local MCP entries, a missing config, and a
 signed-in harness your settings do not list, which it adds with suggested settings. Run `routr setup` again
 to review settings. Or ask your agent to "set up
 routr", or paste [INSTALL.md](INSTALL.md) into it: it uses the same command and talks the choices through with you. Every
@@ -114,7 +114,7 @@ Where the lead runs decides how you see its workers:
 - In the [Herdr app](https://herdr.dev/download/), each worker runs its real harness in a tab of its own, which the
   lead follows with `hc`, herdr-core's command. `routr doctor` tells you when `hc` is not on that terminal's PATH.
 - In [herdr](https://herdr.dev) in a terminal, each worker runs in a pane on the harness's own screen. This needs herdr
-  and its agent skill (`npx skills add herdrdev/herdr --skill herdr -g`); `routr doctor` tells you when either is missing.
+  and its agent skill (`npx skills add herdrdev/herdr --skill herdr -g`); `routr doctor --verbose` shows whether each is installed.
 - Anywhere else, `routr launch` starts Claude Code, Codex, Grok Build, Antigravity and Kiro workers headless, followed with
   `routr wait`, and `routr watch` shows one in any terminal.
 

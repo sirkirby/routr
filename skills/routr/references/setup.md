@@ -24,9 +24,10 @@ irm https://raw.githubusercontent.com/sirkirby/routr/main/install.ps1 | iex
 
 ## 1. Check
 
-    routr doctor
+    routr doctor --verbose
 
-It changes none of the user's settings. It says which harnesses are installed and signed in, which have a usage reading, whether each
+It changes none of the user's settings. Plain `routr doctor` is the short form: what is ready, then the steps. With
+`--verbose` it says which harnesses are installed and signed in, which have a usage reading, whether each
 decision model answers, and whether a config exists. Lines marked `!!` need fixing, and it ends with a numbered list
 of what to do next, or says everything is in place.
 
@@ -150,7 +151,7 @@ or terminal beside the lead. `routr dash` writes a longer view of the ledger to 
 in a terminal; when you run it for someone, give them the path it prints.
 
 For pane workers the lead uses herdr's own skill for pane and agent commands. Both herdr and its skill come from
-herdr, not from routr. If `routr doctor` shows either missing and the user wants pane workers, offer to install
+herdr, not from routr. If `routr doctor --verbose` shows either missing and the user wants pane workers, offer to install
 them; the app and headless workers need neither:
 
     curl -fsSL https://herdr.dev/install.sh | sh                 # herdr itself (see herdr.dev for brew and Windows)

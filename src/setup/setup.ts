@@ -17,7 +17,7 @@ import { setKey } from "./key.ts";
 import { attended, standalone } from "../platform/processes.ts";
 import { configDirOf, realOr, writeJsonAtomic } from "../platform/state-files.ts";
 import { updatesOff } from "./update.ts";
-import { wire } from "./wiring.ts";
+import { wire, type Wiring } from "./wiring.ts";
 import { installSkill } from "./skill-install.ts";
 import { askDecision, decisionLabel, guided } from "./setup-guided.ts";
 import { fields } from "../platform/fields.ts";
@@ -284,7 +284,9 @@ export async function setup(args: string[], { installer, inspect: look = inspect
     spin.stop(`${ready.length} signed in (${ready.join(", ") || "none"}) · decision model ${r.decision.some((k) => k.works) ? "answers" : "not answering yet"}`);
   } else {
     say("Looking at what is installed…");
-    r = await look({ setup: true, configPath: path, quiet: args.includes("--json"), verbose: verbose || !fix });
+    // A repair looks as doctor does, registrations included, before and after: what it says it fixed is the
+    // difference between the two looks, and what is left is doctor's own answer afterwards.
+    r = await look({ setup: !fix, configPath: path, quiet: args.includes("--json"), verbose: verbose || !fix });
   }
   // Only a harness that is installed AND signed in, or has an extra account that is (takesSettings), can be set up:
   // one signed out gets no work until the user signs in.
@@ -379,9 +381,10 @@ export async function setup(args: string[], { installer, inspect: look = inspect
   // Writing them again is always safe, and it is done whatever the person chose, since it is not a setting. From a
   // source checkout (0.0.0-dev) a release's skill never matches, and rewriting it would fight the installed binary: a
   // release's skills already there are left alone, and the person is told what to run instead.
-  // For a repair's own answer: a harness row's note says a state in routr's words, so it is said there by what was
-  // written instead, and what still needs the person stands in the report's steps below it.
-  const rowNotes = new Set<string>(), repaired: string[] = [];
+  // A harness row's note says a state in routr's words (`needs_you`): a repair's short answer leaves these out
+  // and says what changed and what could not be put right instead.
+  const rowNotes = new Set<string>(), unfixed: string[] = [];
+  let wired: Wiring[] = [];
   const wiringStep = async (draft: File | null) => {
     const base = baseVersion(ROUTR_VERSION);
     // An account added in this run has no link in its folder yet: the same step makes it.
@@ -400,9 +403,10 @@ export async function setup(args: string[], { installer, inspect: look = inspect
       accounts: places.filter((x, i) => places.findIndex((y) => y.path === x.path) === i) });
     const failed = out.failed ?? [];
     if (!failed.length && out.installed?.some(x => !x.how.startsWith("unchanged"))) did.push(`installed the routr skills ${base} for your agents`);
-    else if (failed.length && out.installed?.length) did.push(`installed the routr skills ${base} at ${out.installed.map((x) => x.where).join(", ")}`);
+    else if (failed.length && out.installed?.some(x => !x.how.startsWith("unchanged"))) did.push(`installed the routr skills ${base} at ${out.installed.filter(x => !x.how.startsWith("unchanged")).map((x) => x.where).join(", ")}`);
     skillFailures.push(...failed.map((f) => `${f.where}: ${f.error}`));
     for (const k of out?.kept ?? []) skipped.push(`${k.where}: ${k.why}`);
+    wired = out.wiring;
     for (const row of out.wiring) {
       if (!r.harnesses[row.harness]?.installed || !row.why && !row.checked.includes("hooks")) continue;
       const trust = row.hook_trust === "allowed" ? "hooks allowed" :
@@ -411,7 +415,6 @@ export async function setup(args: string[], { installer, inspect: look = inspect
       const note = [HARNESSES[row.harness].label, row.state, trust, row.why, row.next].filter(Boolean).join(" · ");
       (row.state === "wired" ? did : skipped).push(note);
       rowNotes.add(note);
-      if (row.repaired) repaired.push(`${HARNESSES[row.harness].label}: routr's hooks and local MCP entry are now in place`);
     }
     return out.wiring;
   };
@@ -656,7 +659,7 @@ export async function setup(args: string[], { installer, inspect: look = inspect
 
   // Looked at again, not reused: this second look is what starts the first background usage reading (Kiro)
   // for a subscription setup just configured, so a new install has a reading before its first dispatch.
-  const after = await look({ setup: true, configPath: path, quiet: true });
+  const after = await look({ setup: !fix, configPath: path, quiet: true });
   const result = { ok: true, wiring, did, skipped, config: path, next_steps: after.next_steps, ...failure() };
   if (ui) {
     ui.note("Done", did.length ? did : ["nothing needed writing"]);
@@ -669,9 +672,22 @@ export async function setup(args: string[], { installer, inspect: look = inspect
   }
   if (args.includes("--json")) return result;
   if (fix && !verbose) {
-    // A repair someone asked for: what was fixed, then only what still needs them. --verbose prints every line.
-    const fixed = [...did.filter((d) => !rowNotes.has(d)), ...repaired];
-    say(`\n${fixed.length ? `${paint(1, "Fixed")}\n${fixed.map((d) => `  ${paint(32, "done")} ${d}`).join("\n")}` : "Nothing needed fixing."}\n\n${render(after)}`);
+    // A repair someone asked for: what changed, what could not be put right, then doctor's answer now.
+    // --verbose prints every line. A registration counts as fixed when doctor's look before found it missing
+    // or outdated and its look after finds it in place, whatever the write reported.
+    const fixed = did.filter((d) => !rowNotes.has(d));
+    for (const now of after.wiring ?? []) {
+      const was = r.wiring?.find((x) => x.harness === now.harness), label = HARNESSES[now.harness].label;
+      const parts = [was?.hooks && was.hooks !== "current" && now.hooks === "current" ? (was.hooks === "missing" ? "hooks added" : "hooks brought up to date") : "",
+        was?.mcp === "missing" && now.mcp === "present" ? "local MCP entry added" : ""].filter(Boolean);
+      if (parts.length) fixed.push(`${label}: ${parts.join(", ")}`);
+      const tried = wired.find((x) => x.harness === now.harness);
+      if (tried?.state === "needs_you" && (now.hooks && now.hooks !== "current" || now.mcp === "missing")) unfixed.push([label, tried.why, tried.next].filter(Boolean).join(" · "));
+    }
+    unfixed.push(...skillFailures);
+    const head = [fixed.length ? `${paint(1, "Fixed")}\n${fixed.map((d) => `  ${paint(32, "done")} ${d}`).join("\n")}` : "",
+      unfixed.length ? `${paint(1, "Could not fix")}\n${unfixed.map((d) => `  ${paint("1;31", "!! ")}${d}`).join("\n")}` : ""].filter(Boolean);
+    say(`\n${head.length ? head.join("\n\n") : "Nothing needed fixing."}\n\n${render(after)}`);
   } else say(`\n${did.map((d) => `${paint(32, "done")} ${d}`).concat(skipped.map((x) => `${paint(33, "note")} ${x}`)).join("\n")}\n\n${render(after, { verbose: true })}`);
   if (!interactive && !args.includes("--yes") && !fix && !flagged) say("\nNot a terminal, so nothing was asked: suggestions were used. An agent changes a setting with a flag: routr setup --help lists them.");
   if (found.length && did.some((d) => d.startsWith("wrote"))) say(`\nYour settings are plain JSON at ${path}: ${Object.entries(config.subscriptions).filter(([n]) => Object.hasOwn(HARNESSES, n)).map(([n, x]) => settingSummary(n, asRead(x))).join("; ")}. Change one any time: routr setup --yes --model <name>=<id> (or --effort, --hardest, --reserve, --use, --share, --disable, --channel, --decision), or ask your agent.`);
