@@ -121,7 +121,7 @@ test("an update never replaces a binary that is already as new as the download, 
 test("a newer installer can extend wiring or change its shape without failing the swap or losing skills", async () => {
   const { update, updateRecord } = await import("../../src/setup/update.ts");
   const self = join(scratch("future-wiring"), "routr");
-  const future = [{ harness: "codex", checked: ["skill", "hooks", "trust"], state: "untrusted", next: "Review hooks." }];
+  const future = [{ harness: "codex", checked: ["skill", "hooks", "trust"], state: "untrusted", hook_trust: "future", next: "Review hooks." }];
   for (const wiring of [future, { changed: true }, [{ ...future[0], checked: [1] }]]) {
     writeFileSync(self, "OLD");
     const result = await update({ current: "0.5.0", self, fetchFn: await fakeGitHub([]), isStandalone: () => true,

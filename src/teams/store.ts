@@ -125,7 +125,7 @@ function installation(file: string) {
 
 // Global installation changes never enumerate projects. The only shared
 // critical section with mail is the final check and atomic publication.
-export const teamDirectory = () => directory(ownRoot(), STATE_DIR());
+export const teamDirectory = (create = true) => directory(ownRoot(), STATE_DIR(), create);
 // Changes to a harness installation and every publication that depends on it take the same guard.
 function setting(dir: string, harness: string) {
   if (!leadHarness(harness)) throw new Error("no lead harness");
@@ -191,6 +191,22 @@ function openProject(cwd: string, clock: () => number, harness: string) {
   if (!found) throw outsideGit(path) ? new NoProject("no project") : new Error("project unavailable");
   const { project, root: checkout } = found;
   return { ...mailbox(project, clock, harness, path), path, checkout };
+}
+
+// Doctor checks the same snapshot as a lead command without creating a
+// mailbox, taking a guard or publishing maintenance on an existing one.
+export function teamStoreStatus(cwd: string) {
+  try {
+    const project = projectOnDisk(cwd);
+    if (project === null) return "outside_git";
+    if (project) {
+      if (!stat(join(STATE_DIR(), "teams"))) return "empty";
+      const store = mailbox(project, Date.now, "project", cwd, false);
+      store.read(() => undefined);
+      return stat(join(store.root, "teams", project + ".json")) ? "readable" : "empty";
+    }
+  } catch { /* Don't echo a path or mailbox data. */ }
+  return "unavailable";
 }
 
 // A worker can run outside its lead's checkout. The launch record and shell

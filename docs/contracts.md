@@ -151,6 +151,20 @@ request to judge missing readings applies only to true fallback or unavailable u
   when herdr is installed and either the lead is in a herdr session or `hc` was not found.
 - On Unix, `doctor` and setup look for executable files. A directory or a file without execute
   permission is skipped even if its name matches a command earlier on PATH.
+- `doctor --json` pairs `harnesses` (including `installed` and, when installed, `signed_in`) with
+  [`wiring`](#local-team-settings) by harness name. Doctor only inspects. Each row adds `skill` for the two
+  skills and their placements (`current`, `missing`, `outdated`, `conflict` or `kept`), and where verified,
+  `hooks` (`current`, `missing` or `outdated`) and `mcp` (`present` or `missing`). An absent result is
+  unverified. A missing command gets no registration checks. A source doctor can compare entries
+  with the executable in their receipt. It checks for missing skills and files but skips comparing
+  installed guides with development copies. A binary marks a differing complete copy in `skill`
+  with `outdated: true` even at the same version. `kept` means a harness has its own skill folder
+  that routr leaves alone. A conflict at the shared location still needs attention.
+  One `routr doctor --fix` step covers all the skills and registrations it can repair. Use the installed binary for repair.
+  `needs_you` covers a repair as well as a manual step. Read `why`, `next` and `next_steps`.
+- `team_store` describes this checkout's project snapshot. `readable` means it passed the team's read checks,
+  `empty` means no snapshot yet, `outside_git` means no project and `unavailable` means the checkout
+  or private store could not be read. Doctor creates no team and returns no correspondence.
 - `doctor` reads Grok Build's usage in the call through its CLI.
 - `doctor` JSON's `sign_in`, on a harness and on an extra account, is the sentence saying why it gets no work. On
   a harness that is installed it is how to sign in. On one whose command is not on PATH (`installed: false`) it
@@ -2193,9 +2207,9 @@ checkout and `skill install --dry-run`. Skills still follow the usual folder rul
 optional `kept` and `failed`, and its exit status (1 for a failed skill write, 0 otherwise).
 Check `wiring` even on exit 0. It is the same array in setup's JSON and, after a swap, in the
 update result and background update log. Each shared skill placement appears once in `installed`.
-An updater keeps unfamiliar part and state names. An unreadable `wiring` section is omitted without
+An updater keeps unfamiliar part, state and hook trust names. An unreadable `wiring` section is omitted without
 changing the swap or skill result. Older updaters may only report the skills.
-Each row names the `harness`, `checked` parts (`skill`, and where applicable `hooks` and `mcp`),
+Each row names the `harness`, `checked` parts (`skill`, and where applicable `hooks`, `mcp` and `hook_trust`),
 and one `state`:
 
 - `wired` changed a skill or registration. `next` can give a review step.
@@ -2219,7 +2233,22 @@ PreToolUse and SessionEnd command groups. Only PreToolUse has a matcher, `^mcp__
 - Codex needs the default `CODEX_HOME`. Its app server can create a missing user `config.toml` and
   writes the server with arguments `team codex-mcp`, forwarding `ROUTR_WORKER`. The groups go to
   `hooks.json` when Codex loads user hooks from there alone and to `config.toml` otherwise.
-  Review the commands with `/hooks` and start a new session.
+
+If you turn off hooks in Codex, the row is `skipped` with the reason and no review step. Otherwise
+Codex's `hook_trust` covers routr's recorded hooks. `allowed` needs no review. `not_allowed` means
+Codex has not been allowed to run them yet. `changed` means a previously allowed hook needs review
+again. Either makes the row `needs_you`, even on repeat installation. A changed hook takes precedence.
+`turned_off` means you disabled one or more of routr's hooks in Codex and none of the others waits
+for review: it asks for nothing, and the row's state says whether anything else was done or needs you.
+`unknown` means routr cannot tell, including when Codex reports no trust status. With the hooks in
+place, check them in Codex with `/hooks` and start a fresh session after allowing them. A failed
+check gives a retry step. The last automatic update describes that run, even after a later review.
+
+For a Codex lead, `team`, `inbox`, `message`, `launch` and `wait` add one review reminder to `warnings`
+after wiring finds `not_allowed` or `changed`. An inconclusive check leaves it as it was. Wiring clears
+it when Codex reports permission or says hooks are turned off, or when `hook_trust` is `turned_off`.
+A direct routr hook in the default account or uninstall also clears it. The command starts no harness
+to check. The reminder has no effect on the command's result.
 
 `routr uninstall --dry-run` includes hooks and MCP entries it can remove in `would_remove`.
 Uninstall checks all registrations first, then removes verified entries before deleting the binary and

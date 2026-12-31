@@ -21,6 +21,10 @@ correspondence. The lead's shell names its session. Hooks and MCP tools use the 
 Installing or refreshing routr's skills and, where supported, its hooks and local MCP server.
 A registration receipt records which entries routr can update or remove.
 
+**Hook trust**
+Whether Codex allows routr's registered hooks to run. The person decides in Codex.
+This is separate from a hook approving one team tool call.
+
 **Listener**
 A lead's running `routr wait --mail` command. It ends on unread mail in the current Git project or news
 from a watched worker. Listing mail leaves it unread.

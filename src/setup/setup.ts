@@ -11,7 +11,7 @@ import { ACCOUNT_USE, CONFIG_PATH, isSettings, isShare, levelModels, loadConfig,
 import { LEVELS } from "../advice/questions.ts";
 import { settingSummary } from "../cli/wording.ts";
 import { envOff, setTelemetry } from "../observability/telemetry.ts";
-import { inspect, paint, render, skillsIncomplete, skillsMissing, starterConfig } from "./doctor.ts";
+import { inspect, otherSkillVersions, paint, render, skillsIncomplete, skillsMissing, starterConfig } from "./doctor.ts";
 import { accountAt, accountName, accountSkillFolder, accountSkillFolders, effortInModel, HARNESSES, modelOffList, newAccountName, reportWhy, signIn, signInWhy } from "../harnesses/harnesses.ts";
 import { setKey } from "./key.ts";
 import { attended, standalone } from "../platform/processes.ts";
@@ -274,13 +274,13 @@ export async function setup(args: string[], { installer, inspect: look = inspect
   if (ui) {
     ui.intro("routr setup");
     const spin = ui.spinner("Checking your harnesses, their sign-in, and your decision model");
-    r = await look({ configPath: path, quiet: true });
+    r = await look({ setup: true, configPath: path, quiet: true });
     const ready = Object.keys(r.harnesses).filter((n) => r.harnesses[n].installed && r.harnesses[n].signed_in);
     ready.push(...Object.keys(r.accounts ?? {}).filter((n) => r.accounts?.[n]?.signed_in));
     spin.stop(`${ready.length} signed in (${ready.join(", ") || "none"}) · decision model ${r.decision.some((k) => k.works) ? "answers" : "not answering yet"}`);
   } else {
     say("Looking at what is installed…");
-    r = await look({ configPath: path, quiet: args.includes("--json") });
+    r = await look({ setup: true, configPath: path, quiet: args.includes("--json") });
   }
   // Only a harness that is installed AND signed in, or has an extra account that is (takesSettings), can be set up:
   // one signed out gets no work until the user signs in.
@@ -376,10 +376,10 @@ export async function setup(args: string[], { installer, inspect: look = inspect
   // source checkout (0.0.0-dev) a release's skill never matches, and rewriting it would fight the installed binary: a
   // release's skills already there are left alone, and the person is told what to run instead.
   const wiringStep = async (draft: File | null) => {
-    const base = baseVersion(ROUTR_VERSION), ours = r.skill.filter((k) => k.ours !== false);
+    const base = baseVersion(ROUTR_VERSION);
     // An account added in this run has no link in its folder yet: the same step makes it.
     const gaps = [...skillsMissing(r).map((n) => `${n} is missing`), ...skillsIncomplete(r).map((k) => `${k.where} lacks ${k.missing.join(", ")}`), ...Object.keys(adds).map((n) => `${n}'s folder has no routr skills yet`)];
-    const release = !isStandalone() && ours.some((k) => baseVersion(k.version) !== base);
+    const release = !isStandalone() && otherSkillVersions(r).length > 0;
     if (release && gaps.length) {
       skipped.push(`routr's skills need repair (${gaps.join("; ")}), but this routr runs from a source checkout and the installed skills come from a release: run the installed routr's \`routr skill install\` (usually ~/.local/bin/routr skill install)`);
     }
@@ -398,7 +398,10 @@ export async function setup(args: string[], { installer, inspect: look = inspect
     for (const k of out?.kept ?? []) skipped.push(`${k.where}: ${k.why}`);
     for (const row of out.wiring) {
       if (!r.harnesses[row.harness]?.installed || !row.why && !row.checked.includes("hooks")) continue;
-      const note = [HARNESSES[row.harness].label, row.state, row.why, row.next].filter(Boolean).join(" · ");
+      const trust = row.hook_trust === "allowed" ? "hooks allowed" :
+        row.hook_trust === "unknown" ? "routr cannot tell whether Codex allows its hooks" :
+        row.hook_trust === "turned_off" ? "a routr hook is turned off in Codex" : "";
+      const note = [HARNESSES[row.harness].label, row.state, trust, row.why, row.next].filter(Boolean).join(" · ");
       (row.state === "wired" ? did : skipped).push(note);
     }
     return out.wiring;
@@ -644,7 +647,7 @@ export async function setup(args: string[], { installer, inspect: look = inspect
 
   // Looked at again, not reused: this second look is what starts the first background usage reading (Kiro)
   // for a subscription setup just configured, so a new install has a reading before its first dispatch.
-  const after = await look({ configPath: path, quiet: true });
+  const after = await look({ setup: true, configPath: path, quiet: true });
   const result = { ok: true, wiring, did, skipped, config: path, next_steps: after.next_steps, ...failure() };
   if (ui) {
     ui.note("Done", did.length ? did : ["nothing needed writing"]);

@@ -7,15 +7,24 @@ import { signInState } from "../harnesses/signin.ts";
 import { probe } from "../platform/processes.ts";
 import { home, realOr, lockActive, lockIsStale, lockOwned, lockToken, releaseFileLock, routrHomeSet, takeLock, UNINSTALL_LOCK, writeJsonAtomic } from "../platform/state-files.ts";
 import { automatic, checkTeamAccess, finishTeamRemoval, installationStatus, retryBusy, teamDirectory, TeamFolderError } from "../teams/store.ts";
+import type { RegistrationCheck } from "../teams/leads.ts";
 import { Problem, requireSafe, signInIssue, snapshot, stat } from "./team-files.ts";
 
-export type Action = "wire" | "inspect" | "remove";
+export type Action = "wire" | "diagnose" | "inspect" | "remove";
 type Registration = {
+  parts: RegistrationCheck;
   saved?: Record<string, unknown>;
   leave(step: string): void;
   guard(): void;
   save(record: object): void;
 };
+// A source doctor can compare a registration against its recorded executable.
+// Without a receipt there is no command it can claim. Use the ordinary install
+// location to plan missing entries only, never to authorize a write.
+export function inspectionBinary(saved: unknown) {
+  requireSafe(saved === undefined || typeof saved === "string");
+  return saved ?? join(home(), ".local", "bin", process.platform === "win32" ? "routr.exe" : "routr");
+}
 export async function authenticated(name: string) {
   const entry = HARNESSES[name]!;
   const { state } = await signInState(name, entry, { file: null,
@@ -28,7 +37,8 @@ function busy(): never {
 }
 export async function register(name: string, action: Action, plan: (r: Registration) => Promise<(() => Promise<void>) | undefined>,
   offline?: string[]) {
-  const wire = action === "wire", dry = action === "inspect", root = home();
+  const wire = action === "wire" || action === "diagnose", dry = action === "inspect" || action === "diagnose", root = home();
+  const parts: RegistrationCheck = {};
   const repair = "Check access to the default settings and the registration receipt, then retry.";
   try {
     requireSafe(!routrHomeSet());
@@ -64,11 +74,15 @@ export async function register(name: string, action: Action, plan: (r: Registrat
     };
     const manual: string[] = [];
     try {
-      const change = await plan({ saved: before.raw ? before.data : undefined, guard, save, leave: step => manual.push(step) });
+      const change = await plan({ parts, saved: before.raw ? before.data : undefined, guard, save, leave: step => manual.push(step) });
       const removal = { changed: !!change, ...(manual.length && { manual }) };
       requireSafe(snapshot(proof).raw === raw);
+      // Doctor plans the same additions and repairs, but cannot acquire a lock or apply the plan. The former
+      // setting's empty marker is not a fault of the registration: the next wiring run clears it, and until then
+      // nothing reads it (seen 2026-12-31 on an install made by a build before wiring: doctor called it incomplete).
+      if (dry && wire) return { ok: true, ...parts, changed: !!change || !enabled, text: "Checked." };
       if (dry) return { ok: true, ...removal, text: "Remove recorded hooks and user MCP entry." };
-      if (wire && !change && enabled && !stat(marker)) return { ok: true, changed: false, text: "Unchanged." };
+      if (wire && !change && enabled && !stat(marker)) return { ok: true, ...parts, changed: false, text: "Unchanged." };
       guard();
       if (!wire) await retryBusy(() => { guard(); automatic(false, name); });
       await change?.();
@@ -87,14 +101,14 @@ export async function register(name: string, action: Action, plan: (r: Registrat
           if (raw) unlinkSync(proof);
         }
       });
-      return { ok: true, ...(wire ? { changed: true } : removal), text: wire ? "Wired." : "Registration removed." };
+      return { ok: true, ...(wire ? { ...parts, changed: true } : removal), text: wire ? "Wired." : "Registration removed." };
     } finally { if (token) releaseFileLock(lock, token); }
   } catch (error) {
     // Without a CLI, leave anything unverified for manual cleanup. A live
     // installer still owns its lock and must finish before state can go.
     if (offline && !(error instanceof Problem && error.skipped))
       return { ok: true, changed: false, manual: offline, text: "Check the remaining entries manually." };
-    if (error instanceof Problem) return { ok: false, text: error.message, next: wire ? error.next : error.uninstallNext, skipped: error.skipped };
-    return { ok: false, text: error instanceof TeamFolderError ? error.message : "Routr could not verify the registration.", next: repair };
+    if (error instanceof Problem) return { ok: false, ...parts, text: error.message, next: wire ? error.next : error.uninstallNext, skipped: error.skipped };
+    return { ok: false, ...parts, text: error instanceof TeamFolderError ? error.message : "Routr could not verify the registration.", next: repair };
   }
 }

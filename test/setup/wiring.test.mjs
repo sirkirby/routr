@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
-import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { fakeExecutable, scratch } from "../helpers.mjs";
+import { cliEnv, fakeExecutable, fixtureGit, scratch, SCRIPT } from "../helpers.mjs";
 import { releaseFileLock, takeLock, UNINSTALL_LOCK } from "../../src/platform/state-files.ts";
 import { wire } from "../../src/setup/wiring.ts";
 import { uninstall } from "../../src/setup/uninstall.ts";
@@ -34,6 +34,7 @@ function fixture(title, body) {
         import { readFileSync, writeFileSync } from "node:fs";
         const file = ${JSON.stringify(codex)}, config = JSON.parse(readFileSync(file, "utf8"));
         if (process.argv[2] === "login") { console.log("Logged in"); process.exit(0); }
+        if (process.argv[2] !== "app-server") process.exit(1);
         let input = "";
         for await (const chunk of process.stdin) {
           input += chunk;
@@ -42,6 +43,15 @@ function fixture(title, body) {
         const { method, params } = JSON.parse(input.trim().split("\\n").at(-1));
         let result = {};
         if (method === "config/read") result = { layers: [{ name: { type: "user", file }, config, version: "1" }] };
+        if (method === "hooks/list") {
+          const hooks = Object.entries(config.hooks).flatMap(([name, groups]) => groups.map(group => ({
+            sourcePath: file, source: "user", handlerType: "command", enabled: name !== config.disabled, isManaged: false,
+            eventName: name[0].toLowerCase() + name.slice(1), command: group.hooks[0].command, matcher: group.matcher,
+            trustStatus: name === "PreToolUse" ? config.trust : "trusted", currentHash: "private hash",
+          })));
+          const neighbor = { ...hooks[0], command: "private command", enabled: false, trustStatus: "untrusted" };
+          result = { data: [{ hooks: [...hooks, neighbor, { ...hooks[0], sourcePath: "private file", trustStatus: "modified" }] }] };
+        }
         if (method === "config/batchWrite") {
           for (const {keyPath, value} of params.edits) {
             const [table, key] = keyPath.split(".");
@@ -59,7 +69,7 @@ function fixture(title, body) {
       };
       const run = () => wire({ subscriptions: {} }, { args: [], binary });
       const remove = dry => uninstall(["--json", dry ? "--dry-run" : "--yes"], { binary, accounts: [], senderStatus: () => false });
-      await body({ root, teams, run, remove, binary, claude, registry, codex, personal, signedOut });
+      await body({ path: saved.PATH, root, teams, run, remove, binary, claude, registry, codex, personal, signedOut });
     } finally {
       for (const [key, value] of Object.entries(saved)) if (value === undefined) delete process.env[key]; else process.env[key] = value;
     }
@@ -74,6 +84,7 @@ fixture("install both, leave main's receipts, hooks, generations and skills byte
   expect(first.installed.filter(s => s.where === join(root, ".agents/skills/routr"))).toHaveLength(1);
   for (const row of first.wiring.slice(2)) expect(row).toMatchObject({ state: "skipped", why: expect.stringContaining("not found") });
   expect(first.wiring.slice(0, 2).map(r => r.state)).toEqual(["wired", "wired"]);
+  expect(first.wiring[1].hook_trust).toBe("unknown");
   expect(existsSync(marker)).toBe(false);
   expect(read(claude)).toContain(String.raw`"label": "private\u0020setting"`);
   expect(json(join(teams, "claude-install.json"))).toEqual({ stage: "ready", plan: { version: 2, binary, root: false, events: events.slice(1) } });
@@ -205,4 +216,148 @@ fixture("uninstall works signed out and lists only the manual steps left by abse
   expect(json(registry).mcpServers.routr).toBeDefined();
   expect(json(codex).mcp_servers.routr).toBeUndefined();
   expect(existsSync(teams)).toBe(false);
+});
+
+// Doctor as a person runs it, in a Git project, with the check that it wrote nothing.
+function doctorTools({ root, teams, codex, registry, path }) {
+  const cwd = scratch("doctor-project");
+  const env = cliEnv(root, { PATH: root, ROUTR_WORKER: "" });
+  const doctor = (...args) => {
+    const out = Bun.spawnSync([process.execPath, SCRIPT, "doctor", ...args], { cwd, env });
+    expect(out.exitCode).toBe(0);
+    expect(out.stdout.toString()).not.toMatch(/private (command|file|hash|status)/);
+    return out.stdout.toString();
+  };
+  const check = () => {
+    const before = [teams, join(root, ".claude"), join(root, ".codex")].map(snapshot), server = read(registry);
+    const result = JSON.parse(doctor("--json")), text = doctor();
+    expect([teams, join(root, ".claude"), join(root, ".codex")].map(snapshot)).toEqual(before);
+    expect(read(registry)).toBe(server);
+    return { ...result, text };
+  };
+  const trust = (value, options = {}) => write(codex, { ...json(codex), trust: value, disabled: undefined, features: undefined, ...options });
+  process.env.PATH = path;
+  try { fixtureGit(cwd, "init", "-q"); } finally { process.env.PATH = root; }
+  return { cwd, env, check, trust };
+}
+
+// Two tests, so that each stays inside the fixture's time limit on Windows, where every doctor run is slow.
+fixture("doctor checks both registrations without repair", async f => {
+  const { run, root, teams, codex, registry } = f, { check, trust } = doctorTools(f);
+  trust("trusted");
+  const allowed = (await run()).wiring[1];
+  expect(allowed).toMatchObject({ hook_trust: "allowed", state: "wired" });
+  expect(allowed.next).toBeUndefined();
+  writeFileSync(join(teams, "codex-manual"), "", { mode: 0o600 }); // the former setting's marker is no fault
+  const ready = check();
+  expect(ready.team_store).toBe("empty");
+  for (const row of ready.wiring.slice(0, 2)) expect(row).toMatchObject({ state: "unchanged", skill: "current", hooks: "current", mcp: "present" });
+  expect(ready.text).toContain("codex hook trust · allowed");
+  expect(ready.text).not.toMatch(/\/hooks|kiro hooks|grok local MCP/);
+  const shared = join(root, ".agents/skills/routr"), guide = join(shared, "SKILL.md");
+  const original = read(guide);
+  writeFileSync(guide, original.replace("0.0.0-dev", "0.5.0"));
+  const release = check();
+  expect(release.skill.some(k => k.version === "0.5.0")).toBe(true);
+  expect(release.text).not.toContain("outdated");
+  expect(release.next_steps.join(" ")).not.toContain("routr doctor --fix");
+  writeFileSync(guide, original);
+  const personal = join(root, ".claude/skills/routr");
+  rmSync(personal, { recursive: true });
+  mkdirSync(personal);
+  writeFileSync(join(personal, "SKILL.md"), "my own skill");
+  const kept = check();
+  expect(kept.wiring[0]).toMatchObject({ state: "unchanged", skill: "kept" });
+  expect(kept.text.split("\n").filter(s => s.includes("~/.claude/skills/routr "))).toEqual([expect.stringMatching(/^-- /)]);
+  expect(kept.next_steps.join(" ")).not.toMatch(/routr (skill install|doctor --fix)|skill folders/);
+  rmSync(personal, { recursive: true });
+  rmSync(shared, { recursive: true });
+  const missing = check();
+  expect(missing.wiring.slice(0, 2).map(row => row.skill)).toEqual(["missing", "missing"]);
+  expect(missing.next_steps.filter(s => s.includes("routr doctor --fix"))).toHaveLength(1);
+  const servers = json(registry);
+  delete servers.mcpServers.routr;
+  write(registry, servers);
+  const config = json(codex);
+  delete config.mcp_servers.routr;
+  write(codex, config);
+  trust("modified");
+  const both = check();
+  expect(both.wiring[1]).toMatchObject({ mcp: "missing", hook_trust: "changed" });
+  expect(both.text.match(/routr doctor --fix/g)).toHaveLength(1);
+  expect(both.next_steps.join(" ")).toContain("/hooks");
+  await run();
+  write(registry, servers);
+  const broken = check();
+  expect(broken.wiring[1].next).not.toContain("--fix");
+  expect(broken.wiring[0]).toMatchObject({ state: "needs_you", hooks: "current", mcp: "missing", next: expect.stringContaining("routr doctor --fix") });
+  expect(broken.wiring[1]).toMatchObject({ state: "needs_you", hook_trust: "changed", next: expect.stringContaining("/hooks") });
+  expect(broken.text).toContain("claude local MCP entry · missing");
+  expect(broken.text).toContain("routr's hooks changed and need allowing again");
+  expect((await run()).wiring[1].hook_trust).toBe("changed");
+  expect(json(registry).mcpServers.routr).toBeDefined();
+  expect(existsSync(join(teams, "codex-hook-review"))).toBe(true);
+});
+
+fixture("Codex leads see a reminder until a hook runs or the person turns the hooks off", async f => {
+  const { run, teams, path } = f, { cwd, env, check, trust } = doctorTools(f);
+  trust("modified");
+  expect((await run()).wiring[1]).toMatchObject({ hook_trust: "changed", state: "needs_you" });
+  const reminder = join(teams, "codex-hook-review");
+  const pending = snapshot(teams);
+  expect(existsSync(reminder)).toBe(true);
+  trust("private status");
+  const unknown = (await run()).wiring[1];
+  expect(unknown).toMatchObject({ hook_trust: "unknown", state: "unchanged" });
+  expect(JSON.stringify(unknown)).not.toContain("private");
+  expect(snapshot(teams)).toEqual(pending);
+  // The person's own choices end the reminder and ask for no review: all hooks off (either of Codex's keys) skips
+  // the harness; one routr hook turned off is a trust value of its own and leaves the row's state to the rest.
+  for (const options of [{ disabled: "PreToolUse" }, { features: { hooks: false } }, { features: { codex_hooks: false } }]) {
+    trust("trusted", options);
+    const report = check();
+    expect(report.text).not.toContain("/hooks");
+    expect(existsSync(reminder)).toBe(true);
+    for (const row of [report.wiring[1], (await run()).wiring[1]]) {
+      if (options.disabled) expect(row).toMatchObject({ state: "unchanged", hook_trust: "turned_off" });
+      else {
+        expect(row).toMatchObject({ state: "skipped", why: expect.stringContaining("turned off") });
+        expect(row.hook_trust).toBeUndefined();
+      }
+      expect(row.next ?? "").not.toContain("/hooks");
+    }
+    expect(existsSync(reminder)).toBe(false);
+    trust("untrusted");
+    await run();
+    expect(existsSync(reminder)).toBe(true);
+  }
+  // A hook turned off never hides one that still needs allowing.
+  trust("untrusted", { disabled: "SessionStart" }); // the fixture gives PreToolUse the trust state
+  expect((await run()).wiring[1]).toMatchObject({ state: "needs_you", hook_trust: "not_allowed", next: expect.stringContaining("/hooks") });
+  trust("trusted", { features: { hooks: true, codex_hooks: false } }); // Codex lets its newer key win
+  expect((await run()).wiring[1]).toMatchObject({ state: "unchanged", hook_trust: "allowed" });
+  trust("trusted");
+  await run();
+  expect(existsSync(reminder)).toBe(false);
+  trust("untrusted");
+  expect((await run()).wiring[1]).toMatchObject({ hook_trust: "not_allowed", state: "needs_you", next: expect.stringContaining("/hooks") });
+  const session = crypto.randomUUID(), lead = { CODEX_THREAD_ID: session };
+  const team = (who, command = "team", ...args) => JSON.parse(Bun.spawnSync([process.execPath, SCRIPT, command, ...args],
+    { cwd, env: { ...env, PATH: path, ...who } }).stdout.toString());
+  const warning = team(lead).warnings;
+  expect(warning).toEqual([expect.stringContaining("/hooks")]);
+  for (const args of [["inbox"], ["message"], ["launch"], ["wait", "--timeout", "0"]])
+    expect(team(lead, ...args).warnings).toContain(warning[0]);
+  expect(team({ CLAUDE_CODE_SESSION_ID: session }).warnings).toEqual([]);
+  const event = { cwd, session_id: session, hook_event_name: "SessionStart", source: "startup" };
+  const hook = worker => Bun.spawnSync([process.execPath, SCRIPT, "team", "codex-hook"], {
+    cwd, env: { ...env, PATH: path, ...lead, ROUTR_WORKER: worker }, stdin: Buffer.from(JSON.stringify(event)) });
+  expect(hook("1").exitCode).toBe(0);
+  expect(team(lead).warnings).toEqual(warning);
+  expect(hook("").stdout.toString()).toContain("hookSpecificOutput");
+  expect(team(lead).warnings).toEqual([]);
+  expect(check().team_store).toBe("readable");
+  const file = readdirSync(teams).find(name => /^[a-f0-9]{64}\.json$/.test(name));
+  write(join(teams, file), { private: "private status" });
+  expect(check().team_store).toBe("unavailable");
 });

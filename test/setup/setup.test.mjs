@@ -196,7 +196,7 @@ const teamSetup = (title, check) => test(title, async () => {
       delete env.ROUTR_HOME;
       const installer = async name => ({ configure: async () => {
         calls.push(name);
-        return { ok: name === "codex", changed: true, text: name === "codex" ? "Wired." : "Check settings." };
+        return { ok: name === "codex", hook_trust: "not_allowed", changed: true, text: name === "codex" ? "Wired." : "Check settings." };
       } });
       calls.length = 0;
       return (await runSetup({ home, args, installer, isStandalone: () => true, found: ["claude", "codex", "grok"], ...options })).r;
@@ -212,7 +212,7 @@ teamSetup("first and full setup and doctor repair wire signed-in defaults even w
   const first = await run(["--yes", "--reserve", "codex=20%"]);
   expect(calls).toEqual(["claude", "codex"]);
   expect(first.wiring.slice(0, 2)).toMatchObject([{ harness: "claude", state: "needs_you", next: expect.stringContaining("skill install") },
-    { harness: "codex", state: "wired", next: expect.stringContaining("/hooks") }]);
+    { harness: "codex", state: "needs_you", hook_trust: "not_allowed", next: expect.stringContaining("/hooks") }]);
   const disabled = await run(["--yes", "--disable", "claude"]);
   expect(calls).toEqual(["codex"]);
   expect(disabled.wiring[0].state).toBe("skipped");
@@ -1150,7 +1150,7 @@ test("doctor reports both skills with their versions, setup repairs a missing on
   const env = cliEnv(home, { PATH: home });
   const doc = JSON.parse(Bun.spawnSync([process.execPath, SCRIPT, "doctor", "--json"], { env }).stdout.toString());
   expect(doc.skill.map((k) => `${k.name} ${k.where} ${k.version}`)).toEqual(SKILLS.flatMap((s) => SKILL_FOLDERS.map((f) => `${s} ~/${f}/${s} 0.0.0-dev`)));
-  expect(doc.next_steps.join(" ")).not.toContain("skill install");
+  expect(doc.next_steps.join(" ")).not.toContain("routr doctor --fix");
   // Every file routr ships is checked, not SKILL.md alone: a copy without its openai.yaml is incomplete, and said.
   // A folder in place of a file is no file. And a harness set up here without routr's link (its link failed) is a repair.
   rmSync(join(home, ".agents/skills/routr-orchestrate/agents/openai.yaml")); mkdirSync(join(home, ".agents/skills/routr-orchestrate/agents/openai.yaml"));
@@ -1158,13 +1158,15 @@ test("doctor reports both skills with their versions, setup repairs a missing on
   const partial = JSON.parse(Bun.spawnSync([process.execPath, SCRIPT, "doctor", "--json"], { env }).stdout.toString());
   expect(partial.skill.find((k) => k.where === "~/.agents/skills/routr-orchestrate").missing).toEqual(["agents/openai.yaml"]);
   expect(partial.skill_unlinked).toEqual([{ name: "routr", where: join("~", ".kiro/skills/routr"), for: "Kiro" }]);
-  expect(partial.next_steps).toContain("Install the routr skills that match this routr: routr skill install");
+  expect(partial.next_steps).toContain("Install the routr skills that match this routr: routr doctor --fix");
   const text = Bun.spawnSync([process.execPath, SCRIPT, "doctor"], { env }).stdout.toString();
-  expect(text).toContain("routr-orchestrate skill ~/.agents/skills/routr-orchestrate is incomplete (no agents/openai.yaml): run `routr skill install`");
-  expect(text).toContain(`routr skill not linked for Kiro (${join("~", ".kiro/skills/routr")}): run \`routr skill install\``);
+  expect(text).toContain("routr-orchestrate skill ~/.agents/skills/routr-orchestrate");
+  expect(text.match(/incomplete \(no agents\/openai.yaml\)/g)).toHaveLength(1);
+  expect(text).toContain(`routr skill not linked for Kiro (${join("~", ".kiro/skills/routr")})`);
+  expect(text.match(/routr doctor --fix/g)).toHaveLength(1);
   // The repair it names works: install replaces routr's incomplete copy and links Kiro again.
-  expect(Bun.spawnSync([process.execPath, SCRIPT, "skill", "install"], { env }).exitCode).toBe(0);
-  expect(JSON.parse(Bun.spawnSync([process.execPath, SCRIPT, "doctor", "--json"], { env }).stdout.toString()).next_steps.join(" ")).not.toContain("skill install");
+  expect(Bun.spawnSync([process.execPath, SCRIPT, "doctor", "--fix", "--yes", "--json"], { env }).exitCode).toBe(0);
+  expect(JSON.parse(Bun.spawnSync([process.execPath, SCRIPT, "doctor", "--json"], { env }).stdout.toString()).next_steps.join(" ")).not.toContain("routr doctor --fix");
   // Uninstall removes only the files routr's manifest lists: a file the user added to routr's folder stays, and is said.
   mkdirSync(join(home, ".agents/skills/routr/notes")); writeFileSync(join(home, ".agents/skills/routr/notes/mine.md"), "the user's");
   const un = Bun.spawnSync([process.execPath, SCRIPT, "uninstall", "--yes"], { env });
@@ -1187,14 +1189,14 @@ test("the shared copy of each skill is required on its own: a harness copy does 
   const doc = JSON.parse(Bun.spawnSync([process.execPath, SCRIPT, "doctor", "--json"], { env }).stdout.toString());
   expect(doc.skill.filter((k) => k.name === "routr-orchestrate").map((k) => [k.where, k.ours])).toEqual([["~/.claude/skills/routr-orchestrate", true]]);
   expect(skillsMissing(doc)).toEqual(["routr-orchestrate"]);
-  expect(doc.next_steps).toContain("Install the routr skills that match this routr: routr skill install");
+  expect(doc.next_steps).toContain("Install the routr skills that match this routr: routr doctor --fix");
   expect(Bun.spawnSync([process.execPath, SCRIPT, "doctor"], { env }).stdout.toString())
-    .toContain("routr-orchestrate skill missing from ~/.agents/skills/routr-orchestrate, the copy Codex and Grok Build read: run `routr skill install`");
+    .toContain("routr-orchestrate skill missing from ~/.agents/skills/routr-orchestrate, the copy Codex and Grok Build read");
   // setup's repair sees it too, and runs the install.
   const config = { telemetry: false, subscriptions: { agy: { hardest_work: "standard", reserve: 0.1 } } };
   expect((await runSetup({ config, found: ["agy"], skill: doc.skill, args: ["--yes"] })).installs).toEqual([1]);
-  expect(Bun.spawnSync([process.execPath, SCRIPT, "skill", "install"], { env }).exitCode).toBe(0);
-  expect(JSON.parse(Bun.spawnSync([process.execPath, SCRIPT, "doctor", "--json"], { env }).stdout.toString()).next_steps.join(" ")).not.toContain("skill install");
+  expect(Bun.spawnSync([process.execPath, SCRIPT, "doctor", "--fix", "--yes", "--json"], { env }).exitCode).toBe(0);
+  expect(JSON.parse(Bun.spawnSync([process.execPath, SCRIPT, "doctor", "--json"], { env }).stdout.toString()).next_steps.join(" ")).not.toContain("routr doctor --fix");
 });
 
 test("from a source checkout, setup never replaces a release's installed skills: it says what to run instead", async () => {

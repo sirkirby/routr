@@ -9,7 +9,7 @@ tests in the same pull request.
 The advice commands (`subagent`, `dispatch`, `check`, `doctor`, `assess`, and `usage` but for `usage kiro`) change nothing of
 yours (`doctor --fix` is `setup` under another name). What they do besides answering:
 
-- refresh an existing lead's wake state after a move or a change of pane process, as described below.
+- except for doctor, refresh an existing lead's wake state after a move or a change of pane process, as described below.
 - read your harnesses in the foreground, through each harness's own CLI (its status command, Claude's `/usage`);
 - keep routr's own bookkeeping under `~/.cache/routr` (which harnesses are signed in, and in `usage/`, one file per
   subscription, its last good usage reading and its last try: windows, class and note, as the harness reported them,
@@ -1099,6 +1099,20 @@ loads hooks from both files: in `hooks.json` when Codex says it loads your hooks
 from `config.toml`, and otherwise in `config.toml`, written by the app server in the same step.
 Routr writes `hooks.json` itself only if it has not changed since the read. The receipt keeps the
 original location even if you add other hooks later. Avoid concurrent edits during wiring or removal.
+
+Doctor uses the same registration checks without taking an installer lock, writing settings or receipts,
+or asking a harness to make changes. It reads the current project's team snapshot without creating one
+or updating a lead's presence. The usual sign-in and usage bookkeeping still applies.
+
+For hook trust routr asks the Codex app server for `hooks/list`. It compares user hooks from the recorded file
+with routr's verified events and commands. Only a complete set of enabled, trusted matches counts as allowed.
+Routr never consults or edits Codex's trust records, stores its hashes or prints its hook list.
+Only a person can allow the hooks. Wiring can leave an empty review reminder in routr's private team
+folder. Wiring keeps it through uncertain answers and clears it on permission or an explicit choice
+to turn off hooks, or a routr hook while none of the others waits for review. Uninstall and a direct Codex lead hook also clear it.
+A worker hook or another harness cannot clear it.
+The reminder goes only to the printed answer, after tracing. It grants no access and changes no approvals.
+
 Routr never grants hook trust or tool permissions. Codex can retain trust records and empty tables
 after removal. Preview with `routr uninstall --dry-run` before moving the binary. With the harness command available, a conflict stops
 uninstall before it removes the binary or state. An interruption can leave some entries already removed.

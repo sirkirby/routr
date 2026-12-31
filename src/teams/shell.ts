@@ -5,7 +5,8 @@ import { entryLocation, location, remember, sameOccupant, type Clients } from ".
 import { processClaim } from "../platform/process-claim.ts";
 import { envOn, shellHarnesses, shellSession } from "../platform/worker-env.ts";
 import { shellRun, type Stored } from "../workers/worker-record.ts";
-import { leadHarness } from "./leads.ts";
+import { hookReviewPending } from "./codex-trust.ts";
+import { codexReviewWarning, leadHarness } from "./leads.ts";
 import { inbox } from "./mail.ts";
 import { end, enrol, findOrMake, forgetListener, listenerHeartbeat, newId, reachable, registerListener, sessionKey, sessionMember, workerOf, type Member, type Origin, type Place, type Run } from "./participants.ts";
 import { recorded, retireGone } from "./run.ts";
@@ -69,6 +70,12 @@ export async function refreshHere() {
     const live = current(s);
     if (live?.id === me.id && live.seen === me.seen) remember(s.members, live, place);
   });
+}
+
+export function teamWarning() {
+  const origin = leadShell(process.env);
+  if (typeof origin !== "string" && origin.harness === "codex" && hookReviewPending())
+    return codexReviewWarning;
 }
 
 // The count is a look at this shell's existing address, even on a command that failed.

@@ -2,6 +2,7 @@
 // config/read guards the entire batch, including the worker marker.
 import { basename, dirname, isAbsolute, join, normalize } from "node:path";
 import { isDeepStrictEqual } from "node:util";
+import type { HookTrust } from "../teams/leads.ts";
 import { HARNESSES } from "../harnesses/harnesses.ts";
 import { fields } from "../platform/fields.ts";
 import { powerShellQuote, quote } from "../platform/herdr.ts";
@@ -75,17 +76,38 @@ function safeNumbers(value: unknown): boolean {
 // it rejects, or an event it does not know, holds no hook for it. A Codex without that answer gets config.toml.
 // The receipt keeps the place, since a later hook of theirs can change the answer.
 export type HookPlace = "json" | "toml";
-async function hookPlace(call: CodexCall, file: string, separate: string): Promise<HookPlace> {
+async function listedHooks(call: CodexCall) {
   const listed = fields(await call("hooks/list", { cwds: [home()] }).catch(error => {
     if (error instanceof Problem) throw error;
     return undefined; // older Codex without hooks/list
   })).data;
-  const from = new Set((Array.isArray(listed) ? listed : []).flatMap(entry => {
+  return (Array.isArray(listed) ? listed : []).flatMap(entry => {
     const hooks = fields(entry).hooks;
-    return Array.isArray(hooks) ? hooks.map(fields).filter(hook => hook.source === "user" && typeof hook.sourcePath === "string")
-      .map(hook => realOr(String(hook.sourcePath))) : [];
-  }));
+    return Array.isArray(hooks) ? hooks.map(fields).filter(hook => hook.source === "user" && typeof hook.sourcePath === "string") : [];
+  });
+}
+function hookPlace(list: Data[], file: string, separate: string): HookPlace {
+  const from = new Set(list.map(hook => realOr(String(hook.sourcePath))));
   return from.has(realOr(separate)) && !from.has(realOr(file)) ? "json" : "toml";
+}
+
+// Only after the settings plan has matched the exact groups to the receipt.
+// Never infer permission from presence, a neighbor on the same event or a hash.
+function hookTrust(list: Data[], file: string, groups: ReturnType<typeof entries>["groups"]): HookTrust {
+  const path = realOr(file);
+  const local = list.filter(h => isAbsolute(String(h.sourcePath)) && realOr(String(h.sourcePath)) === path);
+  const states = groups.map(({ name, group }) => {
+    const matches = local.filter(h => h.eventName === name[0]!.toLowerCase() + name.slice(1) &&
+      h.handlerType === "command" && h.command === group.hooks[0]!.command && (h.matcher ?? undefined) === group.matcher);
+    const hook = matches[0];
+    if (matches.length === 1 && hook?.isManaged === false) return hook;
+  });
+  // A hook the person turned off waits for nobody; the ones still on are judged first.
+  const trust = states.filter(h => h?.enabled !== false).map(h => h?.enabled === true ? h.trustStatus : undefined);
+  if (trust.includes("modified")) return "changed";
+  if (trust.includes("untrusted")) return "not_allowed";
+  if (!trust.every(s => s === "trusted")) return "unknown";
+  return states.some(h => h?.enabled === false) ? "turned_off" : trust.length ? "allowed" : "unknown";
 }
 
 type Prior = { empty: string[]; managed: string[]; place: HookPlace; binary: string };
@@ -131,11 +153,13 @@ export function removeJsonHooks(file: string, binary: string, prior: Prior) {
   };
 }
 
-export async function codexPlan(call: CodexCall, file: string, binary: string, wire: boolean, prior?: Prior) {
+export async function codexPlan(call: CodexCall, file: string, binary: string, wire: boolean, prior?: Prior, diagnose = false) {
   const original = prior?.binary;
   const names = [...new Set([...events, ...(prior?.managed ?? [])])];
   const { server, groups } = entries(binary, names);
-  const result = fields(await call("config/read", { includeLayers: true }));
+  const [read, list] = await Promise.all([call("config/read", { includeLayers: true }),
+    diagnose ? listedHooks(call).catch(() => null) : undefined]);
+  const result = fields(read);
   requireSafe(Array.isArray(result.layers));
   const layers = result.layers.map(fields);
   const user = layers.filter(layer => fields(layer.name).type === "user");
@@ -150,11 +174,14 @@ export async function codexPlan(call: CodexCall, file: string, binary: string, w
     if (hasCodexHook(data.hooks)) hookConflict();
   }
   const config = fields(layer.config);
-  if (wire && fields(config.features).hooks === false)
-    throw new Problem("Hooks are turned off in Codex user settings.", "Routr leaves that choice in place.", true);
+  // Codex still honours its older key where the newer one is absent, and lets the newer one win where
+  // both are set (measured 2026-12-31, Codex 0.177.4 and 0.180.0).
+  const { hooks: on, codex_hooks: older } = fields(config.features);
+  if (wire && (on === false || on === undefined && older === false)) return null;
   const separate = join(dirname(file), "hooks.json"), json = snapshot(separate, "~/.codex/hooks.json");
   requireSafe((config.hooks === undefined || object(config.hooks)) && (json.data.hooks === undefined || object(json.data.hooks)));
-  const where = prior?.place ?? await hookPlace(call, file, separate);
+  if (!prior && list === null) throw noAnswer("The Codex hook list");
+  const where = prior?.place ?? hookPlace(list ?? await listedHooks(call), file, separate);
   const hooks = fields(where === "json" ? json.data.hooks : config.hooks);
   if (hasCodexHook(where === "json" ? config.hooks : json.data.hooks)) hookConflict();
   const registered = teamServer(config.mcp_servers, "codex-mcp", binary, original);
@@ -162,9 +189,10 @@ export async function codexPlan(call: CodexCall, file: string, binary: string, w
   verifyServer(registered, server, !!prior);
   if (present && (!prior || original !== binary)) hookConflict();
   const { kept, empty, edits } = hookChanges(hooks, where, wire, prior, groups);
+  const changeJson = !isDeepStrictEqual(hooks, kept);
+  const changeHooks = edits.length > 0 || changeJson;
   if (wire !== (registered !== undefined))
     edits.unshift({ keyPath: "mcp_servers.routr", value: wire ? server : null, mergeStrategy: "replace" });
-  const changeJson = !isDeepStrictEqual(hooks, kept);
   const unchanged = () => {
     const current = snapshot(separate, "~/.codex/hooks.json");
     if (changeJson) requireSafe(current.raw === json.raw);
@@ -172,6 +200,12 @@ export async function codexPlan(call: CodexCall, file: string, binary: string, w
   };
   return {
     present, server: registered !== undefined, place: where, empty, changed: edits.length > 0 || changeJson,
+    hooks: changeHooks ? hasCodexHook(hooks) ? "outdated" as const : "missing" as const : "current" as const,
+    async trust(): Promise<HookTrust> {
+      if (changeHooks || !prior) return "unknown";
+      if (list === null) throw noAnswer("The Codex hook list");
+      return hookTrust(list ?? await listedHooks(call), where === "json" ? separate : file, groups);
+    },
     async apply(confirmed: () => void) {
       unchanged();
       if (edits.length) {
