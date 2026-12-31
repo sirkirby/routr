@@ -1395,7 +1395,9 @@ commands `routr inbox read <id>` and `routr message --reply <id> --task-file <fi
 in the launch project. A worker wait without `--mail` works from any folder. It looks for questions in each watched worker's recorded team project
 (older records use the worker's folder). Checking a worker never creates a lead. Where its session already leads that team, it
 refreshes the lead when it starts watching a set of runs, and takes the lead's mail back if its tool server dropped while it
-waits. It checks for questions once a second, and keeps no worker-question receipt in the team store.
+waits. It checks for questions once a second. Where a background command ending starts a turn, the
+wait marks the questions and messages it reports as shown in the team store. Elsewhere a shell wait
+may finish in the background without reaching the lead, so it leaves those reminders pending.
 It keeps the ids it reported beside the turn it reported, in the worker's run folder, for as long as each question is open: a question is said once
 to one wait at a time, and two waits on the same worker run at the same moment can both say it. When its last
 look could not read the team's mail (the team store was busy, or a sandbox around the command keeps it from
@@ -2187,14 +2189,14 @@ Worker recipients and subsequent status and cancel results omit it.
 |---|---|
 | `listener` | A live listener or wait covers this mail on a harness where completion starts a turn. Expect attention soon. |
 | `notice` | Routr handed the fixed notice to the idle lead's terminal client. The app may still be waiting for quiet. |
-| `turn_end` | The verified terminal reports the lead working and routr has seen its turn-end hook run in this session. Expect a reminder when the turn ends if the mail still needs one. |
-| `next` | No new wake was confirmed. This includes a working lead without hook evidence, unknown terminal status, a suppressed notice and a recovered receipt. Allow until the next prompt, routr command or later mail. A lead's message has no retry. |
+| `turn_end` | The verified terminal shows the lead working and its turn-end hook has run in this session. Routr expects a reminder at turn end but cannot confirm it. The hook may already have run for this turn, or the turn may be interrupted. |
+| `next` | No new wake was confirmed. This includes a working lead without hook evidence, unknown terminal status, a suppressed notice and a recovered receipt. Allow until the next prompt, routr command or later mail. |
 
 A refusal confirming no input gives `next`. An unclassified lookup or send failure adds `wake_error: true`.
 An app send still running after a second gives `notice` and continues detached. A Kiro lead gets no notice:
 `listener` or `next`. A notice suppresses further typing for 90 seconds, or until that lead reads a
 message or dismisses a note or an answer. The mail remains saved
-even if typing fails. No route proves a read or an answer. Use `routr message status <id>`.
+even if typing fails. Routr never retries a lead's message, even for `turn_end`. No route proves a read or an answer. Use `routr message status <id>`.
 
 ## Local team settings
 
@@ -2267,16 +2269,21 @@ existing lead in this Git project. A valid event records that this session has r
 with an empty inbox. Neither registration nor trust alone gives a sender `turn_end`.
 A session end or Claude Code clear drops the evidence.
 
-With `stop_hook_active: false` and unread mail still to announce, stdout is one JSON line:
+With a boolean `stop_hook_active` and unread mail still to announce, stdout is one JSON line:
 
 ```json
 {"decision":"block","reason":"You have routr mail — run routr inbox and use routr inbox read <id> for each message."}
 ```
 
-This asks the harness to continue once for all such messages. It leaves them unread. A wait, prompt
-note or terminal notice for a message rules it out here. A continuation rules out another notice
-for that message. Later mail qualifies separately. An already continued turn (`stop_hook_active: true`)
-leaves new mail pending. The harness and other hooks can still end the turn.
+Routr claims all such messages before asking the harness to continue. Each can continue a turn only
+once. New mail qualifies even during a continuation (`stop_hook_active: true`). The harness and other
+hooks can still end the turn. A lead's inbox listing or acknowledgement, a prompt note, a terminal
+notice or a wait that reached the lead rules out continuation for that mail. The foreground wait tool
+reaches the lead. A shell wait counts only where background completion starts a turn.
+
+A continuation leaves mail unread. Like a terminal notice it gives the lead 90 seconds of quiet
+before another typed notice, under the same rules. It leaves the next prompt note
+and a waiting worker's retries available.
 In every other case, including an absent or invalid flag, a worker, an unknown session and a busy
 or unreadable store, the hook prints nothing and exits 0.
 
@@ -2318,7 +2325,9 @@ Bad arguments exit 2 with fixed usage on standard error. A hook event or MCP lin
   has read its event. No terminal lookup is made, in herdr, herdr-core or anywhere else. The guidance contains no participant details or message text.
   A direct `UserPromptSubmit` finds or creates the lead by session, marks it as seen even without a
   matching start and can return `additionalContext` saying that
-  the leads listed changed or that mail is waiting. Each is said once when routr can record that the harness
+  the leads listed changed or that mail is waiting. In both harnesses the note covers unread mail
+  still open that no earlier prompt or wait reaching the lead has reported. A listing, a typed notice,
+  a continuation or acknowledging a question leaves that note pending. Each is said once when routr can record that the harness
   took the line, within three seconds of reading the event; otherwise it is said again at the next prompt.
   It holds no description and no message text, and routr uses none of the prompt the event carries.
   A direct `Stop` uses the [turn-end hook](#turn-end-hook) above.
@@ -2429,7 +2438,7 @@ launch to finish adding it. Text files hold nonblank text of at most 4096 UTF-8 
 - Own fields: `state`, `question` (the message id, null when none was sent), `correspondence` (the answer's
   text, when `answered`). Sending or trying to wake the lead adds `wake` and, on an uncertain failure,
   `wake_error` for its own lead only, as on a recipient of `routr message`. While waiting, every ten seconds routr retries
-  the wake for an unread question under the same rules. A turn-end reminder for that question ends retries.
+  the wake for an unread question under the same rules, even after a turn-end reminder.
   Waiting again sends no second question.
 - `state`: `answered` (the answer is marked read); `waiting` (no answer within the timeout: `next` has the
   command that waits again); `failed` (`error`: no team lead, an

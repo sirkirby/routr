@@ -12,9 +12,9 @@ const keyDay = (key: string) => Date.parse(key.slice(0, 10) + "T00:00:00Z");
 export const validKey = (key: unknown): key is string => typeof key === "string" && /^\d{4}-\d\d-\d\d\.[0-9a-f]{32}$/.test(key) &&
   Number.isFinite(keyDay(key)) && new Date(keyDay(key)).toISOString().slice(0, 10) === key.slice(0, 10);
 export const messageKey = (now = Date.now()) => new Date(now).toISOString().slice(0, 10) + "." + newId();
-// True means a prompt or wait already presented the message. A terminal notice can
-// still be waiting for quiet, so leave it for the prompt and wait too. Only Stop
-// also ends a waiting worker's attempts to give a terminal notice for this question.
+// Only true consumes the prompt note (a prompt or a wait that reaches the lead).
+// "stop" consumes just the continuation, including when the lead listed the mail.
+// "notice" does the same, but can be released if the terminal refuses the handoff.
 type Receipt = { participant: string; presented: boolean | "notice" | "stop"; read: boolean; acknowledged: boolean; withdrawn: boolean; answer: string | null };
 export type Message = { id: string; sender: string; keys: string[]; to: string; request: boolean; reply_to: string | null;
   created: number; expires: number; text: string | null; retryDigest?: string; recipients: Receipt[] };
@@ -229,11 +229,11 @@ function delivery(s: State, m: Message, me: Member, includeRead = false) {
   if (r && m.text && (includeRead || !r.read) && open(s, m, r)) return r;
 }
 
-// An unread question can need another typed notice even after a listener ended:
-// on some harnesses that does not start a turn. Never retype after a continuation.
+// Only new mail can continue a turn. An unread question can still need a typed retry.
+const unannounced = (r: Receipt) => !r.presented && !r.acknowledged;
 export function wakeable(s: State, me: Member, id: string) {
   const m = s.messages.find(m => m.id === id), r = m && delivery(s, m, me);
-  if (r && r.presented !== "stop") return r.presented ? "retry" : "new";
+  if (r) return unannounced(r) ? "new" : "retry";
 }
 
 // Claim just the mail this signal covers. A refused terminal handoff must not
@@ -242,7 +242,7 @@ export function announce(s: State, me: Member, route: "notice" | "stop") {
   const ids = [];
   for (const m of s.messages) {
     const r = delivery(s, m, me);
-    if (!r || r.presented) continue;
+    if (!r || !unannounced(r)) continue;
     r.presented = route;
     ids.push(m.id);
   }
@@ -254,12 +254,13 @@ export function releaseNotice(s: State, me: Member, ids: Set<string>) {
     if (r?.presented === "notice") r.presented = false;
   }
 }
-export function inbox(s: State, me: Member, mode: "unread" | "open" | "present" | "pending", selected?: Set<string>) {
+export function inbox(s: State, me: Member, mode: "unread" | "open" | "present" | "pending" | "list" | "requests", selected?: Set<string>) {
   return s.messages.flatMap((m) => {
-    if (selected && !selected.has(m.id)) return [];
-    const r = delivery(s, m, me, mode === "open");
-    if (!r || (mode === "present" || mode === "pending") && (r.presented === true || r.presented === "stop")) return [];
+    if (selected && !selected.has(m.id) || mode === "requests" && !m.request) return [];
+    const r = delivery(s, m, me, mode === "open" || mode === "requests");
+    if (!r || (mode === "present" || mode === "pending") && r.presented === true) return [];
     if (mode === "present") r.presented = true;
+    if ((mode === "list" || mode === "requests") && !r.read && r.presented !== true) r.presented = "stop";
     return [summary(m, r)];
   });
 }

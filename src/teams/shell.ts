@@ -1,5 +1,6 @@
 // A lead's shell names a single session. Hook integrations can normalize
 // alternate spellings, but a command needs neither hooks nor a server.
+import { HARNESSES } from "../harnesses/harnesses.ts";
 import { leadPlace, samePlace } from "../launch/backends.ts";
 import { entryLocation, location, remember, sameOccupant, type Clients } from "./wake.ts";
 import { processClaim } from "../platform/process-claim.ts";
@@ -125,7 +126,8 @@ export function launchTeam(cwd: string, { env = process.env, clock = Date.now, .
 function closeWait(s: State, origin: Origin, id: string, shown: Set<string>) {
   const me = sessionMember(s.members, origin);
   if (!me?.listeners?.some(l => l.id === id)) return;
-  if (shown.size) inbox(s, me, "present", shown);
+  // Unlike the foreground wait tool, a shell wait can finish in the background.
+  if (shown.size && HARNESSES[origin.harness].wake.background === "yes") inbox(s, me, "present", shown);
   forgetListener(me, id);
 }
 

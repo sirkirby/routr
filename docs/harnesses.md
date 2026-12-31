@@ -1231,8 +1231,19 @@ and the last assistant message. Codex also gives a turn ID. Both accept exit 0 w
 deduplicates identical settings handlers. Codex runs matching hooks from multiple files and a
 `continue: false` from any one overrides a continuation. The reason acts as a new prompt in Codex.
 
-Not measured: actual event input, continuation or interaction with other hooks in a signed-in turn,
-Codex 0.177.4 support for Stop, or either harness on Linux or Windows.
+Both references describe `stop_hook_active: true` as evidence of a previous continuation. Claude
+Code documents repeated blocks, with a default limit of eight consecutive continuations that resets
+on a tool call. Codex documents no restriction on a new block when the flag is true.
+
+On 2026-12-31 the lead ran one signed-in session each on Linux with Claude Code 2.1.346 and
+Codex CLI 0.177.4. In each run doctor reported `outdated` with four groups and `current` after wiring
+added the fifth. With new mail at turn end, Claude Code showed “Stop hook reported a problem” and
+Codex showed “Blocked by hook”. Each continued once with only the fixed inbox sentence and no
+message text. A second turn end with only that mail passed. After uninstall the settings files
+matched their original bytes.
+
+The runs did not establish repeated blocks for later mail in the same turn, the full event payload
+or interactions with other hooks. No signed-in turn-end run on macOS or Windows was measured here.
 
 ### Waking an idle lead
 

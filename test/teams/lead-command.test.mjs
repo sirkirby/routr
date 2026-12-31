@@ -151,6 +151,12 @@ for (const harness of ["claude", "codex"]) test(harness + " listener stays liste
   try {
     process.chdir(cwd);
     const env = { [harness === "claude" ? "CLAUDE_CODE_SESSION_ID" : "CODEX_THREAD_ID"]: session, HERDR_ENV: "1", HERDR_PANE_ID: "w1:p2" };
+    automatic(true, harness);
+    const here = { cwd, env: { ...env, CLAUDE_CODE_ENTRYPOINT: "cli" }, clock, herdr: sim.run };
+    await leadCommand("team", [], here);
+    sim.set("working");
+    const end = () => stop(harness, cwd, here.env, clock, session);
+    expect(await end()).toBe("");
     const result = await waitCommand(["--mail"], { env, herdr: sim.run, now: clock, pause: async () => {
       if (!tick) initial = readFileSync(file, "utf8");
       if (tick === 1) expect(readFileSync(file, "utf8")).toBe(initial);
@@ -163,11 +169,14 @@ for (const harness of ["claude", "codex"]) test(harness + " listener stays liste
       advance(tick++ ? 31_000 : 2_000);
       if (tick > 6) throw Error("listener missed mail");
     } });
-    expect(route).toBe(harness === "claude" ? "listener" : "notice");
-    expect(sim.calls.filter(a => a[1] === "prompt")).toEqual(harness === "claude" ? [] : [["agent", "prompt", "w1:p2", notice]]);
+    expect(route).toBe(harness === "claude" ? "listener" : "turn_end");
+    expect(sim.calls.filter(a => a[1] === "prompt")).toEqual([]);
     expect(result.messages).toHaveLength(1);
-    automatic(true, harness);
-    expect(await stop(harness, cwd, { ...env, CLAUDE_CODE_ENTRYPOINT: "cli" }, clock, session)).toBe("");
+    if (harness === "codex") {
+      expect(JSON.parse(await end()).decision).toBe("block");
+      const prompt = await codexSession(cwd, here).hook({ cwd, session_id: session, hook_event_name: "UserPromptSubmit" });
+      expect(prompt.hookSpecificOutput.additionalContext).toContain("routr inbox");
+    } else expect(await end()).toBe("");
   } finally { process.chdir(before); }
 });
 
@@ -179,7 +188,7 @@ async function stop(harness, cwd, env, clock, session_id, extra = {}) {
 }
 
 test("a working lead hears only new mail once at turn end, even if it leaves the mail unread", async () => {
-  const { cwd, clock, shell, file, start } = fixture(), session = crypto.randomUUID();
+  const { cwd, clock, shell, file, start, advance } = fixture(), session = crypto.randomUUID();
   automatic(true, "codex");
   const tab = { ...LEAD, created_ms: 42, foreground: { name: "codex", pid: 33 }, reported: true, status: { app: "codex", state: "working" } };
   const hc = fakeHc({ lead: tab, over: { send: { code: 0, out: '{"turn":1}' } } });
@@ -198,25 +207,40 @@ test("a working lead hears only new mail once at turn end, even if it leaves the
   expect(first.wake).toBe("next");
   expect(await stop("codex", cwd, { ...env, ROUTR_WORKER: "1" }, clock, session)).toBe("");
   expect(await end({ stop_hook_active: "false" })).toBe("");
-  expect(await end({ stop_hook_active: true })).toBe("");
-  expect((await ask("--question", first.question)).wake).toBe("turn_end");
+  expect(await end({ stop_hook_active: undefined })).toBe("");
+  expect((await ask("--question", first.question)).wake).toBe("next");
   expect(await end()).toBe(block);
   expect(await end()).toBe("");
-  expect(await send()).toBe("turn_end");
+  const second = await ask("--question-file", shell(worker).text("second question"));
+  expect(second.wake).toBe("turn_end");
+  expect((await ask("--question", second.question)).wake).toBe("turn_end");
+  expect(await end({ stop_hook_active: true })).toBe(block);
   expect(await end({ stop_hook_active: true })).toBe("");
-  expect(await end()).toBe(block);
   expect(await end()).toBe("");
-  expect(hc.calls.some(c => c.args[0] === "send")).toBe(false);
+  const prompt = () => codexSession(cwd, here).hook({ cwd, session_id: session, hook_event_name: "UserPromptSubmit" });
   tab.status.state = "idle";
-  expect((await ask("--question", first.question)).state).toBe("waiting");
+  expect((await ask("--question", first.question)).wake).toBe("next");
   expect(hc.calls.some(c => c.args[0] === "send")).toBe(false);
+  advance(90_001);
+  expect((await ask("--question", first.question)).wake).toBe("notice");
+  expect(hc.calls.filter(c => c.args[0] === "send")).toHaveLength(1);
+  expect((await prompt()).hookSpecificOutput.additionalContext).toContain("routr inbox");
+  expect(await prompt()).toBeUndefined();
+  advance(90_001);
   expect(await send()).toBe("notice");
   expect(await end()).toBe("");
   tab.status.state = "working";
   expect(await send()).toBe("turn_end");
-  expect((await codexSession(cwd, here).hook({ cwd, session_id: session, hook_event_name: "UserPromptSubmit" })).hookSpecificOutput.additionalContext).toContain("inbox");
+  expect((await prompt()).hookSpecificOutput.additionalContext).toContain("inbox");
   expect(await end()).toBe("");
-  expect((await leadCommand("inbox", [], here)).messages).toHaveLength(4);
+  expect(await send()).toBe("turn_end");
+  expect((await leadCommand("inbox", [], here)).messages).toHaveLength(5);
+  expect(await end()).toBe("");
+  expect((await prompt()).hookSpecificOutput.additionalContext).toContain("routr inbox");
+  const question = await leadCommand("message", ["--request", "--to", to, "--task-file", task], other);
+  expect((await leadCommand("inbox", ["ack", question.message_id], here)).ok).toBe(true);
+  expect(await end()).toBe("");
+  expect((await prompt()).hookSpecificOutput.additionalContext).toContain("routr inbox");
   await codexSession(cwd, here).hook({ cwd, session_id: session, hook_event_name: "SessionEnd" });
   await leadCommand("team", [], here);
   expect(await send()).toBe("next");
@@ -289,7 +313,7 @@ test("concurrent sends share one fixed notice until the lead runs a command or t
 });
 
 test("an idle pane must keep its terminal, foreground process and any reported conversation", async () => {
-  const { cwd, clock, shell } = fixture(), session = crypto.randomUUID();
+  const { cwd, clock, shell, advance } = fixture(), session = crypto.randomUUID();
   const pane = { pane_id: "w1:p2", terminal_id: "term_a", pid: 33, agent: { agent: "claude", agent_status: "blocked", state_change_seq: 10 } };
   const sim = herdrSim([pane]);
   const here = { cwd, clock, herdr: sim.run, env: { CLAUDE_CODE_SESSION_ID: session, HERDR_ENV: "1", HERDR_PANE_ID: pane.pane_id, HERDR_SOCKET_PATH: "/original.sock" } };
@@ -327,6 +351,7 @@ test("an idle pane must keep its terminal, foreground process and any reported c
   expect(JSON.parse(await stop("claude", cwd, env, clock, session)).decision).toBe("block");
   sim.set("working");
   expect((await send()).recipients[0].wake).toBe("turn_end");
+  advance(90_001);
   sim.set("done");
   sim.onPrompt = () => { throw Error("private refusal"); };
   const failed = await send();
@@ -337,4 +362,16 @@ test("an idle pane must keep its terminal, foreground process and any reported c
   expect(sim.calls.filter(a => a[1] === "prompt")).toEqual([line, line, line]);
   expect(JSON.stringify(sim.calls)).not.toContain("private");
   expect((await leadCommand("inbox", ["read", failed.message_id], here)).correspondence).toBe("private mail");
+  const hooks = await claudeSession(cwd, { env, clock });
+  await hooks.hook({ cwd, session_id: session, hook_event_name: "SessionStart", source: "startup" });
+  await hooks.hook({ cwd, session_id: session, hook_event_name: "SessionEnd", reason: "clear" });
+  pane.session = crypto.randomUUID();
+  const cleared = { ...here, env: { ...env, CLAUDE_CODE_SESSION_ID: pane.session } };
+  const successor = await claudeSession(cwd, cleared);
+  expect(await successor.hook({ cwd, session_id: pane.session, hook_event_name: "SessionStart", source: "clear" })).toBe("startup");
+  expect((await leadCommand("team", [], cleared)).participant).toBe(to);
+  sim.set("working");
+  expect((await send()).recipients[0].wake).toBe("next");
+  expect(JSON.parse(await stop("claude", cwd, cleared.env, clock, pane.session)).decision).toBe("block");
+  expect((await send()).recipients[0].wake).toBe("turn_end");
 });

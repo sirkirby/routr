@@ -26,7 +26,10 @@ export function turnEnd(cwd: string, origin: Origin, active: unknown, clock = Da
     const me = sessionMember(s.members, origin);
     if (!chosen(s, origin.harness) || !me || !reachable(me) || me.seen > now) return;
     me.turnEnd = true;
-    return !active && announce(s, me, "stop").length > 0;
+    // A previous continuation doesn't cover new arrivals. The claim is the loop guard.
+    if (!announce(s, me, "stop").length) return false;
+    if (me.place) me.notified = now + quiet;
+    return true;
   });
 }
 
@@ -117,7 +120,7 @@ export async function wake(project: Mailbox, id: string, lead: Member, run: stri
     const current = (s: State) => s.members.find(m => m.id === lead.id && (m.cleared ?? m.session) === session &&
       sameOccupant(m.place, place));
     // A retry may be for mail already covered by a terminal notice, or a hook may have
-    // run during the lookup. Only promise a reminder for mail still eligible for one.
+    // run during the lookup. Only predict a reminder for mail still eligible for one.
     const working = (): Wake => canContinue && project.read(s => {
       const me = current(s);
       return me?.turnEnd && reachable(me) && wakeable(s, me, id) === "new";
