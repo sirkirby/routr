@@ -61,6 +61,7 @@ export function danglingFlag(args: string[], valueFlags: string[]) {
 // `team <harness>-hook`, one hook event, and `team <harness>-mcp`, its tool server. The command and the entry's
 // refusals know them by this one test.
 const ENDPOINT = /^(.+)-(hook|mcp)$/;
+export const watcherLine = (line: string[]) => line[0] === "team" && line[1] === "--watch-mail";
 export const endpointLine = (line: string[]) => line.length === 2 && line[0] === "team" && !!leadHarness(ENDPOINT.exec(line[1]!)?.[1]);
 // A terminal worker's own program, by its whole form as launch writes it and nothing more: `workers --run <run folder>
 // --id <id>`, neither of them a flag. The command and the entry's refusals know it by this one test.
@@ -345,6 +346,10 @@ export const COMMANDS = {
     ],
     reach: "first", exit: "own", trace: NOT_TRACED, autoUpdate: false, decisionModel: null, advice: false,
     run: async ({ args, print }: First) => {
+      if (watcherLine(["team", ...args])) {
+        await (await import("../teams/wake.ts")).watchMail(args.slice(1));
+        return 0;
+      }
       if (!args.length || ["describe", "peers", "--allow", "--revoke"].includes(args[0])) {
         const result = await (await import("../teams/lead-command.ts")).leadCommand("team", args);
         await print(result);

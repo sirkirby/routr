@@ -2183,6 +2183,8 @@ recovers its receipt while available. A different answer fails. Each recipient h
 `delivery`, `read`, `acknowledged`, `answer` (message ID or null), `withdrawn` and `expired`.
 Check the list for who received it. Delivery means storage.
 
+### Waking a lead
+
 On send and reply, including the corresponding tools, each lead in `recipients` also has `wake`.
 Worker recipients and subsequent status and cancel results omit it.
 
@@ -2190,14 +2192,29 @@ Worker recipients and subsequent status and cancel results omit it.
 |---|---|
 | `listener` | A live listener or wait covers this mail on a harness where completion starts a turn. Expect attention soon. |
 | `notice` | Routr handed the fixed notice to the idle lead's terminal client. The app may still be waiting for quiet. |
-| `turn_end` | The verified terminal shows the lead working and its turn-end hook has run in this session. Routr expects a reminder at turn end but cannot confirm it. The hook may already have run for this turn, or the turn may be interrupted. |
-| `next` | No new wake was confirmed. This includes a working lead without hook evidence, unknown terminal status, a suppressed notice and a recovered receipt. Allow until the next prompt, routr command or later mail. |
+| `turn_end` | The verified terminal shows the lead working. A turn-end watcher is running or this session has run its turn-end hook. Routr expects a reminder when the turn ends but cannot confirm it. Where it relies on the hook, the hook may already have run for this turn, and it does not run for a turn the person interrupts. |
+| `next` | No new wake was confirmed. This includes a working lead with neither route, unknown terminal status, a suppressed notice and a recovered receipt. Allow until the next prompt, routr command or later mail. |
 
-A refusal confirming no input gives `next`. An unclassified lookup or send failure adds `wake_error: true`.
+After saving mail, routr can start a detached turn-end watcher for a working lead in a Herdr app
+tab or herdr pane whose session has not run a turn-end hook: on a first turn, where the hook is
+not installed or not allowed, and on a harness without one. Once the hook has run in the session,
+the hook tells the lead and no watcher starts. The sender does not wait
+for the watcher. Senders share one watcher for that lead and terminal occupant. It waits through
+questions for the person and any quiet period. At idle it tries the same fixed notice as an idle
+send for all mail still new. If the terminal refuses, the watcher keeps watching. If the hook already
+claimed the mail, the watcher stays silent. Reading, listing, acknowledging, a prompt note and a wait
+that reached the lead also rule out the watcher for that mail.
+
+The internal `routr team --watch-mail <project> <lead> <id>` takes the project digest, participant ID
+and watcher ID. It must match the registered process. It prints nothing and exits 0, including on
+failure. See the [local team guarantees](guarantees.md#local-team-connections) for when it stops.
+
+If the terminal confirms it refused the sender's notice, the sender gets `next`. An unclassified
+lookup or send failure, or a watcher start failure with no hook evidence, adds `wake_error: true`.
 An app send still running after a second gives `notice` and continues detached. A Kiro lead gets no notice:
 `listener` or `next`. A notice suppresses further typing for 90 seconds, or until that lead reads a
 message or dismisses a note or an answer. The mail remains saved
-even if typing fails. Routr never retries a lead's message, even for `turn_end`. No route proves a read or an answer. Use `routr message status <id>`.
+even if typing fails. Routr never resends a lead's message. No route proves a read or an answer. Use `routr message status <id>`.
 
 ## Local team settings
 
@@ -2284,9 +2301,9 @@ hooks can still end the turn. A lead's inbox listing or acknowledgement, a promp
 notice or a wait that reached the lead rules out continuation for that mail. The foreground wait tool
 reaches the lead. A shell wait counts only where background completion starts a turn.
 
-A continuation leaves mail unread and uses up nothing else: the next prompt note, a typed notice to
-the lead once it is idle and a waiting worker's retries all stay available. Nothing was typed, so it
-starts no quiet period.
+A continuation leaves mail unread. It rules out a turn-end watcher notice for that mail and starts
+no quiet period. The next prompt note, a typed notice for later mail and a waiting worker's retries
+all stay available.
 In every other case, including an absent or invalid flag, a worker, an unknown session and a busy
 or unreadable store, the hook prints nothing and exits 0.
 
@@ -2311,7 +2328,7 @@ size and queue limits, argument errors, MCP protocol version and ten-second appr
   Listing grants no access. Calls require a matching hook event for the same session, thread, turn,
   tool, arguments and call. Codex supplies metadata. The arguments must omit `callId`. An expired
   permission prompt requires a fresh call. A call cannot open another session's inbox or reach another
-  lead's workers. A listener, the turn-end hook or the next prompt can signal new mail.
+  lead's workers. A listener, the turn-end hook, a terminal notice or the next prompt can signal new mail.
 - A shared server uses each call's session metadata to find the member bound by the hook. A thread
   naming a different root session in its shell cannot run team commands as that lead.
 

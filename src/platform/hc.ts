@@ -56,6 +56,14 @@ export const turnOf = (t: unknown) => { const n = fields(t).turn; return typeof 
 export const isFinished = (t: unknown) => fields(t).state === "finished";
 export const getTerminal = (address: string, run: Client, ms?: number) => callHc(["get", address, "--json"], run, ms);
 
+// A check-in is a successful wait. Only a fresh get can authorize terminal input.
+export async function waitTerminal(address: string, ms: number, run: Client = client) {
+  const result = await callHc(["wait", address, "--timeout", String(ms / 1000), "--json"], run, ms + 1000);
+  if (!result.ok) return false;
+  const w = fields(result.data);
+  return w.terminal === address && (w.ended === false && w.reason === "timeout" || w.ended === true && w.reason === "status");
+}
+
 // The app numbers a tab it did not make; this gives it a name. True once the app has taken it.
 export const renameTab = async (tab: string, name: string, run: Client) => (await run("herdr-app", ["do", "tab.rename", "--id", tab, "--name", name], 3000))?.code === 0;
 
@@ -83,6 +91,7 @@ export async function sendToTerminal(target: string, pointer: string, hc: typeof
 // the terminal and its foreground process. The app report identifies a harness even under a wrapper.
 export async function foregroundHarness(address: string, h: { app: string }, run: Client, ms: number) {
   const got = await getTerminal(address, run, ms);
+  if (!got.ok && got.code === "not_found") return;
   if (!got.ok) throw new Error("terminal unavailable");
   const t = fields(got.data), status = fields(t.status), fg = fields(t.foreground);
   if (t.address !== address || t.state !== "live" || fields(t.labels)[WORKER_LABEL] != null || t.reported !== true || status.app !== h.app ||

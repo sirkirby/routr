@@ -1286,6 +1286,23 @@ in two of the three and lost in one. So ending the client does not take a held s
 The offline `herdr agent prompt --help` (0.9.5) says `agent_blocked` refuses before input and gives
 no draft rule. Draft handling was not tested live.
 
+On 2026-12-31, on macOS (herdr 0.9.5, hc 0.1.23, one run each, builds of pull request 382's branch),
+the turn-end watcher was run with real leads that had no turn-end hook. In a Herdr app tab, mail sent while the lead worked was followed by one
+typed line when its turn ended, and the lead then read the mail, for Claude Code 2.1.358, Codex 0.180.0
+and Antigravity 1.6.7. A Claude Code lead that asked the person a multiple-choice question mid-turn
+(`hc get` reported `blocked`) was told after the answer, when the turn ended. Mail that arrived for
+that Claude Code lead about 30 seconds after a typed notice was typed about when the quiet period ended. In a pane of a private
+herdr session, a Claude Code lead was told at turn end through `herdr agent prompt`. Grok Build 2.0.31
+in an app tab never reported idle in its run: a stop hook of another tool, which Grok Build loads from
+Claude Code's plugin settings, held the turn open for over 14 minutes with the terminal reporting
+working, and the watcher typed nothing; it ended within five seconds of the tab closing.
+
+Seen in the same pane session: herdr reported Claude Code 2.1.358's multiple-choice question to the
+person as `idle` (`herdr agent explain` on that screen: its claude rules 2026.10.11.1 matched no rule and
+fell back to idle), and a notice sent at that moment was typed into the question and answered it. In
+the app tab, text put in a Claude Code lead's input box with `hc keys` was not held: the notice was appended to
+it and both were submitted. A person's own typing, the case the app's help describes, was not tested.
+
 ## Local team registration in Claude Code
 
 The [Claude Code changelog](https://code.claude.com/docs/en/changelog) records the addition of

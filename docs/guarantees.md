@@ -1181,8 +1181,8 @@ is lost, each message can continue a turn at most once. Later mail gets its own 
 hook already continued the turn. Mail the lead listed or acknowledged, or that a prompt hook,
 terminal notice or wait reaching the lead covered, cannot continue the turn. The foreground wait
 tool counts. A shell wait can finish in the background, so it counts only where that starts a turn.
-A sender sees `turn_end` only for a verified working terminal after this session has run the hook.
-Routr cannot confirm the reminder. An interruption, a busy store or another hook can prevent it.
+A sender sees `turn_end` for a verified working terminal when a turn-end watcher is running or
+this session has run the hook. Routr cannot confirm the reminder.
 
 Mail is saved before routr tries to wake a lead. A failed route never undoes delivery. On a harness where
 background completion starts a turn, a live listener or a wait covering the message suffices. A worker wait
@@ -1192,7 +1192,40 @@ text. Routr never prompts a worker for mail. It never waits for a recipient to t
 for a Kiro lead: herdr has read one of Kiro's questions as idle and ready, and Kiro reports nothing to the app
 at it, so a line submitted there could answer one. A Kiro lead is woken by its listener while one runs.
 
+Where routr may type a notice, it can also start a **turn-end watcher** for a working lead whose
+session has not run the turn-end hook. A hook reports the end of its own turn. The watcher can
+only go by the terminal host's status, so routr uses it where there is no hook to rely on.
+This detached copy of routr runs from the home folder, or the folder `ROUTR_HOME` names, so it
+holds open neither a sender's worktree nor routr's own folders.
+It uses the sender's terminal host and the private team store. The sender does not wait for it.
+The arguments are the project digest and lead and watcher IDs. The watcher prints and logs
+nothing, starts no harness, makes no network call and writes nothing to the ledger,
+telemetry or OpenTelemetry. Its registration holds only a random ID, a process claim and a heartbeat.
+Senders share that registration under the project guard for the same lead and terminal occupant.
+The next send that needs a watcher replaces a dead process or a registration whose heartbeat is
+90 seconds old.
+
+While the lead works, the watcher waits in ten-second slices with `hc wait` or `herdr agent wait`.
+It checks the store and terminal again between slices. A question for the person, an error status
+or a refused notice keeps it watching without typing, looking again every ten seconds. When the
+host returns immediately for a working lead, the watcher pauses at least a second before looking
+again. It retries a failed lookup or wait, giving up after about a minute of consecutive failures.
+
+The watcher stops if its registration is gone or replaced, the terminal is gone or no longer holds
+the same process and session, the lead is no longer eligible, the lead's turn-end hook has run, no
+new mail remains, or routr's state folder is gone. Its heartbeat
+never refreshes the lead. The lead leaves the roster after 24 hours without activity. At idle the
+watcher waits out any quiet period, checks again and tries the same notice as a sender. A refusal
+keeps it watching. A successful handoff ends the watch for that mail. An uncertain one ends the
+watcher, because the line may have been typed: the mail stays new for the hook, the next prompt or
+later mail. Under the same guard as the
+hook, it claims all unread mail still new, including later arrivals. Reading, listing, acknowledging,
+a prompt note, a notice, a continuation or a wait that reached the lead rules out the watcher for
+that mail. A hook that claims first leaves the watcher nothing to type for those messages.
+
 The lead's commands record its pane or terminal address and a socket digest when available.
+A failed lookup at that same address preserves the previous occupant evidence, watcher and quiet
+period. Routr still requires fresh evidence before typing.
 Routr skips a notice when the sender is on a different known socket of the same kind. A session
 end or clear removes the place. The roster gives only the kind of place or null. With no place or no
 confirmation of identity and readiness, including working, blocked, unreported or unknown status, routr
@@ -1201,7 +1234,9 @@ types nothing. It reads no screen to make this decision.
 - In a pane, `herdr pane get` and `herdr pane process-info` must show the same terminal ID and
   foreground process group leader as at the lead's command. A conversation ID, if reported, must also
   match. `herdr agent get` must match the terminal ID and harness and report idle or done with no
-  negative readiness signal. Routr uses `agent prompt`, which refuses a blocked agent.
+  negative readiness signal. Routr uses `agent prompt`, which refuses a blocked agent. herdr decides
+  that from its own rules for each harness's screen. Where they miss a question to the person,
+  herdr reports idle and routr's line is typed into the question.
 - In the app, `hc get` must show the same live address, creation time and foreground process group
   leader as at the lead's command. The program must report its own app and idle or done status with no
   dialog kind. Routr uses `hc send`, with `--if idle` where the status is idle; the app's `--if` has no

@@ -1,19 +1,24 @@
 // Delivery is the store edit. Only after it commits can a sender try a terminal,
 // and the only text it can give either client is this line.
+import { existsSync } from "node:fs";
+import { setTimeout as sleep } from "node:timers/promises";
 import { HARNESSES } from "../harnesses/harnesses.ts";
 import { leadPlace, samePlace } from "../launch/backends.ts";
 import { fields } from "../platform/fields.ts";
-import { client, foregroundHarness, sendToTerminal } from "../platform/hc.ts";
-import { runHerdr } from "../platform/herdr.ts";
+import { client, foregroundHarness, sendToTerminal, waitTerminal } from "../platform/hc.ts";
+import { runHerdr, waitPaneAgent } from "../platform/herdr.ts";
 import { agentOf, callHerdr, processInfo, resultOf } from "../platform/process-boundary.ts";
-import { announce, releaseNotice, savedReply, sent, submit, wakeable } from "./mail.ts";
-import { listening, reachable, sessionKey, sessionMember, validPlace, type Member, type Origin, type Place } from "./participants.ts";
+import { processClaim } from "../platform/process-claim.ts";
+import { spawnSelf } from "../platform/processes.ts";
+import { ownRoot } from "../platform/state-files.ts";
+import { announce, newMail, releaseNotice, savedReply, sent, submit, wakeable } from "./mail.ts";
+import { identifier, listed, listenerHeartbeat, listening, newId, reachable, watching, sessionKey, sessionMember, validPlace, type Member, type Origin, type Place } from "./participants.ts";
 import { chosen } from "./participation.ts";
-import { mailboxHere, retryBusy, type Mailbox, type State } from "./store.ts";
+import { mailboxHere, retryBusy, watcherMailbox, type Mailbox, type State } from "./store.ts";
 
 const notice = "You have routr mail. Run routr inbox.";
-const budget = 1000;
-export type Clients = { hc?: typeof client; herdr?: typeof runHerdr };
+const budget = 1000, slice = 10_000;
+export type Clients = { hc?: typeof client; herdr?: typeof runHerdr; startWatcher?: typeof startWatcher };
 export type Wake = { wake: "listener" | "notice" | "turn_end" | "next"; wake_error?: true };
 const next: Wake = { wake: "next" };
 const failed: Wake = { ...next, wake_error: true };
@@ -49,6 +54,7 @@ async function paneIdentity(id: string, harness: string, session: string, herdr:
     callHerdr(herdr, ["pane", "get", id], budget),
     callHerdr(herdr, ["pane", "process-info", "--pane", id], budget),
   ]);
+  if (!pane.ok && pane.data.error?.code === "pane_not_found" || !info.ok && info.data.error?.code === "pane_not_found") return;
   if (!pane.ok || !info.ok) throw new Error("pane unavailable");
   const p = fields(resultOf(pane.data).pane), conversation = fields(p.agent_session);
   if (p.pane_id !== id || typeof p.terminal_id !== "string") return;
@@ -61,7 +67,8 @@ async function paneIdentity(id: string, harness: string, session: string, herdr:
 
 // The CLI's entry check and the command it runs share one pane lookup, even
 // when herdr times out. Never reuse that lookup for a sender's identity check.
-let entry: { session: string; place: Place } | undefined;
+type Location = Place & { unavailable?: true };
+let entry: { session: string; place: Location } | undefined;
 export async function entryLocation(origin: Origin) {
   const place = await location(process.env, origin);
   if (place?.in === "pane") entry = { session: sessionKey(origin), place };
@@ -70,7 +77,7 @@ export async function entryLocation(origin: Origin) {
 
 // The address alone is useful on the roster. Without matching evidence at send
 // time it never permits input. No screen, argv, socket path or title is kept.
-export async function location(env: NodeJS.ProcessEnv, origin: Origin, { hc = client, herdr = runHerdr }: Clients = {}): Promise<Place | undefined> {
+export async function location(env: NodeJS.ProcessEnv, origin: Origin, { hc = client, herdr = runHerdr }: Clients = {}): Promise<Location | undefined> {
   const place = leadPlace(env);
   if (!validPlace(place)) return;
   try {
@@ -85,100 +92,237 @@ export async function location(env: NodeJS.ProcessEnv, origin: Origin, { hc = cl
     }
     const seen = await foregroundHarness(place.id, HARNESSES[origin.harness], hc, budget);
     if (seen) return { ...place, pid: seen.pid, created: seen.created };
-  } catch { /* The lead can still receive mail. */ }
+  } catch { return { ...place, unavailable: true }; }
   return place;
 }
 export const sameOccupant = (a?: Place, b?: Place) => samePlace(a, b) && a?.pid === b?.pid &&
   a?.created === b?.created && a?.terminal === b?.terminal;
 
-export function remember(members: Member[], me: Member, place?: Place) {
-  if (!sameOccupant(me.place, place)) delete me.notified;
+export function remember(members: Member[], me: Member, place?: Location) {
+  // A failed lookup says nothing about a previously verified occupant at this address.
+  // A successful lookup without a match still replaces the old evidence.
+  if (place?.unavailable) {
+    if (samePlace(me.place, place)) return;
+    place = { ...place };
+    delete place.unavailable;
+  }
+  if (!sameOccupant(me.place, place)) { delete me.notified; delete me.watcher; }
   if (!place) { delete me.place; return; }
   // A second session taking over this terminal displaces its old occupant.
-  for (const other of members) if (other !== me && samePlace(other.place, place)) delete other.place;
+  for (const other of members) if (other !== me && samePlace(other.place, place)) {
+    delete other.place;
+    delete other.watcher;
+  }
   me.place = place;
 }
 
-// Recheck unread mail and claim the notice under the guard. Do all terminal
-// I/O outside it. Only a definite refusal can release this claim early.
+// Sender and turn-end watcher require the same evidence, including after a blocking wait.
+function current(s: State, lead: Member) {
+  return s.members.find(m => m.id === lead.id && (m.cleared ?? m.session) === (lead.cleared ?? lead.session) &&
+    reachable(m) && sameOccupant(m.place, lead.place));
+}
+async function inspect(lead: Member, { hc = client, herdr = runHerdr }: Clients) {
+  const place = lead.place, harness = lead.harness;
+  if (!place?.pid || !harness) return;
+  if (place.in === "terminal") {
+    const seen = await foregroundHarness(place.id, HARNESSES[harness], hc, budget);
+    if (seen?.pid !== place.pid || seen.created !== place.created) return;
+    if (seen.word === "working" || seen.idle) return seen.word;
+  } else {
+    const seen = await paneIdentity(place.id, harness, lead.cleared ?? lead.session, herdr);
+    if (seen?.pid !== place.pid || seen.terminal !== place.terminal) return;
+    const got = await callHerdr(herdr, ["agent", "get", place.id], budget);
+    if (!got.ok && ["pane_not_found", "agent_not_running", "agent_not_found"].includes(got.data.error?.code ?? "")) return;
+    if (!got.ok) throw new Error("agent unavailable");
+    const agent = agentOf(got.data);
+    if (!agent || agent.terminal_id !== place.terminal || agent.agent !== harness) return;
+    if (agent.agent_status === "working" ||
+      agent.interactive_ready !== false && ["idle", "done"].includes(agent.agent_status)) return agent.agent_status;
+  }
+  return "unready";
+}
+
+function startWatcher(args: string[], cwd: string) {
+  let child: number | undefined;
+  spawnSelf(args, { cwd, terminalClient: true, onStart: pid => { child = pid; } });
+  return child;
+}
+
+const ownsWatcher = (me: Member, id: string) => me.watcher?.id === id && me.watcher.pid === process.pid;
+// A turn-end hook that has run in this session tells the lead itself. The watcher is for a lead
+// without one: it can only go by the host's status, and herdr read Claude Code's question to the
+// person as idle (herdr 0.9.5, its claude rules 2026.10.11.1, seen 2026-12-31).
+const hooked = (me: Member) => !!me.harness && HARNESSES[me.harness].wake.turnEnd && !!me.turnEnd;
+const canWatch = (me: Member, at: number) => listed(me, at) && me.seen <= at && reachable(me) &&
+  !!me.harness && HARNESSES[me.harness].wake.notice && !hooked(me);
+const turn: Wake = { wake: "turn_end" };
+async function working(project: Mailbox, lead: Member, id: string, start = startWatcher): Promise<Wake> {
+  const claim = processClaim();
+  try {
+    return await retryBusy(() => project.edit((s, at) => {
+      const me = current(s, lead);
+      if (!me || wakeable(s, me, id) !== "new") return next;
+      if (hooked(me)) return turn;
+      if (!canWatch(me, at)) return next;
+      if (watching(me, at)) return turn;
+      // Publish the child's pid under this guard. Its first edit takes the same guard,
+      // so it cannot race publication or follow an address after its claim was replaced.
+      // The home folder: a working folder cannot be removed on Windows, and a sender's worktree
+      // and routr's own folders both have to be removable while a watcher lives.
+      const key = newId(), pid = start(["team", "--watch-mail", project.project, lead.id, key], ownRoot());
+      if (!pid) return failed;
+      me.watcher = { ...claim, pid, at, id: key };
+      return turn;
+    }));
+  } catch {
+    // A busy or full store can refuse a watcher even though the hook can still run.
+    return project.read(s => {
+      const me = current(s, lead);
+      return me && hooked(me) && wakeable(s, me, id) === "new" ? turn : failed;
+    });
+  }
+}
+
 export async function wake(project: Mailbox, id: string, lead: Member, run: string | undefined, now: number,
-  { hc = client, herdr = runHerdr }: Clients, env: NodeJS.ProcessEnv): Promise<Wake> {
+  clients: Clients, env: NodeJS.ProcessEnv, retry = false): Promise<Wake> {
   try {
     if (!reachable(lead) || !lead.harness) return next;
     const h = HARNESSES[lead.harness], place = lead.place;
-    const covered = (m: Member, at: number) => h.wake.background === "yes" && listening(m, at, { run });
-    if (covered(lead, now)) return { wake: "listener" };
-    const canContinue = h.wake.turnEnd && lead.turnEnd;
-    if (!place?.pid || !canContinue && (!h.wake.notice || recent(lead, now))) return next;
+    if (h.wake.background === "yes" && listening(lead, now, { run })) return { wake: "listener" };
+    if (!place?.pid || !h.wake.notice && !(h.wake.turnEnd && lead.turnEnd)) return next;
     // A command inside a different server of the same kind must not
     // interpret this address there. A headless caller has no socket hint.
     const caller = leadPlace(env);
     if (caller?.in === place.in && caller.session && place.session && caller.session !== place.session) return next;
-    const session = lead.cleared ?? lead.session;
-    const current = (s: State) => s.members.find(m => m.id === lead.id && (m.cleared ?? m.session) === session &&
-      sameOccupant(m.place, place));
-    // A retry may be for mail already covered by a terminal notice, or a hook may have
-    // run during the lookup. Only predict a reminder for mail still eligible for one.
-    const working = (): Wake => canContinue && project.read(s => {
-      const me = current(s);
-      return me?.turnEnd && reachable(me) && wakeable(s, me, id) === "new";
-    }) ? { wake: "turn_end" } : next;
-    let word: string | null = null;
-    if (place.in === "terminal") {
-      const seen = await foregroundHarness(place.id, h, hc, budget);
-      if (seen?.pid !== place.pid || seen.created !== place.created) return next;
-      if (seen.word === "working") return working();
-      if (!seen.idle) return next;
-      word = seen.word;
-    } else {
-      const seen = await paneIdentity(place.id, lead.harness, session, herdr);
-      if (seen?.pid !== place.pid || seen.terminal !== place.terminal) return next;
-      const got = await callHerdr(herdr, ["agent", "get", place.id], budget);
-      if (!got.ok) return failed;
-      const agent = agentOf(got.data);
-      if (!agent || agent.terminal_id !== place.terminal || agent.agent !== lead.harness) return next;
-      if (agent.agent_status === "working") return working();
-      if (agent.interactive_ready === false || !["idle", "done"].includes(agent.agent_status)) return next;
-    }
-    if (!h.wake.notice) return next;
-    const claim = await retryBusy(() => project.edit((s, at) => {
-      const me = current(s);
-      if (!me || !reachable(me) || recent(me, at) || !wakeable(s, me, id)) return next;
-      if (covered(me, at)) return { wake: "listener" } as const;
-      me.notified = at + quiet;
-      const mail = h.wake.turnEnd ? announce(s, me, "notice") : [];
-      return { until: me.notified, mail };
-    }));
-    if (claim.wake) return claim;
-    const handoff = async () => {
-      if (place.in === "terminal") {
-        // hc's `--if` takes idle and working only, so a terminal that reports done is sent without it. Look once more
-        // just before: a harness that quit to its shell or took a turn since the first look is not typed at. hc still
-        // refuses a blocked program.
-        const again = word === "done" ? await foregroundHarness(place.id, h, hc, budget) : undefined;
-        if (word !== "done" || again?.idle && again.pid === place.pid && again.created === place.created) {
-          const sent = await sendToTerminal(place.id, notice, hc, again?.word ?? word, budget);
-          if (sent.code === "handed_to_harness" || sent.code === "held") return "notice";
-          if (sent.code !== "refused") return "unknown";
-        }
-      } else {
-        const sent = await callHerdr(herdr, ["agent", "prompt", place.id, notice], budget);
-        if (sent.ok) return "notice";
-        if (sent.data.error?.code !== "agent_blocked") return "unknown";
-      }
-      return "refused";
-    };
-    const outcome = await handoff().catch(() => "unknown");
-    if (outcome === "notice") return { wake: "notice" };
-    // An uncertain handoff still suppresses typing, but cannot count as a successful reminder.
-    await retryBusy(() => project.edit(s => {
-      const me = current(s);
-      if (!me || me.notified !== undefined && me.notified !== claim.until) return;
-      if (outcome === "refused") delete me.notified;
-      if (claim.mail.length) releaseNotice(s, me, new Set(claim.mail));
-    }));
-    return outcome === "refused" ? next : failed;
+    const word = await inspect(lead, clients);
+    if (word === "working") return await working(project, lead, id, clients.startWatcher);
+    if (!word || word === "unready" || !h.wake.notice) return next;
+    return await notify(project, lead, word, clients, { id, run, retry });
   } catch { return failed; }
+}
+
+// Recheck and claim under the guard. Only a waiting worker can retry a question
+// the lead has already heard about. The watcher covers all still-new arrivals.
+async function notify(project: Mailbox, lead: Member, word: string, { hc = client, herdr = runHerdr }: Clients,
+  source: { id: string; run?: string; retry: boolean } | { watcher: string }): Promise<Wake> {
+  const h = HARNESSES[lead.harness!], place = lead.place!;
+  const claim = await retryBusy(() => project.edit((s, at) => {
+    const me = current(s, lead);
+    if (!me) return next;
+    let run;
+    if ("watcher" in source) {
+      if (!ownsWatcher(me, source.watcher)) return next;
+      if (!canWatch(me, at) || !newMail(s, me)) { delete me.watcher; return next; }
+    } else {
+      const pending = wakeable(s, me, source.id);
+      if (!pending || pending !== "new" && !source.retry) return next;
+      run = source.run;
+    }
+    if (recent(me, at)) return next;
+    if (h.wake.background === "yes" && listening(me, at, { run })) return { wake: "listener" } as const;
+    me.notified = at + quiet;
+    return { until: me.notified, mail: announce(s, me, "notice") };
+  }));
+  if (claim.wake) return claim;
+  const handoff = async () => {
+    if (place.in === "terminal") {
+      // hc's `--if` takes idle and working only, so a terminal that reports done is sent without it. Look once more
+      // just before: a harness that quit to its shell or took a turn since the first look is not typed at. hc still
+      // refuses a blocked program.
+      const again = word === "done" ? await foregroundHarness(place.id, h, hc, budget).catch(() => "unavailable" as const) : undefined;
+      if (again === "unavailable") return "unavailable";
+      if (word !== "done" || again?.idle && again.pid === place.pid && again.created === place.created) {
+        const sent = await sendToTerminal(place.id, notice, hc, again?.word ?? word, budget);
+        if (sent.code === "handed_to_harness" || sent.code === "held") return "notice";
+        if (sent.code !== "refused") return "unknown";
+      }
+    } else {
+      const sent = await callHerdr(herdr, ["agent", "prompt", place.id, notice], budget);
+      if (sent.ok) return "notice";
+      if (sent.data.error?.code !== "agent_blocked") return "unknown";
+    }
+    return "refused";
+  };
+  const outcome = await handoff().catch(() => "unknown");
+  if (outcome === "notice") return { wake: "notice" };
+  const failedLook = outcome === "unavailable" && "watcher" in source;
+  // An uncertain handoff still suppresses typing, but cannot count as a successful reminder.
+  await retryBusy(() => project.edit(s => {
+    const me = current(s, lead);
+    if (!me || me.notified !== undefined && me.notified !== claim.until) return;
+    if (outcome === "refused" || failedLook) delete me.notified;
+    if (claim.mail.length) releaseNotice(s, me, new Set(claim.mail));
+  }));
+  // A failed second look never attempted input. Count it with the watcher's other failed looks.
+  if (failedLook) throw new Error("terminal unavailable");
+  return outcome === "refused" ? next : failed;
+}
+
+// Neither waiting nor renewing the claim is activity by the lead. Its own roster
+// clock keeps running. The guard also closes the gap between seeing no new mail
+// and giving up the claim: a later sender must find no watcher there.
+export async function watchMail(args: string[], clients: Clients = {}, clock = Date.now, pause: (ms: number) => Promise<unknown> = sleep) {
+  const [projectId, participant, id] = args;
+  if (args.length !== 3 || !identifier(participant) || !identifier(id)) return;
+  try {
+    const project = watcherMailbox(projectId, clock);
+    const mine = (s: State) => s.members.find(m => m.id === participant && ownsWatcher(m, id));
+    let original: Member | undefined;
+    const look = () => retryBusy(() => project.edit((s, at) => {
+      const me = mine(s);
+      if (!me?.watcher) return;
+      original ??= me;
+      if (!sameOccupant(original.place, me.place) || !canWatch(me, at) || !newMail(s, me)) {
+        delete me.watcher;
+        return;
+      }
+      if (at - me.watcher.at >= listenerHeartbeat) me.watcher.at = at;
+      return me;
+    }), "mail");
+    let failingSince: number | undefined;
+    try {
+      for (;;) {
+        let delay = 1000;
+        try {
+          const lead = await look();
+          if (!lead?.place) return;
+          const word = await inspect(lead, clients);
+          if (!word) return;
+          if (word === "working") {
+            const began = performance.now();
+            const waited = lead.place.in === "terminal" ? await waitTerminal(lead.place.id, slice, clients.hc)
+              : await waitPaneAgent(lead.place.id, slice, clients.herdr);
+            if (!waited) throw new Error("wait failed");
+            if (performance.now() - began >= delay) delay = 0;
+          } else if (word === "unready") delay = slice;
+          else {
+            const now = clock();
+            if (recent(lead, now)) delay = Math.max(delay, Math.min(slice, lead.notified! - now));
+            else {
+              const result = await notify(project, lead, word, clients, { watcher: id });
+              // Another sender may have found this watcher during the handoff.
+              // Give up the registration only if the notice covered all new mail.
+              if (result.wake === "notice") { if (!await look()) return; }
+              // An uncertain handoff may have typed the line: never type it again.
+              else if (result.wake_error) return;
+              // A question to the person or a refused notice can stand for hours:
+              // look as rarely as while the lead works.
+              else delay = slice;
+            }
+          }
+          failingSince = undefined;
+        } catch {
+          const now = clock();
+          failingSince ??= now;
+          if (now - failingSince >= 60_000 || !existsSync(project.root)) return; // uninstalled: gone at once
+        }
+        // Both hosts can answer immediately at a question or before status catches up.
+        if (delay) await pause(delay);
+      }
+    } finally {
+      await retryBusy(() => project.edit(s => { const me = mine(s); if (me) delete me.watcher; }), "mail");
+    }
+  } catch { /* Delivery stands. A dead process never covers a later send. */ }
 }
 
 // Capture the live waits in the publication snapshot: a listener can have

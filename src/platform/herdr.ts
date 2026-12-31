@@ -133,7 +133,7 @@ type Reply = { ok: boolean; data: unknown };
 type ProcessInfo = NonNullable<ReturnType<typeof processInfo>>;
 type Call = (args: string[], shown?: string[], soft?: boolean) => Promise<Reply>;
 type Split = { shown?: boolean; pane?: string | null; env?: NodeJS.ProcessEnv };
-function transport(args: string[], timeout: number, { via = start } = {}): Promise<Reply> {
+function transport(args: string[], timeout: number, { via = start, timeoutCode = "timeout" } = {}): Promise<Reply> {
   return new Promise((done, reject) => {
     const child = via("herdr", args, { stdio: ["ignore", "pipe", "pipe"] });
     let stdout = "", stderr = "", settled = false;
@@ -141,7 +141,7 @@ function transport(args: string[], timeout: number, { via = start } = {}): Promi
     child.stdout!.on("data", (s) => { stdout += s; });
     child.stderr!.on("data", (s) => { stderr += s; });
     const timer = setTimeout(() => {
-      settle(done, { ok: false, data: { error: { code: "timeout", message: "Herdr command timed out" } } });
+      settle(done, { ok: false, data: { error: { code: timeoutCode, message: "Herdr command timed out" } } });
       try { child.kill("SIGKILL"); } catch {}
       try { child.stdout!.destroy(); child.stderr!.destroy(); child.unref?.(); } catch {}
     }, Math.max(1, Math.min(timeout, 2147483647)));
@@ -320,3 +320,11 @@ export async function waitForShell(pane: ReturnType<typeof paneView>, { sleep, r
 }
 
 export const runHerdr = (args: string[], timeout: number, options?: { via?: typeof start }) => callHerdr((a) => transport(a, timeout, options), args, timeout);
+
+// The server timing out a slice is normal. A client that never answers even
+// after that deadline is a failed wait, not a reason to start another one.
+export async function waitPaneAgent(pane: string, ms: number, run: Parameters<typeof callHerdr>[0] =
+  (args, timeout) => transport(args, timeout, { timeoutCode: "client_timeout" })) {
+  const waited = await callHerdr(run, ["agent", "wait", pane, "--timeout", String(ms)], ms + 1000);
+  return waited.ok || waited.data.error?.code === "timeout";
+}

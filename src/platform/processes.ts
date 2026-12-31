@@ -253,13 +253,21 @@ export function stop(child: ChildProcess | null | undefined, { platform = proces
 // source checkout, located beside this module rather than the importing script. A spawn that fails later (EACCES,
 // EMFILE) is ignored; one that fails at once returns false.
 // `onExit` hears when it ends, for a caller that shows it running; it still never keeps the caller alive.
-export function spawnSelf(args: string[], { onExit }: { onExit?: () => void } = {}) {
+export function spawnSelf(args: string[], { onExit, onStart, terminalClient, cwd }: {
+  onExit?: () => void; onStart?: (pid: number) => void; terminalClient?: boolean; cwd?: string;
+} = {}) {
   try {
     const argv = selfCommand(args);
     if (!argv) return false;
-    const c = start(argv[0], argv.slice(1), { detached: true, stdio: "ignore", env: harnessEnv() });
+    // A detached terminal client needs the same server as the lookup that started it.
+    const server: NodeJS.ProcessEnv = {};
+    if (terminalClient) for (const [key, value] of Object.entries(process.env))
+      if (/^(?:HERDR_(?:SOCKET_PATH|CLIENT_SOCKET_PATH|SESSION)|HC_(?:TERMINAL_SOCKET|SCOPE))$/i.test(key)) server[key] = value;
+    const c = start(argv[0], argv.slice(1), { detached: true, stdio: "ignore", cwd, env: { ...harnessEnv(), ...server } });
     let heard = false; const end = () => { if (!heard && onExit) { heard = true; onExit(); } };
-    c.on("error", end); c.on("exit", end); c.unref(); return true;
+    c.on("error", end); c.on("exit", end); c.unref();
+    if (c.pid) onStart?.(c.pid);
+    return true;
   } catch { return false; }
 }
 // The command line that runs routr again; null from a source checkout it cannot locate.

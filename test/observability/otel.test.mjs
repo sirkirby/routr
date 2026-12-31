@@ -381,6 +381,7 @@ else if (a.join(' ') === 'usage --json') {
     return [name, ino, mtimeMs, readFileSync(file, "utf8")];
   });
   const before = snapshot();
+  const team = JSON.parse(before.find(([name]) => /^[a-f0-9]{64}\.json$/.test(name))[3]);
   expect(seed({ KIRO_SESSION_ID: "nonmember" }, "workers")).not.toHaveProperty("unread");
   expect(snapshot()).toEqual(before);
   const cases = [
@@ -388,6 +389,7 @@ else if (a.join(' ') === 'usage --json') {
     ["key", "set", "otel-headers"], ["launch", "--dry-run"], ["cleanup", "--dry-run"], ["workers"], ["wait", "--timeout", "1ms"], ["send"], ["stop"], ["watch"], ["usage"], ["usage", "grok"],
     ["record", "--advice", advice, "--ledger", ledger, "--subscription", "codex", "--model", "fixture", "--effort", "low", "--verdict", "done", "--check", "pass"],
     ["assess", "--ledger", ledger], ["board"], ["top"], ["dash", "--no-open"], ["share", "--ledger", ledger, "--out", join(f.home, "share.jsonl")], ["telemetry", "status"], ["feedback"], ["skill", "install", "--dry-run"], ["uninstall", "--dry-run", "--json"], ["update", "--help"], ["statusline"], ["team", "claude-hook"], ["team", "claude-mcp"],
+    ["team", "--watch-mail", team.project, team.members[0].id, "a".repeat(32)],
     ["team", "codex-hook"], ["team", "codex-mcp"], ["team"], ["inbox"], ["message", "--project", "--task-file", advice], ["ask", "--question-file", advice], ["mail"]
   ];
   expect(new Set(cases.map((a) => a[0])).size).toBe(Object.keys(COMMANDS).length);
@@ -396,6 +398,10 @@ else if (a.join(' ') === 'usage --json') {
     const hook = hooks[args[1]];
     const input = hook ? JSON.stringify({ cwd: f.home, session_id, hook_event_name: "Stop", stop_hook_active: false, last_assistant_message: briefMarker }) : `authorization=${marker}\n`;
     const result = Bun.spawnSync([process.execPath, SCRIPT, ...args], { cwd: f.home, env: cliEnv(f.home, { PATH: f.home, ROUTR_OTEL_HEADERS: marker, ...(hook ?? { KIRO_SESSION_ID: "reader" }), ROUTR_WORKER: "" }), stdin: Buffer.from(input) });
+    if (args[1] === "--watch-mail") {
+      expect([result.exitCode, result.stdout.toString(), result.stderr.toString()]).toEqual([0, "", ""]);
+      expect(snapshot()).toEqual(prior);
+    }
     if (hook) {
       expect(result.exitCode).toBe(0);
       expect(JSON.parse(result.stdout)).toEqual({ decision: "block", reason: "You have routr mail — run routr inbox and use routr inbox read <id> for each message." });

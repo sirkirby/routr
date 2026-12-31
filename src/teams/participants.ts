@@ -14,10 +14,12 @@ export type Origin = { harness: string; session: string };
 export type Caller = Origin & { instance: string; role: "lead" };
 export type Run = { run: string; name: string };
 type Worker = Run & { owner: string };
-type Listener = ReturnType<typeof processClaim> & { id: string; runs?: string[]; tool?: true };
+type Watcher = ReturnType<typeof processClaim> & { id: string };
+type Listener = Watcher & { runs?: string[]; tool?: true };
 // A heartbeat bounds a reused pid. A dead claimant stops counting immediately.
 export const listenerHeartbeat = 30_000;
-const recent = (l: Listener, now: number) => now >= l.at && now - l.at < 3 * listenerHeartbeat;
+const recent = (l: Watcher, now: number) => now >= l.at && now - l.at < 3 * listenerHeartbeat;
+export const watching = (m: Member, now: number) => m.watcher && recent(m.watcher, now) && claimant(m.watcher) === "there";
 export const listening = (m: Member, now: number, mail?: { run?: string }) => m.listeners?.some(l =>
   (l.runs ? !!mail?.run && l.runs.includes(mail.run) : !l.tool || !!mail) && recent(l, now) && claimant(l) === "there") ?? false;
 export function forgetListener(me: Member | undefined, id: string) {
@@ -50,7 +52,7 @@ export function validPlace(value: unknown): value is Place {
 // A lead holding its own tool server can keep its address through a /clear.
 // Until the names are settled, cleared names the successor and hook is its approval route.
 // A worker has no session of its own here, and no harness: its key is its run.
-export type Member = { place?: Place; notified?: number; turnEnd?: true; listeners?: Listener[]; id: string; route?: string; hook?: string; pause?: string; harness?: string; roster?: string; cleared?: string; session: string; instance: string | null; retired: string[]; seen: number;
+export type Member = { watcher?: Watcher; place?: Place; notified?: number; turnEnd?: true; listeners?: Listener[]; id: string; route?: string; hook?: string; pause?: string; harness?: string; roster?: string; cleared?: string; session: string; instance: string | null; retired: string[]; seen: number;
   description: string; status: "open" | "detached" | "conflict" | "ended"; worker: Worker | null };
 export const identifier = (v: unknown): v is string => typeof v === "string" && /^[a-f0-9]{32}$/.test(v);
 export const newId = () => randomUUID().replaceAll("-", "");
@@ -88,6 +90,7 @@ function validMember(value: unknown): value is Member {
   if (Object.hasOwn(m, "pause") && (!lead || m.status !== "detached" || !digest(m.pause))) return false;
   if (Object.hasOwn(m, "roster") && !digest(m.roster)) return false;
   if (Object.hasOwn(m, "place") && (!validPlace(m.place) || m.status === "ended" || m.pause)) return false;
+  if (Object.hasOwn(m, "watcher") && (!fields(m.place).pid || !validListener(m.watcher) || m.watcher.runs || m.watcher.tool)) return false;
   if (Object.hasOwn(m, "turnEnd") && (m.turnEnd !== true || !leadHarness(m.harness) || m.status === "ended" || m.pause)) return false;
   if (m.notified === true) delete m.notified; // An undated mark cannot prove a recent notice.
   if (Object.hasOwn(m, "notified") && (!timestamp(m.notified) || m.status === "ended" || m.pause)) return false;
@@ -96,7 +99,7 @@ function validMember(value: unknown): value is Member {
   // Commands and start hooks can arrive before any tool server.
   const unbound = m.instance === null && (m.status === "open" || m.status === "ended" || lead);
   if (!leadHarness(m.harness) && !unbound) return false;
-  return exact(m, ["id", "harness", ...(m.place ? ["place"] : []), ...(m.turnEnd ? ["turnEnd"] : []), ...(m.notified !== undefined ? ["notified"] : []), ...(m.listeners ? ["listeners"] : []), ...(m.hook ? ["hook"] : []), ...(m.cleared ? ["cleared"] : []), ...(m.pause ? ["pause"] : []), ...(m.route ? ["route"] : []), ...(m.roster ? ["roster"] : []), "session", "instance", "retired", "seen", "description", "status", "worker"]) &&
+  return exact(m, ["id", "harness", ...(m.place ? ["place"] : []), ...(m.watcher ? ["watcher"] : []), ...(m.turnEnd ? ["turnEnd"] : []), ...(m.notified !== undefined ? ["notified"] : []), ...(m.listeners ? ["listeners"] : []), ...(m.hook ? ["hook"] : []), ...(m.cleared ? ["cleared"] : []), ...(m.pause ? ["pause"] : []), ...(m.route ? ["route"] : []), ...(m.roster ? ["roster"] : []), "session", "instance", "retired", "seen", "description", "status", "worker"]) &&
     identifier(m.id) && digest(m.session) && (unbound || digest(m.instance)) &&
     Array.isArray(m.retired) && m.retired.every(digest) && unique(m.retired) && (!digest(m.instance) || !m.retired.includes(m.instance)) &&
     timestamp(m.seen) && description(m.description) && (m.status === "open" || m.status === "detached" && digest(m.route) || m.status === "conflict" || m.status === "ended");
@@ -121,6 +124,7 @@ export function memberReserve(members: Member[], archive?: string, { clear = tru
     if (m.status === "ended") continue;
     bytes += "conflict".length - m.status.length + digits - String(m.seen).length;
     if (m.place) bytes += digits + (m.notified === undefined ? ',"notified":'.length : -String(m.notified).length);
+    if (m.watcher) bytes += digits - String(m.watcher.at).length;
     for (const l of m.listeners ?? []) bytes += digits - String(l.at).length;
     if (clear && m.route && !m.worker && held(m)) {
       if (!m.hook) bytes += ',"hook":""'.length + 64;
@@ -265,6 +269,7 @@ export function end(members: Member[], me: Member) {
   delete me.roster;
   delete me.listeners;
   delete me.place;
+  delete me.watcher;
   delete me.notified;
   delete me.turnEnd;
   me.status = "ended";
