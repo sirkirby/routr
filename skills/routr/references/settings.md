@@ -49,7 +49,7 @@ file. A subscription that is turned off keeps every setting and gets no work unt
 
 ## When the file itself needs correcting
 
-Some entries in the file routr cannot use, and leaves out: `routr doctor` lists each under the settings file, and
+Some entries in the file routr cannot use, and leaves out: `routr doctor` names each in a step or under the settings file, and
 `setup --show` names them only in its notes.
 
 - An entry under `subscriptions` whose name is no harness: a misspelt one, or an extra account written beside its
@@ -161,7 +161,7 @@ Claude Code and Codex can each have more than one account, each signed in from i
   account"), sign-in included.
 - **For Claude Code, have the user open it in that folder once** and answer its first screens, or a worker stops at
   them: `CLAUDE_CONFIG_DIR=<folder> claude --dangerously-skip-permissions`. Codex needs no such step. Setup links
-  routr's skills into a Claude Code account's folder; `routr skill install` repairs the link if doctor says it is
+  routr's skills into a Claude Code account's folder; `routr skill install` repairs the link if `routr doctor --verbose` says it is
   missing.
 - **It is then a subscription of its own,** named `<harness>-<name>` (`claude-work`), with its harness's settings
   until it is given its own by the same flags (`--reserve claude-work=10%`, `--use claude-work=fallback`,

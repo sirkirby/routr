@@ -259,7 +259,7 @@ result is `{ ok: false, key: "otel-headers", error }` with fixed wording and no 
 | `dropped_total` | Lifetime lost batches and explicitly rejected records |
 | `dropped_by_code` | Lifetime counts by fixed code; also includes `partial_warning` and `response_unreadable` diagnostics, which do not increase `dropped_total` |
 
-`routr doctor --verbose` prints the same values in text; the short text has only a queue problem, as a step. Status reads create no files and start no sender. `DO_NOT_TRACK` and CI
+`routr doctor --verbose` prints these values in text, all but `can_queue`; the short text has a queue problem, as a step, and a failed last export. Status reads create no files and start no sender. `DO_NOT_TRACK` and CI
 do not disable this export; `OTEL_SDK_DISABLED=true` (any case), `ROUTR_OTEL=0`, or no valid endpoint/consent do.
 Missing queue folders produce a doctor repair step naming `routr setup`. Invalid saved headers are detected before
 claiming a batch: it stays queued, `last_export` has `{ ok: false, sent: 0, refused: 0, error: "headers_invalid" }`,

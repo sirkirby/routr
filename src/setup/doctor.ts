@@ -388,7 +388,7 @@ export const paint = (code: number | string, s: string) => (COLOUR ? `\x1b[${cod
 // A person reads this to learn what needs them: by default it holds one line of what is ready and the steps to take,
 // each of which says its reason, plus any `!!` line that no step restates. `verbose` lists every check, as the whole
 // report did before 2026-12-31, when a repair's one line that mattered stood among forty that did not.
-export function render(r: Report, { verbose = false } = {}) {
+export function render(r: Report, { verbose = false, unfinished = false } = {}) {
   const out: string[] = [];
   let hidden = 0, needs = 0;
   const mark = (state: boolean | string) => (state === true || state === "ok" ? paint(32, "ok ") : state === "need" ? paint("1;31", "!! ") : paint(33, "-- "));
@@ -494,6 +494,7 @@ export function render(r: Report, { verbose = false } = {}) {
   else {
     // A step names a missing file and each problem; the notes of what routr leaves out are said only here.
     if (!r.config.exists || problems.length) line("need", settings, false);
+    else if (!notes.length) line("ok", settings, false);
     if (r.config.exists && notes.length) line("ok", settings + under(notes), true);
   }
   const au = r.auto_update;
@@ -522,7 +523,7 @@ export function render(r: Report, { verbose = false } = {}) {
   }
   // No all-clear under a `!!` line that has no step of its own (a failed export).
   if (r.next_steps.length) out.push("", paint(1, "Next steps"));
-  else if (!needs) out.push("", paint(32, "Everything routr needs is in place."));
+  else if (!needs && !unfinished) out.push("", paint(32, "Everything routr needs is in place.")); // `unfinished`: a repair above it failed
   r.next_steps.forEach((s, i) => out.push(`  ${i + 1}. ${s}`));
   if (hidden) out.push("", `Add \`--verbose\` to list every check (${hidden} more).`);
   return out.join("\n");

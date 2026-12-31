@@ -262,6 +262,34 @@ function doctorTools({ root, teams, codex, registry, path }) {
   return { cwd, env, check, trust };
 }
 
+// The repair's own text, through the real looks and the real wiring: what it put in place, what it could not,
+// and the review it leaves to the person.
+fixture("doctor --fix says what it put in place, what it could not, and what still needs the person", async f => {
+  const { codex, registry, binary } = f, { setup } = await import("../../src/setup/setup.ts");
+  const { leadHarness } = await import("../../src/teams/leads.ts");
+  // The fixture's own routr path, where setup would register the test runner's.
+  const installer = async name => {
+    const real = await leadHarness(name).installer();
+    return { configure: (action, options) => real.configure(action, { ...options, binary }) };
+  };
+  const fix = async () => {
+    const said = [];
+    await setup(["--fix"], { isStandalone: () => true, installer, print: s => said.push(String(s)) });
+    return said.join("\n").replace(/\x1b\[[0-9;]*m/g, "");
+  };
+  write(codex, { ...json(codex), trust: "untrusted" });
+  const first = await fix();
+  expect(first).toMatch(/\nFixed\n(  done .*\n)*  done Claude Code: hooks added, local MCP entry added\n  done Codex: hooks added, local MCP entry added\n/);
+  expect(first).toMatch(/Next steps\n(  \d+\. .*\n)*  \d+\. Codex[^\n]*\/hooks/);
+  expect(first).not.toMatch(/Everything routr needs is in place|needs_you|Could not fix/);
+  expect(await fix()).not.toMatch(/\nFixed\n(  done .*\n)*  done (Claude Code|Codex):/);
+  // A registration routr may not write: said under its own heading, with the reason the write gave.
+  const servers = json(registry);
+  servers.mcpServers.routr = { ...servers.mcpServers.routr, command: "someone else's" };
+  write(registry, servers);
+  expect(await fix()).toMatch(/\nCould not fix\n  !! Claude Code · /);
+});
+
 // Two tests, so that each stays inside the fixture's time limit on Windows, where every doctor run is slow.
 fixture("doctor checks both registrations without repair", async f => {
   const { run, root, teams, codex, registry } = f, { check, trust } = doctorTools(f);

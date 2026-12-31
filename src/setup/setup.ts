@@ -286,7 +286,9 @@ export async function setup(args: string[], { installer, inspect: look = inspect
     say("Looking at what is installed…");
     // A repair looks as doctor does, registrations included, before and after: what it says it fixed is the
     // difference between the two looks, and what is left is doctor's own answer afterwards.
-    r = await look({ setup: !fix, configPath: path, quiet: args.includes("--json"), verbose: verbose || !fix });
+    // Doctor's look takes a settings path only when one was given: a path means `--config` to it, and with
+    // one it checks no registration.
+    r = await look({ setup: !fix, configPath: fix ? flag("--config") : path, quiet: args.includes("--json"), verbose: verbose || !fix });
   }
   // Only a harness that is installed AND signed in, or has an extra account that is (takesSettings), can be set up:
   // one signed out gets no work until the user signs in.
@@ -659,7 +661,7 @@ export async function setup(args: string[], { installer, inspect: look = inspect
 
   // Looked at again, not reused: this second look is what starts the first background usage reading (Kiro)
   // for a subscription setup just configured, so a new install has a reading before its first dispatch.
-  const after = await look({ setup: !fix, configPath: path, quiet: true });
+  const after = await look({ setup: !fix, configPath: fix ? flag("--config") : path, quiet: true });
   const result = { ok: true, wiring, did, skipped, config: path, next_steps: after.next_steps, ...failure() };
   if (ui) {
     ui.note("Done", did.length ? did : ["nothing needed writing"]);
@@ -682,12 +684,14 @@ export async function setup(args: string[], { installer, inspect: look = inspect
         was?.mcp === "missing" && now.mcp === "present" ? "local MCP entry added" : ""].filter(Boolean);
       if (parts.length) fixed.push(`${label}: ${parts.join(", ")}`);
       const tried = wired.find((x) => x.harness === now.harness);
-      if (tried?.state === "needs_you" && (now.hooks && now.hooks !== "current" || now.mcp === "missing")) unfixed.push([label, tried.why, tried.next].filter(Boolean).join(" · "));
+      // A write that asked for the person and left a registration doctor cannot call in place, missing or unverified.
+      // One in place that waits only for a review (Codex) is a step below, not a failure.
+      if (tried?.state === "needs_you" && tried.checked.includes("hooks") && !(now.hooks === "current" && now.mcp === "present")) unfixed.push([label, tried.why, tried.next].filter(Boolean).join(" · "));
     }
     unfixed.push(...skillFailures);
     const head = [fixed.length ? `${paint(1, "Fixed")}\n${fixed.map((d) => `  ${paint(32, "done")} ${d}`).join("\n")}` : "",
       unfixed.length ? `${paint(1, "Could not fix")}\n${unfixed.map((d) => `  ${paint("1;31", "!! ")}${d}`).join("\n")}` : ""].filter(Boolean);
-    say(`\n${head.length ? head.join("\n\n") : "Nothing needed fixing."}\n\n${render(after)}`);
+    say(`\n${head.length ? head.join("\n\n") : "Nothing needed fixing."}\n\n${render(after, { unfinished: unfixed.length > 0 })}`);
   } else say(`\n${did.map((d) => `${paint(32, "done")} ${d}`).concat(skipped.map((x) => `${paint(33, "note")} ${x}`)).join("\n")}\n\n${render(after, { verbose: true })}`);
   if (!interactive && !args.includes("--yes") && !fix && !flagged) say("\nNot a terminal, so nothing was asked: suggestions were used. An agent changes a setting with a flag: routr setup --help lists them.");
   if (found.length && did.some((d) => d.startsWith("wrote"))) say(`\nYour settings are plain JSON at ${path}: ${Object.entries(config.subscriptions).filter(([n]) => Object.hasOwn(HARNESSES, n)).map(([n, x]) => settingSummary(n, asRead(x))).join("; ")}. Change one any time: routr setup --yes --model <name>=<id> (or --effort, --hardest, --reserve, --use, --share, --disable, --channel, --decision), or ask your agent.`);
