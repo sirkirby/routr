@@ -15,11 +15,11 @@ import { localProject } from "../../src/platform/git-checkout.ts";
 
 // A hook registered at import time would cover only the first suite loading this helper.
 // Always restore the caller's state root, including when a fixture assertion fails.
-export const test = (title, body) => run(title, async () => {
+export const test = (title, body, limit) => run(title, async () => {
   const original = process.env.ROUTR_HOME;
   try { await body(); }
   finally { if (original === undefined) delete process.env.ROUTR_HOME; else process.env.ROUTR_HOME = original; }
-});
+}, limit);
 // Hold the mailbox when the session checks its environment just before an edit.
 export function atNextCheck(env, file, act) {
   const value = env.CLAUDE_CODE_ENTRYPOINT;
