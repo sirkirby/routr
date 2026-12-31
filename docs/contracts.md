@@ -153,10 +153,14 @@ request to judge missing readings applies only to true fallback or unavailable u
   permission is skipped even if its name matches a command earlier on PATH.
 - `doctor --json` pairs `harnesses` (including `installed` and, when installed, `signed_in`) with
   [`wiring`](#local-team-settings) by harness name. Doctor only inspects. Each row adds `skill` for the two
-  skills and their placements (`current`, `missing`, `outdated` or `conflict`), and where verified,
+  skills and their placements (`current`, `missing`, `outdated`, `conflict` or `kept`), and where verified,
   `hooks` (`current`, `missing` or `outdated`) and `mcp` (`present` or `missing`). An absent result is
   unverified. A missing command gets no registration checks. A source doctor can compare entries
-  with the executable in their receipt. Use the installed binary for repair.
+  with the executable in their receipt. It checks for missing skills and files but skips comparing
+  installed guides with development copies. A binary marks a differing complete copy in `skill`
+  with `outdated: true` even at the same version. `kept` means a harness has its own skill folder
+  that routr leaves alone. A conflict at the shared location still needs attention.
+  One `routr doctor --fix` step covers all the skills and registrations it can repair. Use the installed binary for repair.
   `needs_you` covers a repair as well as a manual step. Read `why`, `next` and `next_steps`.
 - `team_store` describes this checkout's project snapshot. `readable` means it passed the team's read checks,
   `empty` means no snapshot yet, `outside_git` means no project and `unavailable` means the checkout

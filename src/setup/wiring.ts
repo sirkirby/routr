@@ -9,7 +9,8 @@ import { leadHarness, type Installer, type RegistrationCheck } from "../teams/le
 import { signInIssue } from "./team-files.ts";
 import { installSkill, sharedPath, type Folder } from "./skill-install.ts";
 
-export type Wiring = RegistrationCheck & { skill?: "current" | "missing" | "outdated" | "conflict"; harness: string; checked: string[]; state: "wired" | "unchanged" | "skipped" | "needs_you"; why?: string; next?: string };
+export const registrationRepair = (fromSource: boolean) => fromSource ? "Run the installed routr doctor --fix." : "Run routr doctor --fix.";
+export type Wiring = RegistrationCheck & { skill?: "current" | "missing" | "outdated" | "conflict" | "kept"; harness: string; checked: string[]; state: "wired" | "unchanged" | "skipped" | "needs_you"; why?: string; next?: string };
 type Options = {
   diagnose?: boolean; args: string[]; full?: boolean; binary?: string; accounts?: Folder[]; install?: typeof installSkill | null;
   installer?: (name: string) => Promise<Installer>;
@@ -64,7 +65,7 @@ export async function wire(config: { subscriptions: Partial<Record<string, { ena
       if (problem) { why.push(skillIssue.why); next.push(skillIssue.next); }
       if (diagnose && result.changed) {
         why.push("The local team registration is missing or incomplete.");
-        next.push(binary ? "Run routr doctor --fix." : "Run the installed routr doctor --fix.");
+        next.push(registrationRepair(!binary));
       }
       if (lead.review && row.hook_trust) {
         const trust = row.hook_trust;

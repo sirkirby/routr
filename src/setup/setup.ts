@@ -11,7 +11,7 @@ import { ACCOUNT_USE, CONFIG_PATH, isSettings, isShare, levelModels, loadConfig,
 import { LEVELS } from "../advice/questions.ts";
 import { settingSummary } from "../cli/wording.ts";
 import { envOff, setTelemetry } from "../observability/telemetry.ts";
-import { inspect, paint, render, skillsIncomplete, skillsMissing, starterConfig } from "./doctor.ts";
+import { inspect, otherSkillVersions, paint, render, skillsIncomplete, skillsMissing, starterConfig } from "./doctor.ts";
 import { accountAt, accountName, accountSkillFolder, accountSkillFolders, effortInModel, HARNESSES, modelOffList, newAccountName, reportWhy, signIn, signInWhy } from "../harnesses/harnesses.ts";
 import { setKey } from "./key.ts";
 import { attended, standalone } from "../platform/processes.ts";
@@ -376,10 +376,10 @@ export async function setup(args: string[], { installer, inspect: look = inspect
   // source checkout (0.0.0-dev) a release's skill never matches, and rewriting it would fight the installed binary: a
   // release's skills already there are left alone, and the person is told what to run instead.
   const wiringStep = async (draft: File | null) => {
-    const base = baseVersion(ROUTR_VERSION), ours = r.skill.filter((k) => k.ours !== false);
+    const base = baseVersion(ROUTR_VERSION);
     // An account added in this run has no link in its folder yet: the same step makes it.
     const gaps = [...skillsMissing(r).map((n) => `${n} is missing`), ...skillsIncomplete(r).map((k) => `${k.where} lacks ${k.missing.join(", ")}`), ...Object.keys(adds).map((n) => `${n}'s folder has no routr skills yet`)];
-    const release = !isStandalone() && ours.some((k) => baseVersion(k.version) !== base);
+    const release = !isStandalone() && otherSkillVersions(r).length > 0;
     if (release && gaps.length) {
       skipped.push(`routr's skills need repair (${gaps.join("; ")}), but this routr runs from a source checkout and the installed skills come from a release: run the installed routr's \`routr skill install\` (usually ~/.local/bin/routr skill install)`);
     }

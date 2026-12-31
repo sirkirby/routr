@@ -32,7 +32,8 @@ of what to do next, or says everything is in place.
 
 - Read `routr doctor --json` by harness. `harnesses` says installed and signed in. In `wiring`,
   `skill` checks both skills, `hooks` checks routr's groups and `mcp` checks its local server entry.
-  Current skills and hooks and a present entry need no repair. For missing or outdated parts,
+  Leave a `kept` skill folder alone. Current skills and hooks and a present entry need no repair.
+  A source checkout skips comparing guide contents. For missing or outdated parts,
   offer the installed `routr doctor --fix` with permission. For a conflict or an unverified part,
   read `why` and follow `next` below. A skipped check proves nothing about the files.
 - `team_store` checks the current Git project. Readable or empty is fine. Outside Git, run doctor

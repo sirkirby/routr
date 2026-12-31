@@ -1160,8 +1160,10 @@ test("doctor reports both skills with their versions, setup repairs a missing on
   expect(partial.skill_unlinked).toEqual([{ name: "routr", where: join("~", ".kiro/skills/routr"), for: "Kiro" }]);
   expect(partial.next_steps).toContain("Install the routr skills that match this routr: routr doctor --fix");
   const text = Bun.spawnSync([process.execPath, SCRIPT, "doctor"], { env }).stdout.toString();
-  expect(text).toContain("routr-orchestrate skill ~/.agents/skills/routr-orchestrate is incomplete (no agents/openai.yaml): run `routr doctor --fix`");
-  expect(text).toContain(`routr skill not linked for Kiro (${join("~", ".kiro/skills/routr")}): run \`routr doctor --fix\``);
+  expect(text).toContain("routr-orchestrate skill ~/.agents/skills/routr-orchestrate");
+  expect(text.match(/incomplete \(no agents\/openai.yaml\)/g)).toHaveLength(1);
+  expect(text).toContain(`routr skill not linked for Kiro (${join("~", ".kiro/skills/routr")})`);
+  expect(text.match(/routr doctor --fix/g)).toHaveLength(1);
   // The repair it names works: install replaces routr's incomplete copy and links Kiro again.
   expect(Bun.spawnSync([process.execPath, SCRIPT, "doctor", "--fix", "--yes", "--json"], { env }).exitCode).toBe(0);
   expect(JSON.parse(Bun.spawnSync([process.execPath, SCRIPT, "doctor", "--json"], { env }).stdout.toString()).next_steps.join(" ")).not.toContain("routr doctor --fix");
@@ -1189,7 +1191,7 @@ test("the shared copy of each skill is required on its own: a harness copy does 
   expect(skillsMissing(doc)).toEqual(["routr-orchestrate"]);
   expect(doc.next_steps).toContain("Install the routr skills that match this routr: routr doctor --fix");
   expect(Bun.spawnSync([process.execPath, SCRIPT, "doctor"], { env }).stdout.toString())
-    .toContain("routr-orchestrate skill missing from ~/.agents/skills/routr-orchestrate, the copy Codex and Grok Build read: run `routr doctor --fix`");
+    .toContain("routr-orchestrate skill missing from ~/.agents/skills/routr-orchestrate, the copy Codex and Grok Build read");
   // setup's repair sees it too, and runs the install.
   const config = { telemetry: false, subscriptions: { agy: { hardest_work: "standard", reserve: 0.1 } } };
   expect((await runSetup({ config, found: ["agy"], skill: doc.skill, args: ["--yes"] })).installs).toEqual([1]);
