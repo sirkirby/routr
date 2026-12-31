@@ -128,7 +128,7 @@ for(const [i,p] of [...data,...notes].entries()){
   `${item.group?'<strong>'+item.group+'</strong>':''}<a href="${link(item.id)}"${item===current?' class="here" aria-current="page"':''}>${escape(item.label)}</a>`).join('');
  const contents:string[]=[];
  const summary=note?p.title:text(p.html.match(/<p>([\s\S]*?)<\/p>/)?.[1]??p.label);
- if(note)search.push({title:p.id+' · '+p.title,page:'Releases',url,text:p.date});
+ if(note)search.push({title:p.id+' · '+p.title,page:'Releases',url,text:text(p.html)});
  else{
   // Index sections once at build time. The browser requests the index only when search opens.
   const parts=p.html.split(/<h([234]) id="([^"]+)">([\s\S]*?)<\/h[234]>/);
