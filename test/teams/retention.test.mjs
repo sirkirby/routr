@@ -20,6 +20,7 @@ test("compaction forgets unreferenced addresses but never admits a retired worke
   const old = spec("old", "a"), peer = spec("peer", "b");
   const left = start(alpha, old), right = start(alpha, peer);
   api.peers(alpha, left, right, true);
+  f.cleanup(old); f.cleanup(peer);
   api.leave(alpha);
   api.join(beta);
   churn(f, "first");

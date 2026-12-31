@@ -32,7 +32,11 @@ reading and its headline names the model that answered; only no answer starts wi
 `record`, `setup`, `team`, `inbox`, `message`, `uninstall`, `key set`, `skill install`, `share`, `dash`, `update`, `telemetry on|off|send`, `feedback`,
 `launch`, `cleanup`, `send`, `stop`, `usage kiro`, and a team worker's `ask` and `mail` act, and each says what it did. Their read-only forms
 (`telemetry status`, `team status`, `setup --show`) only read. `workers`, `wait` and `cleanup --dry-run` may
-queue records and start the detached OpenTelemetry sender when export is on; `wait` also records which turns and which team questions it has reported in the worker's own run folder, and `workers` and `wait` keep there a terminal worker's session id once they find it, with export off too.
+queue records and start the detached OpenTelemetry sender when export is on. From a lead shell, `wait`
+creates or refreshes the lead once in each watched worker's team project, wherever the command runs.
+Later polls only read the team store. Even with export off, `wait` records which turns and team questions it
+has reported in the worker's run folder. Both `workers` and `wait` keep a terminal worker's session id
+there once they find it.
 
 Local file writes normally create parent folders from the file's absolute location, including when only a relative
 filename was given. OpenTelemetry batch and sender-state writes never create folders, so an uninstall cannot be
@@ -1022,8 +1026,9 @@ printed. These diagnostics never enter the ledger or telemetry.
 ## Local team connections
 
 Any session orchestrating on a supported harness can lead from its shell in a Git checkout.
-A lead's `routr team`, `routr inbox`, `routr message`, team launch and wait for worker questions
-use the project of the command's current folder. Subfolders and linked worktrees share one project.
+A lead's `routr team`, `routr inbox`, `routr message` and team launch use the project of the command's
+current folder. A wait checks each watched worker's launch project for questions, even from outside Git.
+Subfolders and linked worktrees share one project.
 Separate clones have separate mail. A project exclusion applies to every harness and entry point.
 
 On one person's machine routr trusts the [session name in the shell](harnesses.md#lead-commands).
@@ -1031,7 +1036,7 @@ Anything running as you that supplies the same harness and session name can act 
 its mail. A shell marked as a worker cannot lead. Lead commands refuse a missing session, multiple
 harnesses or conflicting names for one harness. Ordinary launch and wait still work without a lead.
 
-Commands, start hooks and tool servers use one member per harness and session in a project.
+Commands, start and prompt hooks and tool servers use one member per harness and session in a project.
 Routr finds or creates it while holding the project guard. Resuming with the same name recovers the
 address and retained mail. Compaction removes an ended address only when no retained mail or worker
 needs it. What remains is a digest, so that session next gets a new address.
@@ -1112,26 +1117,30 @@ A Claude Code server disconnect marks the inbox unavailable until the shell, hoo
 can wait for the old server to detach within the startup deadline, then reopen the inbox with fresh approvals. A crash or an unwritable project snapshot can leave stale presence.
 A Claude lead that runs `/clear` becomes unavailable until the matching start in the same Claude Code
 process and checkout. The surviving server can keep the address, correspondence and worker ownership.
-Each call needs fresh approval. A late or unmatched start cannot claim the inbox.
+If the original conversation resumes, it gets its own address. The successor keeps the server and inbox.
+Each call needs fresh approval. A late or unmatched clear cannot claim the inbox.
 
 The project snapshot is limited to 8 MiB. New mail leaves room for the first tool approval
 and for changes to a lead's address during a clear. An older full snapshot that reserved an
 approval keeps that space for reading mail. If a full development snapshot has no room to
-pause a lead on clear or exit, Routr retires that address and its worker addresses immediately.
+pause a lead on clear, routr retires the lead immediately.
 
-A session-end hook retires the lead and its workers together. Its workers lose access to mail.
-During a clear the address stays visible with unavailable delivery for up to ten seconds. The next
-project operation after that retires the lead and workers if no matching start arrived.
-Without an end event routr cannot tell that a session quit. After two minutes without activity a
-reachable lead shows as stale and can still receive mail. A disconnected lead's workers can read their
-mail and check for answers but cannot send. Excluding the project ends participation. Disabling an
+A session-end hook retires the lead. During a clear the address stays visible with unavailable
+delivery for up to ten seconds. The next edit after that retires the lead if no matching start arrived.
+Its workers keep their places but lose access to team mail until the lead returns. Resuming restores
+access for workers whose launch records still stand, including questions they left open.
+Without an end event, a reachable lead shows as stale after 30 minutes without activity. After 24 hours
+it leaves the roster and receives no project broadcasts. Its address and unexpired mail remain available
+on return. A disconnected lead's workers can read mail and check for answers but cannot send.
+Excluding the project ends participation. Disabling an
 integration withdraws its bindings and workers. A later command can still lead in an included project.
 
 A lead chooses the description that other local leads can see. A worker sees no roster and no description. The startup reminder
 contains no roster or mail. Nothing wakes an idle lead. At its next prompt, in Claude Code and in Codex, a hook
 tells it that mail is waiting or that the leads listed changed, without a description or a message's text.
 The hook is given the prompt by the harness and uses none of it. A message addresses a participant or an explicit group. The first successful
-submission freezes its audience. A retry cannot reach later arrivals. Acknowledging a notice, reading its
+submission freezes its audience. A tool retry with the same key cannot reach later arrivals.
+Each `routr message` send is new. Project broadcasts skip full inboxes. Acknowledging a notice, reading its
 contents and sending an answer are separate operations. A message grants no permission to merge or release.
 
 ### Worker participation
@@ -1166,7 +1175,7 @@ question of a worker it watches once, by the worker's name and the message's id,
 its last look could not read the team's mail, it says so in `unavailable` instead of reporting no question.
 Cleaning a worker up, or launching another under its name, takes it out of the team and closes the questions
 it left open, at its lead's next team command or tool call, next `routr launch` that adds a worker to the team in that
-project or next `routr wait` on a worker in it. Its own team commands are refused from the moment its record is gone, and a teammate's
+project or the start of the next `routr wait` on a worker in it. Its own team commands are refused from the moment its record is gone, and a teammate's
 `routr mail` no longer lists it. Retained messages remain readable by the lead until expiry. A record or a folder that cannot be
 read just now proves no departure.
 

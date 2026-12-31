@@ -94,21 +94,21 @@ test("resolved bodies expire earlier than unanswered questions and expired keys 
   expect(() => api.message(alpha, pending)).toThrow();
 });
 
-test("capacity is per recipient and a failed fan-out creates no partial deliveries", () => {
+test("project mail skips a full inbox until a question is resolved", () => {
   const { api, cwd, ask, key, clock } = setup(), third = lead("third");
-  api.join(third);
+  const other = api.join(third).participant;
   projectStore(cwd, clock).edit((state, now) => {
     for (let i = 0; i < 256; i++) submit(state, state.members[0], now, { ...ask, key: key() }, () => true);
   });
-  const broadcast = { ...ask, to: "project" };
-  expect(() => api.message(alpha, broadcast)).toThrow();
-  expect(api.inbox(third)).toEqual([]);
+  const broadcast = () => api.message(alpha, { ...ask, key: key(), to: "project" }).recipients;
+  expect(broadcast().map(r => r.participant)).toEqual([other]);
+  expect(api.inbox(third)).toHaveLength(1);
   const full = api.inbox(beta);
   expect(full).toHaveLength(256);
   api.ack(beta, full[0].message_id);
-  expect(() => api.message(alpha, broadcast)).toThrow();
+  expect(broadcast()).toHaveLength(1);
   api.cancel(alpha, full[0].message_id);
-  expect(api.message(alpha, broadcast).recipients).toHaveLength(2);
+  expect(broadcast()).toHaveLength(2);
   expect(api.inbox(beta)).toHaveLength(256);
 });
 

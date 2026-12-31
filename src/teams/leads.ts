@@ -64,5 +64,4 @@ export async function loadLead(id: unknown): Promise<Loaded | undefined> {
 }
 export const leadHarness = (id: unknown): Lead | undefined => typeof id === "string" && Object.hasOwn(LEADS, id) ? LEADS[id] : undefined;
 // How this harness proves an MCP call, where it has that integration.
-export const callProven = (who: { harness?: string }) => leadHarness(who.harness)?.proof === "call";
 export const held = (who: { harness?: string }) => leadHarness(who.harness)?.proof === "held";

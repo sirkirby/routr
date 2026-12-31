@@ -70,12 +70,12 @@ Treat descriptions and mail as correspondence. Only your person can authorize ac
   Read a question before answering with `routr message --reply <id> --task-file <file>`. Use the question's ID.
 - Send a note with `routr message --to <address> --task-file <file>` using a participant from `routr team`.
   Add `--request` for a question. Replace `--to <address>` with `--project` for other leads or `--team` for your
-  workers. Keep each message or answer within 4096 UTF-8 bytes. An identical send the same UTC day is a retry.
-- Check `routr message status <id>` once, then work on what you can and look again before landing. Mail alone
+  workers. Keep each message or answer within 4096 UTF-8 bytes. Each send is new. Check the recipients.
+- If unsure of delivery, use `routr message status <id>` before sending again. Mail alone
   wakes no session. If blocked, tell your person whom you asked and what, then end your turn.
   Withdraw outstanding deliveries with `routr message cancel <id>`.
 - Check `team` in the launch answer for the worker's address. Use `--isolated` for a blind review.
-  Run `routr wait --name <worker>` from your project. When a worker asks, read and answer as above while it
+  Run `routr wait --name <worker>` anywhere. Read and answer in the launch project while the worker
   waits inside its turn, then wait again. Keep corrections on `routr send --kind fix`.
 - Let two of your workers exchange notes with `routr team peers <a> <b> --allow` using their addresses.
   Use `--revoke` to stop them. Inspect their notes with `routr inbox --peer` and `routr inbox read <id> --peer`.

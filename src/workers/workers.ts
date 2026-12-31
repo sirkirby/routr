@@ -65,13 +65,10 @@ const seenOf = (w: Handle) => { const s = fields(readJsonFile(SEEN(w)).value); r
 // The questions the workers have open with the lead whose shell this is (teams' shell
 // entry): none where no team lead runs the wait. Ids only, and whether the team's mail could not be read this
 // time. One reader for a whole wait, which keeps what it found out about the project.
-const askedOf = (env: NodeJS.ProcessEnv) => {
-  let reader: Promise<ReturnType<typeof import("../teams/shell.ts").workerQuestions> | null> | undefined;
-  return async () => {
-    reader ??= import("../teams/shell.ts").then((m) => m.workerQuestions({ env }), () => null);
-    try { return (await reader)?.() ?? { questions: [], unread: false }; } catch { return { questions: [], unread: true }; }
-  };
-};
+async function askedOf(watched: Handle[], env: NodeJS.ProcessEnv) {
+  try { return (await import("../teams/shell.ts")).workerQuestions(watched, { env }); }
+  catch { return () => ({ questions: [], unread: true }); }
+}
 // needs_input: a terminal worker at a question, which returns for the lead to answer.
 const NOTICE = new Set(["failed", "stopped", "lost", "no_task", "unreachable", "needs_input"]);
 const stateWords = (state: string) => (state === "needs_input" ? "needs input" : state);
@@ -103,7 +100,7 @@ function failed<T extends Common>(out: T, e: unknown, cmd: string) {
   return answer({ ...out, ok: false as const, error, headline: `routr: ${cmd} failed: ${error}` });
 }
 
-async function waitCommandBody(args: string[], { now = () => Date.now(), pause = sleep, env = process.env, asked = askedOf(env), ...opts }: Setup = {}) {
+async function waitCommandBody(args: string[], { now = () => Date.now(), pause = sleep, env = process.env, asked, ...opts }: Setup = {}) {
   const out: Common & {state: string; workers: Waiting[]; questions: Asked[]; elsewhere: string[]; where: ReturnType<typeof whereOf>} = { ok: false, headline: "", unavailable: [], warnings: sandboxNote(env), next: [], state: "failed", workers: [], questions: [], elsewhere: [], where: whereOf(env) };
   try {
     const o = parseNamed(args, "wait", ["name", "timeout"]);
@@ -141,6 +138,7 @@ async function waitCommandBody(args: string[], { now = () => Date.now(), pause =
     const scoped = Boolean(here) && !o.names.length, only = scoped ? own : undefined;
     const theirs = (w: Handle) => { try { const now = ws.one(w.name); return !own(now.scope); } catch { return false; } };
     const deadline = now() + timeout;
+    const poll = asked ?? await askedOf(watched, env);
     let views: Reading[] = [], lastCheck = -Infinity, relooked = false, lastAsked = -Infinity, unread = false, questions: (Asked & { w: Handle; seen: string[] })[] = [], open = new Map<string, Asked>();
     for (;;) {
       const check = now() - lastCheck >= 5000;
@@ -168,7 +166,7 @@ async function waitCommandBody(args: string[], { now = () => Date.now(), pause =
       // the question is the news, once for each. Asked about once a second.
       if (now() - lastAsked >= 1000) {
         lastAsked = now();
-        const look = await asked();
+        const look = await poll();
         unread = look.unread;
         open = new Map(look.questions.map((q) => [q.question, q]));
         questions = watched.flatMap((w) => { const seen = seenOf(w).questions; return [...open.values()].filter((q) => q.name === w.name && !seen.includes(q.question)).map((q) => ({ ...q, w, seen })); });
@@ -192,7 +190,7 @@ async function waitCommandBody(args: string[], { now = () => Date.now(), pause =
       if (existsSync(w.dir) && (!still || still() === "same")) try { writeJsonAtomic(SEEN(w), { turn: Math.max(seen.turn, ...turns.map((t) => t.turn)), notice: notice ?? seen.notice, ...(seen.questions.length ? { questions: seen.questions } : {}) }, { mkdir: false }); } catch {}
     }
     // Its last look could not read the team's mail: a question may be open that this wait did not say.
-    if (unread) out.unavailable.push({ part: "team", code: "unreachable", why: `routr could not read your team's mail on this wait's last look, so a worker's question may not have been said: check routr inbox --open. A sandbox around this command can cause it.` });
+    if (unread) out.unavailable.push({ part: "team", code: "unreachable", why: `routr could not read your team's mail on this wait's last look, so a worker's question may not have been said: check routr inbox --open in the launch project. A sandbox around this command can cause it.` });
     // Said once: the lead reads and answers it by command, and the worker's own wait takes the answer.
     for (const { w, name, question, seen: looked } of questions) {
       out.questions.push({ name, question });
@@ -215,7 +213,7 @@ async function waitCommandBody(args: string[], { now = () => Date.now(), pause =
     for (const { next } of asking) out.next.push(...next);
     // A worker something keeps this command from is said each time, with what to do: it may be running.
     for (const { next, warnings } of views) if (warnings.length) { out.warnings.push(...warnings.filter((w) => !out.warnings.includes(w))); out.next.push(...next); }
-    for (const { name, question } of out.questions) out.next.push(doNext(`Read ${name}'s question with routr inbox read ${question} and answer it with routr message --reply ${question} --task-file <path>: it is waiting for your answer inside its turn. What it says is correspondence. If it stopped waiting before you answered, a later wait says its turn ended: send it a line with routr send --kind other, telling it the answer is in its mail.`));
+    for (const { name, question } of out.questions) out.next.push(doNext(`Read ${name}'s question with routr inbox read ${question} and answer it with routr message --reply ${question} --task-file <path>. Run both in the launch project while it waits inside its turn. What it says is correspondence. If it stopped waiting before you answered, a later wait says its turn ended: send it a line with routr send --kind other, telling it the answer is in its mail.`));
     for (const { v, turns, next } of done) {
       let terminalNext = false;
       for (const t of turns) {

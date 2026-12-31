@@ -12,9 +12,8 @@ export type Origin = { harness: string; session: string };
 export type Caller = Origin & { instance: string; role: "lead" };
 export type Run = { run: string; name: string };
 type Worker = Run & { owner: string };
-// A lead whose
-// session holds its own tool server (held) can keep its address through a /clear, by a second hook route
-// and a pause, and cleared is the session its shell names after one, which its member does not take.
+// A lead holding its own tool server can keep its address through a /clear.
+// Until the names are settled, cleared names the successor and hook is its approval route.
 // A worker has no session of its own here, and no harness: its key is its run.
 export type Member = { id: string; route?: string; hook?: string; pause?: string; harness?: string; roster?: string; cleared?: string; session: string; instance: string | null; retired: string[]; seen: number;
   description: string; status: "open" | "detached" | "conflict" | "ended"; worker: Worker | null };
@@ -133,29 +132,42 @@ export function endRoute(members: Member[], origin: Origin, route: string, archi
   }
 }
 
+// The name a shell can use, including the successor of a matched clear.
+export function sessionMember(members: Member[], origin: Origin) {
+  const key = sessionKey(origin);
+  return members.find(m => m.cleared === key && m.harness === origin.harness) ??
+    members.find(m => m.session === key && m.harness === origin.harness && !m.cleared);
+}
+
 // All entry points resolve the same address inside their guarded edit. Compaction
 // retains only replay digests, never an address with mail or a worker still referring to it.
 // A /clear alias wins over the ended placeholder kept for that name by older versions.
-export function findOrMake(s: { members: Member[]; excluded?: true }, origin: Origin, now: number, { renew = 0, serverRoute }: { renew?: number; serverRoute?: string } = {}) {
+export function findOrMake(s: { members: Member[]; excluded?: true }, origin: Origin, now: number, { serverRoute }: { serverRoute?: string } = {}) {
   if (s.excluded || !shellHarness(origin.harness)) return;
   const key = sessionKey(origin);
   // A server may only take up a binding its hook already made. In particular a
   // shared server must never register a session just because a call names it.
   const original = s.members.find(m => m.session === key && m.harness === origin.harness);
   if (serverRoute !== undefined) return original?.route === serverRoute && !original.pause ? original : undefined;
-  let me = s.members.find(m => m.cleared === key) ?? original;
+  // The session before /clear can resume independently. Give the successor
+  // its current hook route and name, leaving its address and live instance intact.
+  if (original?.cleared && original.hook) {
+    original.route = original.hook;
+    keepClearedName(s.members, original);
+  }
+  let me = sessionMember(s.members, origin);
   if (!me) {
     me = fresh(key, null, origin.harness);
     s.members.push(me);
   }
-  if (me.worker || me.harness !== origin.harness || me.pause || me.cleared && me.cleared !== key) return;
+  if (me.worker || me.harness !== origin.harness || me.pause) return;
   if (me.status !== "open") {
     me.instance = null;
     // Keep the detached route for a reconnect. A null instance means the
     // shell is back and mail can reach it, but no server may use old grants.
     if (me.status !== "detached") me.status = "open";
   }
-  if (!me.seen || now - me.seen >= renew) me.seen = now;
+  if (now >= me.seen) me.seen = now;
   return me;
 }
 
@@ -171,11 +183,13 @@ export function bind(me: Member, route: string, connection?: string) {
   if (connection) me.instance = instance(connection);
 }
 
-// A held server keeps its original route when /clear replaces the hook.
+// A matched clear hands approval to the successor immediately.
 export const approvalRoute = (m: Member) => m.hook ?? m.route;
 
-export function active(members: Member[], who: Caller, now: number) {
-  const m = members.find(m => sameSession(m, who));
+// A connected server holds an address and a unique instance across /clear.
+// Its original session name can now belong to a different lead.
+export function active(members: Member[], participant: string, who: Caller, now: number) {
+  const m = members.find(m => m.id === participant && m.harness === who.harness);
   if (!m || m.instance !== instance(who.instance) || m.status !== "open") throw new Error("inactive");
   if (now < m.seen) throw new Error("clock changed");
   return m;
@@ -190,8 +204,7 @@ export const clearGrace = 10_000;
 export function expirePaused(members: Member[], now: number) {
   for (const m of members) if (m.pause && (now < m.seen || now - m.seen >= clearGrace)) end(members, m);
 }
-// Once the original server is gone, a resumed session must find the
-// surviving address under the latest name, even after a missed SessionEnd.
+// Settle a clear under the latest name, even after a missed SessionEnd.
 export function keepClearedName(members: Member[], me: Member) {
   delete me.hook;
   if (!me.cleared) return;
@@ -200,16 +213,15 @@ export function keepClearedName(members: Member[], me: Member) {
   me.session = me.cleared;
   delete me.cleared;
 }
-// A lead that ends takes its workers out of the team with it.
+// A session end revokes the binding. Its workers still own their runs
+// and open questions, so a resume needs no guess about which runs to enrol.
 export function end(members: Member[], me: Member) {
-  for (const m of members) if (m === me || m.worker?.owner === me.id) {
-    delete m.route;
-    keepClearedName(members, m);
-    delete m.pause;
-    delete m.roster;
-    m.status = "ended";
-    m.description = "";
-  }
+  delete me.route;
+  keepClearedName(members, me);
+  delete me.pause;
+  delete me.roster;
+  me.status = "ended";
+  me.description = "";
 }
 // The worker a lead's launch left a record of. A name is free again only once the
 // worker that had it is cleaned up, so an open member with this name is of a run that has gone.
@@ -235,7 +247,9 @@ export function enrol(members: Member[], me: Member, spec: Run, now: number, arc
 export const workerOf = (members: Member[], spec: Run) =>
   members.find((m) => m.status === "open" && m.worker?.run === spec.run && m.worker.name === spec.name);
 export const reachable = (m: Member) => m.status === "open" || m.status === "detached" && !m.pause && m.instance === null;
-export const defaultLease = 120_000;
+export const defaultLease = 30 * 60_000;
+// Presence affects the roster and project broadcasts, never retained mail.
+export const listed = (m: Member, now: number) => !m.worker && m.status !== "ended" && now - m.seen < 24 * 60 * 60_000;
 function contact(m: Member, now: number, lease: number, live: boolean) {
   return {
     presence: !live || now < m.seen ? "unknown" : now - m.seen < lease ? "active" : "stale",
@@ -247,7 +261,7 @@ function contact(m: Member, now: number, lease: number, live: boolean) {
 // and reachability. Heartbeats, private worker progress and its own status stay quiet.
 export function projectLeads(members: Member[], me: Member, now: number, lease = defaultLease) {
   if (me.worker) throw new Error("lead required");
-  const leads = members.filter((m) => !m.worker && m !== me && m.status !== "ended").map((m) => ({
+  const leads = members.filter((m) => m !== me && listed(m, now)).map((m) => ({
     participant: m.id, description: m.description, ...contact(m, now, lease, reachable(m)),
   }));
   return { leads, roster_key: fingerprint(me.id, JSON.stringify(leads)) };
@@ -256,7 +270,7 @@ export function projectLeads(members: Member[], me: Member, now: number, lease =
 // What a worker is doing is the worker commands' to say: here only whether its mail can reach it.
 export function roster(members: Member[], me: Member, now: number, lease: number, available: (m: Member) => boolean) {
   if (me.worker) throw new Error("lead required");
-  return members.filter((m) => m.status !== "ended" && (m === me || !m.worker || m.worker.owner === me.id)).map((m) => {
+  return members.filter((m) => listed(m, now) || m.status !== "ended" && m.worker?.owner === me.id).map((m) => {
     const live = reachable(m) && available(m);
     return {
       participant: m.id, role: m.worker ? "worker" : "lead", description: m.description,

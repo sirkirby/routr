@@ -62,8 +62,7 @@ export async function claudeSession(cwd: string, { env = process.env, clock = Da
       if (!notice) return;
       try {
         await retryBusy(() => project.edit((s, now) => {
-          const me = chosen(s) && hookOwner(s);
-          if (me && reachable(me)) noticed(s, me, now, notice);
+          if (chosen(s)) noticed(s, now, notice);
         }), "mail", () => ready(opened + 3000));
       } catch { /* the signal stays for the next prompt */ }
     },
@@ -84,8 +83,6 @@ export async function claudeSession(cwd: string, { env = process.env, clock = Da
               return;
             }
             if (me.pause) return;
-            // A lead that quits takes its workers out of the team. Only a
-            // clear keeps the address, for the session that follows it here.
             if (event.reason !== "clear" || !reachable(me)) {
               end(s.members, me);
               return;
@@ -142,10 +139,7 @@ export async function claudeSession(cwd: string, { env = process.env, clock = Da
           // and its record share the start's three seconds, so a busy project cannot hold a prompt past the hook's five.
           return shown = await retryBusy(() => project.edit((s, now) => {
             if (!chosen(s)) return;
-            const me = hookOwner(s);
-            if (!me || !reachable(me) || me.seen > now) return;
-            me.seen = now;
-            return promptNotice(s, me, now);
+            return promptNotice(s, origin, now);
           }), "mail", () => ready(opened + 3000));
         }
         const tool = directTool(path, input, origin, "mcp__routr__");
@@ -210,11 +204,11 @@ export async function claudeSession(cwd: string, { env = process.env, clock = Da
           return { participant: me.id, ...leads };
         }), signal ? { until, signal } : 4, verifyJoin);
         if (!joined) return;
+        const { participant } = joined;
         let closed = false;
         function member(s: State, now: number) {
           if (closed || signal?.aborted || !server() || !chosen(s)) return;
-          const me = active(s.members, who, now);
-          if (me.route === route) return me;
+          return active(s.members, participant, who, now);
         }
         return {
           joined,
@@ -244,8 +238,7 @@ export async function claudeSession(cwd: string, { env = process.env, clock = Da
                 // A server that closes during a clear has quit: no session follows.
                 const pending = s.members.find(m => m.id === joined.participant && m.pause === terminal);
                 if (pending) { end(s.members, pending); return; }
-                const me = active(s.members, who, now);
-                if (me.route === route) me.status = "detached";
+                active(s.members, participant, who, now).status = "detached";
               }), "mail");
             } catch { /* Already retired, or no safe snapshot to update. */ }
           },

@@ -120,7 +120,7 @@ export const COMMANDS = {
   launch: {
     name: "launch",
     contract: { fields: ["state", "kind", "subscription", "name", "pane", "cwd", "model", "effort", "start", "steps", "ran", "would_run", "prompt_chars", "advice", "worktree", "needs_input", "screen", "launch_id", "run_id", "takes_over", "account", "worker", "where", "lead_terminal", "team"] },
-    description: `start a worker with matching task advice: in a herdr pane; in a herdr-core terminal (the Herdr app), the harness in its own terminal under HC_TERMINAL_ID (lead_terminal names the expected parent and space, and a placement warning gives a check before more launches), followed with hc; or anywhere else a headless ${list(labels(KINDS), "or")} worker; new pane shells, terminal workers and headless workers get ROUTR_WORKER=1, their name (ROUTR_WORKER_NAME) and their record's id (ROUTR_WORKER_RUN); run by the lead of a local team, the worker gets the lead's project (ROUTR_TEAM_PROJECT) and joins that team (the answer's team) unless --isolated is given or --pane names a pane of your own; \`routr wait\` follows a worker wherever it runs; unavailable carries the saved decision-model entries and recovery action (older advice names no attempted model); follow next for recovery, recording and cleanup`,
+    description: `start a worker with matching task advice: in a herdr pane; in a herdr-core terminal (the Herdr app), the harness in its own terminal under HC_TERMINAL_ID (lead_terminal names the expected parent and space, and a placement warning gives a check before more launches), followed with hc; or anywhere else a headless ${list(labels(KINDS), "or")} worker; new pane shells, terminal workers and headless workers get ROUTR_WORKER=1, their name (ROUTR_WORKER_NAME) and their record's id (ROUTR_WORKER_RUN); run by the lead of a local team, the worker gets the lead's project (ROUTR_TEAM_PROJECT, omitted on dry runs) and joins that team (the answer's team) unless --isolated is given or --pane names a pane of your own; \`routr wait\` follows a worker wherever it runs; unavailable carries the saved decision-model entries and recovery action (older advice names no attempted model); follow next for recovery, recording and cleanup`,
     flags: [
       { name: "--lead-session", arg: "<id>", description: "your known session id when routr cannot read it from the harness environment; UUIDv4, UUIDv7 or 16–64 lowercase hex characters; malformed values are ignored with a fixed warning; never invent one", required: false },
       { name: "--harness", arg: "<name>", description: `the harness the model runs on (${KINDS.join(", ")}); launch takes its account from the advice: that harness's first with room, by use (first, then normal, then fallback). Needs a task`, required: "required unless --subscription is given" },
@@ -170,7 +170,7 @@ export const COMMANDS = {
   wait: {
     name: "wait",
     contract: { fields: ["state", "workers", "questions", "elsewhere", "where"] },
-    description: "wait for workers, wherever they run: headless ones, pane workers in herdr, and terminal workers; returns when one finishes a turn, fails, stops or is lost, when a pane or terminal worker waits at a question (needs input), when a worker of your local team asks you a question (once for each, by its message id, never its text), or at the timeout with the ones still running; a headless turn has its report's path, while a pane turn says to read its pane with herdr and a terminal turn its tab with hc",
+    description: "wait for workers, wherever they run: headless ones, pane workers in herdr, and terminal workers; returns when one finishes a turn, fails, stops or is lost, when a pane or terminal worker waits at a question (needs input), when a watched worker asks you a question in its launch project (once for each, by its message id, never its text), or at the timeout with the ones still running; a headless turn has its report's path, while a pane turn says to read its pane with herdr and a terminal turn its tab with hc",
     flags: [
       { name: "--name", arg: "<name>", description: "a worker to wait on (repeatable)", required: false, default: "every worker still running or with a turn not yet reported; run in a herdr pane or Herdr app terminal, of those launched from it and any whose launch place is not known", repeatable: true },
       { name: "--timeout", arg: "<duration>", description: "how long to wait: a whole number with its unit, ms, s, m or h (90s, 50m); a number without a unit is refused, except 0, which looks once and returns; in a foreground call, keep it under your own shell tool's command limit (Claude Code's default is 2 minutes)", required: false, default: "90s" },
@@ -208,12 +208,12 @@ export const COMMANDS = {
   message: {
     name: "message",
     contract: { fields: ["message_id", "recipients", "reply_to"] },
-    description: "send team mail as this lead. Repeat an identical send on the same UTC day to recover its receipt",
+    description: "send team mail as this lead. Each send is new. Check delivery with routr message status <id>",
     args: [{ name: "status|cancel <id>", description: "check delivery and answer ids or withdraw unanswered deliveries", required: false }],
     flags: [
       { name: "--task-file", arg: "<file>", description: "message or answer text, at most 4096 bytes", required: "required to send or reply" },
       { name: "--to", arg: "<address>", description: "one participant from routr team", required: false },
-      { name: "--project", description: "other leads in this Git project", required: false },
+      { name: "--project", description: "other reachable leads seen in this Git project within 24 hours, skipping full inboxes", required: false },
       { name: "--team", description: "your workers", required: false },
       { name: "--request", description: "ask for an answer from each recipient", required: false },
       { name: "--reply", arg: "<id>", description: "answer a question you read, in place of an audience", required: false },
@@ -333,7 +333,7 @@ export const COMMANDS = {
   },
   team: {
     name: "team",
-    description: `list this lead, other project leads and your workers. status, enable and disable control optional hooks and tool servers (${list(labels(leadHarnesses()), "and")}), or the one named after them (${leadHarnesses().join(", ")}). Enable registers the ones found installed and signed in; disable removes checked entries. Exclude and include apply to one Git project and its worktrees`,
+    description: `list this lead, other project leads and your workers. Leads show as stale after 30 minutes away and leave the list after 24 hours. status, enable and disable control optional hooks and tool servers (${list(labels(leadHarnesses()), "and")}), or the one named after them (${leadHarnesses().join(", ")}). Enable registers the ones found installed and signed in; disable removes checked entries. Exclude and include apply to one Git project and its worktrees`,
     contract: { fields: ["participant", "members", "described", "allowed"] },
     args: [{ name: teamUsage, description: "publish one line (200 bytes), pair two worker addresses, change a setting or serve a harness", required: false }],
     flags: [

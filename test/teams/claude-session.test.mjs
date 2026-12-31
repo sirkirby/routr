@@ -160,6 +160,12 @@ test("clear carries the inbox across new hook identities on the surviving server
   expect(await server.invoke("read", grant)).toBeUndefined();
   expect(await hook(event("requests"))).toBeUndefined();
   await hook(end);
+  // Resuming the original name leaves the surviving server and mail with the successor.
+  expect(await hook({ ...start, source: "resume" })).toBe("startup");
+  const original = await leadCommand("team", [], { env, cwd, clock });
+  expect(original.participant).toBeString();
+  expect(original.participant).not.toBe(id);
+  expect((await leadCommand("inbox", [], { env, cwd, clock })).messages).toEqual([]);
   const first = await second.hook({ ...event("read", args), session_id: next });
   expect((await server.invoke("read", { ...args, callId: first })).correspondence).toBe("kept");
   const stale = await second.hook({ ...event("requests"), session_id: next });

@@ -14,7 +14,7 @@ import { pair } from "./peers.ts";
 import { answerTo, inbox, receive, savedReply, submit } from "./mail.ts";
 import { digest, identifier, reachable, workerOf, type Member, type Run } from "./participants.ts";
 import { available, recorded } from "./run.ts";
-import { projectIfAny, retryBusy, TeamError, workerProject, type Mailbox, type State } from "./store.ts";
+import { retryBusy, TeamError, workerProject, type Mailbox, type State } from "./store.ts";
 
 type Setup = { env?: NodeJS.ProcessEnv; clock?: () => number; pause?: (ms: number) => Promise<unknown> };
 const NO_TEAM = "this worker has no team lead to write to: go on with the task, and say in your report what you would have asked";
@@ -41,14 +41,14 @@ function open(id: Run, clock: () => number, team: string | undefined) {
   if (!record || shellRun(record) !== id.run || typeof record.cwd !== "string") return;
   let project;
   if (team !== record.team_project || team !== undefined && !digest(team)) throw new NoTeam();
-  try { project = team ? workerProject(team, clock) : projectIfAny(record.cwd, clock, "project"); } catch { throw new TeamError("busy"); }
+  try { project = workerProject(record, clock); } catch { throw new TeamError("busy"); }
   if (!project) throw new NoTeam();
   return { project, created: Date.parse(String(record.created_at)) };
 }
 type Mine = { me: Member; lead: Member };
 function member(project: Mailbox, s: State, id: Run): Mine {
   const me = workerOf(s.members, id), lead = me && s.members.find((m) => m.id === me.worker?.owner);
-  if (!me || !lead) throw new NoTeam();
+  if (!me || !lead || lead.status === "ended") throw new NoTeam();
   const state = recorded(project, id);
   // One that cannot be read just now proves nothing: the worker is told to run the command again, not that it has no lead.
   if (state === "busy" || state === "unknown") throw new TeamError("busy");

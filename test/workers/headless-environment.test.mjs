@@ -1,8 +1,25 @@
 import { expect, test } from "bun:test";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { CONFIG_ENV, LEAD_ENV, mark } from "../helpers.mjs";
+import { CONFIG_ENV, fixtureGit, LEAD_ENV, mark } from "../helpers.mjs";
 import { BRIEF, SENT, world, filesUnder, rpcs, turnsOf, carriersIn, nameIn } from "./headless-fixture.mjs";
+
+test("a headless worker asks its lead from another checkout with the environment its harness received", async () => {
+  const w = world({ KIRO_SESSION_ID: "lead", ROUTR_WORKER: "" }), log = join(w.home, "env.jsonl");
+  w.env.FAKE_ENV = log;
+  fixtureGit(w.work, "init", "-q");
+  fixtureGit(w.inputs, "init", "-q");
+  try {
+    const launched = w.launch("writer", w.task(BRIEF), ["--cwd", w.inputs]);
+    expect(launched.team?.participant).toBeString();
+    expect(await w.settled("writer")).toBe(true);
+    const [turn] = turnsOf("claude", readFileSync(log, "utf8").trim().split("\n").map(l => JSON.parse(l)));
+    const asked = w.run(["ask", "--question-file", w.task("Which branch?"), "--timeout", "0"], turn.env);
+    expect(asked.state).toBe("waiting");
+    expect(w.run(["wait", "--name", "writer", "--timeout", "0"], {}, w.inputs).questions).toEqual([{ name: "writer", question: asked.question }]);
+    expect(w.run(["inbox", "--open"]).messages).toMatchObject([{ message_id: asked.question, sender: launched.team.participant }]);
+  } finally { w.run(["stop", "--name", "writer"]); w.run(["cleanup", "--worker", "writer"]); }
+});
 
 test("headless subagent defaults reach fixture harnesses unchanged, on launch and resume", async () => {
   const child = `child ; & | < > ^ $() \`literal\` % !`;

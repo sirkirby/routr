@@ -696,7 +696,7 @@ A headless start, a herdr-core terminal worker and a new pane split get `ROUTR_W
 `ROUTR_WORKER_NAME` and its record id in `ROUTR_WORKER_RUN`. `start.env` shows all three and a split shows
 each as `--env` in `ran` or `would_run`. A dry run makes no record and shows `ROUTR_WORKER_RUN=<record id>`.
 For a team launch the worker also gets `ROUTR_TEAM_PROJECT`, the digest of the lead's Git project, saved as
-`team_project` in the worker record. These variables need no trace export and take no space in `BAGGAGE`.
+`team_project` in the worker record. A dry run omits `ROUTR_TEAM_PROJECT`. These variables need no trace export and take no space in `BAGGAGE`.
 A launch into an existing pane, including adoption, passes none of them and leaves its environment alone:
 what runs there keeps the variables its shell was started with, or has none.
 
@@ -1346,9 +1346,11 @@ for each question, while the worker goes on with its turn: `state` is what the w
 (`running` while the asker waits inside its turn, `finished` when a turn also ended, `idle` when the asker's
 turn had already ended and been reported), `questions` lists `{ name, question }` (the worker and the message
 id, never its text), the headline says `<name> asks you a question`, and `next` has a `do` step naming the
-commands `routr inbox read <id>` and `routr message --reply <id> --task-file <file>`. Wait checks once a
-second from the lead's shell, in the Git project where wait runs. It keeps the ids it reported beside the
-turn it reported, in the worker's run folder, for as long as each question is open: a question is said once
+commands `routr inbox read <id>` and `routr message --reply <id> --task-file <file>`. Run those commands
+in the launch project. Wait itself works from any folder. For a shell naming one lead session, it finds
+or creates the lead once in each watched worker's recorded team project (older records use the worker's
+folder). It checks for questions once a second. Later polls only read the team store, even after a session ends.
+It keeps the ids it reported beside the turn it reported, in the worker's run folder, for as long as each question is open: a question is said once
 to one wait at a time, and two waits on the same worker run at the same moment can both say it. When its last
 look could not read the team's mail (the team store was busy, or a sandbox around the command keeps it from
 routr's state folder), `unavailable` has `{ part: "team", code: "unreachable", why }`: a question may be open
@@ -2099,7 +2101,9 @@ when export permits them. Tracing setup failures run the command untraced, witho
 
 Run these in a Git checkout from a shell naming exactly one [harness session](harnesses.md#lead-commands).
 The first command finds or creates the lead. Subfolders and linked worktrees share the same project.
-A resumed session keeps its address and retained mail. An ended address compacted after all references
+A resumed session keeps its address, its workers with standing launch records and retained mail,
+including their open questions. After a matched Claude Code `/clear`, the new session keeps those and
+the original one gets its own address if resumed. An ended address compacted after all references
 to it disappeared is replaced on return. Hooks and tool servers are optional.
 A worker shell, missing or conflicting session names, no project or an excluded project refuse the command.
 `--lead-session` does not supply team identity. Each command prints the five shared JSON fields and
@@ -2122,8 +2126,10 @@ exits 0 on success or 1 with `ok: false` and `error` on refusal. None runs advic
 | `routr message cancel <id>` | `message_id` and updated `recipients`. Withdraws unanswered deliveries. Answers stand and cannot be cancelled. |
 
 Only a read prints mail text. Send and reply require a file with nonblank text up to 4096 UTF-8 bytes
-without NUL. An identical send (same sender, destination, request flag and text) on the same UTC day
-returns the original receipt, even if the group changed. Repeating an answer with identical text
+without NUL. Each send creates a new message. Check an uncertain delivery with `routr message status <id>`.
+Project sends skip leads absent from the roster, unreachable leads and full inboxes. A reachable lead
+shows as stale after 30 minutes without activity and leaves the roster after 24 hours. Returning with
+the same session restores its address and unexpired mail. Repeating an answer with identical text
 recovers its receipt while available. A different answer fails. Each recipient has `participant`,
 `delivery`, `read`, `acknowledged`, `answer` (message ID or null), `withdrawn` and `expired`.
 Check the list for who received it. Delivery means storage. Mail alone starts no turn.
@@ -2215,7 +2221,8 @@ size and queue limits, argument errors, MCP protocol version and ten-second appr
   source `startup` or `resume` finds or registers the session's lead. The session must have a UUID and the event directory must
   match the current checkout. A known worker, explicit child or fork cannot join this way.
   The startup response reports a count of other leads. A `UserPromptSubmit` can signal changes to
-  the roster or waiting mail. Neither hook includes descriptions or message text.
+  the roster or waiting mail. It finds or creates the lead by session even without a matching start.
+  Neither hook includes descriptions or message text.
   `PreToolUse` records one approval without changing the input. `SessionEnd` retires the session.
 - `routr team codex-mcp` offers the tools in the table below, the same ones a Claude Code lead has, with one
   difference: its `wait` returns at once. The tool lists no `timeout_ms` there, and a value above 0 is refused. Several Codex sessions can share this
@@ -2239,7 +2246,8 @@ Bad arguments exit 2 with fixed usage on standard error. A hook event or MCP lin
   A session needs a direct event of an interactive session with no worker marker, in a participating
   project. A busy project is retried for a short while, never past three seconds from the moment the hook
   has read its event. No terminal lookup is made, in herdr, herdr-core or anywhere else. The guidance contains no participant details or message text.
-  A direct `UserPromptSubmit` of an open lead marks it as seen and can return `additionalContext` saying that
+  A direct `UserPromptSubmit` finds or creates the lead by session, marks it as seen even without a
+  matching start and can return `additionalContext` saying that
   the leads listed changed or that mail is waiting. Each is said once when routr can record that the harness
   took the line, within three seconds of reading the event; otherwise it is said again at the next prompt.
   It holds no description and no message text, and routr uses none of the prompt the event carries.
@@ -2253,12 +2261,13 @@ Bad arguments exit 2 with fixed usage on standard error. A hook event or MCP lin
   immediately. An unmatched clear returns guidance in
   `hookSpecificOutput.additionalContext` and grants no access to the previous address.
   While waiting for a clear, delivery is `unavailable` and presence is `unknown`, and a worker's `ask` is
-  refused. The next transaction after the ten seconds retires the lead and its workers. A `SessionEnd`
-  for any other reason retires the lead and its workers at once. A session that ends without one (a
+  refused. The next edit after ten seconds retires the lead if no matching start arrived. A `SessionEnd`
+  for any other reason retires the lead at once. Its workers keep their places but cannot use team
+  commands until the lead returns. A session that ends without one (a
   crash, a kill) only closes its server: the lead stays, disconnected, with its address and its workers,
   until a command, hook or matching server reconnects it, or participation ends. While disconnected,
   its workers can read their mail but cannot ask new questions.
-  A snapshot without space to record the pause retires those addresses immediately too.
+  A snapshot without space to record the pause retires the lead immediately too.
 - `routr team claude-mcp` negotiates MCP `2025-11-25` over newline-delimited JSON-RPC.
   Routr defines the tool names and who may use them. After initialization, `tools/list` advertises tools
   only to a verified session. The lead server allows up to seven seconds for startup. An empty list is normal elsewhere. A call uses the hook's approval for at most
@@ -2295,9 +2304,9 @@ The roster includes local leads in this Git project and your team workers. Worke
 `participant`, `role`, `description`, `last_seen`, `presence` and `delivery`.
 Presence can be active, stale or unknown. Roster delivery can be `inbox` or `unavailable`.
 The address belongs to the session. Its presence can become stale while its inbox still accepts mail.
-A Codex lead's full inbox is skipped so the other recipients of a project notice or question still receive it.
+Project notices and questions skip full inboxes and leads unseen for 24 hours, as for the lead commands.
 Use the returned recipient list to check delivery. A message with no eligible recipient fails, a private
-message or an answer to a full Codex inbox included.
+message or an answer to a full inbox included.
 
 Use a fresh key from `roster` for each new message. For an uncertain result retry with exactly the same key,
 audience, request flag and text. The first publication fixes the recipients. Later arrivals never receive
@@ -2332,7 +2341,8 @@ says", change nothing but the team's mail, write no ledger line and send no tele
 Each checks, on every call, that the record under that name still stands for that id (its own, or for a
 pane worker the id its pane's shell was given), that the project matches the record (older workers use the recorded
 folder's Git project) and that the worker is in
-the team of a lead whose membership has not ended. Otherwise `ok` is false, `state` is `failed` and `error`
+the team of a lead whose session is open or disconnected. A session end suspends access until resume.
+If a check fails, `ok` is false, `state` is `failed` and `error`
 says the worker has no team lead and to go on with the task. A record or folder that cannot be read just now
 is not that: `error` says to run the command again once and, if it says so again, to go on with the task. A new question, an answer to the lead and a note to a
 teammate also need the lead connected: while it is not (during a Claude Code `/clear`, or after a Claude Code

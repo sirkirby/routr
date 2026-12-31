@@ -12,7 +12,7 @@ import { closeRun, note, rowLink } from "../../src/ledger/observed.ts";
 import { isLaunchId } from "../../src/launch/launch-identity.ts";
 import { displayCommand, templateCommand } from "../../src/cli/next.ts";
 import { EventEmitter } from "node:events";
-import { herdrError, herdrOK, mark, markArgs, runOf, SCRATCH, scratch, SCRIPT, shellInfo } from "../helpers.mjs";
+import { fixtureGit, herdrError, herdrOK, mark, markArgs, runOf, SCRATCH, scratch, SCRIPT, shellInfo } from "../helpers.mjs";
 import { warningCode } from "../../src/cli/warnings.ts";
 // Every task launch keeps testing its original behavior, with advice on exactly the task it sends.
 function matchingAdvice(args) {
@@ -1427,6 +1427,23 @@ test("from 2026-10-11: a task that never arrived is sent again by launch, adopti
 const CARRIED = { TRACEPARENT: "00-0af7651916cd43dd8448eb211c80319c-CARRIER_MARK_TP-01", TRACESTATE: "k=CARRIER_MARK_TS,\tx=\"%y%\"", BAGGAGE: "a=CARRIER_MARK_BG;p=1,b=c d!&'" };
 const noCarrierValue = (r) => { const text = JSON.stringify(r); for (const m of ["CARRIER_MARK_TP", "CARRIER_MARK_TS", "CARRIER_MARK_BG"]) expect([m, text.includes(m)]).toEqual([m, false]); };
 const typed = (calls) => calls.filter((a) => a[0] === "pane" && ["run", "send-text", "send-keys"].includes(a[1]) || a[1] === "prompt").map((a) => a.join(" ")).join("\n");
+test("a pane worker asks its lead from another checkout with the split's environment", async () => {
+  const { askCommand } = await import("../../src/teams/worker-mail.ts");
+  const { leadCommand } = await import("../../src/teams/lead-command.ts");
+  const cwd = scratch("pane-project"), file = join(cwd, "question");
+  fixtureGit(cwd, "init", "-q");
+  const f = fakeHerdr({ reply: a => a[1] === "process-info" ? herdrOK({ process_info: { shell_pid: 1, foreground_processes: [{ pid: 1, cwd }] } }) : undefined });
+  const env = { ...f.deps.env, KIRO_SESSION_ID: "lead" };
+  const launched = await launch([...launchArgs, "--cwd", cwd, "--task", "Task"], { ...f.deps, env });
+  expect(launched.team?.participant).toBeString();
+  const split = f.calls.find(a => a[1] === "split");
+  const worker = Object.fromEntries(split.filter((_, i) => split[i - 1] === "--env").map(v => v.split("=")));
+  writeFileSync(file, "Which branch?");
+  const asked = await askCommand(["--question-file", file, "--timeout", "0"], { env: worker });
+  expect(asked.state).toBe("waiting");
+  expect((await leadCommand("inbox", ["--open"], { env })).messages).toMatchObject([{ message_id: asked.question, sender: launched.team.participant }]);
+});
+
 // The BAGGAGE a launch splits a pane with: the worker named first, then what it inherited (worker-env's launchFound).
 const baggageOf = (inherited) => `gen_ai.agent.name=worker${inherited ? `,${inherited}` : ""}`;
 

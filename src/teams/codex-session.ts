@@ -60,15 +60,14 @@ export function codexSession(cwd: string, { env = process.env, clock = Date.now 
             if (!me) return;
             if (me.route !== route || !me.instance) bind(me, route, newId());
             const { leads, roster_key } = projectLeads(s.members, me, now);
-            return { route, instance: me.instance, roster_key, mail: [], output: context(name, leads.length + " other leads listed. " + teamGuidance) };
+            return { participant: me.id, route, instance: me.instance, roster_key, mail: [], output: context(name, leads.length + " other leads listed. " + teamGuidance) };
+          }
+          if (name === "UserPromptSubmit") {
+            const notice = promptNotice(s, who, now);
+            return notice && { ...notice, output: context(name, notice.text) };
           }
           const me = s.members.find(m => m.route === route && m.harness === harness && sameSession(m, who));
           if (!me || me.status !== "open" || me.seen > now) return;
-          if (name === "UserPromptSubmit") {
-            me.seen = now;
-            const notice = promptNotice(s, me, now);
-            if (notice) return { route, instance: me.instance, ...notice, output: context(name, notice.text) };
-          }
           if (name === "PreToolUse" && typeof event.tool_name === "string") {
             const key = correlation(session, event.turn_id, event.tool_use_id);
             if (key) approveRequest(s, me, now, event.tool_name.slice(prefix.length), event.tool_input, server, key);
@@ -79,9 +78,7 @@ export function codexSession(cwd: string, { env = process.env, clock = Date.now 
         // A short write or closed hook stream must leave the signal pending.
         // Messages arriving during the write still need their own signal.
         await retryBusy(() => project.edit((s, now) => {
-          const me = s.members.find(m => m.route === result.route && m.instance === result.instance);
-          if (!me || me.status !== "open" || me.seen > now) return;
-          noticed(s, me, now, result);
+          if (binding(s, session)) noticed(s, now, result);
         }), "mail");
         return result.output;
       } catch { return; }

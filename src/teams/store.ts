@@ -207,7 +207,9 @@ function openProject(cwd: string, clock: () => number, harness: string) {
 
 // A worker can run outside its lead's checkout. The launch record and shell
 // agree on the project's digest. Only a member of this exact run may use it.
-export function workerProject(project: string, clock: () => number) {
+export function workerProject(record: Record<string, unknown>, clock: () => number) {
+  const project = record.team_project;
+  if (project === undefined && typeof record.cwd === "string") return projectIfAny(record.cwd, clock, "project");
   if (!digest(project)) throw new TeamError("unavailable");
   return mailbox(project, clock, "project");
 }
@@ -230,7 +232,7 @@ function mailbox(project: string, clock: () => number, harness: string, path?: s
     if (!identity || root !== STATE_DIR() || directory(home, root) !== dir || identity !== folderId(dir, { link: true }) ||
       path !== undefined && !stillInProject(path, project)) throw new Error("project changed");
   }
-  function edit<T>(fn: (state: State, now: number, archived: Archived) => T, onFull?: (state: State) => T): T {
+  function edit<T>(fn: (state: State, now: number, archived: Archived) => T, onFull?: (state: State) => T, readOnly = false): T {
     let result!: T;
     try {
       verify();
@@ -240,7 +242,10 @@ function mailbox(project: string, clock: () => number, harness: string, path?: s
         const state: unknown = present ? JSON.parse(readFileSync(file, "utf8")) : { format: 1, project, members: [], messages: [], pairs: [] };
         const now = clock();
         if (!valid(state, project) || !timestamp(now)) throw new Error("invalid team state");
-        const before = JSON.stringify(state), allowed = permissions();
+        const before = readOnly ? "" : JSON.stringify(state), allowed = permissions();
+        const verifyPermissions = () => {
+          if (JSON.stringify(permissions()) !== JSON.stringify(allowed)) throw new Error("installation changed");
+        };
         // The first approval and /clear added reservations at different
         // times. An older full mailbox can use the slots it already had.
         // Any shortfall in a newer reservation may shrink but never grow.
@@ -250,7 +255,7 @@ function mailbox(project: string, clock: () => number, harness: string, path?: s
           const slot = permitReserve(state.permits);
           return { base, approval: base + slot, total: bytes + slot + memberReserve(state.members, state.archive) };
         };
-        const prior = usage(before);
+        const prior = readOnly ? null : usage(before);
         followInstallation(state, allowed, harness);
         expirePaused(state.members, now);
         expire(state, now);
@@ -258,6 +263,8 @@ function mailbox(project: string, clock: () => number, harness: string, path?: s
         if (state.permits) state.permits = activePermits(state.permits, now);
         result = fn(state, now, retired(dir, project, state.archive));
         if (result instanceof Promise || !valid(state, project)) throw new Error("invalid team change");
+        // Polls see expiry and withdrawals but never publish maintenance or presence.
+        if (!prior) { verify(); verifyPermissions(); return true; }
         if (!state.permits?.length) delete state.permits;
         let batch = compact(state), after = JSON.stringify(state);
         const fits = () => {
@@ -295,7 +302,7 @@ function mailbox(project: string, clock: () => number, harness: string, path?: s
           }
         }
         const publish = () => {
-          if (JSON.stringify(permissions()) !== JSON.stringify(allowed)) throw new Error("installation changed");
+          verifyPermissions();
           if (before !== after) writeJsonAtomic(file, state, { mkdir: false, preserveOnError: true, mode: 0o600 });
           return true;
         };
@@ -308,7 +315,8 @@ function mailbox(project: string, clock: () => number, harness: string, path?: s
     }
     return result;
   }
-  return { edit, root, project };
+  const read = <T>(fn: (state: State, now: number) => T) => edit(fn, undefined, true);
+  return { edit, read, root, project };
 }
 
 // A worker's command and its lead's tool can meet at the guard. Retry only a

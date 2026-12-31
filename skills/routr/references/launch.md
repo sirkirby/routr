@@ -23,8 +23,8 @@ answer stays in its mail, so tell it with `routr send --name <worker> --kind oth
 there. That starts a turn and uses subscription capacity, as any send does.
 To ask a worker something, use `routr message --to <address> --request --task-file <file>`, then tell it with
 `routr send --kind other` to read its mail: mail interrupts no turn. Keep corrections on
-`routr send --kind fix`. Cleaning a worker up, or a hook reporting your session ended, takes it out of the team: its
-commands then say it has no team lead, and it finishes by its report.
+`routr send --kind fix`. Cleaning a worker up takes it out of the team. If you quit while workers run,
+resume the same session and check `routr inbox --open` in the launch project for unanswered questions.
 
 **Every worker in a git repository gets its own worktree.** Pass `--worktree <branch>` to `routr launch`, even
 for read-only work. In herdr, the worktree opens as a workspace under the repository. For terminal and headless
