@@ -15,7 +15,7 @@ import { sandboxOf } from "./worker-start.ts";
 import { HARNESSES, notReady } from "../harnesses/harnesses.ts";
 import { configOf, loadConfig, oneReading } from "../setup/config.ts";
 import { readTask } from "../advice/advice-file.ts";
-import { doNext, optionSaid, runNext, templateCommand } from "../cli/next.ts";
+import { doNext, optionSaid, readMessageNext, runNext, templateCommand } from "../cli/next.ts";
 import { answer } from "../cli/output.ts";
 import { readJsonFile, writeJsonAtomic } from "../platform/state-files.ts";
 import { NAME_RULE, WORKER_NAME } from "./worker-record.ts";
@@ -29,6 +29,7 @@ import { Refused } from "./worker.ts";
 
 type Registry = ReturnType<typeof workersOf>;
 type Handle = ReturnType<Registry["one"]>;
+type Listener = Awaited<ReturnType<typeof import("../teams/shell.ts").listen>>;
 type Asked = { name: string; question: string };
 type Setup = NonNullable<Parameters<typeof workersOf>[0]> & Pick<Options, "settings" | "now"> & { workers?: Registry; pause?: typeof sleep; asked?: () => Promise<{ questions: Asked[]; unread: boolean }> };
 type Waiting = Omit<WaitView, "kind" | "cwd" | "model"> & { kind: string | null; cwd: string | null; model: string | null };
@@ -44,10 +45,10 @@ const sandboxNote = (env: NodeJS.ProcessEnv) => { const s = sandboxOf(env); retu
 // unreachable, once nothing it waits on is running, or at the timeout (still running). The default is under Claude
 // Code's own 2-minute command limit.
 export function parseNamed(args: string[], cmd: string, values: string[], flags: string[] = []) {
-  const o: { names: string[]; kind?: string; task?: string; "task-file"?: string; timeout?: string; why?: string; call?: string } = { names: [] };
+  const o: { names: string[]; mail?: boolean; kind?: string; task?: string; "task-file"?: string; timeout?: string; why?: string; call?: string } = { names: [] };
   for (let i = 0; i < args.length; i++) {
     const key = args[i].replace(/^--/, "");
-    if (args[i].startsWith("--") && flags.includes(key)) { Object.assign(o, { [key]: true }); continue; }
+    if (args[i].startsWith("--") && flags.includes(key)) { if (Object.hasOwn(o, key)) throw new Error(`Repeated ${cmd} option: --${key}`); Object.assign(o, { [key]: true }); continue; }
     if (!args[i].startsWith("--") || !values.includes(key)) throw new Error(`Unknown ${cmd} option: ${optionSaid(args[i])}`);
     if (!args[i + 1]?.trim() || /^-\S/.test(args[i + 1])) throw new Error(`--${key} requires a value`);
     if (key === "name") { if (!WORKER_NAME.test(args[i + 1])) throw new Error(`--name must match ${NAME_RULE}`); o.names.push(args[++i]); continue; }
@@ -65,8 +66,8 @@ const seenOf = (w: Handle) => { const s = fields(readJsonFile(SEEN(w)).value); r
 // The questions the workers have open with the lead whose shell this is (teams' shell
 // entry): none where no team lead runs the wait. Ids only, and whether the team's mail could not be read this
 // time. One reader for a whole wait, which keeps what it found out about the project.
-async function askedOf(watched: Handle[], env: NodeJS.ProcessEnv) {
-  try { return (await import("../teams/shell.ts")).workerQuestions(watched, { env }); }
+async function askedOf(watched: Handle[], env: NodeJS.ProcessEnv, clock: () => number) {
+  try { return (await import("../teams/shell.ts")).workerQuestions(watched, { env, clock }); }
   catch { return () => ({ questions: [], unread: true }); }
 }
 // needs_input: a terminal worker at a question, which returns for the lead to answer.
@@ -101,46 +102,56 @@ function failed<T extends Common>(out: T, e: unknown, cmd: string) {
 }
 
 async function waitCommandBody(args: string[], { now = () => Date.now(), pause = sleep, env = process.env, asked, ...opts }: Setup = {}) {
-  const out: Common & {state: string; workers: Waiting[]; questions: Asked[]; elsewhere: string[]; where: ReturnType<typeof whereOf>} = { ok: false, headline: "", unavailable: [], warnings: sandboxNote(env), next: [], state: "failed", workers: [], questions: [], elsewhere: [], where: whereOf(env) };
+  const out: Common & {state: string; workers: Waiting[]; messages?: Listener["first"]; questions: Asked[]; elsewhere: string[]; where: ReturnType<typeof whereOf>} = { ok: false, headline: "", unavailable: [], warnings: sandboxNote(env), next: [], state: "failed", workers: [], questions: [], elsewhere: [], where: whereOf(env) };
+  let listener: Listener | undefined;
   try {
-    const o = parseNamed(args, "wait", ["name", "timeout"]);
-    const timeout = o.timeout == null ? 90000 : milliseconds(o.timeout, { zero: true });
-    // Unnamed: every worker still running, or with a turn this wait has not reported yet.
-    // One whose state cannot be read just now is watched: it may be running.
-    // A folder that is not a worker of routr's and reads as running is not passed over: the wait says so, as for a name.
-    // Run from a herdr pane or a core terminal, those are the ones launched from that same place: every other worker
-    // is named in `elsewhere` and nothing is asked of it, not even whether it has news, which stays for the wait its
-    // own lead runs. Two kinds are watched from any place, since whose they are cannot be told: one with no readable
-    // record, and a pane or terminal worker whose record names no place (a routr from before places were saved
-    // launched it, and every wait covered it then). A headless worker's record never names one: its launch was run
-    // outside both. Anywhere else nothing names the place, and every worker is watched.
+    const o = parseNamed(args, "wait", ["name", "timeout"], ["mail"]);
+    const timeout = o.timeout == null ? o.mail ? Infinity : 90000 : milliseconds(o.timeout, { zero: true });
+    const shell = await import("../teams/shell.ts");
+    if (o.mail) listener = await shell.listen(env, now);
     const ws = workersFor({ env, ...opts }), here = leadPlace(env);
-    const all = o.names.length ? [] : ws.all({ strangers: true });
-    const own = (scope: Handle["scope"]) => !here || !scope || samePlace(scope.lead, here) || (scope.lead == null && scope.backend !== "headless");
-    const watched = o.names.length ? [...new Set(o.names)].map((n) => ws.one(n)) : all.filter((w) => own(w.scope) && w.pending(seenOf(w).turn));
-    out.elsewhere = all.filter((w) => !own(w.scope)).map((w) => w.name);
-    for (const w of watched) if (!w.record && !w.unreadable) throw new Error(`no worker named ${w.name}; routr workers lists them`);
+    const owner = shell.launchOwner(env), origin = shell.leadShell(env);
+    let teamOwns = shell.teamOwnership(origin, now);
+    // With no saved session keep the place rule, including records whose place is unknown.
+    const own = (scope: Handle["scope"]) => {
+      const member = scope && teamOwns(scope.record);
+      if (member !== undefined) return member;
+      if (scope?.owner != null) return scope.owner === owner;
+      if (scope?.legacy) return typeof origin !== "string" && scope.legacy === origin.session;
+      return !here || !scope || samePlace(scope.lead, here) || (scope.lead == null && scope.backend !== "headless");
+    };
+    let messages = listener?.first;
+    const discover = () => {
+      out.elsewhere = [];
+      return ws.all({ strangers: true }).filter(w => {
+        if (!own(w.scope)) { out.elsewhere.push(w.name); return false; }
+        return w.pending(seenOf(w).turn);
+      });
+    };
+    let watched = o.names.length ? [...new Set(o.names)].map(n => ws.one(n)) : discover();
     const none = () => {
-      const n = out.elsewhere.length, place = here?.in === "pane" ? "this pane" : "this terminal";
+      const n = out.elsewhere.length, place = owner || !here ? "this session" : here.in === "pane" ? "this pane" : "this terminal";
       out.ok = true; out.state = "none";
       // No word on what those are doing: nothing was asked of them. And no invitation to wait on one by name, which
       // would report another lead's news here and not again to that lead.
       out.headline = n ? `routr: no worker launched from ${place} to wait on; ${n} ${n > 1 ? "were" : "was"} launched elsewhere (${out.elsewhere.join(", ")}). Wait by name only on one you launched: its news is reported once, to whoever asks first` : "routr: no worker to wait on";
       return answer(out);
     };
-    if (!watched.length) return none();
+    if (!watched.length && !listener) return none();
     // A look follows the name, so a worker another lead launches over a watched name while this wait runs would be
     // reported here. Such a name is that lead's now and leaves the watch for `elsewhere`: a look reads the record
-    // and asks whether this place covers it in one step, so none is made of that lead's worker, and every watched
+    // and asks whether this lead covers it in one step, so none is made of that lead's worker, and every watched
     // name is asked again once the looks are back, for a launch that landed during one. What that leaves: a launch
     // that lands between a check and the write it guards (a pane worker's turn count, the mark below), a moment with
     // nothing awaited in it. Closing it would take a lock held by every launch and every look.
-    const scoped = Boolean(here) && !o.names.length, only = scoped ? own : undefined;
+    const scoped = !o.names.length, only = scoped ? own : undefined;
     const theirs = (w: Handle) => { try { const now = ws.one(w.name); return !own(now.scope); } catch { return false; } };
     const deadline = now() + timeout;
-    const poll = asked ?? await askedOf(watched, env);
+    let poll = asked ?? await askedOf(watched, env, now);
     let views: Reading[] = [], lastCheck = -Infinity, relooked = false, lastAsked = -Infinity, unread = false, questions: (Asked & { w: Handle; seen: string[] })[] = [], open = new Map<string, Asked>();
     for (;;) {
+      for (const w of watched) if (!w.record && !w.unreadable) throw new Error(`no worker named ${w.name}; routr workers lists them`);
+      teamOwns = shell.teamOwnership(origin, now);
       const check = now() - lastCheck >= 5000;
       if (check) lastCheck = now();
       // Each with the worker it is of: one cleaned up meanwhile has no look, and is left out.
@@ -154,27 +165,44 @@ async function waitCommandBody(args: string[], { now = () => Date.now(), pause =
         if (!l?.view || l.view.gen == null) return null;
         return { w, v: l.view, malformed: "malformed" in l && l.malformed === true, warnings: "warnings" in l ? l.warnings ?? [] : [], next: l.next, still: "still" in l ? l.still : undefined, outsideTurns: "outsideTurns" in l ? l.outsideTurns : undefined };
       }))).filter((x) => x !== null);
+      if (listener && !messages?.length) messages = await listener.poll(deadline);
+      // A worker can ask while its turn is still running. Finish all asynchronous reads
+      // before checking who owns each name and marking news as reported.
+      const look = now() - lastAsked >= 1000 ? await poll() : undefined;
+      teamOwns = shell.teamOwnership(origin, now);
       if (scoped) for (const w of watched.filter(theirs)) { watched.splice(watched.indexOf(w), 1); if (!out.elsewhere.includes(w.name)) out.elsewhere.push(w.name); }
       views = views.filter(({ w }) => watched.includes(w));
-      if (!watched.length) return none(); // every one it watched is another lead's now
+      if (!watched.length && !listener) return none(); // every one it watched is another lead's now
       // One not looked at as another lead's, and still watched: this lead's again by now (launched over twice), or
       // cleaned up. It is looked at before anything is answered, at once (a wait with no time left has no next
       // round), and not taken for a worker with nothing running. Once in a wait: a name passed back and forth
       // again is looked at in a later round where others are still running, and by the next wait where not.
       if (!relooked && unlooked.some((w) => watched.includes(w))) { relooked = true; continue; }
-      // A team worker that asked its lead a question waits for the answer inside its turn, so its turn does not end:
-      // the question is the news, once for each. Asked about once a second.
-      if (now() - lastAsked >= 1000) {
+      if (look) {
         lastAsked = now();
-        const look = await poll();
         unread = look.unread;
         open = new Map(look.questions.map((q) => [q.question, q]));
         questions = watched.flatMap((w) => { const seen = seenOf(w).questions; return [...open.values()].filter((q) => q.name === w.name && !seen.includes(q.question)).map((q) => ({ ...q, w, seen })); });
       }
-      if (questions.length) break;
-      if (views.some(({ w, v, malformed }) => malformed || isNews(v, seenOf(w))) || !views.some(({ v }) => pending(v)) || now() >= deadline) break;
+      if (questions.length || messages?.length) break;
+      if (views.some(({ w, v, malformed }) => malformed || isNews(v, seenOf(w))) || !listener && !views.some(({ v }) => pending(v)) || now() >= deadline) break;
       await pause(Math.min(500, Math.max(0, deadline - now())));
+      if (listener && scoped) {
+        // Launch and send can both happen while the lead is listening. Keep the
+        // question reader (and its one-time presence refresh) until the runs change.
+        teamOwns = shell.teamOwnership(origin, now);
+        const current = discover();
+        if (current.length !== watched.length || current.some((w, i) => w.name !== watched[i]?.name || w.record?.id !== watched[i]?.record?.id)) {
+          watched = current;
+          poll = asked ?? await askedOf(watched, env, now);
+          lastAsked = lastCheck = -Infinity;
+        }
+      }
     }
+    if (messages?.length) {
+      out.messages = messages;
+      out.next.push(...messages.map(readMessageNext));
+    } else if (!watched.length) return none();
     const done: {v: Waiting; turns: Waiting["turns"]; noticed: boolean; next: Step[]}[] = [];
     for (const { w, v, next, still, outsideTurns } of views) {
       const seen = seenOf(w), turns = fresh(v, seen), notice = noticeOf(v);
@@ -205,7 +233,7 @@ async function waitCommandBody(args: string[], { now = () => Date.now(), pause =
     const running = current.filter(pending);
     out.state = done.length ? "finished" : running.length ? "running" : "idle";
     // A question that came with turns says both: the turns before it would otherwise go unsaid.
-    const said = [...done.map(({ v, turns, noticed }) =>
+    const said = [...(messages?.length ? [`${messages.length} unread message${messages.length === 1 ? "" : "s"}`] : []), ...done.map(({ v, turns, noticed }) =>
       v.state === "needs_input" && turns.length ? `${turnsSaid(v.name, turns)} and needs input` : noticed ? `${v.name} ${stateWords(v.state)}` : turnsSaid(v.name, turns)), ...asking.map(({ v }) => `${v.name} needs input`),
       ...[...new Set(out.questions.map((q) => q.name))].map((name) => `${name} asks you a question`)];
     out.headline = said.length ? `routr: ${said.join("; ")}`
@@ -233,8 +261,9 @@ async function waitCommandBody(args: string[], { now = () => Date.now(), pause =
       if (malformed) out.next.push(...next);
       else if (pending(v)) retry.push(v);
     }
-    if (retry.length) out.next.push(runNext("Wait for the workers still running.", ["routr", "wait", ...retry.flatMap((v) => ["--name", v.name])]));
+    if (retry.length) out.next.push(runNext("Wait for the workers still running.", ["routr", "wait", ...(listener ? ["--mail"] : []), ...retry.flatMap((v) => ["--name", v.name])]));
   } catch (e) { return failed(out, e, "wait"); }
+  finally { await listener?.close().catch(() => {}); } // A stranded claim expires and a dead process never counts.
   return answer(out);
 }
 

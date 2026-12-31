@@ -79,9 +79,15 @@ export function outsideGit(cwd: string) {
 // in: the folder is in that project's checkout. out: it is in another project's, or in none. unknown: it could
 // not be read just now (a folder gone, a checkout half written), which proves neither.
 export function placeOf(cwd: string, project: string): "in" | "out" | "unknown" {
+  const id = projectOnDisk(cwd, project);
+  return id === undefined ? "unknown" : id === project ? "in" : "out";
+}
+// For optional information on every answer, use the same checkout checks without starting Git.
+// Null means outside a checkout. An unreadable checkout is unknown.
+export function projectOnDisk(cwd: string, expected?: string): string | null | undefined {
   try {
     let root = realPath(cwd);
-    if (!lstatSync(root).isDirectory()) return "unknown";
+    if (!lstatSync(root).isDirectory()) return;
     while (true) {
       const marker = join(root, ".git");
       const st = lstatSync(marker, { throwIfNoEntry: false });
@@ -90,13 +96,13 @@ export function placeOf(cwd: string, project: string): "in" | "out" | "unknown" 
         const link = join(dir, "commondir");
         const common = lstatSync(link, { throwIfNoEntry: false }) ? pointer(link, "") : dir;
         const id = projectId(common);
-        if (!id) return "unknown";
-        if (id !== project) return "out";
-        return lstatSync(join(dir, "HEAD")).isFile() && lstatSync(join(common, "objects")).isDirectory() && lstatSync(join(common, "refs")).isDirectory() ? "in" : "unknown";
+        if (!id) return;
+        if (expected && id !== expected) return id;
+        return lstatSync(join(dir, "HEAD")).isFile() && lstatSync(join(common, "objects")).isDirectory() && lstatSync(join(common, "refs")).isDirectory() ? id : undefined;
       }
       const parent = dirname(root);
-      if (parent === root) return "out";
+      if (parent === root) return null;
       root = parent;
     }
-  } catch { return "unknown"; }
+  } catch { return; }
 }

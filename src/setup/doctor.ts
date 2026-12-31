@@ -301,9 +301,9 @@ async function examine({ configPath, quiet }: InspectOptions) {
   return { ...result, ...updates, telemetry, otel };
 }
 
-export async function doctor({ json, configPath }: InspectOptions & { json?: boolean }) {
+export async function doctor({ json, configPath }: InspectOptions & { json?: boolean }, print: import("../cli/contexts.ts").Global["print"]) {
   const r = await inspect({ configPath, quiet: json });
-  if (json) return console.log(JSON.stringify(r, null, 1));
+  if (json) return print(r, 1);
   console.log(`routr doctor (changes nothing; \`routr doctor --fix\` does what it can of the next steps)\n\n${render(r)}`);
 }
 

@@ -2,6 +2,7 @@
 // returns correspondence. Never echo rejected arguments, paths or file text.
 import { parseArgs } from "node:util";
 import { answer, refusal } from "../cli/output.ts";
+import { readMessageNext } from "../cli/next.ts";
 import { messageKey } from "./mail.ts";
 import { body, MailInputError } from "./mail-input.ts";
 import { eligible, operation, perform } from "./operations.ts";
@@ -80,7 +81,8 @@ export async function leadCommand(cmd: Command, args: string[], { env = process.
       requests: "listed open questions", read: "read the message", ack: "acknowledged the message",
       peer_history: "looked up worker notes", peers: "updated the worker pair", message: "sent the message",
       status: "checked delivery", cancel: "withdrew unanswered deliveries", reply: "answered the question" }[call.name];
-    return answer({ ok: true, headline: "routr: " + action, ...data });
+    const next = Array.isArray(result) && (call.name === "inbox" || call.name === "requests") ? result.map(readMessageNext) : [];
+    return answer({ ok: true, headline: "routr: " + action, next, ...data });
   } catch (error) {
     return refusal(cmd, error instanceof TeamError && error.message === "busy" ? "team busy. Try again" :
       "could not complete this operation. Check the project, addresses and mail with routr team and routr inbox");

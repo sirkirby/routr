@@ -133,7 +133,8 @@ The agents working in one Git project on your machine can write to each other.
   when it does.
 - **Leads see each other.** Run `routr team` from a supported harness's shell to see other leads in the project,
   including its linked worktrees. Exchange notes and questions with `routr message` and `routr inbox`.
-  A resumed session can pick up its mail. Mail alone wakes no session.
+  A resumed session can pick up its mail. A lead can run `routr wait --mail` in the background to hear about
+  unread mail and worker news. Whether completion starts a turn depends on the harness.
   [Harness notes](docs/harnesses.md#lead-commands) cover the prototype trials and their limits.
 - **A message approves nothing.** Each lead still follows its own person. There is no mail service: routr keeps the
   messages as files in its state folder on your machine, where a notice expires after seven days and a question

@@ -23,7 +23,13 @@ listed there, `setup`, `doctor` and `key` included, have answers of their own.)
 | `unavailable` | list | yes | What routr could not read, and why (`[]` when nothing was missing). Each entry has `part`, a fixed `code`, and `why`, a fixed sentence with the recovery action; parts add their own identifying fields (below). Text from outside routr never supplies a `why`. |
 | `warnings` | list of strings | yes | What the lead should know about this call: an input routr ignored or read differently, a setting it could not use, a check it skipped, something it left behind. Stated as facts; what to do about one is a `next` step. Never a repeat of an `unavailable` entry or of `headline`. |
 | `next` | list | yes | What comes next: `{ kind: "run", why, argv, command, stdout_to? }` or `{ kind: "do", why, template? }`, as today. Every step routr asks the lead to take in this run, because of this answer, is a `next` entry. Other fields explain; where they name a remedy, it is what fixes the entry they sit in, not a request to act now (see "Explanation or instruction", below). |
+| `unread` | positive integer | when mail is waiting | The existing lead's unread mail in the current folder's Git project. Adds a `routr inbox` run step to `next` except on `inbox` itself. |
 | `error` | string | only on an error | Present exactly when the command stopped on an error: it refused its input (a required input missing or unusable), or something failed that the command does not report as one of its outcomes. `ok` is then false. An `ok: false` without `error` is an outcome routr reached on purpose (a worker that needs input, a refused removal, a report it could not read), described by `headline` and the command's own fields. |
+
+The `unread` rule applies to every command's JSON answer, including refusals and maintenance commands.
+The count is taken at printing, after the command's own actions. It is absent for worker shells,
+unknown sessions, nonmembers, an empty inbox or an unavailable store. It changes no receipts or membership.
+Text screens, help and harness protocol streams keep their own formats.
 
 `launch`, `cleanup`, `wait`, `send` and `stop`, and a team worker's `ask` and `mail`, also return `state`, one word
 for the outcome, from a fixed list per command.
@@ -711,7 +717,9 @@ can be in another project or outside Git. With `--pane`
 it is null for a pane of the lead's own. A launch into the pane routr opened for the same worker (the rerun
 after `needs_input`, or a task given later) decides as a first launch does, by the id that pane's shell was
 given: without `--isolated` the worker is in the team and `team` is its address, the same one as before;
-with `--isolated` it is out of the team from then on. A launch with `--pane` changes no other membership:
+with `--isolated` it is out of the team from then on. When the lead making that launch is not the lead whose
+team the worker is in, the worker leaves that team and `team` is null: its mail with the first lead does not
+follow it to another. A launch with `--pane` changes no other membership:
 an agent adopted under another name keeps the name and id its shell has, and with them that worker's team
 mail, until that worker is cleaned up. When the team's mail could not be reached, or the lead's project
 could not be read just now, `team` is null, `unavailable` has `{ part: "team", code: "unreachable", why }`
@@ -934,7 +942,7 @@ launch as before.
   read about the lead's own terminal.
 - `lead_terminal` once resolved is `{ address, space }`, the live terminal matching `HC_TERMINAL_ID` and its
   `herdr.space` identifier (null outside an app space). A different address, non-live state or malformed space
-  refuses before reservation. The address is the explicit `hc run --parent` and the place saved for unnamed wait.
+  refuses before reservation. The address is the explicit `hc run --parent` and the fallback place for an unnamed wait.
   A lead session with a foreground shell draws a warning and a step to check the lead. A worker whose first
   successful startup read does not confirm both parent and space draws a warning and a step to inspect that
   worker. If placement is wrong, the lead pauses further launches on this core and rechecks the address.
@@ -1292,20 +1300,40 @@ when cleanup closes the row. A turn marked `no_finish` (lost with the holder) or
 that never started a turn) contributes no turn time, even when the state carries a timestamp.
 Wait writes no ledger line. The OpenTelemetry queue exception still applies when export is on.
 
-Inputs: used when given: `--name <name>` (repeatable; default: every worker still running or with a turn not yet
-reported, of those launched from the herdr pane or core terminal the wait is run in, with any whose launch place is
-not known; see "Whose workers a wait with no
-names covers", below), `--timeout <duration>` (default `90s`: a whole number with its unit, `ms`, `s`, `m` or `h`, such as `90s` or `50m`; digits without a unit are refused, with each way to write them that routr would take (seconds and milliseconds, or milliseconds alone for a number too large in seconds), except `0`, which looks once and returns; any other spelling of a number, such as `1e3` or `1.5s`, is refused with examples; in a foreground call, keep it under the command limit of your own shell tool,
-2 minutes by default in Claude Code). A name with no worker is refused (`error`).
+**Listening for mail.** Add `--mail` in a lead's shell in a Git checkout. As with `routr inbox`, the
+command finds or creates this lead only in the current project. It refuses a worker shell, ambiguous
+or missing session, missing or excluded project or an unavailable mailbox. It listens even without
+workers and returns on unread mail, including mail already waiting, or on the worker news below.
+A listener keeps waiting when workers go idle without news. It checks again each time for workers
+the lead has launched or sent another turn since it started. With `--name` it follows only those names,
+including later turns, and the same project inbox. Without `--timeout` a listener has no deadline.
+After registration it retries a temporary mailbox read failure for up to two seconds or until the
+deadline, whichever comes first. One that lasts longer ends the listener with `ok: false` and an `error` that
+says the team's mail could not be read and to check `routr team`, then listen again. Ending or clearing the session revokes the registration.
+
+On mail, `messages` contains the same entries as `routr inbox`, without text. The headline gives the number
+of unread messages and `next` includes `routr inbox read <id>` for each one. Two listeners can return the
+same message. Only a read or acknowledgement clears unread mail while it remains open.
+Even with mail already waiting, the listener checks its workers. It reports new turns alongside mail
+and gives a repeat wait in `next` for workers still running. Mail alone can return `idle` with no worker rows.
+A timeout with no workers and no mail returns `none`.
+
+Use `--name <name>` once per worker to follow specific names. The default follows this lead's workers
+with pending work or news, as described below. `--timeout <duration>` defaults to `90s` without `--mail`.
+Give a whole number with its unit (`ms`, `s`, `m` or `h`), such as `90s` or `50m`. The one exception is
+`0`, which looks once and returns. For other bare numbers, the refusal shows the valid ways to write
+them in seconds and milliseconds, or just milliseconds for a number too large in seconds. Other
+spellings such as `1e3` and `1.5s` are refused with examples. In a foreground call, stay under your
+shell tool's command limit (2 minutes by default in Claude Code). A name with no worker is refused (`error`).
 
 `state`: `finished` (a watched worker has a turn not reported before, or has newly `failed`, `stopped`, `lost`,
-`no_task` or become `unreachable`, or a terminal or pane worker newly `needs_input`: each said once per holder generation, a question once per turn), `running` (no turn is new and a watched worker is still running: the timeout came first, malformed data required inspection, or a team worker asked a question), `idle`
+`no_task` or become `unreachable`, or a terminal or pane worker newly `needs_input`: each said once per holder generation, a question once per turn), `running` (no turn is new and a watched worker is still running when mail arrives, the timeout passes, malformed data requires inspection or a team worker asks a question), `idle`
 (no turn is new and nothing watched is running), `none` (no worker to wait on), `failed` (refused). A team worker's question (`questions`, below) returns the wait in any of the first three and does not change which it is. A worker whose
 state is `unreadable` is waited for as one running: unnamed, it is watched; at the timeout, `running`, and the headline
 names it with `(its state could not be read)`. When the worker record has invalid fields or its saved turn
 history is malformed, `wait` returns immediately. With no other news or questions the result is still
 `running` with the same unreadable-state headline. The worker remains `unreadable` because it may still be running.
-A parsed record still scopes an unnamed wait to the saved launch place even when other fields are malformed. Both `workers` and `wait` give an inspection step. Any suggested repeat wait covers only other pending workers.
+A parsed record still scopes an unnamed wait to the saved session or launch place even when other fields are malformed. Both `workers` and `wait` give an inspection step. Any suggested repeat wait covers only other pending workers.
 `watch` reports the malformed data and stops.
 
 `ok`: true unless refused; the exit status is 0 either way, so a script reads `ok`. `headline`: `routr: <name> finished a turn` (or `finished N turns`, or `<name> <state>` for
@@ -1314,32 +1342,31 @@ a notice, `<name> needs input` for `needs_input`). A turn that did not finish is
 (`<name> finished a turn, turn 2 failed`). Each is joined with `; `; `routr: still running: <names>`; `routr: nothing running: <name> <state>, …`; `routr: no
 worker to wait on`.
 
-**Whose workers a wait with no names covers.** Run from a herdr pane or a core terminal, it covers the workers
-launched from that same place, and no other lead's. The place is what the environment names: `HERDR_PANE_ID` in the
-herdr session `HERDR_SOCKET_PATH` names, or `HC_TERMINAL_ID` on the core `HC_TERMINAL_SOCKET` names. A pane or terminal
-launch saves it in the worker's record, and the wait compares its own with it; no herdr or hc call is made for this.
-Every other worker is named in `elsewhere`, whatever it is doing, and nothing is asked of it: it is not looked at, not
-even for whether it has news, and nothing of it is marked reported, so the wait its own lead runs still reports it.
-Those are the workers launched from another pane or terminal, and headless workers, whose launch was run outside
-both. Two kinds are watched from any place, since whose they are cannot be told: a worker whose record cannot be
-read, and a pane or terminal worker whose record names no place: a routr from before places were saved
-launched it, or its launch's environment named no pane or terminal. With nothing of its own to watch and some elsewhere, `state` is `none`, `next` is empty and the headline
-says `routr: no worker launched from this pane (or this terminal) to wait on; N were launched elsewhere (<names>).
-Wait by name only on one you launched: its news is reported once, to whoever asks first`. Run anywhere else, nothing
-names the place: it covers every worker, and `elsewhere` is empty. A wait with names covers exactly those, from
-anywhere, and `elsewhere` is empty: it reports a named worker's news to whoever runs it, and not again to the lead
-that launched the worker.
+**Whose workers a wait with no names covers.** For a team worker, the lead's address in the launch
+project must own that run. A lead that keeps its address across a Claude Code `/clear` keeps its team
+workers. Resuming the original name separately does not give them back to the original shell.
 
-A place is only what the environment said at launch. A lead that has moved to another pane or terminal is in
-another place, and waits on its earlier workers by name. A launch into a worker's own pane (`--pane`) or over a
-worker stopped at a startup question writes the record again, with the place that launch was run from: the worker is
-then that lead's. A wait with no names that was watching it from another pane or terminal stops watching it and
-names it in `elsewhere`. It asks before each look and again before it reports. What that leaves is a launch that lands in
-the moment between one of its checks and the write that check guards: its count of a pane worker's turn, made by a
-look already begun, and its mark of what it reported. routr holds no lock across a launch and a look. A wait by name, and one run outside
-herdr and the app, follow the name. And a later lead in a pane or terminal that was given an earlier one's id, in the same herdr session
-or on the same core, covers what the earlier lead left there; whether either gives an id out twice is in
-docs/harnesses.md.
+Without a team owner, the launching harness and session must match the shell. An isolated worker
+stays with the original session after a clear. The successor can follow it by name.
+Launch saves their digest even for an isolated worker or a launch outside Git. Older headless and terminal
+records can carry the session name in the leading conversation and worker-name pair routr wrote in
+`BAGGAGE`. Those match by session name alone. A shell without a single lead session matches neither.
+
+For records without a session, the launch place decides. From a herdr pane or core terminal, a wait covers
+workers launched from there, plus pane or terminal records without a place. The place is `HERDR_PANE_ID`
+and the herdr session named by `HERDR_SOCKET_PATH`, or `HC_TERMINAL_ID` and the core named by
+`HC_TERMINAL_SOCKET`. Headless launches have no pane or terminal. Outside both, a wait covers all records
+without a session. An unreadable record is checked from any place. A reused place can include an earlier
+lead's workers under this fallback.
+
+`elsewhere` lists other workers by name. Their news stays for their lead. With only other leads' workers,
+a wait without mail returns `none` and the headline says how many were launched elsewhere and names them.
+A named wait follows exactly those names anywhere, leaves `elsewhere` empty and can take another lead's news.
+
+A launch replacing a worker under the same name records its own session and place. An unnamed wait
+checks ownership again before each look and before reporting, moving a name it no longer covers to
+`elsewhere`. A launch can still land between a check and the write it guards, such as a pane turn count.
+No lock spans a whole look and launch.
 
 A [team worker](#team-workers) that asks its lead a question returns the wait of a lead that watches it, once
 for each question, while the worker goes on with its turn: `state` is what the watched workers are doing
@@ -1347,10 +1374,10 @@ for each question, while the worker goes on with its turn: `state` is what the w
 turn had already ended and been reported), `questions` lists `{ name, question }` (the worker and the message
 id, never its text), the headline says `<name> asks you a question`, and `next` has a `do` step naming the
 commands `routr inbox read <id>` and `routr message --reply <id> --task-file <file>`. Run those commands
-in the launch project. Wait itself works from any folder: it looks for questions in each watched worker's recorded team project
-(older records use the worker's folder). A wait makes no lead. Where its session already leads that team, it
-refreshes the lead once when it starts, and takes the lead's mail back if its tool server dropped while it
-waits. It checks for questions once a second, and otherwise only reads the team store, even after a session ends.
+in the launch project. A worker wait without `--mail` works from any folder. It looks for questions in each watched worker's recorded team project
+(older records use the worker's folder). Checking a worker never creates a lead. Where its session already leads that team, it
+refreshes the lead when it starts watching a set of runs, and takes the lead's mail back if its tool server dropped while it
+waits. It checks for questions once a second, and keeps no worker-question receipt in the team store.
 It keeps the ids it reported beside the turn it reported, in the worker's run folder, for as long as each question is open: a question is said once
 to one wait at a time, and two waits on the same worker run at the same moment can both say it. When its last
 look could not read the team's mail (the team store was busy, or a sandbox around the command keeps it from
@@ -1383,7 +1410,7 @@ harness started and not ended, and 20 seconds have passed since its `started_at`
 same answer can report a finished turn (`<name> finished a turn and needs input`). `next` is `hc read <t> --lines 200`
 (run), a `hc keys <t> <keys>` template (before its first turn and any send, with the orchestrator guide's startup-input
 rule, as at launch; later, to answer within the task's scope or ask the user), and `routr wait --name <name>` (run). A
-later wait that watches nothing still running, while it still sits at a question already reported, returns at once
+later wait without `--mail` that watches nothing still running, while it still sits at a question already reported, returns at once
 saying `<name> needs input` again, with the same steps; with a worker still running, it waits for that one and then says the question
 again. At turn 0
 with no send and no question, status `idle` or none is state `starting`, which is pending: once a startup question is
@@ -2112,10 +2139,10 @@ exits 0 on success or 1 with `ok: false` and `error` on refusal. None runs advic
 
 | Command and inputs | Additional fields on success |
 |---|---|
-| `routr team` | Your `participant` address and `members` (yourself, other leads and your workers). Each has `participant`, `role`, `description`, `last_seen` in Unix milliseconds, `presence` (active, stale or unknown) and `delivery` (inbox or unavailable). Workers add `name` and have null `last_seen`. |
+| `routr team` | Your `participant` address and `members` (yourself, other leads and your workers). Each has `participant`, `role`, `description`, `last_seen` in Unix milliseconds, `presence` (active, stale or unknown) and `delivery` (inbox or unavailable). Leads with a live listener add `listening: true`. Workers add `name` and have null `last_seen`. |
 | `routr team describe <text>` | `described: true`. One argument, one line up to 200 UTF-8 bytes, empty to clear. |
 | `routr team peers <a> <b> --allow` or `--revoke` | `allowed` (boolean). Use two of your worker addresses. Permission covers both directions. |
-| `routr inbox` | `messages`, unread mail including replies. Each entry has `message_id`, `sender`, `request`, `reply_to`, `created`, `expires`, `read`, `acknowledged`, `answered`, `withdrawn` and `expired`. Times are Unix milliseconds. |
+| `routr inbox` | `messages`, unread mail including replies. Each entry has `message_id`, `sender`, `request`, `reply_to`, `created`, `expires`, `read`, `acknowledged`, `answered`, `withdrawn` and `expired`. Times are Unix milliseconds. Each message has a `routr inbox read <id>` step in `next`. |
 | `routr inbox --open` | `messages`, open questions including read ones, each with `message_id`, `sender`, `created`, `expires` and `read`. |
 | `routr inbox read <id>` | `message_id`, `sender` and `correspondence` (text). Marks the message read. |
 | `routr inbox ack <id>` | The fields of one unread list entry, with `acknowledged: true`. Dismisses notices and answers. Neither reads nor answers a question. |
@@ -2133,7 +2160,7 @@ shows as stale after 30 minutes without activity and leaves the roster after 24 
 the same session restores its address and unexpired mail. Repeating an answer with identical text
 recovers its receipt while available. A different answer fails. Each recipient has `participant`,
 `delivery`, `read`, `acknowledged`, `answer` (message ID or null), `withdrawn` and `expired`.
-Check the list for who received it. Delivery means storage. Mail alone starts no turn.
+Check the list for who received it. Delivery means storage. Unread mail ends a listener. The harness decides whether that starts a turn.
 
 ## Local team settings
 
@@ -2232,7 +2259,7 @@ size and queue limits, argument errors, MCP protocol version and ten-second appr
   Listing grants no access. Calls require a matching hook event for the same session, thread, turn,
   tool, arguments and call. Codex supplies metadata. The arguments must omit `callId`. An expired
   permission prompt requires a fresh call. A call cannot open another session's inbox or reach another
-  lead's workers. Nothing wakes an idle Codex session: it hears of mail at its next prompt.
+  lead's workers. The hook reports mail at the next prompt. A listener can return earlier.
 - A shared server uses each call's session metadata to find the member bound by the hook. A thread
   naming a different root session in its shell cannot run team commands as that lead.
 
@@ -2301,7 +2328,7 @@ the same reply with a new approval to recover its receipt while the record is av
 The roster includes local leads in this Git project and your team workers. Worker entries add `name`, with
 `last_seen` null, `presence` `unknown` and `delivery` `inbox` while the worker's record stands. Each entry has
 `participant`, `role`, `description`, `last_seen`, `presence` and `delivery`.
-Presence can be active, stale or unknown. Roster delivery can be `inbox` or `unavailable`.
+Leads with a live listener add `listening: true`. Presence can be active, stale or unknown. Roster delivery can be `inbox` or `unavailable`.
 The address belongs to the session. Its presence can become stale while its inbox still accepts mail.
 Project notices and questions skip full inboxes and leads unseen for 24 hours, as for the lead commands.
 Use the returned recipient list to check delivery. A message with no eligible recipient fails, a private

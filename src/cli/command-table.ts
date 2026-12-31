@@ -169,11 +169,12 @@ export const COMMANDS = {
   },
   wait: {
     name: "wait",
-    contract: { fields: ["state", "workers", "questions", "elsewhere", "where"] },
+    contract: { fields: ["state", "workers", "questions", "messages", "elsewhere", "where"] },
     description: "wait for workers, wherever they run: headless ones, pane workers in herdr, and terminal workers; returns when one finishes a turn, fails, stops or is lost, when a pane or terminal worker waits at a question (needs input), when a watched worker asks you a question in its launch project (once for each, by its message id, never its text), or at the timeout with the ones still running; a headless turn has its report's path, while a pane turn says to read its pane with herdr and a terminal turn its tab with hc",
     flags: [
-      { name: "--name", arg: "<name>", description: "a worker to wait on (repeatable)", required: false, default: "every worker still running or with a turn not yet reported; run in a herdr pane or Herdr app terminal, of those launched from it and any whose launch place is not known", repeatable: true },
-      { name: "--timeout", arg: "<duration>", description: "how long to wait: a whole number with its unit, ms, s, m or h (90s, 50m); a number without a unit is refused, except 0, which looks once and returns; in a foreground call, keep it under your own shell tool's command limit (Claude Code's default is 2 minutes)", required: false, default: "90s" },
+      { name: "--name", arg: "<name>", description: "a worker to wait on (repeatable)", required: false, default: "this session's workers still running or with news, by launch place for records without a session", repeatable: true },
+      { name: "--mail", description: "listen in this lead's Git project for unread mail as well as worker news, even with no workers. Lists messages without their text. Run in the background", required: false },
+      { name: "--timeout", arg: "<duration>", description: "how long to wait: a whole number with its unit, ms, s, m or h (90s, 50m); a number without a unit is refused, except 0, which looks once and returns; in a foreground call, keep it under your own shell tool's command limit (Claude Code's default is 2 minutes)", required: false, default: "90s, unlimited with --mail" },
     ],
     reach: "first", exit: "zero", trace: { state: true, lead: false, links: true }, autoUpdate: false, decisionModel: null, advice: false,
     run: async ({ args, settings }: First) => (await import("../workers/workers.ts")).waitCommand(args, settings),
@@ -196,7 +197,7 @@ export const COMMANDS = {
   inbox: {
     name: "inbox",
     contract: { fields: ["messages", "message_id", "sender", "correspondence", "to", "request", "reply_to", "created", "expires", "read", "acknowledged", "answered", "withdrawn", "expired"] },
-    description: "list unread mail for this lead. Only read prints the text",
+    description: "list unread mail for this lead. The unread count on command answers points here. Only read prints the text",
     args: [{ name: "read|ack <id>", description: "read a message or acknowledge a note", required: false }],
     flags: [
       { name: "--open", description: "list open questions, including ones already read", required: false },
@@ -260,7 +261,7 @@ export const COMMANDS = {
     run: async ({ args, settings, print }: First) => {
       if (args[0] === "--hold" && args[1]) { await (await import("../workers/backends/headless.ts")).hold(args[1]); return null; }
       if (runnerLine(["workers", ...args])) return await (await import("../workers/backends/backend-terminal.ts")).runWorker(args[1], args[3]);
-      print(await (await import("../workers/workers.ts")).workersCommand(args, settings)); return 0;
+      await print(await (await import("../workers/workers.ts")).workersCommand(args, settings)); return 0;
     },
   },
   stop: {
@@ -328,7 +329,7 @@ export const COMMANDS = {
       const u = await import("../setup/update.ts");
       if (args.includes("--background")) { await u.backgroundUpdate(); return 0; } // the daily job routr starts itself
       // By hand under the daily job's lock too (lockedUpdate): never two swaps at once.
-      const r = await u.lockedUpdate({ checkOnly: args.includes("--check"), force: args.includes("--force") }); print(r); return okCode(r);
+      const r = await u.lockedUpdate({ checkOnly: args.includes("--check"), force: args.includes("--force") }); await print(r); return okCode(r);
     },
   },
   team: {
@@ -344,7 +345,7 @@ export const COMMANDS = {
     run: async ({ args, print }: First) => {
       if (!args.length || ["describe", "peers", "--allow", "--revoke"].includes(args[0])) {
         const result = await (await import("../teams/lead-command.ts")).leadCommand("team", args);
-        print(result);
+        await print(result);
         return okCode(result);
       }
       // An endpoint a harness's own settings name: `<harness>-hook`, one hook event, or `<harness>-mcp`, its tool server.
@@ -432,7 +433,7 @@ export const COMMANDS = {
     run: async ({ args, print }: First) => {
       const r: { ok: boolean; cancelled?: boolean; error?: string } | null = await (await import("../setup/setup.ts")).setup(args);
       if (!r) throw new Error("setup returned no result");
-      if (args.includes("--json") || args.includes("--show")) print(r, 1); else if (!r.ok && !r.cancelled) console.error(r.error);
+      if (args.includes("--json") || args.includes("--show")) await print(r, 1); else if (!r.ok && !r.cancelled) console.error(r.error);
       return r.ok ? 0 : r.cancelled ? 130 : 1;
     },
   },
@@ -448,7 +449,7 @@ export const COMMANDS = {
     reach: "first", exit: "own", trace: NOT_TRACED, autoUpdate: false, decisionModel: null, advice: false,
     run: async ({ args, print }: First) => {
       const r: { ok: boolean; error?: string; dry_run?: boolean; note?: string; otel_sender_running?: boolean } = await (await import("../setup/uninstall.ts")).uninstall(args);
-      if (args.includes("--json")) print(r, 1); else if (r.error) console.error(r.error); else if (r.dry_run) print(r, 1); else if (r.note && !r.otel_sender_running) console.log(r.note);
+      if (args.includes("--json")) await print(r, 1); else if (r.error) console.error(r.error); else if (r.dry_run) await print(r, 1); else if (r.note && !r.otel_sender_running) console.log(r.note);
       return okCode(r);
     },
   },
@@ -461,8 +462,8 @@ export const COMMANDS = {
       { name: "--fix", arg: null, description: "do what can be done of the next steps: the same as `routr setup` (takes its flags, such as --yes)", required: false, default: false },
     ],
     reach: "globals", exit: "zero", trace: NOT_TRACED, autoUpdate: true, decisionModel: "probe", advice: true,
-    // It prints itself, text or JSON. `doctor --fix` is setup (command-line.ts).
-    run: async ({ args, configPath }: Global) => { await (await import("../setup/doctor.ts")).doctor({ json: args.includes("--json"), configPath }); },
+    // It prints its own text. `doctor --fix` is setup (command-line.ts).
+    run: async ({ args, configPath, print }: Global) => { await (await import("../setup/doctor.ts")).doctor({ json: args.includes("--json"), configPath }, print); },
   },
   check: {
     name: "check",

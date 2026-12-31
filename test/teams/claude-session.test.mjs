@@ -1,11 +1,14 @@
 import { expect } from "bun:test";
-import { mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { claudeSession } from "../../src/teams/claude-session.ts";
 import { messageKey } from "../../src/teams/mail.ts";
 import { alpha, test } from "./fixture.mjs";
 import { leadCommand } from "../../src/teams/lead-command.ts";
 import { setup } from "./session-fixture.mjs";
+import { launchOwner, launchTeam } from "../../src/teams/shell.ts";
+import { newRecord, recordStore } from "../../src/workers/worker-record.ts";
+import { waitCommand } from "../../src/workers/workers.ts";
 
 test("a hook joins once and only one server can hold its tools", async () => {
   const { open, hook, start, end, env, api, peer, clock, file, session } = await setup();
@@ -142,6 +145,12 @@ test("clear carries the inbox across new hook identities on the surviving server
   const { open, env, connect, hook, start, end, event, api, file, session, clock, cwd } = await setup();
   const { server, ask, approve } = await connect();
   const id = server.joined.participant, message_id = ask(alpha, "kept"), args = { message_id };
+  const team = launchTeam(cwd, { env, clock }), store = recordStore(), name = "writer", dir = store.runDir(name);
+  const record = newRecord({ name, kind: "claude", model: "fixture", cwd, team_project: team.project, lead_session: launchOwner(env) }, { backend: "headless" });
+  mkdirSync(dir, { recursive: true });
+  store.write(dir, record);
+  expect(await team.joinTeam({ name, run: record.id })).toBeDefined();
+  writeFileSync(join(dir, "state.json"), JSON.stringify({ state: "idle", turn: 1, turns: [{ turn: 1, outcome: "finished" }] }));
   const grant = await approve("read", args);
   const delivery = () => api.roster(alpha).find(m => m.participant === id)?.delivery;
   const next = crypto.randomUUID();
@@ -165,6 +174,10 @@ test("clear carries the inbox across new hook identities on the surviving server
   const original = await leadCommand("team", [], { env, cwd, clock });
   expect(original.participant).toBeString();
   expect(original.participant).not.toBe(id);
+  // The original shell must leave the finished turn for the lead that kept the address.
+  const wait = session => waitCommand(["--timeout", "0"], { env: { CLAUDE_CODE_SESSION_ID: session }, now: clock });
+  expect(await wait(session)).toMatchObject({ state: "none", elsewhere: [name] });
+  expect(await wait(next)).toMatchObject({ state: "finished", workers: [{ name }] });
   expect((await leadCommand("inbox", [], { env, cwd, clock })).messages).toEqual([]);
   const first = await second.hook({ ...event("read", args), session_id: next });
   expect((await server.invoke("read", { ...args, callId: first })).correspondence).toBe("kept");

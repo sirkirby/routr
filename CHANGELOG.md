@@ -5,6 +5,8 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
+- Leads can listen for mail and worker news with `routr wait --mail`, see unread counts on command answers and wait without names for their own session's workers. (#376)
+
 - Lead a local team from any supported harness with `routr team`, `routr inbox` and `routr message`. Resume with your mail and answer workers even when they run in another project. (#374)
 - A worker keeps its place in the team while its lead's session is away. A question it asks then is kept: the lead finds it on resume, and a worker still waiting gets the answer. (#375)
 

@@ -38,7 +38,19 @@ if (homeProblem && endpointLine(argv)) process.exit(0);
 if (homeProblem && !runnerLine(argv)) { console.error(`routr: ${homeProblem}`); process.exit(2); }
 
 let traceOutput: (result: unknown) => void = () => {};
-const print: import("./cli/contexts.ts").First["print"] = (r, indent) => { traceOutput(r); console.log(JSON.stringify(r, null, indent)); };
+const print: import("./cli/contexts.ts").First["print"] = async (r, indent) => {
+  traceOutput(r);
+  // Only the printed copy gets the count, after tracing and any writes of the answer.
+  try {
+    const unread = (await import("./teams/shell.ts")).unreadHere();
+    if (unread && r && typeof r === "object") {
+      const next = "next" in r && Array.isArray(r.next) ? r.next : [];
+      const { runNext } = await import("./cli/next.ts");
+      r = { ...r, unread, next: way.to === "run" && way.entry.name === "inbox" ? next : [...next, runNext("List your unread mail.", ["routr", "inbox"])] };
+    }
+  } catch {} // An unavailable mailbox must never cost the caller its answer.
+  console.log(JSON.stringify(r, null, indent));
+};
 const failed = (e: unknown) => ({ ok: false, error: String(e && typeof e === "object" && "message" in e ? e.message ?? e : e).slice(0, 160) });
 const { loadConfig } = await import("./setup/config.ts");
 // One reading of a config file per run: a command's trace and the command itself see the same settings, read once.
@@ -55,9 +67,9 @@ const settings = { settings: () => configAt(undefined) }; // the commands reache
 const headroomFor = Object.values(COMMANDS).filter((c) => c.flags?.some((f) => f.name === "--headroom")).map((c) => c.name);
 
 // The entry's exit rule, applied to what its run answered.
-function exited(entry: {exit: string; indent?: number}, out: number | null | void | {ok: boolean}) {
+async function exited(entry: {exit: string; indent?: number}, out: number | null | void | {ok: boolean}) {
   if (entry.exit === "own") return typeof out === "number" ? out : null; // null: the holder keeps running until its worker is done, then exits by itself
-  if (out !== undefined) print(out, entry.indent);
+  if (out !== undefined) await print(out, entry.indent);
   const result = typeof out === "object" ? out : null;
   if (entry.exit === "natural" && result?.ok) return undefined; // ends when the work it started does
   return entry.exit === "ok" ? (result?.ok ? 0 : 1) : 0;
@@ -88,7 +100,7 @@ async function main() {
   const refuse = async (reason: string) => {
     if (entry.refusal === "screen") { console.error(`routr: ${reason}`); return 2; } // a screen refuses as unknown usage does
     const { headline, extra, indent } = entry.refusal ?? { headline: "no answer" };
-    print({ ...(await import("./cli/output.ts")).refusal(headline, reason), ...extra }, indent);
+    await print({ ...(await import("./cli/output.ts")).refusal(headline, reason), ...extra }, indent);
     return 0;
   };
   if (refused && entry.refusal !== "screen" && entry.refusal?.beforeUpdate) return await refuse(refused);

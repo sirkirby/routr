@@ -13,6 +13,8 @@ import { closeRun, fixesSent, note, openRun, takenOver } from "../../src/ledger/
 import { appendRow, closeEntry, fixesOf, LEDGER_PATH, read, runOfLaunch } from "../../src/ledger/ledger.ts";
 import { warningCode } from "../../src/cli/warnings.ts";
 import { newRecord, recordStore } from "../../src/workers/worker-record.ts";
+import { launchOwner } from "../../src/teams/shell.ts";
+import { launchFound } from "../../src/platform/worker-env.ts";
 import { leadPlace } from "../../src/launch/backends.ts";
 import { takeLock, releaseFileLock, lockIsStale } from "../../src/platform/state-files.ts";
 import { cfg, cliEnv, scratch, SCRIPT } from "../helpers.mjs";
@@ -182,6 +184,21 @@ test("the headless adapter says what a stop found from the probe and the holder'
   const kind = (w) => (/dropped by the stop/.test(w) ? "messages_dropped" : /never by a saved process id/.test(w) ? "process_unseen" : w);
   expect(got.map((r) => [r.state, r.ok, r.said, r.warnings.map(kind), r.next.length])).toEqual(cases.map(([, ...want]) => want));
   expect(JSON.stringify(got)).not.toContain(MARK);
+});
+
+test("two headless leads each hear only their own worker, including a record from before session digests", async () => {
+  const root = scratch("worker-sessions"), a = { KIRO_SESSION_ID: "one" }, b = { CLAUDE_CODE_SESSION_ID: crypto.randomUUID() };
+  for (const [name, fields] of [["a", { lead_session: launchOwner(a) }], ["b", { carriers: launchFound(b, { name: "b" }).carriers }]]) {
+    const { store, record, dir } = worker(root, name);
+    store.write(dir, { ...record, ...fields });
+  }
+  const f = fake({ looks: [{ state: "idle", turns: [{ turn: 1, outcome: "finished" }] }] });
+  const ws = workers({ root, adapters: { headless: f.adapter } });
+  for (const [env, mine, theirs] of [[a, "a", "b"], [b, "b", "a"]]) {
+    const result = await waitCommand(["--timeout", "0"], opts(ws, { env }));
+    expect([result.state, result.workers.map(w => w.name), result.elsewhere]).toEqual(["finished", [mine], [theirs]]);
+    expect(f.calls.splice(0).map(c => c[1])).toEqual([mine, mine]);
+  }
 });
 
 test("a wait with no names, run from a herdr pane or a core terminal, covers the workers launched from that place and asks nothing of another lead's", async () => {

@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { delimiter, dirname, join } from "node:path";
 import { adviseCommand, checkCommand, cleanup, contract, launch, recordCommand, usageCommand } from "./contract.mjs";
-import { ans, cfg, cliEnv, fakeExecutable, herdrOK, live, mark, markArgs, scratch, SCRIPT, shellInfo } from "./helpers.mjs";
+import { ans, cfg, cliEnv, fakeExecutable, fixtureGit, herdrOK, live, mark, markArgs, scratch, SCRIPT, shellInfo } from "./helpers.mjs";
 import { DASH_PAGE } from "../src/views/dash.ts";
 import { briefSha, read, shareRows } from "../src/ledger/ledger.ts";
 import { telemetryRows } from "../src/observability/telemetry.ts";
@@ -348,13 +348,24 @@ else if (a.join(' ') === 'usage --json') {
   const invoked = new Set();
   const split = join(f.dir, "split.json");
   const env = cliEnv(f.dir, { PATH: bin + delimiter + dirname(process.execPath), HERDR_ENV: "1", FAKE_CWD: f.dir, FAKE_SENT: sent, FAKE_REPO: repo, FAKE_WORKER: worker, FAKE_SPLIT: split, ...CARRIED, CLAUDE_CODE_SESSION_ID: LEAD });
+  fixtureGit(f.dir, "init", "-q");
+  const seed = (session, ...args) => JSON.parse(Bun.spawnSync([process.execPath, SCRIPT, ...args], {
+    cwd: f.dir, env: cliEnv(f.dir, { CLAUDE_CODE_SESSION_ID: session, ROUTR_WORKER: "" }),
+  }).stdout);
+  const lead = seed(LEAD, "team");
+  expect(lead).not.toHaveProperty("unread");
+  const sentMail = seed(crypto.randomUUID(), "message", "--to", lead.participant, "--task-file", f.task);
+  expect(sentMail.ok).toBe(true);
+  expect(seed(LEAD, "inbox").next.map(step => step.command)).toEqual(["routr inbox read " + sentMail.message_id]);
   const invoke = (command, args = [], mode = "ordinary", input) => {
-    const result = Bun.spawnSync([process.execPath, SCRIPT, command, ...args], { env: { ...env, FAKE_MODE: mode }, stdin: input == null ? "ignore" : Buffer.from(input) });
+    const result = Bun.spawnSync([process.execPath, SCRIPT, command, ...args], { cwd: f.dir, env: { ...env, ROUTR_WORKER: "", FAKE_MODE: mode }, stdin: input == null ? "ignore" : Buffer.from(input) });
     expect(result.stderr.toString()).toBe("");
     if (COMMANDS[command].advice) expect(result.exitCode).toBe(0);
     const r = contract(JSON.parse(result.stdout.toString()), command);
     invoked.add(command);
-    const allowed = new Set(['ok', 'headline', 'unavailable', 'warnings', 'next', 'error', ...fields[command]]);
+    expect(r.unread).toBe(1);
+    expect(r.next.some(step => step.command === "routr inbox")).toBe(command !== "inbox");
+    const allowed = new Set(['unread', 'ok', 'headline', 'unavailable', 'warnings', 'next', 'error', ...fields[command]]);
     for (const key of Object.keys(r)) expect(allowed.has(key)).toBe(true);
     expect(withoutScreen(r)).not.toContain(MARK);
     expect(result.stdout.toString() + result.stderr.toString()).not.toContain(CARRIER_MARK);

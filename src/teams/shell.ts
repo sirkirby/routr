@@ -1,11 +1,13 @@
 // A lead's shell names a single session. Hook integrations can normalize
 // alternate spellings, but a command needs neither hooks nor a server.
+import { processClaim } from "../platform/process-claim.ts";
 import { envOn, shellHarnesses, shellSession } from "../platform/worker-env.ts";
+import { shellRun, type Stored } from "../workers/worker-record.ts";
 import { leadHarness } from "./leads.ts";
 import { inbox } from "./mail.ts";
-import { end, enrol, findOrMake, reachable, sessionMember, workerOf, type Member, type Origin, type Run } from "./participants.ts";
+import { end, enrol, findOrMake, listenerHeartbeat, newId, reachable, registerListener, sessionKey, sessionMember, workerOf, type Member, type Origin, type Run } from "./participants.ts";
 import { recorded, retireGone } from "./run.ts";
-import { projectIfAny, retryBusy, TeamError, workerProject, type Mailbox } from "./store.ts";
+import { projectIfAny, readHere, retryBusy, TeamError, TeamFolderError, workerProject, type Mailbox, type State } from "./store.ts";
 
 export function leadShell(env: NodeJS.ProcessEnv): Origin | string {
   if (envOn(env, "ROUTR_WORKER") === "1") return "this is a worker shell. Use routr ask or routr mail";
@@ -16,6 +18,44 @@ export function leadShell(env: NodeJS.ProcessEnv): Origin | string {
   const ids = new Set(shellSession(env, harness).flatMap(id => id ? [spell?.(id) ?? id] : []));
   if (ids.size !== 1) return "conflicting session names. Run this in the lead's own shell";
   return { harness, session: [...ids][0]! };
+}
+
+// Launch ownership is independent of team membership, isolation and trace settings.
+export function launchOwner(env: NodeJS.ProcessEnv) {
+  const origin = leadShell(env);
+  if (typeof origin !== "string") try { return sessionKey(origin); } catch { /* invalid session */ }
+  return null;
+}
+
+// A clear can give the original session name to a different lead. Match the run to
+// its owner's address first. No membership (including --isolated) leaves the launch
+// session as the evidence. Share one snapshot per project within a synchronous look.
+export function teamOwnership(origin: Origin | string, clock: () => number) {
+  const projects = new Map<string, { members: Member[]; lead?: string } | null>();
+  return (record: Stored) => {
+    const project = record.team_project, run = shellRun(record);
+    if (typeof project !== "string" || !run || typeof origin === "string") return;
+    if (!projects.has(project)) {
+      try {
+        projects.set(project, workerProject(record, clock)?.read(({ members }) =>
+          ({ members, lead: sessionMember(members, origin)?.id })) ?? null);
+      } catch { projects.set(project, null); }
+    }
+    const team = projects.get(project);
+    const member = team && workerOf(team.members, { name: record.name, run });
+    if (member?.worker) return member.worker.owner === team?.lead;
+  };
+}
+
+// The count is a look at this shell's existing address, even on a command that failed.
+// It never joins, refreshes presence, or marks a message as presented.
+export function unreadHere() {
+  const origin = leadShell(process.env);
+  if (typeof origin === "string") return;
+  return readHere(process.cwd(), s => {
+    const me = sessionMember(s.members, origin);
+    if (!s.excluded && me && !me.pause && me.status !== "ended") return inbox(s, me, "unread").length;
+  });
 }
 
 // Resolve the project once before launch prepares any worker environment.
@@ -35,17 +75,71 @@ export function launchTeam(cwd: string, { env = process.env, clock = Date.now } 
       const state = recorded(project, worker);
       if (state === "busy") throw new TeamError("busy");
       if (state !== "here") return;
-      return { participant: enrol(s.members, me, worker, now, archived) };
+      const participant = enrol(s.members, me, worker, now, archived);
+      return participant ? { participant } : undefined;
     }), "mail"),
     // A failed start or a second launch into the worker's pane with --isolated.
     leaveTeam: (worker: Run) => retryBusy(() => project.edit((s, now) => {
       const me = findOrMake(s, origin, now), m = me && workerOf(s.members, worker);
-      if (me && m?.worker?.owner === me.id) end(s.members, m);
+      if (me && m?.worker) end(s.members, m); // another lead's too: this launch replaced its record
     }), "mail"),
   };
 }
 
-// One wait can cover several launch projects. A wait makes no lead: a session that is no member of a
+// Only the listener joins, and only in the caller's checkout. Every poll requires the
+// original registration: a session end or /clear must not let an old shell follow the address.
+export async function listen(env: NodeJS.ProcessEnv, clock: () => number) {
+  const origin = leadShell(env);
+  if (typeof origin === "string") throw new TeamError(origin);
+  const project = projectIfAny(process.cwd(), clock, "project");
+  if (!project) throw new TeamError("no Git project here. Run this in your project's checkout");
+  const claim = processClaim(), id = newId();
+  const first = await retryBusy(() => project.edit((s, now) => {
+    if (s.excluded) throw new TeamError("this project is excluded");
+    const me = findOrMake(s, origin, now);
+    if (!me) throw new TeamError("could not find this lead. Check routr team");
+    retireGone(project, s.members);
+    registerListener(me, { ...claim, id, at: now });
+    return inbox(s, me, "unread");
+  }), "mail");
+  const look = (s: State, now: number, renew: boolean) => {
+    if (!s.members.length && !s.excluded) throw new TeamError("unavailable");
+    const me = sessionMember(s.members, origin), listener = me?.listeners?.find(l => l.id === id);
+    if (!me || !listener) throw new TeamError("this session is no longer listening. Check routr team");
+    if (!renew && (now < listener.at || now - listener.at >= listenerHeartbeat || !reachable(me))) return;
+    if (renew) {
+      if (!findOrMake(s, origin, now)) throw new TeamError("lead unavailable");
+      listener.at = now;
+    }
+    return inbox(s, me, "unread");
+  };
+  let missingSince: number | undefined;
+  return {
+    first,
+    async poll(deadline: number) {
+      try {
+        const messages = project.read((s, now) => look(s, now, false)) ?? await retryBusy(() => project.edit((s, now) => look(s, now, true)!), "mail");
+        missingSince = undefined;
+        return messages;
+      } catch (error) {
+        // Keep looking at workers during a short outage. A revoked registration is final.
+        if (!(error instanceof TeamFolderError || error instanceof TeamError && ["busy", "unavailable"].includes(error.message))) throw error;
+        const now = clock();
+        missingSince ??= now;
+        if (now >= deadline || now - missingSince >= 2_000) throw new TeamError("your team's mail could not be read. Check routr team, then listen again");
+        return [];
+      }
+    },
+    close: () => retryBusy(() => project.edit(s => {
+      const me = sessionMember(s.members, origin);
+      if (!me?.listeners) return;
+      me.listeners = me.listeners.filter(l => l.id !== id);
+      if (!me.listeners.length) delete me.listeners;
+    }), "mail"),
+  };
+}
+
+// One wait can cover several launch projects. Checking workers makes no lead: a session that is no member of a
 // project owns no worker there. Where it is one, the wait refreshes it once and then only reads, so an end
 // or a clear during the wait gives this shell no lead.
 export function workerQuestions(watched: { record: Record<string, unknown> | null }[], { env = process.env, clock = Date.now } = {}) {

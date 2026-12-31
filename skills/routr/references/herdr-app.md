@@ -15,7 +15,7 @@ differs:
   `HC_TERMINAL_ID` with `hc get <address> --json`. Compare its foreground program and project with `hc ls`
   and, in the app, its tab in `herdr-app ls`. Focus, a space's folder, `--cwd` and `--lead-session` cannot
   establish parentage. If the address is wrong, set `HC_TERMINAL_ID` to the verified lead address just for
-  dispatch, launch and any unnamed wait on this core. If you cannot identify your lead, ask before launching.
+  dispatch, launch and unnamed waits on workers recorded without a lead session. If you cannot identify your lead, ask before launching.
 - **Check the first worker before opening more.** Compare launch's `lead_terminal.address` and
   `lead_terminal.space` with your lead. In `hc get <worker.terminal> --json`, check `parent` and the
   `herdr.space` label separately. In the app, check the lead's `sub_agents` in `herdr-app ls` or the Agents

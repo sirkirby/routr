@@ -5,8 +5,8 @@ import { lstatSync, mkdirSync, readFileSync, unlinkSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fields } from "../platform/fields.ts";
-import { localCheckout, outsideGit, stillInProject } from "../platform/git-checkout.ts";
-import { folderId, ownRoot, realPath, STATE_DIR, underGuard, writeJsonAtomic } from "../platform/state-files.ts";
+import { localCheckout, outsideGit, projectOnDisk, stillInProject } from "../platform/git-checkout.ts";
+import { folderId, ownRoot, readJsonFile, realPath, STATE_DIR, underGuard, writeJsonAtomic } from "../platform/state-files.ts";
 import { leadHarness, leadHarnesses } from "./leads.ts";
 import { chosen, followInstallation, validLeads, validStart, withdraw, type Participation } from "./participation.ts";
 import { activePermits, permitReserve, validPermits, type Permit } from "./permits.ts";
@@ -35,12 +35,12 @@ function check(path: string, folder: boolean, privateOnly = true, label = "the p
     throw new Error("unsafe team state");
   checkTeamAccess(s, label, privateOnly);
 }
-function directory(home: string, root: string) {
+function directory(home: string, root: string, create = true) {
   let dir = realPath(home), label = "~";
   for (const part of [".local", "state", "routr", "teams"]) {
     dir = join(dir, part);
     label += "/" + part;
-    if (!stat(dir)) try { mkdirSync(dir, { mode: 0o700 }); } catch { /* verify the winner */ }
+    if (create && !stat(dir)) try { mkdirSync(dir, { mode: 0o700 }); } catch { /* verify the winner */ }
     check(dir, true, part === "teams", label);
   }
   if (realPath(root) !== dirname(dir)) throw new Error("state moved");
@@ -118,7 +118,7 @@ function compact(s: State, minimum = 256) {
 function installation(file: string) {
   if (!stat(file)) return null;
   check(file, false);
-  const data = fields(JSON.parse(readFileSync(file, "utf8")));
+  const data = fields(readJsonFile(file).value);
   if (!exact(data, ["generation"]) || data.generation !== null && !identifier(data.generation)) throw new Error();
   return data.generation;
 }
@@ -213,9 +213,14 @@ export function workerProject(record: Record<string, unknown>, clock: () => numb
   if (!digest(project)) throw new TeamError("unavailable");
   return mailbox(project, clock, "project");
 }
+// No Git process, directory creation, guard file or retries on the answer path.
+export function readHere<T>(cwd: string, fn: (s: State, now: number) => T) {
+  const project = projectOnDisk(cwd);
+  if (project) return mailbox(project, Date.now, "project", cwd, false).read(fn);
+}
 export type Mailbox = ReturnType<typeof mailbox>;
-function mailbox(project: string, clock: () => number, harness: string, path?: string) {
-  const home = ownRoot(), root = STATE_DIR(), dir = directory(home, root), identity = folderId(dir, { link: true }), file = join(dir, project + ".json");
+function mailbox(project: string, clock: () => number, harness: string, path?: string, create = true) {
+  const home = ownRoot(), root = STATE_DIR(), dir = directory(home, root, create), identity = folderId(dir, { link: true }), file = join(dir, project + ".json");
   // Both choices serialize with project publication under the original guard.
   const control = switches(dir);
   // A damaged switch blocks its own harness. Other participants treat it as
@@ -229,17 +234,18 @@ function mailbox(project: string, clock: () => number, harness: string, path?: s
   }
   const permissions = () => Object.fromEntries(leadHarnesses().map(key => [key, permission(key)]));
   function verify() {
-    if (!identity || root !== STATE_DIR() || directory(home, root) !== dir || identity !== folderId(dir, { link: true }) ||
+    if (!identity || root !== STATE_DIR() || directory(home, root, false) !== dir || identity !== folderId(dir, { link: true }) ||
       path !== undefined && !stillInProject(path, project)) throw new Error("project changed");
   }
   function edit<T>(fn: (state: State, now: number, archived: Archived) => T, onFull?: (state: State) => T, readOnly = false): T {
     let result!: T;
     try {
       verify();
-      if (!underGuard(file, () => {
+      // A reader needs just one atomically published snapshot. Even taking the guard writes a file.
+      const transaction = () => {
         const present = stat(file);
         if (present) check(file, false);
-        const state: unknown = present ? JSON.parse(readFileSync(file, "utf8")) : { format: 1, project, members: [], messages: [], pairs: [] };
+        const state: unknown = present ? readJsonFile(file).value : { format: 1, project, members: [], messages: [], pairs: [] };
         const now = clock();
         if (!valid(state, project) || !timestamp(now)) throw new Error("invalid team state");
         const before = readOnly ? "" : JSON.stringify(state), allowed = permissions();
@@ -262,7 +268,7 @@ function mailbox(project: string, clock: () => number, harness: string, path?: s
         for (const choice of Object.values(state.leads ?? {})) choice.starts = choice.starts.filter(s => validStart(s, now));
         if (state.permits) state.permits = activePermits(state.permits, now);
         result = fn(state, now, retired(dir, project, state.archive));
-        if (result instanceof Promise || !valid(state, project)) throw new Error("invalid team change");
+        if (result instanceof Promise || !readOnly && !valid(state, project)) throw new Error("invalid team change");
         // Polls see expiry and withdrawals but never publish maintenance or presence.
         if (!prior) { verify(); verifyPermissions(); return true; }
         if (!state.permits?.length) delete state.permits;
@@ -307,7 +313,9 @@ function mailbox(project: string, clock: () => number, harness: string, path?: s
           return true;
         };
         return Object.values(allowed).some(Boolean) && before !== after ? underGuard(control, publish) : publish();
-      })) throw new TeamError("busy");
+      };
+      if (readOnly) transaction();
+      else if (!underGuard(file, transaction)) throw new TeamError("busy");
     } catch (error) {
       // Never include a path, JSON fragment or a caller-supplied value in a failure.
       if (error instanceof TeamError) throw error;
@@ -315,7 +323,7 @@ function mailbox(project: string, clock: () => number, harness: string, path?: s
     }
     return result;
   }
-  const read = <T>(fn: (state: State, now: number) => T) => edit(fn, undefined, true);
+  const read = <T>(fn: (state: State, now: number) => T) => edit((s, now) => fn(s, now), undefined, true);
   return { edit, read, root, project };
 }
 

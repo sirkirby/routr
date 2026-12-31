@@ -193,7 +193,7 @@ async function startTerminal(o: LaunchArgs, out: LaunchResult, { id, prompt, env
     out.ran.push(displayCommand([h.executable, ...shown.argv]));
     out.prompt_chars = prompt.length;
     writeFileSync(file, prompt, { flag: "wx", mode: 0o600 });
-    w = newRecord({ id, team_project: o.teamProject, name: o.name, kind: o.kind, model: o.model, effort: o.effort, cwd: out.cwd, carriers: found.carriers, ...savedAccount(o.account),
+    w = newRecord({ lead_session: o.owner, id, team_project: o.teamProject, name: o.name, kind: o.kind, model: o.model, effort: o.effort, cwd: out.cwd, carriers: found.carriers, ...savedAccount(o.account),
       subagent_model: o["subagent-model"] || undefined, subagent_effort: o["subagent-effort"] || undefined, launch: launchTrace, worktree: worktreeRecord(wt).worktree, lead: place },
     { backend: "terminal", terminal_name: o.name, config: locations });
     save({});
