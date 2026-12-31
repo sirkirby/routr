@@ -2327,8 +2327,8 @@ trusts a command or starts a harness session.
   folders can share this server. A call gives no folder, so the server looks up an existing lead in
   the Git project where it started. Codex must supply matching session and thread UUIDs in
   `_meta["x-codex-turn-metadata"]` with no child or fork marker. A call never creates a lead.
-  If the session has not joined this project, run `routr team` once in the session's shell there,
-  then retry. This works even while the hooks await review.
+  In that project, run `routr team` once in the session's shell to join, then retry. This works
+  even while the hooks await review. In another project, use routr's shell commands instead.
 - The shared server answers one call at a time. Its `wait` returns at once so other sessions can
   proceed. The tool lists no `timeout_ms` and refuses a value above zero. A listener, the turn-end
   hook, a terminal notice or the next prompt can signal new mail.
@@ -2355,10 +2355,13 @@ Bad arguments exit 2 with fixed usage on standard error. A hook event or MCP lin
   The hook ignores unrecognized events, including those from retired hook groups.
 - A matching Claude `SessionEnd` with reason `clear` pauses the lead. Its connection can continue
   when a direct `SessionStart` with source `clear` and a new session ID
-  arrives within ten seconds in the same process and checkout. A tool listing can
-  wait briefly for that start. The address and worker ownership stay the same.
-  An unmatched clear returns guidance in
-  `hookSpecificOutput.additionalContext` and grants no access to the previous address.
+  arrives within ten seconds in the same process and Git project, even in a linked worktree.
+  A tool listing can wait briefly for that start. The tools and shell commands keep the same
+  address, inbox and workers.
+  An unmatched clear start returns guidance in `hookSpecificOutput.additionalContext` without
+  transferring the old address to the new session. If hooks were off or missed `SessionEnd`,
+  the surviving server still uses the earlier address while shell commands use a new one.
+  Reconnect routr with `/mcp` or restart Claude Code to bring the tools to the shell's address.
   While waiting for a clear, delivery is `unavailable` and presence is `unknown`. The next edit after ten seconds retires the lead if no matching start arrived. A `SessionEnd`
   for any other reason retires the lead at once. Its workers keep their places and their team
   commands, and what they send is kept for the lead's return. A session that ends without one (a
@@ -2368,10 +2371,12 @@ Bad arguments exit 2 with fixed usage on standard error. A hook event or MCP lin
 - `routr team claude-mcp` negotiates MCP `2025-11-25` over newline-delimited JSON-RPC.
   On connection it finds or creates the lead from `CLAUDE_CODE_SESSION_ID` in its environment.
   It needs an interactive Claude Code session in a Git checkout with no worker or child marker.
-  No hook needs to run. The shell, server and start hook reach the same address in any order.
+  For the same session name in a project, the shell, server and start hook reach the same
+  address in any order. The server can join without a hook.
   Calls on this connection act as the lead, including calls from its subagents.
   After initialization, `tools/list` advertises tools only while the connection holds the address.
-  Startup allows up to seven seconds for a busy store or a previous connection to close.
+  A new connection takes the address without waiting for the old one to close. The old server
+  can no longer use the tools or disconnect its replacement.
   The harness's own permission rules still apply. Routr never adds any.
   A refused operation returns a tool error without the rejected text. A refused `reply` suggests
   checking open questions and reading the question before answering. Tool results contain JSON

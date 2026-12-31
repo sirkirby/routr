@@ -5,7 +5,7 @@ import { lstatSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fields } from "../platform/fields.ts";
-import { localCheckout, outsideGit, projectOnDisk, stillInProject } from "../platform/git-checkout.ts";
+import { localProject, outsideGit, projectOnDisk, stillInProject } from "../platform/git-checkout.ts";
 import { folderId, ownRoot, readJsonFile, realPath, STATE_DIR, underGuard, writeJsonAtomic } from "../platform/state-files.ts";
 import { validPairs, type Pair } from "./peers.ts";
 import { expire, mailReserve, validMail, type Message } from "./mail.ts";
@@ -116,11 +116,10 @@ export function projectIfAny(cwd: string, clock = Date.now) {
   try { return projectStore(cwd, clock); } catch (error) { if (error instanceof TeamError && error.cause instanceof NoProject) return null; throw error; }
 }
 function openProject(cwd: string, clock: () => number) {
-  const path = realPath(cwd), found = localCheckout(path);
+  const path = realPath(cwd), project = localProject(path);
   // No project where the folder is in no checkout at all. A checkout Git could not describe just now is a failure.
-  if (!found) throw outsideGit(path) ? new NoProject("no project") : new Error("project unavailable");
-  const { project, root: checkout } = found;
-  return { ...mailbox(project, clock, path), path, checkout };
+  if (!project) throw outsideGit(path) ? new NoProject("no project") : new Error("project unavailable");
+  return { ...mailbox(project, clock, path), path };
 }
 
 // Doctor checks the same snapshot as a lead command without creating a
@@ -208,8 +207,8 @@ function mailbox(project: string, clock: () => number, path?: string, create = t
             batch = compact(state, 1);
             after = JSON.stringify(state);
           }
-          // Reduce the pending change under the same guard. A second edit
-          // would leave a window for a call the first edit meant to revoke.
+          // Apply the smaller fallback under the same guard so another edit
+          // cannot change the member between the two attempts.
           if (onFull && !fits()) {
             result = onFull(state);
             if (result instanceof Promise || !valid(state, project)) throw new Error("invalid team change");
@@ -250,21 +249,19 @@ function mailbox(project: string, clock: () => number, path?: string, create = t
 // A worker's command and its lead's tool can meet at the guard. Retry only a
 // synchronous transaction refused before publication.
 // No lock survives the delay. Repeat all caller and address checks on each attempt.
-export async function retryBusy<T>(transaction: () => T, retries: 4 | 8 | "mail" | { until: number; signal: AbortSignal } = 4,
+export async function retryBusy<T>(transaction: () => T, retries: 4 | 8 | "mail" = 4,
   verify?: () => Promise<boolean>, signal?: AbortSignal) {
   // Frequent worker polls can occupy the guard on each of eight sparse
   // attempts. Keep the same 1,275 ms backoff, with a 60 ms ceiling for mail.
   const attempts = retries === "mail" ? 24 : retries;
   for (let i = 0; ; i++) {
-    if (signal?.aborted || typeof retries === "object" && (retries.signal.aborted || performance.now() >= retries.until))
-      throw new TeamError("unavailable");
+    if (signal?.aborted) throw new TeamError("unavailable");
     if (verify && !await verify()) throw new TeamError("unavailable");
     try { return transaction(); }
     catch (error) {
       if (!(error instanceof TeamError) || error.message !== "busy" || i === attempts) throw error;
       const delay = 5 * (2 ** i);
-      if (typeof retries !== "object") await sleep(retries === "mail" ? Math.min(60, delay) : delay, undefined, { signal });
-      else await sleep(Math.min(200, delay, retries.until - performance.now()), undefined, { signal: retries.signal });
+      await sleep(retries === "mail" ? Math.min(60, delay) : delay, undefined, { signal });
     }
   }
 }

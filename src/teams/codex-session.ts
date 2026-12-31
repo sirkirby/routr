@@ -36,7 +36,7 @@ export function codexSession(cwd: string, { env = process.env, clock = Date.now 
         const event = fields(input), name = event.hook_event_name, session = directThread(project.path, event);
         if (!session || !(name === "UserPromptSubmit" || name === "SessionEnd" ||
           name === "SessionStart" && (event.source === "startup" || event.source === "resume"))) return;
-        const who = { harness, session }, route = hash(harness, project.project, project.checkout, session);
+        const who = { harness, session }, route = hash(project.project, session);
         const result = await retryBusy(() => project.edit((s, now, archived) => {
           if (worker()) return;
           hookRan(name);

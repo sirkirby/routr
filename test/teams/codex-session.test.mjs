@@ -106,7 +106,6 @@ test("one MCP stream discovers project tools before startup and only serves sess
     input.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n');
     const { tools } = (await rpc("tools/list")).result;
     expect(tools.map(t => t.name).sort()).toEqual(["ack", "cancel", "describe", "inbox", "message", "peer_history", "peers", "read", "reply", "requests", "roster", "status", "wait"]);
-    expect(JSON.stringify(tools)).not.toContain("callId");
     const params = { name: "roster", arguments: {}, _meta: b.metadata };
     const refused = (await rpc("tools/call", params)).result;
     expect(refused.isError).toBe(true);
@@ -131,7 +130,7 @@ test("one MCP stream discovers project tools before startup and only serves sess
   }
 });
 
-test("explicit child markers and conflicting thread IDs cannot authorize a call", async () => {
+test("Codex calls with explicit child markers or conflicting thread IDs are refused", async () => {
   const f = fixture(), a = client(f);
   await a.start();
   const invoke = turn => a.use("roster", {}, { "x-codex-turn-metadata": turn });

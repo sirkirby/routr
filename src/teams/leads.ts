@@ -18,8 +18,8 @@ export type Connection = {
 export type Endpoints = {
   // One hook event: answered through `deliver`, or not at all.
   hook(cwd: string, event: unknown, deliver: (result: object) => Promise<void>, options?: Options): Promise<unknown>;
-  // The tool server of one input stream, or none where no lead is. `opening` ends with the stream.
-  server(cwd: string, options: Options | undefined, opening: AbortSignal): Promise<{ connect(signal: AbortSignal): Promise<Connection | undefined> } | undefined>;
+  // The tool server of one input stream, or none where no lead is.
+  server(cwd: string, options?: Options): Promise<{ connect(signal: AbortSignal): Promise<Connection | undefined> } | undefined>;
 };
 // `turned_off`: the person disabled a routr hook in Codex. Their choice, so it asks for nothing, and it never hides a
 // hook that still needs allowing or a registration that needs repair.

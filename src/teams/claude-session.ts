@@ -6,27 +6,27 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { fields } from "../platform/fields.ts";
 import { envOn } from "../platform/worker-env.ts";
 import type { Endpoints } from "./leads.ts";
-import { active, hookRoute, clearGrace, end, endRoute, bind, findOrMake, keepClearedName, newId, projectLeads, reachable, retiredSession, sameSession, sessionKey, type Caller } from "./participants.ts";
+import { connectionMember, hookRoute, clearGrace, end, endRoute, bind, findOrMake, keepClearedName, newId, projectLeads, reachable, retiredSession, sameSession, sessionKey, type Caller } from "./participants.ts";
 import { noticed, promptNotice } from "./mail.ts";
 import { invokeTool } from "./operations.ts";
 import { continuation, turnEnd } from "./wake.ts";
 import { directSession, teamGuidance } from "./session-event.ts";
-import { projectStore, retryBusy, TeamError, type State } from "./store.ts";
+import { projectStore, retryBusy, type State } from "./store.ts";
 
 const harness = "claude";
 const interactive = (env: NodeJS.ProcessEnv) => env.CLAUDE_CODE_ENTRYPOINT === "cli" && envOn(env, "ROUTR_WORKER") !== "1";
 
-export async function claudeSession(cwd: string, { env = process.env, clock = Date.now } = {}, opening?: AbortSignal) {
+export async function claudeSession(cwd: string, { env = process.env, clock = Date.now } = {}) {
   const opened = performance.now();
   const parent = process.ppid, session = env.CLAUDE_CODE_SESSION_ID;
   // Claude marks direct hooks as children too. Check that marker on the
   // server only. The hook must instead pass the direct event checks.
   const server = () => !envOn(env, "CLAUDE_CODE_CHILD_SESSION");
   if (!isAbsolute(cwd) || !session || parent <= 1 || !interactive(env)) return;
-  const project = projectStore(cwd, clock), { path, checkout } = project;
+  const project = projectStore(cwd, clock), { path } = project;
   const origin = { harness, session };
-  const route = createHash("sha256").update(JSON.stringify([project.project, checkout, session, parent])).digest("hex");
-  const terminal = createHash("sha256").update(JSON.stringify([project.project, checkout, parent])).digest("hex");
+  const route = createHash("sha256").update(JSON.stringify([project.project, session, parent])).digest("hex");
+  const terminal = createHash("sha256").update(JSON.stringify([project.project, parent])).digest("hex");
   const hookOwner = (s: State) => s.members.find(m => !m.worker && m.harness === harness && hookRoute(m) === route);
   const bound = () => process.ppid === parent && env.CLAUDE_CODE_SESSION_ID === session && interactive(env);
   const ready = async (until: number) => bound() && performance.now() < until;
@@ -126,30 +126,29 @@ export async function claudeSession(cwd: string, { env = process.env, clock = Da
       try {
         if (!server()) return;
         const who: Caller = { ...origin, role: "lead", instance: newId() };
-        const until = (opening ? opened : performance.now()) + 7000;
         const connected = async () => !signal?.aborted && server() && bound();
         const joined = await retryBusy(() => project.edit((s, now) => {
           if (signal?.aborted || !server() || !bound()) return;
           const me = findOrMake(s, origin, now);
           if (!me || me.seen > now) return;
-          // A replacement on this route can race the previous connection's close.
-          if (me.instance && hookRoute(me) === route) {
-            if (signal) throw new TeamError("busy");
-            return;
-          }
+          // Reconnect can arrive without a disconnect. Replacing the instance retires the old server.
           if (me.cleared) keepClearedName(s.members, me);
           bind(me, route, who.instance);
           const leads = projectLeads(s.members, me, now);
           // Only a later roster change is news at a prompt.
           me.roster ??= leads.roster_key;
           return { participant: me.id, ...leads };
-        }), signal ? { until, signal } : 4, connected);
+        }), "mail", connected, signal);
         if (!joined) return;
         const { participant } = joined;
         let closed = false;
-        function member(s: State, now: number) {
+        function current(s: State, now: number) {
           if (closed || signal?.aborted || !server() || !bound()) return;
-          return active(s.members, participant, who, now);
+          return connectionMember(s.members, participant, who, now);
+        }
+        function member(s: State, now: number) {
+          const me = current(s, now);
+          if (me?.status === "open") return me;
         }
         return {
           joined,
@@ -160,8 +159,8 @@ export async function claudeSession(cwd: string, { env = process.env, clock = Da
               const until = performance.now() + 3000;
               while (!closed) {
                 const result = await retryBusy(() => project.edit((s, now) => {
-                  if (s.members.some(m => m.id === joined.participant && m.pause === terminal)) return "waiting";
-                  return !!member(s, now);
+                  const me = current(s, now);
+                  return me?.pause === terminal ? "waiting" : me?.status === "open";
                 }), "mail", () => ready(until), signal);
                 if (result !== "waiting") return result;
                 if (performance.now() >= until) return false;
@@ -177,9 +176,9 @@ export async function claudeSession(cwd: string, { env = process.env, clock = Da
               await retryBusy(() => project.edit((s, now) => {
                 if (!bound()) return;
                 // A server that closes during a clear has quit: no session follows.
-                const pending = s.members.find(m => m.id === joined.participant && m.pause === terminal);
-                if (pending) { end(s.members, pending); return; }
-                active(s.members, participant, who, now).status = "detached";
+                const me = connectionMember(s.members, participant, who, now);
+                if (me.pause === terminal) end(s.members, me);
+                else if (me.status === "open") me.status = "detached";
               }), "mail");
             } catch { /* Already retired, or no safe snapshot to update. */ }
           },
@@ -224,8 +223,8 @@ export const endpoints: Endpoints = {
     await deliver(response);
     await session?.delivered();
   },
-  async server(cwd, options, opening) {
-    const session = await claudeSession(cwd, options, opening).catch(() => undefined);
+  async server(cwd, options) {
+    const session = await claudeSession(cwd, options).catch(() => undefined);
     return session && { connect: (signal) => session.connect(signal) };
   },
 };

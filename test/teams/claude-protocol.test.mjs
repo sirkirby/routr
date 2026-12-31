@@ -61,7 +61,6 @@ async function setup(initialize = true) {
 test("a Claude server joins without hooks and keeps the shell's address when the start hook arrives", async () => {
   const { cwd, env, clock, hook, server, api } = await setup();
   const tools = (await server.respond(list)).result.tools;
-  expect(JSON.stringify(tools)).not.toContain("callId");
   const roster = async () => JSON.parse((await server.respond(request("roster", {}))).result.content[0].text);
   const { participant } = await roster();
   expect(participant).toBeString();

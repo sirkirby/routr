@@ -1,6 +1,7 @@
 import { expect } from "bun:test";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { claudeSession } from "../../src/teams/claude-session.ts";
 import { messageKey } from "../../src/teams/mail.ts";
 import { alpha, test } from "./fixture.mjs";
 import { leadCommand } from "../../src/teams/lead-command.ts";
@@ -9,7 +10,7 @@ import { launchOwner, launchTeam } from "../../src/teams/shell.ts";
 import { newRecord, recordStore } from "../../src/workers/worker-record.ts";
 import { waitCommand } from "../../src/workers/workers.ts";
 
-test("a hook joins once and only one server can hold its tools", async () => {
+test("a hook joins once and a new server takes over even if the old one has not disconnected", async () => {
   const { open, hook, start, end, env, api, peer, file, session } = await setup();
   const early = await open();
   for (const extra of [{ agent_id: "native" }, { team_name: "" }, { cwd: peer }, { session_id: crypto.randomUUID() }])
@@ -19,20 +20,28 @@ test("a hook joins once and only one server can hold its tools", async () => {
     expect(await open({ env: { ...env, ...extra } })).toBeUndefined();
   await hook(start);
   expect(api.roster(alpha)).toHaveLength(3);
-  const joined = (await Promise.all([early.connect(), (await open()).connect()])).filter(Boolean);
-  expect(joined).toHaveLength(1);
-  expect(joined[0].joined.leads).toHaveLength(2);
+  const first = await early.connect();
+  expect(first.joined.leads).toHaveLength(2);
   await hook(start);
-  expect(await (await open()).connect()).toBeUndefined();
+  const current = await (await open()).connect();
+  const id = first.joined.participant;
+  expect(await current.available()).toBe(true);
+  expect((await current.invoke("roster", {})).participant).toBe(id);
+  expect(await first.invoke("describe", { description: "stale" })).toBeUndefined();
   expect(api.roster(alpha)).toHaveLength(3);
   for (const text of [session, start.cwd])
     expect(readFileSync(file, "utf8")).not.toContain(text);
   await hook({ ...end, agent_id: "native" });
   expect(api.roster(alpha)).toHaveLength(3);
-  await joined[0].disconnect();
-  expect(api.roster(alpha)).toHaveLength(3);
-  await hook(end);
-  await hook(end);
+  await hook({ ...end, reason: "clear" });
+  await first.disconnect();
+  const next = crypto.randomUUID();
+  const successor = await open({ env: { ...env, CLAUDE_CODE_SESSION_ID: next } });
+  await successor.hook({ ...start, source: "clear", session_id: next });
+  expect((await current.invoke("roster", {})).participant).toBe(id);
+  expect(api.roster(alpha).find(m => m.participant === id).description).toBe("");
+  await successor.hook({ ...end, session_id: next });
+  await successor.hook({ ...end, session_id: next });
   expect(api.roster(alpha)).toHaveLength(2);
 });
 
@@ -59,9 +68,7 @@ test("a detached lead reconnects in its own session with its inbox", async () =>
   expect(delivery()).toBe("unavailable");
   expect((await leadCommand("team", [], { env, cwd, clock })).participant).toBe(id);
   expect(delivery()).toBe("inbox");
-  const candidates = await Promise.all([(await open()).connect(), (await open()).connect()]);
-  expect(candidates.filter(Boolean)).toHaveLength(1);
-  const next = candidates.find(Boolean);
+  const next = await (await open()).connect();
   expect(next.joined.participant).toBe(id);
   expect(delivery()).toBe("inbox");
   expect(await server.invoke("read", args)).toBeUndefined();
@@ -91,7 +98,6 @@ test("clear carries the inbox across new hook identities on the surviving server
   expect(await second.hook(clear)).toBe("startup");
   expect(await listing).toBe(true);
   expect(delivery()).toBe("inbox");
-  expect(await second.connect()).toBeUndefined();
   await hook(end);
   // Resuming the original name leaves the surviving server and mail with the successor.
   expect(await hook({ ...start, source: "resume" })).toBe("startup");
@@ -123,6 +129,21 @@ test("clear carries the inbox across new hook identities on the surviving server
   expect((await leadCommand("team", [], { env: { CLAUDE_CODE_SESSION_ID: lastId }, cwd, clock })).participant).toBe(id);
 });
 
+test("clearing in a linked worktree keeps one address for the shell and the surviving server", async () => {
+  const { connect, env, peer, clock, start, end } = await setup();
+  const { server, ask } = await connect();
+  const message_id = ask(alpha, "kept"), id = server.joined.participant;
+  const before = await claudeSession(peer, { env, clock });
+  await before.hook({ ...end, cwd: peer, reason: "clear" });
+  const next = { ...env, CLAUDE_CODE_SESSION_ID: crypto.randomUUID() };
+  const after = await claudeSession(peer, { env: next, clock });
+  await after.hook({ ...start, cwd: peer, source: "clear", session_id: next.CLAUDE_CODE_SESSION_ID });
+  const shell = await leadCommand("team", [], { cwd: peer, env: next, clock });
+  expect(shell.participant).toBe(id);
+  expect((await server.invoke("roster", {})).participant).toBe(id);
+  expect((await server.invoke("read", { message_id })).correspondence).toBe("kept");
+});
+
 test("a late clear cannot claim an address, while a resume keeps it", async () => {
   const { open, env, connect, hook, start, end, advance } = await setup();
   const { server } = await connect();
@@ -136,7 +157,6 @@ test("a late clear cannot claim an address, while a resume keeps it", async () =
   expect((await (await open()).connect()).joined.participant).toBe(server.joined.participant);
   advance(10 * 60_000);
   expect(await other.hook({ ...start, session_id: next, source: "clear" })).toBe("outside");
-  expect(await (await open()).connect()).toBeUndefined();
 });
 
 test("a terminal's own name in the environment changes nothing, whatever it holds", async () => {

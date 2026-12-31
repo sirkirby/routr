@@ -230,9 +230,9 @@ export const hookRoute = (m: Member) => m.hook ?? m.route;
 
 // A connected server holds an address and a unique instance across /clear.
 // Its original session name can now belong to a different lead.
-export function active(members: Member[], participant: string, who: Caller, now: number) {
+export function connectionMember(members: Member[], participant: string, who: Caller, now: number) {
   const m = members.find(m => m.id === participant && m.harness === who.harness);
-  if (!m || m.instance !== instance(who.instance) || m.status !== "open") throw new Error("inactive");
+  if (!m || m.instance !== instance(who.instance) || m.status !== "open" && !m.pause) throw new Error("inactive");
   if (now < m.seen) throw new Error("clock changed");
   return m;
 }
@@ -255,7 +255,7 @@ export function keepClearedName(members: Member[], me: Member) {
   me.session = me.cleared;
   delete me.cleared;
 }
-// A session end revokes the binding. Its workers still own their runs
+// A session end clears the route and retires the lead. Its workers still own their runs
 // and open questions, so a resume needs no guess about which runs to enrol.
 export function end(members: Member[], me: Member) {
   delete me.route;
@@ -276,9 +276,8 @@ export function enrol(members: Member[], me: Member, spec: Run, now: number, arc
   const key = runKey(spec.run), prior = members.find((m) => m.session === key);
   if (prior) {
     if (prior.worker?.name !== spec.name) throw new Error("retired");
-    // A launch over this run by another lead (a second launch into its pane): the worker is no longer the first
-    // lead's, and its mail and grants with that lead cannot follow it to another. It leaves the team, and the
-    // launching lead's waits follow it by the record its launch wrote.
+    // When another lead launches into the same pane, the worker leaves the first team.
+    // Its mail and peer pairs stay there. The new lead's waits follow the launch record.
     if (prior.worker.owner !== me.id) { if (prior.status !== "ended") end(members, prior); return; }
     // Ended while its record was away (a second launch into its pane replaces it, and a lead operation in
     // between sees none): launch enrols only a worker whose record stands, so it is back, under its address.

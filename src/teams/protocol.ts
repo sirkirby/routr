@@ -52,7 +52,8 @@ const object = (v: unknown) => !!v && typeof v === "object" && !Array.isArray(v)
 function refused(shared: boolean, reply: boolean) {
   // Never reveal whether a question exists or who owns it.
   let text = "Local request unavailable.";
-  if (shared) text += " If this session has not joined this project, run routr team in the session's shell once, then retry.";
+  if (shared) text += " If this session is in the Git project where this server started, run routr team once in its shell and retry." +
+    " This server only works there, so use routr's shell commands in other projects.";
   if (reply) text += " Check requests, read the question and use its message ID as reply_to.";
   return { isError: true, content: [{ type: "text", text }] };
 }

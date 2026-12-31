@@ -30,11 +30,7 @@ const PROJECT_READ_MS = 2000;
 
 // A local address must follow the checkout on disk even inside a Git hook. Trace metadata still
 // describes Git as invoked by the user. Neither the remote nor the path alone identifies a local project.
-export const localProject = (cwd: string): string | null => localCheckout(cwd)?.project ?? null;
-// The project and the top folder of the checkout a folder is in. A lead is matched by that top folder, never by
-// the folder its shell stands in: Claude Code runs a session's hooks where its shell last moved to (seen with
-// 2.1.358 on 2026-12-30: after `cd sub`, the hook's own folder and its event's `cwd` were both `sub`).
-export function localCheckout(cwd: string): { project: string; root: string } | null {
+export function localProject(cwd: string): string | null {
   try {
     const here = realPath(cwd), env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^GIT_/i.test(k)));
     const dirs = gitDirectories(here, env, PROJECT_READ_MS);
@@ -43,7 +39,7 @@ export function localCheckout(cwd: string): { project: string; root: string } | 
     if (isAbsolute(rel) || rel === ".." || rel.startsWith(`..${sep}`) || lstatSync(join(root, ".git")).isSymbolicLink()) return null;
     if (resolve(dirs.common) !== common || !lstatSync(common).isDirectory()) return null;
     const id = projectId(common);
-    return id && stillInProject(here, id) ? { project: id, root } : null;
+    return id && stillInProject(here, id) ? id : null;
   } catch { return null; }
 }
 

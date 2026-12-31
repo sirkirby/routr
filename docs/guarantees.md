@@ -1142,19 +1142,23 @@ retry records retained as needed to prevent replay. No background timer removes 
 Team commands and endpoints send no team records to the decision model, ledger, telemetry or OpenTelemetry. A harness can
 retain what it reads, including tool results, under its own policies.
 
-A Claude Code server disconnect marks the inbox unavailable until the shell, hook or server returns.
-A replacement on the same route can wait for the old server to detach within the startup deadline.
-A crash or an unwritable project snapshot can leave stale presence.
-A Claude lead that runs `/clear` becomes unavailable until the matching start in the same Claude Code
-process and checkout. The surviving server can keep the address, correspondence and worker ownership.
+A new Claude Code connection takes the session's address immediately. The old connection can no
+longer use it or disconnect the new one. When the current server disconnects, the inbox becomes
+unavailable until the shell, hook or server returns. A crash or an unwritable project snapshot
+can leave stale presence.
+
+When routr's hooks match both events of a Claude Code `/clear` in the same process and Git project,
+the tools and shell keep the address, correspondence and workers, even across linked worktrees.
 If the original conversation resumes, it gets its own address. The successor keeps the server and inbox.
-A late or unmatched clear cannot claim the inbox.
+A late or unmatched start does not transfer the earlier address. If hooks were off or missed
+`SessionEnd`, the tools keep using the earlier address while the shell uses a new one. Reconnect
+routr with `/mcp` or restart Claude Code to bring the tools to the shell's address.
 
 The project snapshot is limited to 8 MiB. New mail leaves room for changes to a lead's address
 during a clear. If a full development snapshot has no room to pause a lead on clear, routr retires
 the lead immediately.
 
-A session-end hook retires the lead. During a clear the address stays visible with unavailable
+A session-end hook normally retires the lead. For a clear it pauses the address with unavailable
 delivery for up to ten seconds. The next edit after that retires the lead if no matching start arrived.
 Its workers keep their places and their mail: a question, an answer or a note a worker sends meanwhile is
 kept, and the lead finds it when its session resumes.
@@ -1301,8 +1305,8 @@ worker's name, record ID and team project in its environment. The worker's recor
 and the membership must still stand. For earlier launches without a project in the record and shell,
 routr checks the Git project of the recorded folder. A pane worker keeps the identity its shell was
 given when a second launch finishes the first in the same pane. When another lead makes that second launch in the same Git project,
-the worker leaves the first lead's team (its mail and grants with that lead do not follow it to another) and
-is in no team; the launching lead's waits hear it. Sending does not need the lead's session
+the worker leaves the first lead's team and joins no other. Its mail and permission to exchange
+peer notes stay with the first team. The launching lead's waits hear it. Sending does not need the lead's session
 to be there: what a worker sends is kept for its lead.
 The worker's own subagents and other descendants can inherit those variables and act as that worker.
 The ID and project are in the worker's record, which
