@@ -52,7 +52,7 @@ const values = ["subscription", "harness", "account-why", "name", "cwd", "model"
 type Account = NonNullable<ReturnType<typeof launchAccount>> & { own?: boolean; named?: boolean };
 type Flags = Partial<Record<typeof values[number], string>> & { timeout: string; dryRun: boolean; isolated?: boolean; copy?: string[]; continue?: boolean;
   "lead-session"?: string; leadWarnings?: string[] };
-export type LaunchArgs = Omit<Flags, "timeout"> & { timeout: number; subscription: string; kind: string; name: string; account?: Account; teamProject?: string };
+export type LaunchArgs = Omit<Flags, "timeout"> & { timeout: number; subscription: string; kind: string; name: string; account?: Account; teamProject?: string; owner?: string | null };
 export function parseLaunchArgs(args: string[], account: (name: string) => Account | null = () => null,
   pick: (flags: Flags & { harness: string }) => string | null = () => null): LaunchArgs {
   const lead = takeLeadSession(args); args = lead.args;
@@ -333,9 +333,11 @@ async function launchBody(args: string[], { team, run = runHerdr, sleep = delay,
     // A second launch into the worker's own pane decides as a first one does: with --isolated the worker is out of
     // the team from here on, if its first launch put it in.
     let joined: { participant: string } | null = null, unreached = false, kept = false, mine: { name: string; run: string } | null = null;
+    const shell = await import("../teams/shell.ts");
+    o.owner = shell.launchOwner(env);
     // A new pane keeps its shell on a second launch, even if the first was isolated.
     if (!o.isolated || backend === "pane") try {
-      team ??= (await import("../teams/shell.ts")).launchTeam(process.cwd(), { env });
+      team ??= shell.launchTeam(process.cwd(), { env });
       o.teamProject = team?.project;
     } catch {
       if (o.isolated) kept = !!o.pane;

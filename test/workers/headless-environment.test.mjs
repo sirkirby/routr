@@ -16,9 +16,11 @@ test("a headless worker asks its lead from another checkout with the environment
     const [turn] = turnsOf("claude", readFileSync(log, "utf8").trim().split("\n").map(l => JSON.parse(l)));
     const asked = w.run(["ask", "--question-file", w.task("Which branch?"), "--timeout", "0"], turn.env);
     expect(asked.state).toBe("waiting");
-    expect(w.run(["wait", "--name", "writer", "--timeout", "0"], {}, w.inputs).questions).toEqual([{ name: "writer", question: asked.question }]);
+    const wait = w.run(["wait", "--mail", "--name", "writer", "--timeout", "0"], {}, w.inputs);
+    expect(wait.questions).toEqual([{ name: "writer", question: asked.question }]);
+    expect(wait).not.toHaveProperty("unread"); // The worker's question belongs to the launch project.
     expect(w.run(["inbox", "--open"]).messages).toMatchObject([{ message_id: asked.question, sender: launched.team.participant }]);
-    // A wait makes no lead: another session watching this worker joins no team by it.
+    // Watching a worker makes no lead in the launch project.
     const team = w.run(["team"]).members.length;
     expect(w.run(["wait", "--name", "writer", "--timeout", "0"], { KIRO_SESSION_ID: "stranger" }, w.inputs).questions ?? []).toEqual([]);
     expect(w.run(["team"]).members).toHaveLength(team);

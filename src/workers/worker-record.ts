@@ -34,11 +34,11 @@ export const RECORD_BACKENDS = ["headless", "terminal", "pane"];
 // check that it is a session id).
 // One launched from a herdr pane or a core terminal (a pane or a terminal worker: a headless launch is run from
 // neither) has `lead`, that place (backends' leadPlace): the pane or terminal its launch was run from, which is not
-// where the worker runs. An unnamed wait covers the workers of its own place.
+// where the worker runs. An unnamed wait checks lead_session (the harness and session digest) first.
 // One launched on an extra account, or on a harness's own entry beside one, also has `subscription`, its name, `config_dir`, its folder, and `default_folder`,
 // whether its variable was removed: the account is made again from them at every start (harnesses' workerAccount).
 type Data = Record<string, unknown>;
-type Base = { team_project?: string; name: string; kind: string; model: string; cwd: string; id?: string; effort?: string | null; carriers?: Record<string, string>;
+type Base = { lead_session?: string | null; team_project?: string; name: string; kind: string; model: string; cwd: string; id?: string; effort?: string | null; carriers?: Record<string, string>;
   subscription?: string; config_dir?: string; default_folder?: boolean; subagent_model?: string; subagent_effort?: string;
   launch?: Data | null; worktree?: { branch: string; path: string; source: string; start?: string; base?: string | null; folder?: string | null };
   lead?: { in: string; id: string; session?: string } | null };
@@ -49,6 +49,7 @@ export type Stored = Data & { format: typeof FORMAT; name: string; backend: unkn
 const str = (v: unknown): v is string => typeof v === "string" && v !== "";
 const plain = (v: unknown): v is Data => v != null && typeof v === "object" && !Array.isArray(v);
 const SHAPE: Record<string, (value: unknown) => boolean> = {
+  lead_session: (v) => v === null || typeof v === "string" && /^[a-f0-9]{64}$/.test(v),
   team_project: (v) => typeof v === "string" && /^[a-f0-9]{64}$/.test(v),
   format: (v) => v === FORMAT, id: (v) => typeof v === "string" && /^[0-9a-f]{32}$/.test(v), name: (v) => typeof v === "string" && WORKER_NAME.test(v),
   backend: (v) => str(v) && RECORD_BACKENDS.includes(v), kind: str, model: str, effort: (v) => v === null || str(v), cwd: str,
@@ -63,7 +64,7 @@ const SHAPE: Record<string, (value: unknown) => boolean> = {
 };
 const REQUIRED: Record<string, string[]> = { headless: ["format", "id", "name", "backend", "kind", "model", "effort", "cwd", "created_at", "carriers"] };
 REQUIRED.terminal = [...REQUIRED.headless, "terminal_name", "config"];
-const ONLY: Record<string, Set<string>> = { headless: new Set([...REQUIRED.headless, "team_project", "subagent_model", "subagent_effort", "launch", "worktree", "subscription", "config_dir", "default_folder"]) };
+const ONLY: Record<string, Set<string>> = { headless: new Set([...REQUIRED.headless, "lead_session", "team_project", "subagent_model", "subagent_effort", "launch", "worktree", "subscription", "config_dir", "default_folder"]) };
 ONLY.terminal = new Set([...ONLY.headless, "terminal_name", "config", "terminal", "lead"]);
 REQUIRED.pane = [...REQUIRED.headless, "pane", "pane_terminal", "pane_opened"];
 ONLY.pane = new Set([...ONLY.headless, "pane", "pane_terminal", "pane_opened", "herdr_socket", "pane_session", "shell_run", "lead"]);
@@ -84,9 +85,9 @@ const given = (o: Data) => Object.fromEntries(Object.entries(o).filter(([, v]) =
 // `common`: what every launch decides. `where`: { backend: "headless" }, { backend: "terminal", terminal_name, config }
 // or { backend: "pane", pane, pane_terminal, pane_opened, herdr_socket, pane_session }.
 // `id` is made here unless launch needed it first (a terminal's program carries it).
-export function newRecord({ id, team_project, name, kind, model, effort = null, cwd, carriers = {}, subscription, config_dir, default_folder, subagent_model, subagent_effort, launch, worktree, lead }: Base, { backend, ...where }: Location) {
+export function newRecord({ id, lead_session, team_project, name, kind, model, effort = null, cwd, carriers = {}, subscription, config_dir, default_folder, subagent_model, subagent_effort, launch, worktree, lead }: Base, { backend, ...where }: Location) {
   return built({ format: FORMAT, id: id ?? randomUUID().replace(/-/g, ""), name, backend, kind, model, effort: effort ?? null, cwd, created_at: new Date().toISOString(), carriers,
-    ...given({ subscription, config_dir, default_folder, subagent_model, subagent_effort }), ...given(where), ...given({ team_project, launch, worktree, lead }) });
+    ...(lead_session !== undefined && { lead_session }), ...given({ subscription, config_dir, default_folder, subagent_model, subagent_effort }), ...given(where), ...given({ team_project, launch, worktree, lead }) });
 }
 // A record launch built, with what it learned since (a terminal's address and name), checked again as a whole.
 export const amend = (record: Data, patch: Partial<BuiltRecord>) => built({ ...record, ...patch });

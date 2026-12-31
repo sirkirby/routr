@@ -484,11 +484,12 @@ test("every command's queue, launch index and worker metadata exclude content an
   try {
     // Windows CI, PR #115: home() reads USERPROFILE; HOME alone reserved metadata in the wrong home.
     process.env.HOME = process.env.USERPROFILE = x.home;
-    const r = await checked(() => launch(["--subscription", "claude", "--name", "metadata", "--model", "fixture", "--cwd", x.home, "--subagent-model", "PRIVATE_SUBAGENT_MODEL", "--subagent-effort", "PRIVATE_SUBAGENT_EFFORT", "--task-file", brief, "--advice", advice], { ...opts, ready: async () => null, spawn: () => {
+    const r = await checked(() => launch(["--subscription", "claude", "--name", "metadata", "--isolated", "--model", "fixture", "--cwd", x.home, "--subagent-model", "PRIVATE_SUBAGENT_MODEL", "--subagent-effort", "PRIVATE_SUBAGENT_EFFORT", "--task-file", brief, "--advice", advice], { ...opts, env: { ...x.env, KIRO_SESSION_ID: markers[6] }, ready: async () => null, spawn: () => {
       saved = JSON.parse(readFileSync(join(x.home, ".local/state/routr/workers/metadata/worker.json"), "utf8")); return false;
     } }));
     expect(r.ok).toBe(false); expect(saved).toBeDefined();
-    expect(Object.keys(saved).sort()).toEqual(["format", "id", "name", "backend", "kind", "model", "effort", "cwd", "created_at", "carriers", "launch", "subagent_model", "subagent_effort"].sort());
+    expect(Object.keys(saved).sort()).toEqual(["format", "id", "name", "backend", "kind", "model", "effort", "cwd", "created_at", "carriers", "launch", "lead_session", "subagent_model", "subagent_effort"].sort());
+    expect(saved.lead_session).toMatch(/^[0-9a-f]{64}$/);
     const { cwd, carriers, subagent_model, subagent_effort, ...metadata } = saved;
     expect([subagent_model, subagent_effort]).toEqual(["PRIVATE_SUBAGENT_MODEL", "PRIVATE_SUBAGENT_EFFORT"]);
     expect(cwd).toBe(x.home); expect(carriers.BAGGAGE).toBe(`gen_ai.agent.name=metadata,${markers[3]}`); expect(carriers.TRACESTATE).toBe(x.env.TRACESTATE);

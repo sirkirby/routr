@@ -519,7 +519,7 @@ export async function recordPaneWorker(o: LaunchArgs, out: LaunchResult, outcome
       // pane's shell was given: the worker's team commands go by it. A pane of the lead's own was given none.
       shell = o.pane ? (earlier?.pane_opened ? shellRun(earlier) : null) : id ?? null;
       const team_project = o.pane ? (typeof earlier?.team_project === "string" ? earlier.team_project : undefined) : o.teamProject;
-      store.write(dir, newRecord({ id: o.pane ? undefined : id, team_project, name: o.name, kind: o.kind, model: o.model, effort: o.effort, cwd: out.cwd, ...savedAccount(o.account), ...(worktree ? { worktree } : {}), lead: leadPlace(env) },
+      store.write(dir, newRecord({ lead_session: o.owner, id: o.pane ? undefined : id, team_project, name: o.name, kind: o.kind, model: o.model, effort: o.effort, cwd: out.cwd, ...savedAccount(o.account), ...(worktree ? { worktree } : {}), lead: leadPlace(env) },
         { backend: "pane", pane: out.pane, pane_terminal: terminal, pane_opened: opened, ...(env.HERDR_SOCKET_PATH ? { herdr_socket: env.HERDR_SOCKET_PATH } : {}), ...(started ? { pane_session: started } : {}), ...(o.pane && shell ? { shell_run: shell } : {}) }));
     } catch { try { rmSync(dir, { recursive: true, force: true }); } catch {} return byPane("routr could not write its worker record"); }
     if (claimed?.left && claimed.left !== out.pane) out.next.push(doNext(`Pane ${claimed.left}, where the earlier launch of ${o.name} stopped, is left as it is: close it once nothing in it is needed.`, templateCommand(["herdr", "pane", "close", claimed.left])));

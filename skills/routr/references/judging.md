@@ -8,10 +8,15 @@ result against the project's own standards, not just the brief.
 
 - Wait with `routr wait --name <worker>`. It returns on new outcomes, input, a team worker's question, malformed records, or timeout.
   When its `unavailable` names `team`, it could not read your team's mail (a sandbox around the command can cause it): check `routr inbox --open` for a worker's question.
-  Read the worker's row and `next` for the screen, report or recovery step. Name your workers. A wait with no names
-  covers the workers launched from your own herdr pane or Herdr app
-  terminal (and any whose record routr cannot read, or a pane or tab worker whose record names no launch place) and lists the rest in `elsewhere`; outside both it covers every worker on the machine, another lead's
-  too. News a wait reports is not reported again (a worker still at its harness's question is; a team worker's question in `questions` is said once, so answer it then), so wait by name only on a worker you launched. Give it a message with `routr send --name <worker> --kind <fix|other> --task-file <file>`
+  Read the worker's row and `next` for the screen, report or recovery step. Wait by name only on workers you launched.
+  An unnamed wait follows your session's workers and lists the others in `elsewhere`. For records without
+  a session it uses your pane or tab, including unknown places. Outside both it includes all such records.
+  Worker news is usually reported once. A harness question can repeat. Answer a worker's `questions` entry
+  when you see it.
+- When all you can do is wait, run `routr wait --mail` in the background in your Git project. Add `--name <worker>`
+  to narrow the workers. Mail can need an answer while the worker is still working. Read each of the
+  `messages` with `routr inbox read <id>` before listening again, or the same unread mail will return at once.
+- Give a worker a message with `routr send --name <worker> --kind <fix|other> --task-file <file>`
   (to a pane worker, at most 30,000 bytes with the reminder routr adds; `state: "unknown"` means routr cannot
   tell whether it arrived: read the pane before you send anything again); a turn a pane worker took another
   way (a prompt you sent with herdr, something the user typed) can be reported once routr sees it idle. Use
@@ -19,7 +24,7 @@ result against the project's own standards, not just the brief.
   work another way. `needs_input` means the agent is
   showing an approval or question: read it, answer it if it is within the task's scope, otherwise ask the user (in
   herdr, `herdr notification show`). (herdr can report an Antigravity worker `idle` while it is still working.)
-- **Keep a foreground wait within your command tool's limit.** The default is 90 seconds. Set `--timeout` with
+- **Keep a foreground wait within your command tool's limit.** The default is 90 seconds without `--mail`. A listener has no default time limit. Set `--timeout` with
   a unit (`110s`, `50m`), or use `--timeout 0` to check once. When a wait times out, or a worker has worked far longer than its task should take, inspect
   its pane with `herdr agent read <pane> --lines 30`, its terminal with `hc read`, or a headless worker with
   `routr workers --name <worker>`. A question can show as working and wait for an answer no one gives. Answer one within scope with

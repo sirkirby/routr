@@ -20,6 +20,9 @@ The commands a lead reads (`subagent`, `dispatch`, `check`, `launch`, `record`, 
 in `start` (`executable`, `argv`, `env`), and history in `ran` or dry-run `would_run`. Record returns the advice `id`
 and the row’s `run_id`. Launch also gives that run id when its ledger append succeeds.
 
+Watch for `unread` on any command answer in your project. It counts mail for your session.
+Run `routr inbox` and read each message. An absent count can also mean the mailbox was unavailable.
+
 Follow every result’s `next` array. A command `next` names is written for the default settings file: after a run
 given `--config <path>`, add the same flag to a `setup`, `doctor`, `usage`, `subagent`, `dispatch`, `check`,
 `record`, `board` or `top` it names. `launch`, `cleanup`, `wait`, `send`, `workers`, `stop` and `watch` take no

@@ -29,12 +29,26 @@ import type { Context, Worker, Look } from "./adapters.ts";
 import type { Cleanup } from "./cleanup.ts";
 import type { Step } from "../cli/next.ts";
 import type { Options } from "../launch/launch.ts";
+import { BAGGAGE_MEMBERS, savedCarriers } from "../platform/worker-env.ts";
+import { sessionId } from "../observability/trace-context.ts";
 import { fields } from "../platform/fields.ts";
 
 type Registry = typeof ADAPTERS;
 type Adapter = Registry[keyof Registry];
 type RecordHere = ManagedRecord;
-type Scope = { lead: unknown; backend: unknown };
+// Older headless and terminal records can name the launching session only in the
+// two leading members routr wrote together. An inherited conversation alone proves nothing.
+function scopeOf(worker: Stored) {
+  const owner = worker.lead_session;
+  let legacy = null;
+  if (owner === undefined) {
+    const [lead, name] = savedCarriers(worker.carriers).carriers.BAGGAGE?.split(",", 2) ?? [];
+    const prefix = BAGGAGE_MEMBERS.lead + "=";
+    if (lead?.startsWith(prefix) && name === BAGGAGE_MEMBERS.name + "=" + worker.name) legacy = sessionId(lead.slice(prefix.length));
+  }
+  return { lead: worker.lead, backend: worker.backend, owner, legacy };
+}
+type Scope = ReturnType<typeof scopeOf>;
 type Found = { worker?: RecordHere; scope?: Scope; unreadable?: string; invalidId?: unknown };
 type Setup = Partial<Omit<Context, "store">> & { root?: string; adapters?: Registry; usedRead?: Parameters<typeof usedBy>[2] };
 type Finish = { dryRun?: boolean; deleteBranch?: boolean; expect?: { id?: string; states?: string[] }; settleMs?: number };
@@ -95,7 +109,7 @@ export function workers({ root = STATE_DIR(), adapters = ADAPTERS, env = process
     const { worker, unreadable } = store.read(name);
     if (!worker) return { unreadable };
     // An invalid command input does not erase the lead a parsed record belongs to.
-    const scope = { lead: worker.lead, backend: worker.backend };
+    const scope = scopeOf(worker);
     if (!manageable(worker)) return { scope, unreadable: "invalid", invalidId: worker.id };
     linkWorker(worker);
     return { worker, scope };

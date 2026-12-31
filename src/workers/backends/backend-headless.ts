@@ -155,7 +155,7 @@ async function startWorker(o: LaunchArgs, out: LaunchResult, { id, prompt, env, 
     out.warnings.push(...launchCarrierWarnings(found));
     out.start = { executable: HARNESSES[o.kind].executable, argv, env: { ...workerMarker({ name: o.name, id, team_project: o.teamProject }), ...accountShownEnv(o.account?.env), ...startEnv({ ...defaults, effort: o.effort }), ...Object.fromEntries(Object.keys(found.carriers).map((k) => [k, FORWARDED])) } };
     out.ran.push(displayCommand([HARNESSES[o.kind].executable, ...argv]));
-    const record = newRecord({ id, team_project: o.teamProject, name: o.name, kind: o.kind, model: o.model, effort: o.effort, cwd: out.cwd, carriers: found.carriers, ...savedAccount(o.account),
+    const record = newRecord({ lead_session: o.owner, id, team_project: o.teamProject, name: o.name, kind: o.kind, model: o.model, effort: o.effort, cwd: out.cwd, carriers: found.carriers, ...savedAccount(o.account),
       subagent_model: o["subagent-model"] || undefined, subagent_effort: o["subagent-effort"] || undefined, launch: launchTrace, worktree: worktreeRecord(wt).worktree }, { backend: "headless" });
     // Compare the persisted shape after waiting for the lock, including any nested fields JSON omits.
     expected = JSON.parse(JSON.stringify(record));

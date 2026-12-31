@@ -288,7 +288,7 @@ function world(over = {}) {
     // Every answer a covered command gives here, a real worker's included, keeps to its contract's fields.
     const fields = COMMANDS[args[0]]?.contract?.fields;
     if (fields && out && typeof out === "object" && "ok" in out) {
-      const allowed = new Set(["ok", "headline", "unavailable", "warnings", "next", "error", ...fields]);
+      const allowed = new Set(["ok", "headline", "unavailable", "warnings", "next", "error", "unread", ...fields]);
       expect([args[0], Object.keys(out).filter((k) => !allowed.has(k))]).toEqual([args[0], []]);
     }
     return out;

@@ -2,11 +2,11 @@ import { expect, test } from "bun:test";
 import * as otel from "../../src/observability/otel.ts";
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { cliEnv, fakeExecutable, scratch, SCRIPT } from "../helpers.mjs";
+import { cliEnv, fakeExecutable, fixtureGit, scratch, SCRIPT } from "../helpers.mjs";
 import { ROUTR_VERSION } from "../../src/platform/version.ts";
 import { writeJsonAtomic } from "../../src/platform/state-files.ts";
 import { uninstall } from "../../src/setup/uninstall.ts";
-import { COMMANDS } from "../../src/cli/command-table.ts";
+import { COMMANDS, endpointLine } from "../../src/cli/command-table.ts";
 import { formatCommandHelp } from "../../src/cli/help.ts";
 import { briefSha, read as readLedger } from "../../src/ledger/ledger.ts";
 import { telemetryRows } from "../../src/observability/telemetry.ts";
@@ -355,6 +355,14 @@ else if (a.join(' ') === 'usage --json') {
 } else process.exit(1);`);
   writeSecrets({ ROUTR_OTEL_HEADERS: `authorization=${marker}` }, join(f.home, ".config/routr/env"));
   writeFileSync(advice, JSON.stringify({ id: "safe-advice", brief_sha: briefSha("safe task"), mode: "dispatch", level: "standard", facts: {} }));
+  fixtureGit(f.home, "init", "-q");
+  const mail = join(f.home, "mail.txt"), mailMarker = "PRIVATE_MAIL_917d";
+  writeFileSync(mail, mailMarker);
+  const seed = (session, ...args) => JSON.parse(Bun.spawnSync([process.execPath, SCRIPT, ...args], {
+    cwd: f.home, env: cliEnv(f.home, { KIRO_SESSION_ID: session, ROUTR_WORKER: "" }),
+  }).stdout);
+  const who = seed("reader", "team").participant;
+  expect(seed("sender", "message", "--to", who, "--task-file", mail).ok).toBe(true);
   const cases = [
     ["dispatch", "safe task"], ["subagent", "safe task"], ["check", "--brief", advice, "--report", advice], ["doctor", "--json"], ["doctor"], ["setup", "--show"],
     ["key", "set", "otel-headers"], ["launch", "--dry-run"], ["cleanup", "--dry-run"], ["workers"], ["wait", "--timeout", "1ms"], ["send"], ["stop"], ["watch"], ["usage"], ["usage", "grok"],
@@ -364,15 +372,22 @@ else if (a.join(' ') === 'usage --json') {
   ];
   expect(new Set(cases.map((a) => a[0])).size).toBe(Object.keys(COMMANDS).length);
   for (const args of cases) {
-    const result = Bun.spawnSync([process.execPath, SCRIPT, ...args], { env: cliEnv(f.home, { PATH: f.home, ROUTR_OTEL_HEADERS: marker }), stdin: Buffer.from(`authorization=${marker}\n`) });
+    const result = Bun.spawnSync([process.execPath, SCRIPT, ...args], { cwd: f.home, env: cliEnv(f.home, { PATH: f.home, ROUTR_OTEL_HEADERS: marker, KIRO_SESSION_ID: "reader", ROUTR_WORKER: "" }), stdin: Buffer.from(`authorization=${marker}\n`) });
     const stdout = result.stdout.toString(), stderr = result.stderr.toString();
-    for (const secret of [marker, briefMarker]) expect(stdout + stderr).not.toContain(secret);
+    for (const secret of [marker, briefMarker, mailMarker]) expect(stdout + stderr).not.toContain(secret);
+    if (stdout.startsWith("{") && !endpointLine(args)) expect(JSON.parse(stdout)).toMatchObject({ unread: 1,
+      next: expect.arrayContaining([expect.objectContaining({ command: "routr inbox" })]) });
     if (args[0] === "usage") expect(JSON.parse(stdout).subscriptions.ranked).toContainEqual(expect.objectContaining({ subscription: "grok", usage: "live" }));
   }
-  expect(readFileSync(ledger, "utf8")).not.toContain(marker);
-  expect(JSON.stringify(telemetryRows(readLedger(ledger), "test-install"))).not.toContain(marker);
+  for (const secret of [marker, mailMarker]) {
+    expect(readFileSync(ledger, "utf8")).not.toContain(secret);
+    expect(JSON.stringify(telemetryRows(readLedger(ledger), "test-install"))).not.toContain(secret);
+  }
   otel.prepareOtel(f.opts); otel.otelSession(f.config, {}, f.opts).queue("traces", otel.encodeTraces([], { resource: otel.otelResource({ home: f.home }) }));
-  for (const signal of ["traces", "logs", "metrics"]) for (const name of readdirSync(join(f.root, signal))) expect(readFileSync(join(f.root, signal, name), "utf8")).not.toContain(marker);
+  for (const signal of ["traces", "logs", "metrics"]) for (const name of readdirSync(join(f.root, signal))) {
+    const batch = readFileSync(join(f.root, signal, name), "utf8");
+    for (const secret of [marker, mailMarker]) expect(batch).not.toContain(secret);
+  }
 }, 20_000);
 
 test("each off switch leaves the command API completely inert", () => {

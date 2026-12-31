@@ -4,6 +4,7 @@
 // puts in the worker's environment and every worker command checks against the record.
 import { createHash, randomUUID } from "node:crypto";
 import { fields } from "../platform/fields.ts";
+import { claimant, type processClaim } from "../platform/process-claim.ts";
 import { shellHarness } from "../platform/worker-env.ts";
 import { held, leadHarness } from "./leads.ts";
 import { WORKER_NAME } from "../workers/worker-record.ts";
@@ -12,10 +13,26 @@ export type Origin = { harness: string; session: string };
 export type Caller = Origin & { instance: string; role: "lead" };
 export type Run = { run: string; name: string };
 type Worker = Run & { owner: string };
+type Listener = ReturnType<typeof processClaim> & { id: string };
+// A heartbeat bounds a reused pid. A dead claimant stops counting immediately.
+export const listenerHeartbeat = 30_000;
+const recent = (l: Listener, now: number) => now >= l.at && now - l.at < 3 * listenerHeartbeat;
+export const listening = (m: Member, now: number) => m.listeners?.some(l => recent(l, now) && claimant(l) === "there") ?? false;
+export function registerListener(me: Member, listener: Listener) {
+  me.listeners = (me.listeners ?? []).filter(l => recent(l, listener.at) && claimant(l) !== "gone");
+  me.listeners.push(listener);
+}
+function validListener(value: unknown): value is Listener {
+  const l = fields(value);
+  return exact(l, ["id", "pid", "at", "boot", "ns"]) && identifier(l.id) && timestamp(l.at) &&
+    timestamp(l.pid) && l.pid > 0 && l.pid <= 0x7fffffff &&
+    (l.boot === null || typeof l.boot === "string" && /^[0-9a-f-]{36}$/.test(l.boot)) &&
+    (l.ns === null || typeof l.ns === "string" && /^pid:\[\d+\]$/.test(l.ns));
+}
 // A lead holding its own tool server can keep its address through a /clear.
 // Until the names are settled, cleared names the successor and hook is its approval route.
 // A worker has no session of its own here, and no harness: its key is its run.
-export type Member = { id: string; route?: string; hook?: string; pause?: string; harness?: string; roster?: string; cleared?: string; session: string; instance: string | null; retired: string[]; seen: number;
+export type Member = { listeners?: Listener[]; id: string; route?: string; hook?: string; pause?: string; harness?: string; roster?: string; cleared?: string; session: string; instance: string | null; retired: string[]; seen: number;
   description: string; status: "open" | "detached" | "conflict" | "ended"; worker: Worker | null };
 export const identifier = (v: unknown): v is string => typeof v === "string" && /^[a-f0-9]{32}$/.test(v);
 export const newId = () => randomUUID().replaceAll("-", "");
@@ -52,10 +69,12 @@ function validMember(value: unknown): value is Member {
   if (Object.hasOwn(m, "cleared") && (!m.hook || !digest(m.cleared) || m.cleared === m.session)) return false;
   if (Object.hasOwn(m, "pause") && (!lead || m.status !== "detached" || !digest(m.pause))) return false;
   if (Object.hasOwn(m, "roster") && !digest(m.roster)) return false;
+  if (Object.hasOwn(m, "listeners") && (!Array.isArray(m.listeners) || !m.listeners.length ||
+    !m.listeners.every(validListener) || !unique(m.listeners.map(l => l.id)) || m.status === "ended" || m.pause)) return false;
   // Commands and start hooks can arrive before any tool server.
   const unbound = m.instance === null && (m.status === "open" || m.status === "ended" || lead);
   if (!leadHarness(m.harness) && !unbound) return false;
-  return exact(m, ["id", "harness", ...(m.hook ? ["hook"] : []), ...(m.cleared ? ["cleared"] : []), ...(m.pause ? ["pause"] : []), ...(m.route ? ["route"] : []), ...(m.roster ? ["roster"] : []), "session", "instance", "retired", "seen", "description", "status", "worker"]) &&
+  return exact(m, ["id", "harness", ...(m.listeners ? ["listeners"] : []), ...(m.hook ? ["hook"] : []), ...(m.cleared ? ["cleared"] : []), ...(m.pause ? ["pause"] : []), ...(m.route ? ["route"] : []), ...(m.roster ? ["roster"] : []), "session", "instance", "retired", "seen", "description", "status", "worker"]) &&
     identifier(m.id) && digest(m.session) && (unbound || digest(m.instance)) &&
     Array.isArray(m.retired) && m.retired.every(digest) && unique(m.retired) && (!digest(m.instance) || !m.retired.includes(m.instance)) &&
     timestamp(m.seen) && description(m.description) && (m.status === "open" || m.status === "detached" && digest(m.route) || m.status === "conflict" || m.status === "ended");
@@ -79,6 +98,7 @@ export function memberReserve(members: Member[], archive?: string, { clear = tru
   for (const m of members) {
     if (m.status === "ended") continue;
     bytes += "conflict".length - m.status.length + digits - String(m.seen).length;
+    for (const l of m.listeners ?? []) bytes += digits - String(l.at).length;
     if (clear && m.route && !m.worker && held(m)) {
       if (!m.hook) bytes += ',"hook":""'.length + 64;
       if (!m.cleared) bytes += ',"cleared":""'.length + 64;
@@ -220,6 +240,7 @@ export function end(members: Member[], me: Member) {
   keepClearedName(members, me);
   delete me.pause;
   delete me.roster;
+  delete me.listeners;
   me.status = "ended";
 }
 // The worker a lead's launch left a record of. A name is free again only once the
@@ -274,6 +295,7 @@ export function roster(members: Member[], me: Member, now: number, lease: number
     return {
       participant: m.id, role: m.worker ? "worker" : "lead", description: m.description,
       ...(m.worker ? { name: m.worker.name } : {}),
+      ...(!m.worker && live && listening(m, now) && { listening: true }),
       last_seen: m.worker ? null : m.seen,
       ...(m.worker ? { presence: "unknown", delivery: live ? "inbox" : "unavailable" } : contact(m, now, lease, live)),
     };
