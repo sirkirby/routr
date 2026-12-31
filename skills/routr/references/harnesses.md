@@ -67,7 +67,8 @@ sign-in.
   effort and nothing says so: a worker's screen shows the effort in force, so read it once after a launch with
   `--effort`; a headless worker shows it nowhere.
 - **A model id that ends in an effort is the model at that effort.** Launch refuses an `--effort` that differs from it:
-  leave it off, or use the id without the ending.
+  leave it off, or use the id without the ending. One that repeats it is taken as if it were left off: nothing is
+  passed for it, and there is no warning and no screen to read for it.
 - **routr gives Grok Build its effort in the worker's environment (`GROK_CONFIG`), not by Grok Build's own
   `--effort` flag,** because that flag, with a screen, saves the level and the model as the user's own defaults.
   Do not add the flag by hand. An existing pane (`--pane`) keeps the environment it started with, so it gets no

@@ -77,7 +77,7 @@ worker still holds. Finish that worker first (`routr cleanup --worker <name>`), 
   as routr refuses one that differs from the id's. On Grok Build routr passes the level without checking it, since
   Grok Build lists none, and warns; it refuses one that differs from the effort a model id ends in (its section of
   the harness notes says what to look for), and passes none into an existing `--pane`, which keeps the environment
-  it started with. On Kiro, `--effort auto` (its suggested default,
+  it started with. On both, an `--effort` that repeats the effort the model id ends in is taken as if it were left off. On Kiro, `--effort auto` (its suggested default,
   with `--model auto`) passes no flag and leaves effort to the model; a level is passed, but Kiro remembers it as
   the user's default for that model, and a model without effort ignores it. Kiro also runs its default on a model id
   it does not know, without a word. Before starting Kiro in any mode, launch checks the id against
