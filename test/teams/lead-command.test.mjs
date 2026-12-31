@@ -275,11 +275,12 @@ test("two senders share one detached turn-end watcher and Grok gets one line for
     for (let i = 0; i < 200 && !check(); i++) await Bun.sleep(20);
     expect(check()).toBe(true);
   };
-  // A real process looks at the terminal within a second. A loaded Windows runner took longer once
-  // (2026-12-31): the sender then answers next with wake_error, so ask again.
-  const send = (session, tries = 3) => {
+  // A real process looks at the terminal within a second. A loaded Windows runner takes longer, three
+  // times in a row on 2026-12-31: the sender then answers next with wake_error, so ask again until
+  // the look is in time. What is checked is the answer, not how fast a runner starts a process.
+  const send = (session, until = Date.now() + 15_000) => {
     const sent = run(session, "message", "--to", to, "--task-file", body);
-    return tries > 1 && sent.recipients[0].wake_error ? send(session, tries - 1) : sent;
+    return sent.recipients[0].wake_error && Date.now() < until ? send(session, until) : sent;
   };
   const watcher = () => JSON.parse(readFileSync(file, "utf8")).members.find(m => m.id === to).watcher;
   try {
