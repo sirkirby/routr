@@ -1,4 +1,5 @@
-import { unlinkSync, writeFileSync } from "node:fs";
+import { renameSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { PassThrough, Readable } from "node:stream";
 import { teamHook, teamServer } from "../../src/teams/stdio.ts";
 import { loadLead } from "../../src/teams/leads.ts";
@@ -101,6 +102,33 @@ test("a Claude server joins without hooks and keeps the shell's address when the
   expect((await server.respond(list)).result.tools).toEqual([]);
   expect(api.status(alpha, message_id).recipients[0].answer).toBeNull();
   await server.close();
+});
+
+test("tools whose program changed on disk since they started say so when they refuse a call", async () => {
+  const { cwd, home } = fixture(), program = join(home, "routr-program"), pipe = new PassThrough(), rows = [];
+  const at = new Date(2026, 0, 1);
+  // Both builds have one size and one time: only that it is another file tells them apart.
+  for (const file of [program, program + ".new"]) { writeFileSync(file, "a build of routr"); utimesSync(file, at, at); }
+  let answered = Promise.withResolvers();
+  const running = teamServer(await loadLead("claude"), cwd, pipe, async line => { rows.push(JSON.parse(line)); answered.resolve(); }, { env: {}, program });
+  const refusal = async (name = "inbox", args = {}) => {
+    answered = Promise.withResolvers();
+    pipe.write(JSON.stringify({ ...request(name, args), params: { name, arguments: args, _meta: { "io.modelcontextprotocol/protocolVersion": "2026-07-28" } } }) + "\n");
+    await answered.promise;
+    return rows.at(-1).result.content[0].text;
+  };
+  expect(await refusal()).toBe("Local request unavailable. If this repeats, use routr team, routr inbox and routr message in the shell, in the project where this session started, and tell your person they can reconnect routr with /mcp.");
+  const changed = "Local request unavailable. routr's program on this machine changed or was removed after these tools started, so they may be running an older routr than the one installed now. " +
+    "If routr is still installed, use routr team, routr inbox and routr message in the shell, in the project where this session started. " +
+    "These tools use the installed routr once your person reconnects routr with /mcp.";
+  // An update puts a new file where the program was.
+  renameSync(program + ".new", program);
+  expect(await refusal()).toBe(changed);
+  // A removal leaves none. A refused reply keeps its own step.
+  unlinkSync(program);
+  expect(await refusal("reply", { reply_to: "0".repeat(32), text: "an answer" })).toBe(changed + " Check requests, read the question and use its message ID as reply_to.");
+  pipe.end();
+  await running;
 });
 
 test("stdio recovers at a line boundary and never emits rejected content", async () => {

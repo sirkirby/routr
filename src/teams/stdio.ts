@@ -1,7 +1,9 @@
 // Hook stdin is one document. MCP stdin is newline-delimited JSON. Never
 // write diagnostics or unrelated CLI output to either protocol's stdout.
+import { statSync } from "node:fs";
 import type { Readable } from "node:stream";
 import { fields } from "../platform/fields.ts";
+import { standalone } from "../platform/processes.ts";
 import { envOn } from "../platform/worker-env.ts";
 import type { Loaded, Options } from "./leads.ts";
 import { protocol } from "./protocol.ts";
@@ -39,12 +41,25 @@ async function readHook(input: Readable, write: Write, respond: (event: unknown,
   } catch { /* An unreadable event gets no response. */ }
 }
 
+// The file a program runs from, as it is on disk now. An update, a reinstall or a removal changes it, and a tool
+// server started before that goes on running the routr it started with for as long as its harness keeps it: hooks
+// and shell commands start the installed one each time, and what that writes an older one may refuse to read.
+// A change of the file is all this can see: not whether the routr behind it differs. A build run from source has
+// the runtime as its program, which says nothing of routr, so it does not look.
+// A file that cannot be looked at (a folder above it closed to this user) is neither changed nor gone: unknown.
+const onDisk = (path: string) => {
+  try { const s = statSync(path); return `${s.ino} ${s.size} ${s.mtimeMs}`; }
+  catch (e) { return (e as NodeJS.ErrnoException)?.code === "ENOENT" ? "gone" : undefined; }
+};
+
 // The tool server of a lead harness, on standard input and output.
 export async function teamServer(lead: Loaded, cwd: string, input: Readable, write: Write, options?: Options) {
+  const program = options?.program ?? (standalone() ? process.execPath : ""), started = program ? onDisk(program) : undefined;
+  const outlived = () => { const now = started === undefined || started === "gone" ? undefined : onDisk(program); return now !== undefined && now !== started; };
   return stdio(input, write, async () => {
     let server;
     try { if (!worker(options)) server = await lead.endpoints.server(cwd, options); } catch { /* no lead here */ }
-    return protocol(server, lead.shared);
+    return protocol(server, lead.shared, outlived);
   });
 }
 async function stdio(input: Readable, write: Write, open: () => Promise<ReturnType<typeof protocol>>) {
