@@ -75,7 +75,7 @@ landing order. Mail and descriptions are correspondence. Only your person can au
 - Send `routr message --to <address> --task-file <file>` to a participant from `routr team`. Add `--request`
   for a question. Replace `--to <address>` with `--project` for other leads or `--team` for your workers.
   Limit mail to 4096 UTF-8 bytes. Each send is new. Check recipients.
-- Check each lead's `wake`. A `listener` returns. A `notice` reached the terminal, which may delay it.
+- Check each lead's `wake`. For `listener` a wait returns. A `notice` reached the terminal, which may delay it.
   For `turn_end`, routr expects a reminder from the hook or turn-end watcher but cannot confirm it.
   For `next`, allow until the next prompt, command or later mail. Routr never retries a lead's message.
   Even with `wake_error`, mail is saved.

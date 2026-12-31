@@ -341,7 +341,6 @@ export const COMMANDS = {
     contract: { fields: ["participant", "members", "described", "allowed"] },
     args: [{ name: teamUsage, description: "publish one line (200 bytes), pair two worker addresses or serve a harness", required: false }],
     flags: [
-      { name: "--watch-mail", arg: "<project> <lead> <id>", description: "routr's own detached turn-end watcher", required: false },
       { name: "--allow", description: "allow notes between these workers with peers", required: false },
       { name: "--revoke", description: "stop notes between these workers with peers", required: false },
     ],

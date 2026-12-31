@@ -91,6 +91,7 @@ export async function sendToTerminal(target: string, pointer: string, hc: typeof
 // the terminal and its foreground process. The app report identifies a harness even under a wrapper.
 export async function foregroundHarness(address: string, h: { app: string }, run: Client, ms: number) {
   const got = await getTerminal(address, run, ms);
+  if (!got.ok && got.code === "not_found") return;
   if (!got.ok) throw new Error("terminal unavailable");
   const t = fields(got.data), status = fields(t.status), fg = fields(t.foreground);
   if (t.address !== address || t.state !== "live" || fields(t.labels)[WORKER_LABEL] != null || t.reported !== true || status.app !== h.app ||

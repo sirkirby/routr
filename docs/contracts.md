@@ -2196,9 +2196,10 @@ Worker recipients and subsequent status and cancel results omit it.
 | `next` | No new wake was confirmed. This includes a working lead with neither route, unknown terminal status, a suppressed notice and a recovered receipt. Allow until the next prompt, routr command or later mail. |
 
 After saving mail, routr can start a detached turn-end watcher for a working lead in a Herdr app
-tab or herdr pane, even on the first turn and even where a hook can run. The sender returns without
-waiting. Senders share one watcher for that lead and terminal occupant. When the terminal goes idle,
-the watcher tries the same fixed notice as an idle send for all mail still new. If the hook already
+tab or herdr pane, even on the first turn and even where a hook can run. The sender does not wait
+for the watcher. Senders share one watcher for that lead and terminal occupant. It waits through
+questions for the person and any quiet period. At idle it tries the same fixed notice as an idle
+send for all mail still new. If the terminal refuses, the watcher keeps watching. If the hook already
 claimed the mail, the watcher stays silent. Reading, listing, acknowledging, a prompt note and a wait
 that reached the lead also rule out the watcher for that mail.
 
@@ -2206,11 +2207,12 @@ The internal `routr team --watch-mail <project> <lead> <id>` takes the project d
 and watcher ID. It must match the registered process. It prints nothing and exits 0, including on
 failure. See the [local team guarantees](guarantees.md#local-team-connections) for when it stops.
 
-A refusal confirming no input gives `next`. An unclassified lookup or send failure, or a watcher start failure with no hook evidence, adds `wake_error: true`.
+If the terminal confirms it refused the sender's notice, the sender gets `next`. An unclassified
+lookup or send failure, or a watcher start failure with no hook evidence, adds `wake_error: true`.
 An app send still running after a second gives `notice` and continues detached. A Kiro lead gets no notice:
 `listener` or `next`. A notice suppresses further typing for 90 seconds, or until that lead reads a
 message or dismisses a note or an answer. The mail remains saved
-even if typing fails. Routr never retries a lead's message, even for `turn_end`. No route proves a read or an answer. Use `routr message status <id>`.
+even if typing fails. Routr never resends a lead's message. No route proves a read or an answer. Use `routr message status <id>`.
 
 ## Local team settings
 

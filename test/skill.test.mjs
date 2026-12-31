@@ -24,7 +24,6 @@ const body = (text) => text.replace(/^---\n[\s\S]*?\n---\n/, "");
 // say to follow `next` as given). Anything else the command table has, a guide names. Adding a command or flag means
 // deciding which this is.
 const UNNAMED = {
-  "team --watch-mail": "routr starts the turn-end watcher itself after saving mail",
   feedback: "a note from the person to the maintainers, in their words",
   "uninstall --json": "for scripts; the person previews removal in a terminal",
   "launch --continue": "routr's own: an agent runs it only in the rerun a launch's `next` writes out",

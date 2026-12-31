@@ -253,8 +253,8 @@ export function stop(child: ChildProcess | null | undefined, { platform = proces
 // source checkout, located beside this module rather than the importing script. A spawn that fails later (EACCES,
 // EMFILE) is ignored; one that fails at once returns false.
 // `onExit` hears when it ends, for a caller that shows it running; it still never keeps the caller alive.
-export function spawnSelf(args: string[], { onExit, onStart, terminalClient }: {
-  onExit?: () => void; onStart?: (pid: number) => void; terminalClient?: boolean;
+export function spawnSelf(args: string[], { onExit, onStart, terminalClient, cwd }: {
+  onExit?: () => void; onStart?: (pid: number) => void; terminalClient?: boolean; cwd?: string;
 } = {}) {
   try {
     const argv = selfCommand(args);
@@ -263,7 +263,7 @@ export function spawnSelf(args: string[], { onExit, onStart, terminalClient }: {
     const server: NodeJS.ProcessEnv = {};
     if (terminalClient) for (const [key, value] of Object.entries(process.env))
       if (/^(?:HERDR_(?:SOCKET_PATH|CLIENT_SOCKET_PATH|SESSION)|HC_(?:TERMINAL_SOCKET|SCOPE))$/i.test(key)) server[key] = value;
-    const c = start(argv[0], argv.slice(1), { detached: true, stdio: "ignore", env: { ...harnessEnv(), ...server } });
+    const c = start(argv[0], argv.slice(1), { detached: true, stdio: "ignore", cwd, env: { ...harnessEnv(), ...server } });
     let heard = false; const end = () => { if (!heard && onExit) { heard = true; onExit(); } };
     c.on("error", end); c.on("exit", end); c.unref();
     if (c.pid) onStart?.(c.pid);

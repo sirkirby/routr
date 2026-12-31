@@ -1,5 +1,6 @@
 // Delivery is the store edit. Only after it commits can a sender try a terminal,
 // and the only text it can give either client is this line.
+import { setTimeout as sleep } from "node:timers/promises";
 import { HARNESSES } from "../harnesses/harnesses.ts";
 import { leadPlace, samePlace } from "../launch/backends.ts";
 import { fields } from "../platform/fields.ts";
@@ -51,6 +52,7 @@ async function paneIdentity(id: string, harness: string, session: string, herdr:
     callHerdr(herdr, ["pane", "get", id], budget),
     callHerdr(herdr, ["pane", "process-info", "--pane", id], budget),
   ]);
+  if (!pane.ok && pane.data.error?.code === "pane_not_found" || !info.ok && info.data.error?.code === "pane_not_found") return;
   if (!pane.ok || !info.ok) throw new Error("pane unavailable");
   const p = fields(resultOf(pane.data).pane), conversation = fields(p.agent_session);
   if (p.pane_id !== id || typeof p.terminal_id !== "string") return;
@@ -63,7 +65,8 @@ async function paneIdentity(id: string, harness: string, session: string, herdr:
 
 // The CLI's entry check and the command it runs share one pane lookup, even
 // when herdr times out. Never reuse that lookup for a sender's identity check.
-let entry: { session: string; place: Place } | undefined;
+type Location = Place & { unavailable?: true };
+let entry: { session: string; place: Location } | undefined;
 export async function entryLocation(origin: Origin) {
   const place = await location(process.env, origin);
   if (place?.in === "pane") entry = { session: sessionKey(origin), place };
@@ -72,7 +75,7 @@ export async function entryLocation(origin: Origin) {
 
 // The address alone is useful on the roster. Without matching evidence at send
 // time it never permits input. No screen, argv, socket path or title is kept.
-export async function location(env: NodeJS.ProcessEnv, origin: Origin, { hc = client, herdr = runHerdr }: Clients = {}): Promise<Place | undefined> {
+export async function location(env: NodeJS.ProcessEnv, origin: Origin, { hc = client, herdr = runHerdr }: Clients = {}): Promise<Location | undefined> {
   const place = leadPlace(env);
   if (!validPlace(place)) return;
   try {
@@ -87,13 +90,20 @@ export async function location(env: NodeJS.ProcessEnv, origin: Origin, { hc = cl
     }
     const seen = await foregroundHarness(place.id, HARNESSES[origin.harness], hc, budget);
     if (seen) return { ...place, pid: seen.pid, created: seen.created };
-  } catch { /* The lead can still receive mail. */ }
+  } catch { return { ...place, unavailable: true }; }
   return place;
 }
 export const sameOccupant = (a?: Place, b?: Place) => samePlace(a, b) && a?.pid === b?.pid &&
   a?.created === b?.created && a?.terminal === b?.terminal;
 
-export function remember(members: Member[], me: Member, place?: Place) {
+export function remember(members: Member[], me: Member, place?: Location) {
+  // A failed lookup says nothing about a previously verified occupant at this address.
+  // A successful lookup without a match still replaces the old evidence.
+  if (place?.unavailable) {
+    if (samePlace(me.place, place)) return;
+    place = { ...place };
+    delete place.unavailable;
+  }
   if (!sameOccupant(me.place, place)) { delete me.notified; delete me.watcher; }
   if (!place) { delete me.place; return; }
   // A second session taking over this terminal displaces its old occupant.
@@ -120,17 +130,19 @@ async function inspect(lead: Member, { hc = client, herdr = runHerdr }: Clients)
     const seen = await paneIdentity(place.id, harness, lead.cleared ?? lead.session, herdr);
     if (seen?.pid !== place.pid || seen.terminal !== place.terminal) return;
     const got = await callHerdr(herdr, ["agent", "get", place.id], budget);
+    if (!got.ok && ["pane_not_found", "agent_not_running", "agent_not_found"].includes(got.data.error?.code ?? "")) return;
     if (!got.ok) throw new Error("agent unavailable");
     const agent = agentOf(got.data);
     if (!agent || agent.terminal_id !== place.terminal || agent.agent !== harness) return;
     if (agent.agent_status === "working" ||
       agent.interactive_ready !== false && ["idle", "done"].includes(agent.agent_status)) return agent.agent_status;
   }
+  return "unready";
 }
 
-function startWatcher(args: string[]) {
+function startWatcher(args: string[], cwd: string) {
   let child: number | undefined;
-  spawnSelf(args, { terminalClient: true, onStart: pid => { child = pid; } });
+  spawnSelf(args, { cwd, terminalClient: true, onStart: pid => { child = pid; } });
   return child;
 }
 
@@ -149,7 +161,7 @@ async function working(project: Mailbox, lead: Member, id: string, start = start
       if (watching(me, at)) return turn;
       // Publish the child's pid under this guard. Its first edit takes the same guard,
       // so it cannot race publication or follow an address after its claim was replaced.
-      const key = newId(), pid = start(["team", "--watch-mail", project.project, lead.id, key]);
+      const key = newId(), pid = start(["team", "--watch-mail", project.project, lead.id, key], project.root);
       if (!pid) return hook ? turn : failed;
       me.watcher = { ...claim, pid, at, id: key };
       return turn;
@@ -176,7 +188,7 @@ export async function wake(project: Mailbox, id: string, lead: Member, run: stri
     if (caller?.in === place.in && caller.session && place.session && caller.session !== place.session) return next;
     const word = await inspect(lead, clients);
     if (word === "working") return await working(project, lead, id, clients.startWatcher);
-    if (!word || !h.wake.notice) return next;
+    if (!word || word === "unready" || !h.wake.notice) return next;
     return await notify(project, lead, word, clients, { id, run, retry });
   } catch { return failed; }
 }
@@ -192,8 +204,7 @@ async function notify(project: Mailbox, lead: Member, word: string, { hc = clien
     let run;
     if ("watcher" in source) {
       if (!ownsWatcher(me, source.watcher)) return next;
-      delete me.watcher;
-      if (!canWatch(me, at) || !newMail(s, me)) return next;
+      if (!canWatch(me, at) || !newMail(s, me)) { delete me.watcher; return next; }
     } else {
       const pending = wakeable(s, me, source.id);
       if (!pending || pending !== "new" && !source.retry) return next;
@@ -210,7 +221,8 @@ async function notify(project: Mailbox, lead: Member, word: string, { hc = clien
       // hc's `--if` takes idle and working only, so a terminal that reports done is sent without it. Look once more
       // just before: a harness that quit to its shell or took a turn since the first look is not typed at. hc still
       // refuses a blocked program.
-      const again = word === "done" ? await foregroundHarness(place.id, h, hc, budget) : undefined;
+      const again = word === "done" ? await foregroundHarness(place.id, h, hc, budget).catch(() => "unavailable" as const) : undefined;
+      if (again === "unavailable") return "unavailable";
       if (word !== "done" || again?.idle && again.pid === place.pid && again.created === place.created) {
         const sent = await sendToTerminal(place.id, notice, hc, again?.word ?? word, budget);
         if (sent.code === "handed_to_harness" || sent.code === "held") return "notice";
@@ -225,20 +237,23 @@ async function notify(project: Mailbox, lead: Member, word: string, { hc = clien
   };
   const outcome = await handoff().catch(() => "unknown");
   if (outcome === "notice") return { wake: "notice" };
+  const failedLook = outcome === "unavailable" && "watcher" in source;
   // An uncertain handoff still suppresses typing, but cannot count as a successful reminder.
   await retryBusy(() => project.edit(s => {
     const me = current(s, lead);
     if (!me || me.notified !== undefined && me.notified !== claim.until) return;
-    if (outcome === "refused") delete me.notified;
+    if (outcome === "refused" || failedLook) delete me.notified;
     if (claim.mail.length) releaseNotice(s, me, new Set(claim.mail));
   }));
+  // A failed second look never attempted input. Count it with the watcher's other failed looks.
+  if (failedLook) throw new Error("terminal unavailable");
   return outcome === "refused" ? next : failed;
 }
 
 // Neither waiting nor renewing the claim is activity by the lead. Its own roster
 // clock keeps running. The guard also closes the gap between seeing no new mail
 // and giving up the claim: a later sender must find no watcher there.
-export async function watchMail(args: string[], clients: Clients = {}, clock = Date.now) {
+export async function watchMail(args: string[], clients: Clients = {}, clock = Date.now, pause: (ms: number) => Promise<unknown> = sleep) {
   const [projectId, participant, id] = args;
   if (args.length !== 3 || !identifier(participant) || !identifier(id)) return;
   try {
@@ -256,19 +271,39 @@ export async function watchMail(args: string[], clients: Clients = {}, clock = D
       if (at - me.watcher.at >= listenerHeartbeat) me.watcher.at = at;
       return me;
     }), "mail");
+    let failingSince: number | undefined;
     try {
       for (;;) {
-        const lead = await look();
-        if (!lead?.place) return;
-        const word = await inspect(lead, clients);
-        if (!word) return;
-        if (word !== "working") {
-          await notify(project, lead, word, clients, { watcher: id });
-          return;
+        let delay = 1000;
+        try {
+          const lead = await look();
+          if (!lead?.place) return;
+          const word = await inspect(lead, clients);
+          if (!word) return;
+          if (word === "working") {
+            const began = performance.now();
+            const waited = lead.place.in === "terminal" ? await waitTerminal(lead.place.id, slice, clients.hc)
+              : await waitPaneAgent(lead.place.id, slice, clients.herdr);
+            if (!waited) throw new Error("wait failed");
+            if (performance.now() - began >= delay) delay = 0;
+          } else if (word !== "unready") {
+            const now = clock();
+            if (recent(lead, now)) delay = Math.max(delay, Math.min(slice, lead.notified! - now));
+            else {
+              const result = await notify(project, lead, word, clients, { watcher: id });
+              // Another sender may have found this watcher during the handoff.
+              // Give up the registration only if the notice covered all new mail.
+              if (result.wake === "notice" && !await look()) return;
+            }
+          }
+          failingSince = undefined;
+        } catch {
+          const now = clock();
+          failingSince ??= now;
+          if (now - failingSince >= 60_000) return;
         }
-        const waited = lead.place.in === "terminal" ? await waitTerminal(lead.place.id, slice, clients.hc)
-          : await waitPaneAgent(lead.place.id, slice, clients.herdr);
-        if (!waited) return;
+        // Both hosts can answer immediately at a question or before status catches up.
+        if (delay) await pause(delay);
       }
     } finally {
       await retryBusy(() => project.edit(s => { const me = mine(s); if (me) delete me.watcher; }), "mail");

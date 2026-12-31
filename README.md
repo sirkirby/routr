@@ -137,9 +137,9 @@ The agents working in one Git project on your machine can write to each other.
   A resumed session can pick up its mail. A lead can run `routr wait --mail` in the background to hear about
   unread mail and worker news. Whether completion starts a turn depends on the harness.
   Routr can prompt an idle lead in a Herdr app tab or herdr pane to check its inbox, except on Kiro.
-  If the lead is working, a turn-end watcher waits for the terminal to go idle. On Claude Code and
-  Codex, the `Stop` hook can ask the lead to continue first. Either way, senders see the expected
-  route in `wake`.
+  If the lead is working, a turn-end watcher waits through questions for the person until the terminal
+  is idle and any quiet period has ended. On Claude Code and Codex, the `Stop` hook can ask the lead
+  to continue first. Senders see the expected route in `wake`.
   [Harness notes](docs/harnesses.md#lead-commands) cover the prototype trials and their limits.
 - **A message approves nothing.** Each lead still follows its own person. There is no mail service: routr keeps the
   messages as files in its state folder on your machine, where a notice expires after seven days and a question

@@ -257,9 +257,10 @@ test("two senders share one detached turn-end watcher and Grok gets one line for
   const { home, cwd, shell, file } = fixture(), log = join(home, "calls"), idle = join(home, "idle");
   const tab = { ...LEAD, created_ms: 42, foreground: { pid: 33 }, reported: true };
   fakeExecutable(home, "hc", `
-    import { appendFileSync, existsSync } from "node:fs";
+    import { appendFileSync, existsSync, realpathSync } from "node:fs";
     const args = process.argv.slice(2), idle = () => existsSync(${JSON.stringify(idle)});
     if (process.env.HC_TERMINAL_SOCKET !== "fixture.sock") process.exit(1);
+    if (args[0] === "wait" && realpathSync(process.cwd()) !== realpathSync(${JSON.stringify(join(home, ".local/state/routr"))})) args.push("wrong cwd");
     appendFileSync(${JSON.stringify(log)}, JSON.stringify(args) + "\\n");
     if (args[0] === "wait") {
       for (let i = 0; i < 500 && !idle(); i++) await Bun.sleep(10);
@@ -292,7 +293,7 @@ test("two senders share one detached turn-end watcher and Grok gets one line for
     expect(watcher().id).toBe(waiting.id);
     run("lead", "inbox", "read", first.message_id);
   } finally { writeFileSync(idle, ""); }
-  await waitFor(() => calls().some(a => a[0] === "send"));
+  await waitFor(() => calls().some(a => a[0] === "send") && !watcher());
   expect(calls().filter(a => a[0] !== "get")).toEqual([
     ["wait", "t3", "--timeout", "10", "--json"], ["send", "t3", notice, "--if", "idle", "--json"],
   ]);
@@ -310,7 +311,7 @@ test("the turn-end watcher rechecks the pane and mail after each wait, even on t
   const other = { cwd, clock, env: { KIRO_SESSION_ID: "sender" }, herdr: sim.run, startWatcher: args => { starts.push(args); return process.pid; } };
   const worker = spec("writer", "a");
   start({ harness: "claude", session }, worker);
-  for (const event of ["read", "list", "hook", "late hook", "replaced", "failure", "idle", "expired"]) {
+  for (const event of ["read", "list", "late hook", "replaced", "idle", "quiet", "outage", "expired"]) {
     sim.set("working");
     const sent = event === "read" ? await askCommand(["--question-file", task, "--timeout", "0"], { ...other, env: shell(worker).env })
       : await leadCommand("message", ["--to", to, "--task-file", task], other);
@@ -318,30 +319,76 @@ test("the turn-end watcher rechecks the pane and mail after each wait, even on t
     expect(starts).toHaveLength(1);
     const args = starts.pop();
     expect(args).toEqual(["team", "--watch-mail", expect.stringMatching(/^[0-9a-f]{64}$/), to, expect.stringMatching(/^[0-9a-f]{32}$/)]);
-    let waits = 0, hook;
+    let waits = 0, hook, outage, failedGet = false, blocked = false, refused = false;
+    const began = clock(), pauses = [], prompts = [];
+    const pause = async ms => {
+      pauses.push(ms);
+      if (pauses.length > 100) throw new Error("watcher never stopped");
+      advance(ms);
+      if (sim.agent().agent_status === "blocked") { blocked = true; sim.set("working"); }
+    };
+    sim.onPrompt = () => {
+      prompts.push([sim.agent().agent_status, clock() - began]);
+      if (event === "idle" && !refused) {
+        refused = true;
+        sim.set("working");
+        return herdrError("agent_blocked");
+      }
+    };
     const herdr = async a => {
       if (event === "late hook" && a[0] === "agent" && a[1] === "get" && sim.agent().agent_status === "idle")
         hook = await stop("claude", cwd, env, clock, session);
+      if (waits === 2 && a[0] === "agent" && a[1] === "get") {
+        if (event === "outage") { outage ??= clock(); return herdrError("timeout"); }
+        if (event === "idle" && !failedGet) { failedGet = true; return herdrError("timeout"); }
+        if (event === "idle" && !blocked) sim.set("blocked");
+      }
       if (a[1] !== "wait") return sim.run(a);
       if (!waits++) { advance(31_000); return herdrError("timeout"); }
       if (event === "read") await leadCommand("inbox", ["read", sent.question], here);
       if (event === "list") await leadCommand("inbox", [], here);
-      if (event === "hook") hook = await stop("claude", cwd, env, clock, session);
+      if (event === "idle" && waits === 2) return herdrError("server_not_running");
+      if (event === "quiet") await leadCommand("team", [], { ...here, herdr: async () => herdrError("timeout") });
       if (event === "replaced") pane.pid++;
       if (event === "expired") advance(24 * 3600_000);
       sim.set("idle");
-      return event === "failure" ? herdrError("agent_not_running") : herdrOK({ state: "idle" });
+      return herdrOK({ state: "idle" });
     };
-    await watchMail(args.slice(2), { herdr }, clock);
-    expect(waits).toBe(2);
+    await watchMail(args.slice(2), { herdr }, clock, pause);
+    expect(waits).toBe(event === "idle" ? 4 : 2);
+    expect(pauses.every(ms => ms >= 1000)).toBe(true);
     if (event.endsWith("hook")) expect(JSON.parse(hook).decision).toBe("block");
     if (event === "replaced") pane.pid--;
-    expect(sim.calls.splice(0).filter(a => a[1] === "prompt")).toEqual(event === "idle" ? [["agent", "prompt", pane.pane_id, notice]] : []);
+    if (event === "outage") expect(clock() - outage).toBe(60_000);
+    const calls = sim.calls.splice(0).filter(a => a[1] === "prompt");
     if (event === "idle") {
+      expect(pauses.length).toBeGreaterThanOrEqual(6);
+      expect(blocked).toBe(true);
+      expect(prompts.map(([status]) => status)).toEqual(["idle", "idle"]);
       expect(await stop("claude", cwd, env, clock, session)).toBe("");
-      advance(90_001);
-    }
+    } else if (event === "quiet") expect(prompts).toEqual([["idle", 90_000]]);
+    else expect(prompts).toEqual([]);
+    for (const call of calls) expect(call).toEqual(["agent", "prompt", pane.pane_id, notice]);
   }
+});
+
+test("the next send replaces a dead turn-end watcher even with a fresh heartbeat", async () => {
+  const { cwd, home, shell, file } = fixture();
+  const tab = { ...LEAD, created_ms: 42, foreground: { pid: 33 }, reported: true, status: { app: "grok", state: "working" } };
+  const hc = fakeHc({ lead: tab }).run, here = { cwd, hc, env: { GROK_SESSION_ID: "lead", HC_TERMINAL_ID: tab.address } };
+  const to = (await leadCommand("team", [], here)).participant, task = shell({ name: "sender" }).text("private mail");
+  let child, starts = 0;
+  const startWatcher = args => {
+    if (starts++) return process.pid;
+    child = Bun.spawn([process.execPath, SCRIPT, ...args], { cwd, env: cliEnv(home, { PATH: home }) });
+    return child.pid;
+  };
+  const send = () => leadCommand("message", ["--to", to, "--task-file", task], { cwd, hc, startWatcher, env: { KIRO_SESSION_ID: "sender" } });
+  try { expect((await send()).recipients[0].wake).toBe("turn_end"); }
+  finally { if (child) { child.kill("SIGKILL"); await child.exited; } }
+  expect(JSON.parse(readFileSync(file, "utf8")).members.find(m => m.id === to).watcher.pid).toBe(child.pid);
+  expect((await send()).recipients[0].wake).toBe("turn_end");
+  expect(starts).toBe(2);
 });
 
 test("a killed listener disappears from the roster even with a fresh heartbeat", async () => {
