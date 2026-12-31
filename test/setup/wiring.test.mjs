@@ -45,11 +45,11 @@ function fixture(title, body) {
         if (method === "config/read") result = { layers: [{ name: { type: "user", file }, config, version: "1" }] };
         if (method === "hooks/list") {
           const hooks = Object.entries(config.hooks).flatMap(([name, groups]) => groups.map(group => ({
-            sourcePath: file, source: "user", handlerType: "command", enabled: true, isManaged: false,
+            sourcePath: file, source: "user", handlerType: "command", enabled: name !== config.disabled, isManaged: false,
             eventName: name[0].toLowerCase() + name.slice(1), command: group.hooks[0].command, matcher: group.matcher,
             trustStatus: name === "PreToolUse" ? config.trust : "trusted", currentHash: "private hash",
           })));
-          const neighbor = { ...hooks[0], command: "private command", trustStatus: "untrusted" };
+          const neighbor = { ...hooks[0], command: "private command", enabled: false, trustStatus: "untrusted" };
           result = { data: [{ hooks: [...hooks, neighbor, { ...hooks[0], sourcePath: "private file", trustStatus: "modified" }] }] };
         }
         if (method === "config/batchWrite") {
@@ -235,7 +235,7 @@ fixture("doctor checks both registrations without repair, and Codex leads see a 
     expect(read(registry)).toBe(server);
     return { ...result, text };
   };
-  const trust = value => write(codex, { ...json(codex), trust: value });
+  const trust = (value, options = {}) => write(codex, { ...json(codex), trust: value, disabled: undefined, features: undefined, ...options });
   process.env.PATH = path;
   try { fixtureGit(cwd, "init", "-q"); } finally { process.env.PATH = root; }
   trust("trusted");
@@ -259,10 +259,32 @@ fixture("doctor checks both registrations without repair, and Codex leads see a 
   expect(broken.text).toContain("routr's hooks changed and need allowing again");
   expect((await run()).wiring[1].hook_trust).toBe("changed");
   expect(json(registry).mcpServers.routr).toBeDefined();
+  const reminder = join(teams, "codex-hook-review");
+  const pending = snapshot(teams);
+  expect(existsSync(reminder)).toBe(true);
   trust("private status");
   const unknown = (await run()).wiring[1];
   expect(unknown).toMatchObject({ hook_trust: "unknown", state: "unchanged" });
   expect(JSON.stringify(unknown)).not.toContain("private");
+  expect(snapshot(teams)).toEqual(pending);
+  for (const options of [{ disabled: "PreToolUse" }, { features: { hooks: false } }]) {
+    trust("trusted", options);
+    const report = check();
+    expect(report.text).not.toContain("/hooks");
+    expect(existsSync(reminder)).toBe(true);
+    for (const row of [report.wiring[1], (await run()).wiring[1]]) {
+      expect(row).toMatchObject({ state: "skipped", why: expect.stringContaining("turned off") });
+      expect(row.hook_trust).toBeUndefined();
+      expect(row.next ?? "").not.toContain("/hooks");
+    }
+    expect(existsSync(reminder)).toBe(false);
+    trust("untrusted");
+    await run();
+    expect(existsSync(reminder)).toBe(true);
+  }
+  trust("trusted");
+  await run();
+  expect(existsSync(reminder)).toBe(false);
   trust("untrusted");
   expect((await run()).wiring[1]).toMatchObject({ hook_trust: "not_allowed", state: "needs_you", next: expect.stringContaining("/hooks") });
   const session = crypto.randomUUID(), lead = { CODEX_THREAD_ID: session };
@@ -270,12 +292,15 @@ fixture("doctor checks both registrations without repair, and Codex leads see a 
     { cwd, env: { ...env, PATH: path, ...who } }).stdout.toString());
   const warning = team(lead).warnings;
   expect(warning).toEqual([expect.stringContaining("/hooks")]);
-  expect(team(lead, "inbox").warnings).toEqual(warning);
+  for (const args of [["inbox"], ["message"], ["launch"], ["wait", "--timeout", "0"]])
+    expect(team(lead, ...args).warnings).toContain(warning[0]);
   expect(team({ CLAUDE_CODE_SESSION_ID: session }).warnings).toEqual([]);
   const event = { cwd, session_id: session, hook_event_name: "SessionStart", source: "startup" };
-  const hook = Bun.spawnSync([process.execPath, SCRIPT, "team", "codex-hook"], {
-    cwd, env: { ...env, PATH: path, ...lead }, stdin: Buffer.from(JSON.stringify(event)) });
-  expect(hook.stdout.toString()).toContain("hookSpecificOutput");
+  const hook = worker => Bun.spawnSync([process.execPath, SCRIPT, "team", "codex-hook"], {
+    cwd, env: { ...env, PATH: path, ...lead, ROUTR_WORKER: worker }, stdin: Buffer.from(JSON.stringify(event)) });
+  expect(hook("1").exitCode).toBe(0);
+  expect(team(lead).warnings).toEqual(warning);
+  expect(hook("").stdout.toString()).toContain("hookSpecificOutput");
   expect(team(lead).warnings).toEqual([]);
   expect(check().team_store).toBe("readable");
   const file = readdirSync(teams).find(name => /^[a-f0-9]{64}\.json$/.test(name));

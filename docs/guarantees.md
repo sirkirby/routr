@@ -1108,7 +1108,9 @@ For hook trust routr asks the Codex app server for `hooks/list`. It compares use
 with routr's verified events and commands. Only a complete set of enabled, trusted matches counts as allowed.
 Routr never consults or edits Codex's trust records, stores its hashes or prints its hook list.
 Only a person can allow the hooks. Wiring can leave an empty review reminder in routr's private team
-folder. A direct Codex hook clears it. Workers and other harnesses cannot clear it by running a team command.
+folder. Wiring keeps it through uncertain answers and clears it on permission or an explicit choice
+to turn off hooks or any routr hook. Uninstall and a direct Codex lead hook also clear it.
+A worker hook or another harness cannot clear it.
 The reminder goes only to the printed answer, after tracing. It grants no access and changes no approvals.
 
 Routr never grants hook trust or tool permissions. Codex can retain trust records and empty tables

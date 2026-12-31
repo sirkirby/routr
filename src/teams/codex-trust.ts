@@ -18,7 +18,8 @@ function reminder() {
   return { file, present: !!s };
 }
 
-export function rememberHookReview(trust: HookTrust) {
+export function rememberHookReview(trust: HookTrust | "disabled") {
+  if (trust === "unknown") return;
   try {
     const mark = reminder();
     if (!mark) return;

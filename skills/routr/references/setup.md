@@ -187,7 +187,8 @@ exit 0. Follow `why` and `next` for a harness that needs attention. A turned-off
 Use the default home without `ROUTR_HOME` or `--config`. Registration needs a signed-in default account.
 
 - `skipped` includes a missing command and hooks turned off in the harness, such as Claude Code's
-  `disableAllHooks`. Respect that choice. If another run holds the lock, let it finish.
+  `disableAllHooks` or a single routr hook disabled in Codex. Respect that choice and skip review.
+  If another run holds the lock, let it finish.
 - A command that gave no answer is `needs_you`. Run `routr doctor --fix` to retry wiring. The next
   update also retries. If uninstall stopped, run `routr uninstall` again.
 - For `needs_you`, check the named default folder. Routr needs regular settings files local to this

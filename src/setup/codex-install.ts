@@ -41,7 +41,12 @@ const tomlStep = "In ~/.codex/config.toml, remove only hook groups that run rout
 const jsonStep = "In ~/.codex/hooks.json, remove only hook groups that run routr team codex-hook.";
 
 export async function configureCodex(action: Action, { binary = standalone() ? process.execPath : "", check = () => authenticated("codex"), call = codexCall, missing = false } = {}) {
-  let trust: (() => Promise<HookTrust>) | undefined;
+  let trust: (() => Promise<HookTrust | "disabled">) | undefined;
+  const leaveOff = "Routr leaves that choice in place.";
+  function hooksOff(): never {
+    if (action === "wire") rememberHookReview("disabled");
+    throw new Problem("Hooks are turned off in Codex user settings.", leaveOff, true);
+  }
   const result = await register("codex", action, async ({ parts, saved, guard, save, leave }) => {
     const wire = action === "wire" || action === "diagnose", root = home(), config = join(root, ".codex");
     if (!missing && process.env.CODEX_HOME && realOr(process.env.CODEX_HOME) !== realOr(config))
@@ -82,7 +87,7 @@ export async function configureCodex(action: Action, { binary = standalone() ? p
     const file = userFile(root, wire);
     // Codex owns TOML. Its user layer version protects a write. Unrelated
     // bytes may change during a read without invalidating our registration.
-    const plan = await codexPlan(call, file, binary, wire, prior, action === "diagnose");
+    const plan = await codexPlan(call, file, binary, wire, prior, action === "diagnose") ?? hooksOff();
     if (action === "diagnose") {
       parts.hooks = plan.hooks;
       parts.mcp = plan.server ? "present" : "missing";
@@ -106,7 +111,7 @@ export async function configureCodex(action: Action, { binary = standalone() ? p
         guard();
         userFile(root);
         const verified = await codexPlan(call, file, binary, wire, wire ?
-          { place: plan.place, binary, managed: events, empty: ready.empty } : prior);
+          { place: plan.place, binary, managed: events, empty: ready.empty } : prior) ?? hooksOff();
         requireSafe(!verified.changed);
         if (wire) trust = verified.trust;
       }
@@ -119,6 +124,8 @@ export async function configureCodex(action: Action, { binary = standalone() ? p
   try {
     const hook_trust = await trust();
     if (action === "wire") rememberHookReview(hook_trust);
+    if (hook_trust === "disabled") return { ...result, ok: false, skipped: true,
+      text: "A routr hook is turned off in Codex.", next: leaveOff };
     return { ...result, hook_trust };
   } catch {
     return { ...result, ok: false, hook_trust: "unknown" as const, text: "Codex did not answer the hook trust check.",

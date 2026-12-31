@@ -2230,7 +2230,8 @@ PreToolUse and SessionEnd command groups. Only PreToolUse has a matcher, `^mcp__
   writes the server with arguments `team codex-mcp`, forwarding `ROUTR_WORKER`. The groups go to
   `hooks.json` when Codex loads user hooks from there alone and to `config.toml` otherwise.
 
-Codex's `hook_trust` covers routr's recorded hooks. `allowed` needs no review. `not_allowed` means
+If you turn off hooks in Codex or disable even one of routr's recorded hooks, the row is
+`skipped` with the reason and no review step. Otherwise Codex's `hook_trust` covers routr's recorded hooks. `allowed` needs no review. `not_allowed` means
 Codex has not been allowed to run them yet. `changed` means a previously allowed hook needs review
 again. Either makes the row `needs_you`, even on repeat installation. A changed hook takes precedence.
 `unknown` means routr cannot tell, including when Codex reports no trust status. With the hooks in
@@ -2238,8 +2239,10 @@ place, check them in Codex with `/hooks` and start a fresh session after allowin
 check gives a retry step. The last automatic update describes that run, even after a later review.
 
 For a Codex lead, `team`, `inbox`, `message`, `launch` and `wait` add one review reminder to `warnings`
-when wiring last found `not_allowed` or `changed`. The next direct routr hook in the default account
-clears it. The command starts no harness to check. The reminder has no effect on the command's result.
+after wiring finds `not_allowed` or `changed`. An inconclusive check leaves it as it was. Wiring clears
+it when Codex reports permission or says hooks are turned off, including a single routr hook.
+A direct routr hook in the default account or uninstall also clears it. The command starts no harness
+to check. The reminder has no effect on the command's result.
 
 `routr uninstall --dry-run` includes hooks and MCP entries it can remove in `would_remove`.
 Uninstall checks all registrations first, then removes verified entries before deleting the binary and
