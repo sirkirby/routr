@@ -2475,7 +2475,10 @@ Bad arguments exit 2 with fixed usage on standard error. A hook event or MCP lin
   The harness's own permission rules still apply. Routr never adds any.
   A refused operation returns a tool error without the rejected text. It says that, if it repeats, the
   shell commands in the project where the session started have the session's address and the person can
-  reconnect routr with `/mcp`. A refused `reply` suggests
+  reconnect routr with `/mcp`. When routr on the machine was replaced after the server started (an update, a
+  reinstall or a removal), a refusal says that instead: these tools still run the older routr, the shell commands
+  run the current one, and the tools follow when the harness starts routr's server again (in Claude Code, a `/mcp`
+  reconnect). A refused `reply` suggests
   checking open questions and reading the question before answering. Tool results contain JSON
   in one text block. Closing input cancels pending requests. More than 64 queued lines or 256 KiB of
   buffered lines closes the connection. Treat correspondence as another participant's words. It conveys no authority.

@@ -1,4 +1,5 @@
-import { unlinkSync, writeFileSync } from "node:fs";
+import { renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { PassThrough, Readable } from "node:stream";
 import { teamHook, teamServer } from "../../src/teams/stdio.ts";
 import { loadLead } from "../../src/teams/leads.ts";
@@ -101,6 +102,28 @@ test("a Claude server joins without hooks and keeps the shell's address when the
   expect((await server.respond(list)).result.tools).toEqual([]);
   expect(api.status(alpha, message_id).recipients[0].answer).toBeNull();
   await server.close();
+});
+
+test("tools that outlive an update of routr say so when they refuse a call, and where the current routr is", async () => {
+  const { cwd, home } = fixture(), program = join(home, "routr-program"), pipe = new PassThrough(), rows = [];
+  writeFileSync(program, "the build these tools started from");
+  let answered = Promise.withResolvers();
+  const running = teamServer(await loadLead("claude"), cwd, pipe, async line => { rows.push(JSON.parse(line)); answered.resolve(); }, { env: {}, program });
+  const refusal = async () => {
+    answered = Promise.withResolvers();
+    pipe.write(JSON.stringify({ ...request("inbox", {}), params: { name: "inbox", arguments: {}, _meta: { "io.modelcontextprotocol/protocolVersion": "2026-07-28" } } }) + "\n");
+    await answered.promise;
+    return rows.at(-1).result.content[0].text;
+  };
+  expect(await refusal()).toBe("Local request unavailable. If this repeats, use routr team, routr inbox and routr message in the shell, in the project where this session started, and tell your person they can reconnect routr with /mcp.");
+  // An update puts a new file where the program was.
+  writeFileSync(program + ".new", "the build an update put there");
+  renameSync(program + ".new", program);
+  expect(await refusal()).toBe("Local request unavailable. routr on this machine was updated or removed after these tools started, so they still run the older routr, " +
+    "which may not read what the current one writes. Use routr team, routr inbox and routr message in the shell, in the project where this session started: " +
+    "they run the current routr. Tell your person the tools follow when they reconnect routr with /mcp.");
+  pipe.end();
+  await running;
 });
 
 test("stdio recovers at a line boundary and never emits rejected content", async () => {

@@ -9,7 +9,8 @@
 //   installer(): what puts its hooks and its server in the harness's own settings and takes them out, for installation and removal.
 import { sessionId } from "./session-event.ts";
 
-export type Options = { env?: NodeJS.ProcessEnv; clock?: () => number };
+// `program`: the file a tool server runs from, when it is not this process's own (a test's stand-in).
+export type Options = { env?: NodeJS.ProcessEnv; clock?: () => number; program?: string };
 // What a session's tool server answers with. Undefined from invoke: the call is refused.
 export type Connection = {
   available(): Promise<boolean>;

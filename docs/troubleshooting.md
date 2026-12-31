@@ -136,3 +136,7 @@ have the session's address when run in the project where the session started: `r
 repeats, reconnect routr with `/mcp` in Claude Code (in Codex, run `routr team` once in the session's shell in
 the project where it started), or restart the session. `routr doctor` says whether routr's hooks and local MCP
 entry are in place; with hooks missing, Claude Code's tools do not follow a resumed session.
+
+A refusal that says routr was updated or removed after the tools started is another case: the session's tools
+still run the routr from before an update. The shell commands run the current one. The tools follow when the
+harness starts routr's server again: in Claude Code reconnect routr with `/mcp`, or restart the session.

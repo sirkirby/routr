@@ -5,6 +5,7 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
+- Team tools that are still running the routr from before an update say so when they refuse a call, and point to the shell commands, which run the current routr (#397)
 - `routr team` tells a lead with no description how to set one, so other leads do not see a blank line for it (#395)
 - `routr launch` takes an `--effort` that repeats the effort a model id ends in, for Antigravity and Grok Build, and still refuses one that differs (#395)
 - A command routr does not have gets one line with routr's version, not the usage of every command (#394)
