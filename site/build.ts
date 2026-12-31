@@ -2,6 +2,7 @@
 import {resolve, relative, dirname} from 'node:path';
 import {execFileSync} from 'node:child_process';
 import {HARNESSES,KINDS} from '../src/harnesses/harnesses.ts';
+import {releaseDownloads} from './downloads.ts';
 import {mkdirSync} from 'node:fs';
 const root=resolve(import.meta.dir,'..');
 const read=(file:string)=>Bun.file(resolve(root,file)).text();
@@ -87,6 +88,7 @@ for(const [group,id,label,file] of pages){
  data.push({group,id,label,file,html,md,edition});
 }
 
+const downloads=releaseDownloads();
 const layout=await read('site/layout.html');
 const urls:string[]=[];
 const anchors=new Map<string,Set<string>>();
@@ -108,8 +110,13 @@ function render(path:string,title:string,description:string,body:string,nav="",f
  for(const [,to] of html.matchAll(/<a [^>]*href="([/#][^"]*)"/g))links.push({from:path,to});
  return Bun.write(out+path+'index.html',html);
 }
+const snapshot=await downloads;
+const home=(await read('site/index.html')).replaceAll('@@STABLE@@',stable)
+ .replace('@@SNAPSHOT@@',snapshot?'data-updated="'+snapshot.timestamp+'"':'hidden')
+ .replace('@@TOTAL@@',snapshot?.label??'')
+ .replace('@@DATE@@',snapshot?'as of '+snapshot.date:'');
 await render('/','routr — Orchestrate coding agents across AI subscriptions',
- 'Give one coding agent a plan. Route work across Claude Code, Codex, Grok Build, Antigravity and Kiro using available quota and your model preferences.',await read('site/index.html'));
+ 'Give one coding agent a plan. Route work across Claude Code, Codex, Grok Build, Antigravity and Kiro using available quota and your model preferences.',home);
 const search:{title:string,page:string,url:string,text:string}[]=[];
 const text=(html:string)=>html.replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim()
  .replaceAll('&lt;','<').replaceAll('&gt;','>').replaceAll('&quot;','"').replaceAll('&#39;',"'").replaceAll('&amp;','&');
@@ -164,7 +171,10 @@ for(const {from,to} of links){
 await Bun.write(out+'/docs/index.html','<!doctype html><html lang="en"><meta charset="utf-8"><title>routr docs</title><link rel="canonical" href="https://routr.build/docs/start/"><meta http-equiv="refresh" content="0; url=/docs/start/"><a href="/docs/start/">Quickstart</a></html>');
 await Bun.write(out+'/search.json',JSON.stringify(search));
 await Bun.write(out+'/sitemap.xml','<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'+urls.map(u=>'<url><loc>'+u+'</loc></url>').join('\n')+'\n</urlset>');
-await Bun.write(out+'/demo.js','const registry='+JSON.stringify(harnessList)+';\n'+await read('site/demo.js'));
+const demo=await Bun.build({entrypoints:[resolve(root,'site/demo.js')],target:'browser',format:'iife',
+ define:{registry:JSON.stringify(harnessList)}});
+if(!demo.success)throw new AggregateError(demo.logs,'Could not build the homepage demo');
+await Bun.write(out+'/demo.js',demo.outputs[0]);
 await Bun.write(out+'/llms.txt',(await read('site/llms.txt')).replaceAll('/routr/main/','/routr/'+stable+'/'));
 for(const name of ['CNAME','robots.txt','routr-social.png','site.js','site.css'])await Bun.write(out+'/'+name,Bun.file(resolve(root,'site',name)));
 for(const [name,src] of Object.entries({'mark.png':'icons/mark-only/routr-mark-only-128.png','favicon.ico':'icons/favicon.ico','routr-banner.png':'routr-banner.png'})){
