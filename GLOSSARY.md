@@ -82,8 +82,9 @@ belongs to one lead and one run, and to no session. A harness's own subagents st
 The current connection of a participant. A verified resume can replace a lost connection while keeping the address.
 
 **Call mark**
-What a hook of a harness whose tool server is held by one session leaves for one tool call: which lead made it. The
-server that gets the call takes it and serves that lead, so the tools follow a session resumed under the same server.
+What a hook of a harness whose tool server is held by one session leaves for one tool call: which session made it.
+The server that gets the call takes it and answers for that session's lead or refuses, so the tools follow a session
+resumed under the same server and never answer for one that was left.
 
 **Harness**:
 A coding agent CLI the user already has installed and signed in: Claude Code, Codex, Grok Build, Antigravity or Kiro.

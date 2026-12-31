@@ -4,9 +4,10 @@ import { createHash } from "node:crypto";
 import { isAbsolute } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fields } from "../platform/fields.ts";
+import { realPath } from "../platform/state-files.ts";
 import { envOn } from "../platform/worker-env.ts";
 import type { Endpoints } from "./leads.ts";
-import { connectionMember, digest, follow, hookRoute, identifier, clearGrace, end, endRoute, bind, findOrMake, keepClearedName, newId, projectLeads, reachable, retiredSession, sameSession, sessionKey, sessionMember, type Caller } from "./participants.ts";
+import { callerLead, connectionMember, hookRoute, clearGrace, end, endRoute, bind, findOrMake, keepClearedName, newId, projectLeads, reachable, retiredSession, sameSession, sessionKey, type Caller } from "./participants.ts";
 import { noticed, promptNotice } from "./mail.ts";
 import { invokeTool } from "./operations.ts";
 import { continuation, turnEnd } from "./wake.ts";
@@ -49,6 +50,15 @@ export async function claudeSession(cwd: string, { env = process.env, clock = Da
     async hook(input: unknown) {
       const event = fields(input);
       try {
+        if (event.hook_event_name === "PreToolUse") {
+          // The server keeps the name it started with through a resume, and a call names no session. Say which
+          // session makes this call, and the route it has in this process: the server that gets the call
+          // decides from that. A subagent's call is its session's too. Nothing is read and nothing printed.
+          const key = callKey(event.tool_use_id);
+          if (key && bound() && event.session_id === session && typeof event.cwd === "string" && isAbsolute(event.cwd) && realPath(event.cwd) === realPath(path))
+            project.mark(key, sessionKey(origin) + route + String(clock()).padStart(16, "0"));
+          return;
+        }
         if (!bound() || directSession(path, input) !== session) return;
         if (event.hook_event_name === "SessionEnd") {
           return await retryBusy(() => project.edit((s, now, archived) => {
@@ -111,19 +121,6 @@ export async function claudeSession(cwd: string, { env = process.env, clock = Da
             return "startup" as const;
           }), "mail", () => ready(opened + 3000));
         }
-        if (event.hook_event_name === "PreToolUse") {
-          // The server keeps the name it started with through a resume. Where no server holds this session's
-          // lead, say which lead makes this call: the server that gets the call serves it from then on. A
-          // process another one took the lead from says nothing, so it takes nothing back.
-          const key = callKey(event.tool_use_id);
-          if (!key) return;
-          const lead = project.read(s => {
-            const me = sessionMember(s.members, origin);
-            if (me && !me.worker && me.status === "open" && !me.pause && !me.instance && hookRoute(me) === route) return me.id;
-          });
-          if (lead && bound()) project.mark(key, lead + route);
-          return;
-        }
         if (event.hook_event_name === "UserPromptSubmit") {
           // A prompt shows the lead is there. The notice
           // and its record share the start's three seconds, so a busy project cannot hold a prompt past the hook's five.
@@ -158,21 +155,35 @@ export async function claudeSession(cwd: string, { env = process.env, clock = Da
         if (!joined) return;
         let { participant } = joined;
         let closed = false;
-        // A call a hook marked for another lead of this process: the session changed under this server.
-        async function followCall(meta: unknown) {
-          const key = callKey(fields(meta)["claudecode/toolUseId"]);
-          if (!key) return;
-          const mark = project.take(key) ?? "", lead = mark.slice(0, 32), to = mark.slice(32);
-          if (!identifier(lead) || !digest(to)) return;
-          const connection = newId();
-          const moved = await retryBusy(() => project.edit(s => {
-            if (closed || signal?.aborted || !server() || !bound()) return false;
-            return follow(s.members, participant, lead, to, who, connection);
-          }), "mail", connected, signal);
-          if (moved) {
-            participant = lead;
-            who = { ...who, instance: connection };
+        // Whose call this is. With a mark, the session its hook named: the lead this server holds, or another
+        // of this process the server then moves to. A marked call it cannot serve is refused, never answered
+        // as the lead it happens to hold. Without one, no hook ran: the lead it holds, until a mark has shown
+        // that hooks run here, after which an unmarked call proves nothing and is refused.
+        // A server that connected later in this process replaced this one, also for a lead it moves to.
+        const line = createHash("sha256").update(newId()).digest("hex");
+        try { project.claim(terminal, line); } catch { /* then only the lead's own connection says who is replaced */ }
+        let hooked = false, lost = false, since = clock();
+        async function mine(meta: unknown) {
+          if (lost) return false;
+          const key = callKey(fields(meta)["claudecode/toolUseId"]), mark = key && project.take(key);
+          if (!mark) return !hooked;
+          hooked = true;
+          const last = project.claimed(terminal);
+          if (last && last !== line) {
+            lost = true;
+            return false;
           }
+          const session = mark.slice(0, 64), to = mark.slice(64, 128), at = Number(mark.slice(128)), connection = newId();
+          const decide = (s: State) => closed || signal?.aborted || !server() || !bound() ? "refused" as const
+            : callerLead(s.members, participant, session, to, who, connection, at >= since);
+          // The usual call changes nothing: look first, without the guard. A read's copy is not written back.
+          let whose = project.read(decide);
+          if (typeof whose === "object") whose = await retryBusy(() => project.edit(decide), "mail", connected, signal);
+          if (typeof whose !== "object") return whose === "held";
+          participant = whose.moved;
+          who = { ...who, instance: connection };
+          since = at;
+          return true;
         }
         function current(s: State, now: number) {
           if (closed || signal?.aborted || !server() || !bound()) return;
@@ -217,7 +228,7 @@ export async function claudeSession(cwd: string, { env = process.env, clock = Da
           async invoke(name: unknown, input: unknown, meta?: unknown) {
             try {
               if (closed) return;
-              try { await followCall(meta); } catch { /* the call is then for the lead this server holds */ }
+              if (!await mine(meta)) return;
               return await invokeTool(project, member, connected, name, input, signal);
             } catch { return; }
           },

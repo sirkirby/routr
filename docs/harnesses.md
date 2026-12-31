@@ -1484,9 +1484,14 @@ one run.
   (`claudecode/toolUseId`) and no session. Both hooks had the same id as `tool_use_id`, with `session_id`, and
   the hook before the tool ran before the server got the call. Claude Code's first request to the server was
   `server/discover` with protocol `2026-07-28`, then `initialize` with `2025-11-25`.
+- **A subagent's tool call.** The same throwaway server and hooks, with the tool called once by the session
+  and once by a general-purpose subagent it started: the subagent's hook events had the session's own
+  `session_id`, with `agent_id` and `agent_type` beside it, and the `tool_use_id` the server got. The hook's
+  environment named the same session.
 - **`/resume` inside a session.** With a local build of the change that added the hook on routr's tool calls
   (#388): a second session's `roster` tool gave its own address; after `/resume` to the first session the tool
   gave the first session's address, after `/resume` back the second's, and back again the first's. No reconnect.
+  After the second of those, a subagent's `roster` call gave the address of the session it ran in.
 - **One session in two processes.** With the first session still open in its own process, `/resume` to it in a
   second process: the tool in the second (newer) process gave the session's address; the tool in the first was
   refused and no mark was left. With a build whose hook ignored the event, the tool in the second process was
@@ -1495,8 +1500,9 @@ one run.
   a lead under the startup name. After a session was chosen, its first `roster` call gave the chosen session's
   address and the startup-name lead was ended.
 
-Not run: these flows on Linux or Windows, a tool call the person refuses at Claude Code's permission prompt, a
-subagent's tool call, and Codex, whose calls name their session.
+The three flows were run with an earlier commit of the change and again with its last one, with the same
+results. Not run: these flows on Linux or Windows, a tool call the person refuses at Claude Code's permission
+prompt, a server replaced by `/mcp` reconnect during a resume, and Codex, whose calls name their session.
 
 ### Team workers in a pane, a tab and headless
 
