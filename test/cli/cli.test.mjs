@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { chmodSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 
 import { COMMANDS } from "../../src/cli/command-table.ts";
-import { DESCRIPTION, formatCommandHelp, formatTopLevelHelp, formatUnknownUsage } from "../../src/cli/help.ts";
+import { DESCRIPTION, formatCommandHelp, formatTopLevelHelp } from "../../src/cli/help.ts";
 import { milliseconds } from "../../src/cli/command-line.ts";
 import { cliEnv, legacySkill, LEGACY_SKILL_FILES, scratch, SCRIPT } from "../helpers.mjs";
 
@@ -21,14 +21,13 @@ test("a source launcher follows the checkout entry from another project without 
   expect(statSync(join(cwd, file)).size).toBeGreaterThan(0);
 });
 
-test("help and unknown usage list every command and its flags", () => {
-  const top = formatTopLevelHelp(), usage = formatUnknownUsage();
+test("help lists every command and its flags", () => {
+  const top = formatTopLevelHelp();
   expect(top).toContain(DESCRIPTION);
   expect(top).toContain("routr --version");
   for (const [name, cmd] of Object.entries(COMMANDS)) {
     expect(top).toContain(name);
     if (name === "launch") expect(cmd.flags.find(f => f.name === "--model").required).toBe(true);
-    expect(usage).toContain(`routr ${name}`);
     const help = formatCommandHelp(cmd);
     expect(help).toContain(`routr ${name}: ${cmd.description}`);
     expect(help).toContain(`usage: routr ${name}`);
@@ -118,18 +117,19 @@ test("a brief containing --help is routed as a brief and advice fails open witho
   }
 });
 
-test("unrecognized mode prints usage from table to stderr and exits 2", () => {
+test("a line with no routr command gets one line on stderr that names the version, and exits 2", async () => {
+  const { ROUTR_VERSION } = await import("../../src/platform/version.ts");
+  const unknown = `routr ${ROUTR_VERSION} has no command by that name. Run routr --help for its commands.\n`;
+  // The word is never repeated: a brief or a key may be typed there, in the shape of a command name too.
   // An inherited name ("constructor") is no command, asked for help or not: it once reached Object and exited 0 silently.
-  for (const args of [["unknown-mode"], [], ["constructor", "--help"]]) {
+  for (const [args, line] of [
+    [["unknown-mode"], unknown], [["investigate"], unknown], [["Fix the login in src/auth"], unknown], [["constructor", "--help"], unknown],
+    [[], `routr ${ROUTR_VERSION} was given no command. Run routr --help for its commands.\n`],
+    [["--config", "x.json", "launch"], "routr: that is not how launch is run. Run routr launch --help for its usage.\n"],
+    ...[["help", "launch"], ["--help"]].map(asked => [["--config", "x.json", ...asked], "routr: help comes first in a line. Run routr --help, or routr help <command>.\n"]),
+  ]) {
     const res = Bun.spawnSync(["bun", SCRIPT, ...args]);
-    expect([args, res.exitCode]).toEqual([args, 2]);
-    expect(res.stdout.toString()).toBe("");
-    const stderr = res.stderr.toString();
-    expect(stderr).toBe(`${formatUnknownUsage()}\n`);
-    expect(stderr).toContain("usage: routr subagent");
-    for (const cmd of ["dispatch", "launch", "doctor", "check", "record", "assess"]) {
-      expect(stderr).toContain(`routr ${cmd}`);
-    }
+    expect([args, res.exitCode, res.stdout.toString(), res.stderr.toString()]).toEqual([args, 2, "", line]);
   }
 });
 

@@ -43,7 +43,7 @@ export function takeGlobals(line: string[]) {
   return { words, configPath, headroom };
 }
 
-// Where a command line goes: { to: "help", entry } (null: the top-level help), { to: "version" }, { to: "unknown" },
+// Where a command line goes: { to: "help", entry } (null: the top-level help), { to: "version" }, { to: "unknown", word },
 // or { to: "run", entry } with `args` (reached first: its words as typed) or `line` (reached after the globals).
 import type { Global } from "./contexts.ts";
 type Flag = { name: string; guard?: string | boolean };
@@ -65,7 +65,7 @@ export function route(argv: string[], table: Table) {
   if (first === table.doctor && argv.includes("--fix")) return { to: "run" as const, entry: table.setup satisfies Command, args: argv.slice(1) };
   if (first?.reach === "first" && (first.word == null || argv[1] === first.word)) return { to: "run" as const, entry: first, args: argv.slice(first.word == null ? 1 : 2) };
   const line = takeGlobals(argv), entry = commandNamed<Command>(table, line.words[0]);
-  return entry && (entry.reach === "globals" || entry.reach === "brief") ? { to: "run" as const, entry, line } : { to: "unknown" as const };
+  return entry && (entry.reach === "globals" || entry.reach === "brief") ? { to: "run" as const, entry, line } : { to: "unknown" as const, word: line.words[0] };
 }
 
 // A guarded flag a global took as its value (`--headroom --launch <id>`, the global's value missing) is refused, never

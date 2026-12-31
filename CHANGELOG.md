@@ -5,6 +5,7 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
+- A command routr does not have gets one line with routr's version, not the usage of every command (#394)
 - An account that is on in your settings but signed out no longer drops out of use in silence: `routr dispatch`, `routr usage` and `routr board` name it in a warning with the reason, the lead is told to tell you, and `routr setup` opens with it. (#392)
 - routr's local MCP speaks the 2026-07-28 revision of the protocol, which Claude Code and Codex ask for first, and still answers a client on the revision before it. The team tools are unchanged. (#389)
 - Team tools in Claude Code follow a session you resume, with `/resume` or from the resume picker, without reconnecting routr, and are refused where routr cannot show a call is the current session's. `routr doctor --fix` adds the hook this needs. (#388)
