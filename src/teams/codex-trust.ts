@@ -11,7 +11,7 @@ function reminder() {
 }
 
 // As for the installation receipt, at most 64 names of 64 characters each.
-// A legacy empty file means review is pending, but no single hook can settle it.
+// An empty file names no event: any hook may settle it.
 function pending(file: string) {
   const s = lstatSync(file, { throwIfNoEntry: false });
   if (!s) return;
@@ -23,14 +23,13 @@ function pending(file: string) {
   return names;
 }
 
-// An inconclusive read keeps that event pending. Wiring drops removed events.
-// A direct hook speaks only for its own event. Return undefined for no edit.
+// Wiring names the events it found waiting; an inconclusive read keeps one that already was.
+// A hook that was waiting and now runs shows the person has reviewed since: that ends the
+// reminder, since two of the hooks rarely run. One that was already allowed shows nothing.
+// Return undefined for no edit and "" to remove the file.
 function change(file: string, review: HookReview | string) {
   const prior = pending(file);
-  if (typeof review === "string") {
-    if (prior?.includes(review)) return prior.filter(name => name !== review).join("\n");
-    return;
-  }
+  if (typeof review === "string") return prior && (!prior.length || prior.includes(review)) ? "" : undefined;
   const next = [...review.waiting, ...review.unknown.filter(name => prior && (!prior.length || prior.includes(name)))];
   if (!next.length) return prior ? "" : undefined;
   const text = next.join("\n");

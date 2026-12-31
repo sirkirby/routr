@@ -1396,8 +1396,9 @@ in the launch project. A worker wait without `--mail` works from any folder. It 
 (older records use the worker's folder). Checking a worker never creates a lead. Where its session already leads that team, it
 refreshes the lead when it starts watching a set of runs, and takes the lead's mail back if its tool server dropped while it
 waits. It checks for questions once a second. Where a background command ending starts a turn, the
-wait marks the questions and messages it reports as shown in the team store. Elsewhere a shell wait
-may finish in the background without reaching the lead, so it leaves those reminders pending.
+wait records in the team store that it reported those questions and messages, as listing the inbox
+does: they continue no turn, and the note at the next prompt stays. Elsewhere a shell wait may
+finish in the background without reaching the lead, so it records nothing.
 It keeps the ids it reported beside the turn it reported, in the worker's run folder, for as long as each question is open: a question is said once
 to one wait at a time, and two waits on the same worker run at the same moment can both say it. When its last
 look could not read the team's mail (the team store was busy, or a sandbox around the command keeps it from
@@ -2248,10 +2249,12 @@ place, check them in Codex with `/hooks` and start a fresh session after allowin
 check gives a retry step. The last automatic update describes that run, even after a later review.
 
 For a Codex lead, `team`, `inbox`, `message`, `launch` and `wait` add one review reminder to `warnings`
-after wiring finds `not_allowed` or `changed`. Each waiting hook clears its own part when it runs
-for a lead in the default account or later wiring finds it allowed, turned off or removed.
-An inconclusive result for that hook leaves it pending. The reminder ends when none remain or on
-uninstall. The command starts no harness to check. The reminder has no effect on the command's result.
+after wiring finds `not_allowed` or `changed`. It ends when one of the hooks that waited runs for a
+lead in the default account, which shows the person has reviewed since; a hook that was already
+allowed ends nothing. It also ends when later wiring finds none waiting, or on uninstall. An
+inconclusive result keeps a hook that was already waiting. The command starts no harness to check, so
+a hook the person left out of their review is reported by wiring and `routr doctor`, not here. The
+reminder has no effect on the command's result.
 
 `routr uninstall --dry-run` includes hooks and MCP entries it can remove in `would_remove`.
 Uninstall checks all registrations first, then removes verified entries before deleting the binary and
@@ -2281,9 +2284,9 @@ hooks can still end the turn. A lead's inbox listing or acknowledgement, a promp
 notice or a wait that reached the lead rules out continuation for that mail. The foreground wait tool
 reaches the lead. A shell wait counts only where background completion starts a turn.
 
-A continuation leaves mail unread. Like a terminal notice it gives the lead 90 seconds of quiet
-before another typed notice, under the same rules. It leaves the next prompt note
-and a waiting worker's retries available.
+A continuation leaves mail unread and uses up nothing else: the next prompt note, a typed notice to
+the lead once it is idle and a waiting worker's retries all stay available. Nothing was typed, so it
+starts no quiet period.
 In every other case, including an absent or invalid flag, a worker, an unknown session and a busy
 or unreadable store, the hook prints nothing and exits 0.
 
@@ -2368,9 +2371,9 @@ Bad arguments exit 2 with fixed usage on standard error. A hook event or MCP lin
 | `message` | `key`, `to`, `text`, boolean `request` | Returns `message_id` and `recipients`. Use an address, `project` for other leads, or `team` for your workers. |
 | `status` | `message_id` | Sender only. The original delivery record with current receipts. |
 | `cancel` | `message_id` | Sender only. Withdraws unanswered deliveries and returns the updated record. Published answers stand. |
-| `inbox` | None | Unread items including replies. Returns metadata only and leaves receipts unchanged. |
+| `inbox` | None | Unread items including replies. Returns metadata only. Mail it lists does not continue a turn afterwards; nothing else about a receipt changes. |
 | `ack` | `message_id` | Marks the delivery acknowledged and returns its metadata. It does not mark it read or answer it. Notices and answers leave the inbox. Questions remain until read or closed. |
-| `requests` | None | An array of open questions with `message_id`, `sender`, `created`, `expires` and `read`. Times are Unix milliseconds. |
+| `requests` | None | An array of open questions with `message_id`, `sender`, `created`, `expires` and `read`. Times are Unix milliseconds. A question it lists does not continue a turn afterwards. |
 | `read` | `message_id` | The selected message's `message_id`, `sender` and `correspondence`. Marks it read. |
 | `reply` | `reply_to` and `text` | The answer's `message_id`, `recipients` and the question's `reply_to`. Requires a prior read. Only the original sender receives the answer. |
 

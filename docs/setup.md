@@ -172,11 +172,11 @@ point it to new mail. It gives the inbox commands without any message text. If d
 - For Codex, `hook_trust` says whether all five commands may run. `allowed` needs no action.
   For `not_allowed` (first review) or `changed` (review again), open Codex, review routr's hooks
   with `/hooks` and start a fresh session. Only you can allow them. A Codex lead's team commands
-  can remind you until each waiting hook runs for a lead or wiring finds it allowed, turned off or
-  removed. Uninstall clears the reminder. If you turn off hooks in Codex, wiring clears it and
+  can remind you until one of the hooks that waited runs for a lead, or wiring finds none waiting.
+  Uninstall clears the reminder. If you turn off hooks in Codex, wiring clears it and
   reports `skipped`. If you disable a single hook and the rest are allowed, wiring reports
   `hook_trust` as `turned_off`.
-  For `unknown`, routr keeps any unresolved hooks in the reminder. Check `/hooks` yourself
+  For `unknown`, routr keeps a reminder it already had. Check `/hooks` yourself
   once the commands are in place. If you continue without
   trusting them, Codex may ask again at each start. Codex warns when it loads hooks from both `hooks.json`
   and `config.toml`. To keep your hooks in one file, routr adds its groups to `hooks.json` when Codex says it

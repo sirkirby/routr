@@ -1108,11 +1108,11 @@ For hook trust routr asks the Codex app server for `hooks/list`. It compares use
 with routr's verified events and commands. Only a complete set of enabled, trusted matches counts as allowed.
 Routr never consults or edits Codex's trust records, stores its hashes or prints its hook list.
 Only a person can allow the hooks. Wiring can leave a review reminder in routr's private team
-folder with only routr's event names, up to 64 names of 64 characters each. An older empty file
-still means review is pending. A direct Codex lead hook clears only its own named event. Wiring
-clears each event it finds allowed, turned off or removed and keeps unresolved events through
-uncertain answers. The reminder ends when none remain or on uninstall. A worker hook or another
-harness cannot clear it.
+folder with only routr's event names, up to 64 names of 64 characters each. A direct Codex lead
+hook removes it only when its own event is one that waited: that shows the person has reviewed
+since. Wiring drops each event it finds allowed, turned off or removed and keeps an event that
+already waited through an uncertain answer. The reminder ends when none remain or on uninstall. A
+worker hook, a hook that was already allowed or another harness cannot clear it.
 The reminder goes only to the printed answer, after tracing. It grants no access and changes no approvals.
 
 Routr never grants hook trust or tool permissions. Codex can retain trust records and empty tables
@@ -1213,7 +1213,7 @@ own prompt submission mechanism. Routr cannot see drafts. The app holds the line
 up to its own limit. Text left in the input box longer is submitted with the notice. What herdr does
 with text left in a pane's input box is unknown.
 
-Concurrent senders claim one notice under the project guard. A notice or a continuation suppresses
+Concurrent senders claim one notice under the project guard. A notice suppresses
 further typing for 90 seconds or until the
 lead reads a message or dismisses a note or an answer, or another process takes its place in that terminal; listing mail
 or running another routr command does not end it. A refusal confirming nothing was typed releases it

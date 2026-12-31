@@ -219,11 +219,11 @@ test("a working lead hears only new mail once at turn end, even if it leaves the
   expect(await end()).toBe("");
   const prompt = () => codexSession(cwd, here).hook({ cwd, session_id: session, hook_event_name: "UserPromptSubmit" });
   tab.status.state = "idle";
+  expect(await send()).toBe("notice"); // nothing was typed for a continuation, so it starts no quiet period
   expect((await ask("--question", first.question)).wake).toBe("next");
-  expect(hc.calls.some(c => c.args[0] === "send")).toBe(false);
   advance(90_001);
   expect((await ask("--question", first.question)).wake).toBe("notice");
-  expect(hc.calls.filter(c => c.args[0] === "send")).toHaveLength(1);
+  expect(hc.calls.filter(c => c.args[0] === "send")).toHaveLength(2);
   expect((await prompt()).hookSpecificOutput.additionalContext).toContain("routr inbox");
   expect(await prompt()).toBeUndefined();
   advance(90_001);
@@ -234,7 +234,7 @@ test("a working lead hears only new mail once at turn end, even if it leaves the
   expect((await prompt()).hookSpecificOutput.additionalContext).toContain("inbox");
   expect(await end()).toBe("");
   expect(await send()).toBe("turn_end");
-  expect((await leadCommand("inbox", [], here)).messages).toHaveLength(5);
+  expect((await leadCommand("inbox", [], here)).messages).toHaveLength(6);
   expect(await end()).toBe("");
   expect((await prompt()).hookSpecificOutput.additionalContext).toContain("routr inbox");
   const question = await leadCommand("message", ["--request", "--to", to, "--task-file", task], other);

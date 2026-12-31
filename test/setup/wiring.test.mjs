@@ -315,7 +315,7 @@ fixture("doctor checks both registrations without repair", async f => {
   expect(existsSync(join(teams, "codex-hook-review"))).toBe(true);
 });
 
-fixture("Codex leads see a reminder until each waiting hook runs or wiring clears it", async f => {
+fixture("Codex leads see a reminder until a waiting hook runs or wiring clears it", async f => {
   const { run, teams, path } = f, { cwd, env, check, trust } = doctorTools(f);
   trust("modified");
   expect((await run()).wiring[1]).toMatchObject({ hook_trust: "changed", state: "needs_you" });
@@ -378,15 +378,9 @@ fixture("Codex leads see a reminder until each waiting hook runs or wiring clear
   expect(team(lead).warnings).toEqual([]);
   trust("untrusted", { extra: "UserPromptSubmit" });
   await run();
-  expect(hook("Stop").exitCode).toBe(0);
+  expect(hook("SessionStart").exitCode).toBe(0); // already allowed: says nothing of the two that wait
   expect(team(lead).warnings).toEqual(warning);
-  expect(hook("UserPromptSubmit").exitCode).toBe(0);
-  expect(team(lead).warnings).toEqual([]);
-  writeFileSync(reminder, "", { mode: 0o600 }); // legacy reminder names no event
-  expect(hook("UserPromptSubmit").exitCode).toBe(0);
-  expect(team(lead).warnings).toEqual(warning);
-  trust("trusted");
-  await run();
+  expect(hook("UserPromptSubmit").exitCode).toBe(0); // one that waited ran: the person has reviewed
   expect(team(lead).warnings).toEqual([]);
   expect(check().team_store).toBe("readable");
   const file = readdirSync(teams).find(name => /^[a-f0-9]{64}\.json$/.test(name));

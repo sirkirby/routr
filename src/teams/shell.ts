@@ -126,8 +126,9 @@ export function launchTeam(cwd: string, { env = process.env, clock = Date.now, .
 function closeWait(s: State, origin: Origin, id: string, shown: Set<string>) {
   const me = sessionMember(s.members, origin);
   if (!me?.listeners?.some(l => l.id === id)) return;
-  // Unlike the foreground wait tool, a shell wait can finish in the background.
-  if (shown.size && HARNESSES[origin.harness].wake.background === "yes") inbox(s, me, "present", shown);
+  // Unlike the foreground wait tool, a shell wait can finish in the background. Where that starts a turn
+  // the lead is told, as by listing its inbox: no continuation, and the prompt note stays for unread mail.
+  if (shown.size && HARNESSES[origin.harness].wake.background === "yes") inbox(s, me, "list", shown);
   forgetListener(me, id);
 }
 

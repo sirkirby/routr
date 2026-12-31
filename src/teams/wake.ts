@@ -27,9 +27,7 @@ export function turnEnd(cwd: string, origin: Origin, active: unknown, clock = Da
     if (!chosen(s, origin.harness) || !me || !reachable(me) || me.seen > now) return;
     me.turnEnd = true;
     // A previous continuation doesn't cover new arrivals. The claim is the loop guard.
-    if (!announce(s, me, "stop").length) return false;
-    if (me.place) me.notified = now + quiet;
-    return true;
+    return announce(s, me, "stop").length > 0;
   });
 }
 
