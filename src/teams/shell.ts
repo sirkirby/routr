@@ -87,7 +87,8 @@ export function workerQuestions(watched: { record: Record<string, unknown> | nul
           // A busy first edit can recover on a read if this session already
           // has a lead. Never retry the join after the wait has started.
           if (!me || !reachable(me)) {
-            if (unjoined.has(store)) unread = true;
+            // Dropped again since the repair above: say this look could not read, the next one repairs.
+            if (unjoined.has(store) || me && dropped(me)) unread = true;
             return [];
           }
           unjoined.delete(store);

@@ -171,9 +171,10 @@ export async function claudeSession(cwd: string, { env = process.env, clock = Da
                 const choice = chosen(s);
                 if (!choice) return "closed";
                 const prior = s.members.find(m => sameSession(m, origin));
-                if (prior?.pause) return "closed";
-                // The session before a /clear, resumed: its start hook gives it a member of its own.
+                // The session before a /clear, resumed: its start hook gives it a member of its own. Asked
+                // first: a pause there is its successor's, clearing again, and not this session's.
                 if (prior?.cleared && prior.route !== route) return "pending";
+                if (prior?.pause) return "closed";
                 if (prior?.route === route && (prior.status === "detached" || !prior.instance && choice.starts.some(a => a.route === route))) return "ready";
                 return "pending";
               });
