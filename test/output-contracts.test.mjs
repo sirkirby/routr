@@ -461,8 +461,8 @@ else if (a.join(' ') === 'usage --json') {
   // The worker commands, with no worker of that name: what they say about one that is not there.
   invoke("workers"); invoke("wait", ["--name", "nobody", "--timeout", "0"]); invoke("send", ["--name", "nobody", "--kind", "other", "--task", MARK]); invoke("stop", ["--name", "nobody"]);
   invoke("team"); invoke("inbox"); invoke("message", ["--project", "--task-file", f.task]);
-  // A worker's own mail commands, in a shell that is no team worker's: they say so, with nothing of the question.
-  for (const [command, args] of [["ask", ["--question-file", f.task]], ["mail", []]]) expect(invoke(command, args).r).toMatchObject({ ok: false, state: "failed", error: expect.stringContaining("no team lead") });
+  // Outside a worker shell, ask refuses without revealing the question.
+  expect(invoke("ask", ["--question-file", f.task]).r).toMatchObject({ ok: false, state: "failed", error: expect.stringContaining("no team lead") });
   expect([...invoked].sort()).toEqual(Object.keys(COMMANDS).filter((n) => COMMANDS[n].contract).sort());
 }, 60000); // dozens of CLI runs: the Windows CI job takes about 5 s, past bun's default limit
 

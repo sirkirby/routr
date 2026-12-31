@@ -387,7 +387,7 @@ test("a harness starts where the terminal is, on its stdio, with a caller and a 
 
 test("a hookless lead launches into another Git project and answers a worker's question from its own project", async () => {
   const { leadCommand } = await import("../../src/teams/lead-command.ts");
-  const { askCommand, mailCommand } = await import("../../src/teams/worker-mail.ts");
+  const { askCommand } = await import("../../src/teams/worker-mail.ts");
   const env = { ANTIGRAVITY_CONVERSATION_ID: "trial-1" };
   const f = fixture("grok", { env }), child = new EventEmitter();
   fixtureGit(f.dir, "init", "-q");
@@ -402,7 +402,7 @@ test("a hookless lead launches into another Git project and answers a worker's q
   await running;
   const file = join(f.dir, "text");
   writeFileSync(file, "Which branch?");
-  expect((await mailCommand([], { env: { ...worker, ROUTR_TEAM_PROJECT: "f".repeat(64) } })).ok).toBe(false);
+  expect((await leadCommand("inbox", [], { env: { ...worker, ROUTR_TEAM_PROJECT: "f".repeat(64) } })).ok).toBe(false);
   const { question } = await askCommand(["--question-file", file, "--timeout", "0"], { env: worker });
   expect(question).toBeString();
   const wait = await waitCommand(["--name", "w1", "--timeout", "0"], { env: { ...LEAD_ENV, ...env }, hc: f.hc.run, settings: () => cfg() });
@@ -411,7 +411,7 @@ test("a hookless lead launches into another Git project and answers a worker's q
   expect(await leadCommand("inbox", ["--open"], { env })).toMatchObject({ messages: [{ message_id: question, read: true }] });
   writeFileSync(file, "Use main.");
   const answer = await leadCommand("message", ["--reply", question, "--task-file", file], { env });
-  expect(await mailCommand(["--read", answer.message_id], { env: worker })).toMatchObject({ correspondence: "Use main." });
+  expect(await leadCommand("inbox", ["read", answer.message_id], { env: worker })).toMatchObject({ correspondence: "Use main." });
   expect(await askCommand(["--question", question, "--timeout", "0"], { env: worker })).toMatchObject({ state: "answered", correspondence: "Use main." });
 });
 

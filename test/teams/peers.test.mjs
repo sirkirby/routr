@@ -7,7 +7,7 @@ function pair() {
   api.join(beta);
   const a = spec("left", "a"), b = spec("right", "b");
   const left = start(alpha, a), right = start(alpha, b), one = shell(a), two = shell(b);
-  const note = (from, to, text = "shared fact") => from.mail("--to", to, "--text-file", from.text(text));
+  const note = (from, to, text = "shared fact") => from.message("--to", to, "--task-file", from.text(text));
   return { ...f, left, right, one, two, note };
 }
 
@@ -28,7 +28,7 @@ test("only the lead that launched both workers lets them write to each other, an
   expect(JSON.stringify(api.peerHistory(alpha))).not.toContain("shared fact");
   expect(api.peerHistory(alpha, id).text).toBe("shared fact");
   expect(() => api.read(alpha, id)).toThrow();
-  expect((await two.mail("--read", id)).correspondence).toBe("shared fact");
+  expect((await two.inbox("read", id)).correspondence).toBe("shared fact");
   expect((await note(two, "left", "noted")).ok).toBe(true);
   expect(api.peerHistory(alpha)).toHaveLength(2);
 });
@@ -38,11 +38,11 @@ test("taking the permission back closes the notes to both workers and keeps them
   api.peers(alpha, left, right, true);
   const id = (await note(one, "right")).message.message_id;
   api.peers(alpha, right, left, false);
-  expect((await two.mail()).messages).toEqual([]);
-  expect((await two.mail("--read", id)).ok).toBe(false);
+  expect((await two.inbox()).messages).toEqual([]);
+  expect((await two.inbox("read", id)).ok).toBe(false);
   expect((await note(two, "left")).ok).toBe(false);
   api.peers(alpha, left, right, true);
-  expect((await two.mail("--read", id)).ok).toBe(false);
+  expect((await two.inbox("read", id)).ok).toBe(false);
   // A new worker under the same name is not the one the permission was for.
   cleanup(spec("right", "b"));
   const next = start(alpha, spec("right", "c"));
