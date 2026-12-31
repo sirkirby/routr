@@ -37,6 +37,10 @@ notice, a turn-end hook can continue the work, or the lead can see the mail at i
 The harness's `Stop` event lets routr ask a working lead to continue for mail it has yet to hear about.
 The session stays open when a turn ends.
 
+**Turn-end watcher**
+A detached copy of routr that waits for a working lead's terminal to go idle. It submits a terminal
+notice only if the lead still has new mail. Senders share one watcher for the same lead and terminal occupant.
+
 **Terminal notice**
 The fixed line routr submits to a lead's idle terminal to tell it to run `routr inbox`. It contains no mail text.
 

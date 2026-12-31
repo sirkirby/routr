@@ -56,6 +56,14 @@ export const turnOf = (t: unknown) => { const n = fields(t).turn; return typeof 
 export const isFinished = (t: unknown) => fields(t).state === "finished";
 export const getTerminal = (address: string, run: Client, ms?: number) => callHc(["get", address, "--json"], run, ms);
 
+// A check-in is a successful wait. Only a fresh get can authorize terminal input.
+export async function waitTerminal(address: string, ms: number, run: Client = client) {
+  const result = await callHc(["wait", address, "--timeout", String(ms / 1000), "--json"], run, ms + 1000);
+  if (!result.ok) return false;
+  const w = fields(result.data);
+  return w.terminal === address && (w.ended === false && w.reason === "timeout" || w.ended === true && w.reason === "status");
+}
+
 // The app numbers a tab it did not make; this gives it a name. True once the app has taken it.
 export const renameTab = async (tab: string, name: string, run: Client) => (await run("herdr-app", ["do", "tab.rename", "--id", tab, "--name", name], 3000))?.code === 0;
 

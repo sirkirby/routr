@@ -1,8 +1,8 @@
 import { expect } from "bun:test";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { Readable } from "node:stream";
-import { join } from "node:path";
-import { cliEnv, herdrError, SCRIPT } from "../helpers.mjs";
+import { delimiter, join } from "node:path";
+import { cliEnv, fakeExecutable, herdrError, herdrOK, SCRIPT } from "../helpers.mjs";
 import { fakeHc, herdrSim, LEAD } from "../terminals.mjs";
 import { fixture, spec, test } from "./fixture.mjs";
 import { waitCommand } from "../../src/workers/workers.ts";
@@ -12,6 +12,7 @@ import { claudeSession } from "../../src/teams/claude-session.ts";
 import { codexSession } from "../../src/teams/codex-session.ts";
 import { teamHook } from "../../src/teams/stdio.ts";
 import { loadLead } from "../../src/teams/leads.ts";
+import { watchMail } from "../../src/teams/wake.ts";
 import { automatic } from "../../src/teams/store.ts";
 
 for (const harness of ["claude", "codex"]) {
@@ -145,7 +146,7 @@ for (const harness of ["claude", "codex"]) test(harness + " listener stays liste
   const { cwd, clock, advance, file, shell } = fixture(), before = process.cwd();
   const session = crypto.randomUUID();
   const sim = herdrSim([{ pane_id: "w1:p2", terminal_id: "term_a", pid: 33, session, agent: { agent: harness, agent_status: "idle" } }]);
-  const other = { cwd, clock, env: { KIRO_SESSION_ID: "sender" }, herdr: sim.run };
+  const other = { cwd, clock, env: { KIRO_SESSION_ID: "sender" }, startWatcher: () => undefined, herdr: sim.run };
   const body = shell({ name: "sender" }).text("Still waiting?");
   let tick = 0, initial, route;
   try {
@@ -191,14 +192,14 @@ async function stop(harness, cwd, env, clock, session_id, extra = {}) {
   return output;
 }
 
-test("a working lead hears only new mail once at turn end, even if it leaves the mail unread", async () => {
+test("without a watcher, a working lead still hears new mail once through its turn-end hook", async () => {
   const { cwd, clock, shell, file, start, advance } = fixture(), session = crypto.randomUUID();
   automatic(true, "codex");
   const tab = { ...LEAD, created_ms: 42, foreground: { name: "codex", pid: 33 }, reported: true, status: { app: "codex", state: "working" } };
   const hc = fakeHc({ lead: tab, over: { send: { code: 0, out: '{"turn":1}' } } });
   const env = { CODEX_THREAD_ID: session, HC_TERMINAL_ID: tab.address }, here = { cwd, clock, env, hc: hc.run };
   const to = (await leadCommand("team", [], here)).participant;
-  const other = { cwd, clock, env: { KIRO_SESSION_ID: "sender" }, hc: hc.run };
+  const other = { cwd, clock, env: { KIRO_SESSION_ID: "sender" }, startWatcher: () => undefined, hc: hc.run };
   const task = shell({ name: "sender" }).text("private mail");
   const send = async () => (await leadCommand("message", ["--to", to, "--task-file", task], other)).recipients[0].wake;
   const end = extra => stop("codex", cwd, env, clock, session, extra);
@@ -206,7 +207,7 @@ test("a working lead hears only new mail once at turn end, even if it leaves the
   expect(await stop("codex", cwd, env, clock, crypto.randomUUID())).toBe("");
   const worker = spec("writer", "a");
   start({ harness: "codex", session }, worker);
-  const ask = (...args) => askCommand([...args, "--timeout", "0"], { env: shell(worker).env, clock, hc: hc.run });
+  const ask = (...args) => askCommand([...args, "--timeout", "0"], { env: shell(worker).env, clock, hc: hc.run, startWatcher: () => undefined });
   const first = await ask("--question-file", task);
   expect(first.wake).toBe("next");
   expect(await stop("codex", cwd, { ...env, ROUTR_WORKER: "1" }, clock, session)).toBe("");
@@ -252,6 +253,97 @@ test("a working lead hears only new mail once at turn end, even if it leaves the
   expect(await end()).toBe("");
 });
 
+test("two senders share one detached turn-end watcher and Grok gets one line for mail still new at idle", async () => {
+  const { home, cwd, shell, file } = fixture(), log = join(home, "calls"), idle = join(home, "idle");
+  const tab = { ...LEAD, created_ms: 42, foreground: { pid: 33 }, reported: true };
+  fakeExecutable(home, "hc", `
+    import { appendFileSync, existsSync } from "node:fs";
+    const args = process.argv.slice(2), idle = () => existsSync(${JSON.stringify(idle)});
+    if (process.env.HC_TERMINAL_SOCKET !== "fixture.sock") process.exit(1);
+    appendFileSync(${JSON.stringify(log)}, JSON.stringify(args) + "\\n");
+    if (args[0] === "wait") {
+      for (let i = 0; i < 500 && !idle(); i++) await Bun.sleep(10);
+      console.log(JSON.stringify({ terminal: "t3", ended: true, reason: "status" }));
+    } else if (args[0] === "get") console.log(JSON.stringify({ ...${JSON.stringify(tab)}, status: { app: "grok", state: idle() ? "idle" : "working" } }));
+    else if (args[0] === "send") console.log('{"turn":1}');
+  `);
+  const run = (session, ...args) => {
+    const env = cliEnv(home, { PATH: home + delimiter + process.env.PATH, ROUTR_WORKER: "", HC_TERMINAL_SOCKET: "fixture.sock",
+      ...(session === "lead" ? { GROK_SESSION_ID: session, HC_TERMINAL_ID: "t3" } : { KIRO_SESSION_ID: session }) });
+    const result = Bun.spawnSync([process.execPath, SCRIPT, ...args], { cwd, env, timeout: 4000 });
+    expect(result.exitCode, result.stderr.toString()).toBe(0);
+    return JSON.parse(result.stdout);
+  };
+  const to = run("lead", "team").participant, body = shell({ name: "sender" }).text("private mail");
+  const calls = () => readFileSync(log, "utf8").trim().split("\n").map(line => JSON.parse(line));
+  const waitFor = async check => {
+    for (let i = 0; i < 200 && !check(); i++) await Bun.sleep(20);
+    expect(check()).toBe(true);
+  };
+  const send = session => run(session, "message", "--to", to, "--task-file", body);
+  const watcher = () => JSON.parse(readFileSync(file, "utf8")).members.find(m => m.id === to).watcher;
+  try {
+    const first = send("one");
+    expect(first.recipients[0].wake).toBe("turn_end");
+    await waitFor(() => calls().some(a => a[0] === "wait"));
+    const waiting = watcher();
+    expect(waiting.pid).toBeGreaterThan(0);
+    expect(send("two").recipients[0].wake).toBe("turn_end");
+    expect(watcher().id).toBe(waiting.id);
+    run("lead", "inbox", "read", first.message_id);
+  } finally { writeFileSync(idle, ""); }
+  await waitFor(() => calls().some(a => a[0] === "send"));
+  expect(calls().filter(a => a[0] !== "get")).toEqual([
+    ["wait", "t3", "--timeout", "10", "--json"], ["send", "t3", notice, "--if", "idle", "--json"],
+  ]);
+  expect(watcher()).toBeUndefined();
+  expect(send("two").recipients[0].wake).toBe("next");
+});
+
+test("the turn-end watcher rechecks the pane and mail after each wait, even on the first turn", async () => {
+  const { cwd, clock, shell, advance, start } = fixture(), session = crypto.randomUUID();
+  automatic(true, "claude");
+  const pane = { pane_id: "w1:p2", terminal_id: "term_a", pid: 33, agent: { agent: "claude", agent_status: "working" } };
+  const sim = herdrSim([pane]), env = { CLAUDE_CODE_SESSION_ID: session, CLAUDE_CODE_ENTRYPOINT: "cli", HERDR_ENV: "1", HERDR_PANE_ID: pane.pane_id };
+  const here = { cwd, clock, env, herdr: sim.run }, starts = [];
+  const to = (await leadCommand("team", [], here)).participant, task = shell({ name: "sender" }).text("private mail");
+  const other = { cwd, clock, env: { KIRO_SESSION_ID: "sender" }, herdr: sim.run, startWatcher: args => { starts.push(args); return process.pid; } };
+  const worker = spec("writer", "a");
+  start({ harness: "claude", session }, worker);
+  for (const event of ["read", "list", "hook", "late hook", "replaced", "failure", "idle", "expired"]) {
+    sim.set("working");
+    const sent = event === "read" ? await askCommand(["--question-file", task, "--timeout", "0"], { ...other, env: shell(worker).env })
+      : await leadCommand("message", ["--to", to, "--task-file", task], other);
+    expect(sent.wake ?? sent.recipients[0].wake).toBe("turn_end");
+    expect(starts).toHaveLength(1);
+    const args = starts.pop();
+    expect(args).toEqual(["team", "--watch-mail", expect.stringMatching(/^[0-9a-f]{64}$/), to, expect.stringMatching(/^[0-9a-f]{32}$/)]);
+    let waits = 0, hook;
+    const herdr = async a => {
+      if (event === "late hook" && a[0] === "agent" && a[1] === "get" && sim.agent().agent_status === "idle")
+        hook = await stop("claude", cwd, env, clock, session);
+      if (a[1] !== "wait") return sim.run(a);
+      if (!waits++) { advance(31_000); return herdrError("timeout"); }
+      if (event === "read") await leadCommand("inbox", ["read", sent.question], here);
+      if (event === "list") await leadCommand("inbox", [], here);
+      if (event === "hook") hook = await stop("claude", cwd, env, clock, session);
+      if (event === "replaced") pane.pid++;
+      if (event === "expired") advance(24 * 3600_000);
+      sim.set("idle");
+      return event === "failure" ? herdrError("agent_not_running") : herdrOK({ state: "idle" });
+    };
+    await watchMail(args.slice(2), { herdr }, clock);
+    expect(waits).toBe(2);
+    if (event.endsWith("hook")) expect(JSON.parse(hook).decision).toBe("block");
+    if (event === "replaced") pane.pid--;
+    expect(sim.calls.splice(0).filter(a => a[1] === "prompt")).toEqual(event === "idle" ? [["agent", "prompt", pane.pane_id, notice]] : []);
+    if (event === "idle") {
+      expect(await stop("claude", cwd, env, clock, session)).toBe("");
+      advance(90_001);
+    }
+  }
+});
+
 test("a killed listener disappears from the roster even with a fresh heartbeat", async () => {
   const { start, listening, roster } = listenerFixture(), child = start();
   try { await listening(); }
@@ -266,7 +358,7 @@ test("concurrent sends share one fixed notice until the lead runs a command or t
   const hc = fakeHc({ lead: tab, over });
   const here = { cwd, clock, env: { CODEX_THREAD_ID: session, HC_TERMINAL_ID: tab.address }, hc: hc.run };
   const to = (await leadCommand("team", [], here)).participant;
-  const other = { cwd, clock, env: { KIRO_SESSION_ID: "sender" }, hc: hc.run };
+  const other = { cwd, clock, env: { KIRO_SESSION_ID: "sender" }, startWatcher: () => undefined, hc: hc.run };
   await leadCommand("team", ["describe", "private description"], other);
   const task = shell({ name: "sender" }).text("private brief\nnot a command");
   const send = () => leadCommand("message", ["--to", to, "--task-file", task], other);
@@ -321,7 +413,7 @@ test("an idle pane must keep its terminal, foreground process and any reported c
   const pane = { pane_id: "w1:p2", terminal_id: "term_a", pid: 33, agent: { agent: "claude", agent_status: "blocked", state_change_seq: 10 } };
   const sim = herdrSim([pane]);
   const here = { cwd, clock, herdr: sim.run, env: { CLAUDE_CODE_SESSION_ID: session, HERDR_ENV: "1", HERDR_PANE_ID: pane.pane_id, HERDR_SOCKET_PATH: "/original.sock" } };
-  const sender = { cwd, clock, env: { KIRO_SESSION_ID: "sender" }, herdr: sim.run };
+  const sender = { cwd, clock, env: { KIRO_SESSION_ID: "sender" }, startWatcher: () => undefined, herdr: sim.run };
   const to = (await leadCommand("team", [], here)).participant;
   const task = shell({ name: "sender" }).text("private mail");
   const send = () => leadCommand("message", ["--to", to, "--task-file", task], sender);

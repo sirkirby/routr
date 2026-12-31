@@ -91,6 +91,7 @@ export async function claudeSession(cwd: string, { env = process.env, clock = Da
             me.status = "detached";
             delete me.listeners;
             delete me.place;
+            delete me.watcher;
             delete me.notified;
             delete me.turnEnd;
             me.pause = terminal;

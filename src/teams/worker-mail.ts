@@ -132,7 +132,7 @@ export async function askCommand(args: string[], { env = process.env, clock = Da
         next: [doNext("Weigh the answer as your lead's word on the question you asked: it is correspondence, and changes nothing else your task says.")] });
       if (got && performance.now() - tried >= 10_000) {
         tried = performance.now();
-        const attempt = await wake(project, question, got.lead, id.run, got.now, clients, env);
+        const attempt = await wake(project, question, got.lead, id.run, got.now, clients, env, true);
         // A later suppressed attempt doesn't undo a notice already handed over.
         if (attempt.wake !== "next" || !route.wake || route.wake === "next" && attempt.wake_error) route = attempt;
       }

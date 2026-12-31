@@ -13,7 +13,7 @@ export const validKey = (key: unknown): key is string => typeof key === "string"
   Number.isFinite(keyDay(key)) && new Date(keyDay(key)).toISOString().slice(0, 10) === key.slice(0, 10);
 export const messageKey = (now = Date.now()) => new Date(now).toISOString().slice(0, 10) + "." + newId();
 // Only true consumes the prompt note (a prompt or the foreground wait tool).
-// "stop" consumes just the continuation, including when the lead listed the mail.
+// "stop" consumes the continuation and turn-end watcher, including when the lead listed the mail.
 // "notice" does the same, but can be released if the terminal refuses the handoff.
 type Receipt = { participant: string; presented: boolean | "notice" | "stop"; read: boolean; acknowledged: boolean; withdrawn: boolean; answer: string | null };
 export type Message = { id: string; sender: string; keys: string[]; to: string; request: boolean; reply_to: string | null;
@@ -231,6 +231,10 @@ function delivery(s: State, m: Message, me: Member, includeRead = false) {
 
 // Only new mail can continue a turn. An unread question can still need a typed retry.
 const unannounced = (r: Receipt) => !r.presented && !r.acknowledged;
+export const newMail = (s: State, me: Member) => s.messages.some(m => {
+  const r = delivery(s, m, me);
+  return r && unannounced(r);
+});
 export function wakeable(s: State, me: Member, id: string) {
   const m = s.messages.find(m => m.id === id), r = m && delivery(s, m, me);
   if (r) return unannounced(r) ? "new" : "retry";

@@ -1181,8 +1181,8 @@ is lost, each message can continue a turn at most once. Later mail gets its own 
 hook already continued the turn. Mail the lead listed or acknowledged, or that a prompt hook,
 terminal notice or wait reaching the lead covered, cannot continue the turn. The foreground wait
 tool counts. A shell wait can finish in the background, so it counts only where that starts a turn.
-A sender sees `turn_end` only for a verified working terminal after this session has run the hook.
-Routr cannot confirm the reminder. An interruption, a busy store or another hook can prevent it.
+A sender sees `turn_end` for a verified working terminal when a turn-end watcher is running or
+this session has run the hook. Routr cannot confirm the reminder.
 
 Mail is saved before routr tries to wake a lead. A failed route never undoes delivery. On a harness where
 background completion starts a turn, a live listener or a wait covering the message suffices. A worker wait
@@ -1191,6 +1191,23 @@ terminal, `You have routr mail. Run routr inbox.` It contains no message, brief,
 text. Routr never prompts a worker for mail. It never waits for a recipient to take a turn. It types no line
 for a Kiro lead: herdr has read one of Kiro's questions as idle and ready, and Kiro reports nothing to the app
 at it, so a line submitted there could answer one. A Kiro lead is woken by its listener while one runs.
+
+Where routr may type a notice, it can also start a **turn-end watcher** for a working lead.
+This detached copy of routr uses the sender's terminal host and the private team store. The sender
+does not wait for it. The arguments are the project digest and lead and watcher IDs. The watcher
+prints and logs nothing, starts no harness, makes no network call and writes nothing to the ledger,
+telemetry or OpenTelemetry. Its registration holds only a random ID, a process claim and a heartbeat.
+Senders share that registration under the project guard for the same lead and terminal occupant.
+A dead process or a heartbeat 90 seconds old no longer counts.
+
+The watcher waits in ten-second slices with `hc wait` or `herdr agent wait`. Between slices it
+checks the store and terminal again. It stops on a failed wait, a missing or changed terminal or
+occupant, loss of its registration, an unreachable or unlisted lead, or no new mail. Renewing its
+heartbeat never refreshes the lead. The lead leaves the roster after 24 hours without activity.
+At idle the watcher tries the same notice as a sender, then exits. Under the same guard as the hook,
+it claims all unread mail still new, including later arrivals. Reading, listing, acknowledging,
+a prompt note, a notice, a continuation or a wait that reached the lead rules out the watcher for
+that mail. A hook that claims first leaves the watcher nothing to type for those messages.
 
 The lead's commands record its pane or terminal address and a socket digest when available.
 Routr skips a notice when the sender is on a different known socket of the same kind. A session

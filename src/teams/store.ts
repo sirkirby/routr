@@ -222,6 +222,11 @@ export function mailboxHere(cwd: string, clock = Date.now, harness = "project") 
   const project = projectOnDisk(cwd);
   if (project) return mailbox(project, clock, harness, cwd, false);
 }
+// A turn-end watcher has only the project digest. Never create a missing team folder.
+export function watcherMailbox(project: string, clock = Date.now) {
+  if (!digest(project)) throw new TeamError("unavailable");
+  return mailbox(project, clock, "project", undefined, false);
+}
 export type Mailbox = ReturnType<typeof mailbox>;
 function mailbox(project: string, clock: () => number, harness: string, path?: string, create = true) {
   const home = ownRoot(), root = STATE_DIR(), dir = directory(home, root, create), identity = folderId(dir, { link: true }), file = join(dir, project + ".json");
