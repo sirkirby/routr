@@ -1,13 +1,15 @@
 // A lead's shell names a single session. Hook integrations can normalize
 // alternate spellings, but a command needs neither hooks nor a server.
+import { leadPlace, samePlace } from "../launch/backends.ts";
+import { location, remember, type Clients } from "./wake.ts";
 import { processClaim } from "../platform/process-claim.ts";
 import { envOn, shellHarnesses, shellSession } from "../platform/worker-env.ts";
 import { shellRun, type Stored } from "../workers/worker-record.ts";
 import { leadHarness } from "./leads.ts";
 import { inbox } from "./mail.ts";
-import { end, enrol, findOrMake, listenerHeartbeat, newId, reachable, registerListener, sessionKey, sessionMember, workerOf, type Member, type Origin, type Run } from "./participants.ts";
+import { end, enrol, findOrMake, forgetListener, listenerHeartbeat, newId, reachable, registerListener, sessionKey, sessionMember, workerOf, type Member, type Origin, type Place, type Run } from "./participants.ts";
 import { recorded, retireGone } from "./run.ts";
-import { projectIfAny, readHere, retryBusy, TeamError, TeamFolderError, workerProject, type Mailbox, type State } from "./store.ts";
+import { projectIfAny, mailboxHere, retryBusy, TeamError, TeamFolderError, workerProject, type Mailbox, type State } from "./store.ts";
 
 export function leadShell(env: NodeJS.ProcessEnv): Origin | string {
   if (envOn(env, "ROUTR_WORKER") === "1") return "this is a worker shell. Use routr ask or routr mail";
@@ -47,12 +49,33 @@ export function teamOwnership(origin: Origin | string, clock: () => number) {
   };
 }
 
+// Other commands can also be the first one after a move or a notice. Check
+// on entry: a command that was already running when a notice arrived (in
+// particular a background wait) must not rearm the notice on its way out.
+export async function refreshHere() {
+  const origin = leadShell(process.env);
+  if (typeof origin === "string") return;
+  const project = mailboxHere(process.cwd());
+  if (!project) return;
+  const current = (s: State) => {
+    const me = sessionMember(s.members, origin);
+    if (!s.excluded && me && !me.pause && me.status !== "ended") return me;
+  };
+  const me = project.read(current), here = leadPlace(process.env);
+  if (!me || !me.notified && (here ? samePlace(me.place, here) : !me.place)) return;
+  const place = await location(process.env, origin.harness);
+  project.edit(s => {
+    const live = current(s);
+    if (live?.id === me.id && live.seen === me.seen && live.notified === me.notified) remember(s.members, live, place);
+  });
+}
+
 // The count is a look at this shell's existing address, even on a command that failed.
 // It never joins, refreshes presence, or marks a message as presented.
 export function unreadHere() {
   const origin = leadShell(process.env);
   if (typeof origin === "string") return;
-  return readHere(process.cwd(), s => {
+  return mailboxHere(process.cwd())?.read(s => {
     const me = sessionMember(s.members, origin);
     if (!s.excluded && me && !me.pause && me.status !== "ended") return inbox(s, me, "unread").length;
   });
@@ -60,7 +83,7 @@ export function unreadHere() {
 
 // Resolve the project once before launch prepares any worker environment.
 // The store rechecks that checkout inside each guarded edit, even after a slow start.
-export function launchTeam(cwd: string, { env = process.env, clock = Date.now } = {}) {
+export function launchTeam(cwd: string, { env = process.env, clock = Date.now, hc }: Clients & { env?: NodeJS.ProcessEnv; clock?: () => number } = {}) {
   const origin = leadShell(env);
   if (typeof origin === "string") return;
   const project = projectIfAny(cwd, clock, "project");
@@ -68,16 +91,20 @@ export function launchTeam(cwd: string, { env = process.env, clock = Date.now } 
   return {
     project: project.project,
     // Membership starts once launch has left a record.
-    joinTeam: (worker: Run) => retryBusy(() => project.edit((s, now, archived) => {
-      const me = findOrMake(s, origin, now);
-      if (!me) return;
-      retireGone(project, s.members);
-      const state = recorded(project, worker);
-      if (state === "busy") throw new TeamError("busy");
-      if (state !== "here") return;
-      const participant = enrol(s.members, me, worker, now, archived);
-      return participant ? { participant } : undefined;
-    }), "mail"),
+    joinTeam: async (worker: Run) => {
+      const place = await location(env, origin.harness, hc);
+      return retryBusy(() => project.edit((s, now, archived) => {
+        const me = findOrMake(s, origin, now);
+        if (!me) return;
+        remember(s.members, me, place);
+        retireGone(project, s.members);
+        const state = recorded(project, worker);
+        if (state === "busy") throw new TeamError("busy");
+        if (state !== "here") return;
+        const participant = enrol(s.members, me, worker, now, archived);
+        return participant ? { participant } : undefined;
+      }), "mail");
+    },
     // A failed start or a second launch into the worker's pane with --isolated.
     leaveTeam: (worker: Run) => retryBusy(() => project.edit((s, now) => {
       const me = findOrMake(s, origin, now), m = me && workerOf(s.members, worker);
@@ -88,7 +115,7 @@ export function launchTeam(cwd: string, { env = process.env, clock = Date.now } 
 
 // Only the listener joins, and only in the caller's checkout. Every poll requires the
 // original registration: a session end or /clear must not let an old shell follow the address.
-export async function listen(env: NodeJS.ProcessEnv, clock: () => number) {
+export async function listen(env: NodeJS.ProcessEnv, clock: () => number, place?: Place) {
   const origin = leadShell(env);
   if (typeof origin === "string") throw new TeamError(origin);
   const project = projectIfAny(process.cwd(), clock, "project");
@@ -99,6 +126,7 @@ export async function listen(env: NodeJS.ProcessEnv, clock: () => number) {
     const me = findOrMake(s, origin, now);
     if (!me) throw new TeamError("could not find this lead. Check routr team");
     retireGone(project, s.members);
+    remember(s.members, me, place);
     registerListener(me, { ...claim, id, at: now });
     return inbox(s, me, "unread");
   }), "mail");
@@ -115,7 +143,7 @@ export async function listen(env: NodeJS.ProcessEnv, clock: () => number) {
   };
   let missingSince: number | undefined;
   return {
-    first,
+    first, project: project.project,
     async poll(deadline: number) {
       try {
         const messages = project.read((s, now) => look(s, now, false)) ?? await retryBusy(() => project.edit((s, now) => look(s, now, true)!), "mail");
@@ -131,18 +159,16 @@ export async function listen(env: NodeJS.ProcessEnv, clock: () => number) {
       }
     },
     close: () => retryBusy(() => project.edit(s => {
-      const me = sessionMember(s.members, origin);
-      if (!me?.listeners) return;
-      me.listeners = me.listeners.filter(l => l.id !== id);
-      if (!me.listeners.length) delete me.listeners;
+      forgetListener(sessionMember(s.members, origin), id);
     }), "mail"),
   };
 }
 
 // One wait can cover several launch projects. Checking workers makes no lead: a session that is no member of a
-// project owns no worker there. Where it is one, the wait refreshes it once and then only reads, so an end
+// project owns no worker there. Where it is one, the wait refreshes it once and renews only a live wait, so an end
 // or a clear during the wait gives this shell no lead.
-export function workerQuestions(watched: { record: Record<string, unknown> | null }[], { env = process.env, clock = Date.now } = {}) {
+type Watch = { place?: Place; close: (() => void)[]; listening?: string };
+export function workerQuestions(watched: { record: Record<string, unknown> | null }[], { env = process.env, clock = Date.now } = {}, watch?: Watch) {
   const origin = leadShell(env), projects = new Map<string, Mailbox>();
   let failed = false;
   if (typeof origin === "string") return () => ({ questions: [], unread: false });
@@ -154,12 +180,22 @@ export function workerQuestions(watched: { record: Record<string, unknown> | nul
       if (store) projects.set(store.project, store);
     } catch { failed = true; }
   }
-  const unjoined = new Set<Mailbox>();
+  const unjoined = new Set<Mailbox>(), id = newId();
+  const runs = new Set(watched.flatMap(w => w.record ? [shellRun(w.record)] : []));
   for (const store of projects.values()) {
     try {
       store.edit((s, now) => {
         if (!sessionMember(s.members, origin)) return;
-        if (findOrMake(s, origin, now)) retireGone(store, s.members);
+        const me = findOrMake(s, origin, now);
+        if (!me) return;
+        retireGone(store, s.members);
+        if (!watch || watch.listening === store.project) return;
+        remember(s.members, me, watch.place);
+        const mine = s.members.flatMap(m => m.status === "open" && m.worker?.owner === me.id && runs.has(m.worker.run) ? [m.worker.run] : []);
+        if (mine.length) {
+          registerListener(me, { ...processClaim(now), id, runs: mine });
+          watch.close.push(() => store.edit(s => forgetListener(sessionMember(s.members, origin), id)));
+        }
       });
     } catch { unjoined.add(store); }
   }
@@ -168,6 +204,8 @@ export function workerQuestions(watched: { record: Record<string, unknown> | nul
   const repair = (store: Mailbox) => store.edit((s, now) => {
     const me = sessionMember(s.members, origin);
     if (me && dropped(me)) findOrMake(s, origin, now);
+    const waiting = me?.listeners?.find(l => l.id === id);
+    if (waiting) waiting.at = now;
   });
   return () => {
     const questions: { name: string; question: string }[] = [];
@@ -175,7 +213,10 @@ export function workerQuestions(watched: { record: Record<string, unknown> | nul
     const names = new Set(watched.map(w => w.record?.name));
     for (const store of projects.values()) {
       try {
-        if (store.read(s => { const me = sessionMember(s.members, origin); return !!me && dropped(me); })) repair(store);
+        if (store.read((s, now) => {
+          const me = sessionMember(s.members, origin);
+          return !!me && (dropped(me) || me.listeners?.some(l => l.id === id && now - l.at >= listenerHeartbeat));
+        })) repair(store);
         const found = store.read(s => {
           const me = sessionMember(s.members, origin);
           // A busy first edit can recover on a read if this session already

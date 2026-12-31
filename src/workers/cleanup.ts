@@ -28,7 +28,8 @@ import { callHerdr, callGit, gitLost, processError, processSteps } from "../plat
 import { probe } from "../platform/processes.ts";
 import { folderId, realOr, WORKTREES_DIR, worktreeFolder } from "../platform/state-files.ts";
 import { callHc, client, getTerminal, isAddress } from "../platform/hc.ts";
-import { recordStore, validSocket, WORKER_LABEL, WORKER_NAME } from "./worker-record.ts";
+import { WORKER_LABEL } from "../platform/herdr-ids.ts";
+import { recordStore, validSocket, WORKER_NAME } from "./worker-record.ts";
 import { inCore } from "../launch/backends.ts";
 import { retirePane } from "./backends/backend-pane-worker.ts";
 // A pane worker's record goes with its pane or its worktree when cleanup is named either: the name is free again, and

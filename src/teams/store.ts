@@ -213,10 +213,10 @@ export function workerProject(record: Record<string, unknown>, clock: () => numb
   if (!digest(project)) throw new TeamError("unavailable");
   return mailbox(project, clock, "project");
 }
-// No Git process, directory creation, guard file or retries on the answer path.
-export function readHere<T>(cwd: string, fn: (s: State, now: number) => T) {
+// No Git process or directory creation on the answer path.
+export function mailboxHere(cwd: string) {
   const project = projectOnDisk(cwd);
-  if (project) return mailbox(project, Date.now, "project", cwd, false).read(fn);
+  if (project) return mailbox(project, Date.now, "project", cwd, false);
 }
 export type Mailbox = ReturnType<typeof mailbox>;
 function mailbox(project: string, clock: () => number, harness: string, path?: string, create = true) {

@@ -1,3 +1,4 @@
+import { fakeHc, LEAD, recordOf } from "../terminals.mjs";
 // Workers in a herdr-core terminal: what launch asks of hc, what it answers, the runner and its environment, and what
 // cleanup and the worker commands do with such a worker. Fakes only: no hc, no herdr-app and no harness runs here.
 import { createHash } from "node:crypto";
@@ -28,29 +29,9 @@ import { fixtureGit, cfg, cliEnv, fakeExecutable, scratch, SCRIPT } from "../hel
 const HOME_BEFORE = process.env.HOME;
 beforeEach(() => { process.env.HOME = process.env.USERPROFILE = scratch("terminal-home"); });
 afterAll(() => { process.env.HOME = process.env.USERPROFILE = HOME_BEFORE; });
-const recordOf = (name = "w1") => JSON.parse(readFileSync(join(runDir(name), "worker.json"), "utf8"));
 const runWorker = (name, deps) => runner(runDir(name), recordOf(name).id, deps);
 
 const SECRET = "a brief only the worker may see, long enough to be recognised anywhere it is quoted";
-const LEAD = { address: "t3", state: "live", name: "lead", labels: { "herdr.space": "sp1" } };
-// `hc` and `herdr-app`, answering in core's schema (hc 0.1.17). `sees` is what `get` says of the worker's terminal, in
-// order, the last repeating; `over` replaces any answer by its word.
-const fakeHc = ({ sees = [{ status: { app: "x", state: "working" }, turn: 0 }], over = {}, name = "w1", lead = LEAD } = {}) => {
-  const calls = []; let seen = 0;
-  const run = async (cmd, args, ms) => {
-    calls.push({ cmd, args, ms });
-    const a = over[args[0]];
-    if (a !== undefined) { const v = typeof a === "function" ? a(args, calls) : a; if (v !== undefined) return v; }
-    if (cmd === "herdr-app") return { code: 0, out: "" };
-    if (args[0] === "get" && args[1] === lead.address) return { code: 0, out: JSON.stringify(lead) };
-    // The label launch set, as hc keeps it, read from the record; `sees` may say otherwise.
-    if (args[0] === "get") { const t = sees[Math.min(seen++, sees.length - 1)]; return { code: 0, out: JSON.stringify({ address: "t9", name, state: "live", parent: lead.address, labels: { ...lead.labels, ...(existsSync(join(runDir(name), "worker.json")) ? { "routr.worker": recordOf(name).id } : {}) }, ...t }) }; }
-    if (args[0] === "run") return { code: 0, out: JSON.stringify({ address: "t9", name }) };
-    if (args[0] === "read") return { code: 0, out: "the screen\n" };
-    return { code: 0, out: "{}" };
-  };
-  return { run, calls, words: () => calls.filter((c) => c.cmd === "hc").map((c) => c.args[0]) };
-};
 const SELF = (a) => ["/bin/routr", ...a];
 const LEAD_ENV = { HC_TERMINAL_ID: "t3", HC_TERMINAL_SOCKET: "/lead.sock", HC_SCOPE: "lead-scope" };
 const fixture = (kind = "claude", { task = SECRET, extra = [], name = "w1", env = {}, hc = fakeHc({ name }), timeout, ...deps } = {}) => {

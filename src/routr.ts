@@ -127,5 +127,11 @@ if (traced && way.to === "run") {
       lead: way.entry.flags?.some((f) => f.name === "--lead-session") ? takeLeadSession(argv).lead : null, cwd: value("--cwd"), explicitLevel: argv.includes("--level") }), main);
   } catch {} // Optional tracing must not prevent a command from starting.
 }
+// Team operations and the mail listener register their own place. Other
+// commands update an existing lead only, independently of their result.
+if (way.to === "run" && !endpointLine(argv) && !runnerLine(argv) &&
+  !["inbox", "message"].includes(way.entry.name) && !(way.entry.name === "wait" && argv.includes("--mail"))) {
+  try { await (await import("./teams/shell.ts")).refreshHere(); } catch { /* optional */ }
+}
 const code = await invoke();
 if (code != null) process.exit(code);

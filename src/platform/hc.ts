@@ -3,6 +3,7 @@
 // HERDR_ENV; the app shows a terminal only with the labels herdr.space and herdr.tab (routr-lab p50, hc 0.1.17, 2026-11-03).
 // Shapes are core's own schema (`hc schema`, hc 0.1.17): a terminal's `state` is live or finished, `status` the program's
 // own report or null, `turn` goes up each time that status leaves working. What hc says is never passed on as text.
+import { WORKER_LABEL } from "./herdr-ids.ts";
 import { fields } from "./fields.ts";
 import { start, stop } from "./processes.ts";
 
@@ -49,3 +50,35 @@ export const getTerminal = (address: string, run: Client, ms?: number) => callHc
 
 // The app numbers a tab it did not make; this gives it a name. True once the app has taken it.
 export const renameTab = async (tab: string, name: string, run: Client) => (await run("herdr-app", ["do", "tab.rename", "--id", tab, "--name", name], 3000))?.code === 0;
+
+// hc answers a send on stdout, and a refusal as `{ error: { kind, message, hint } }` on stderr with a nonzero exit (hc
+// 0.1.19, seen 2026-11-10: a terminal still starting is `unavailable`, "nothing was typed"). A refusal it names typed
+// nothing: refused, never unknown. Only its kind is read; its message and hint are never passed on.
+const REFUSED_KINDS = new Set(["blocked", "unavailable"]);
+// `seen`: the status routr just read. hc's `--if` takes only idle or working, and types nothing when the status has
+// moved on since (a question that came up between the look and the send).
+export async function sendToTerminal(target: string, pointer: string, hc: typeof client, seen: unknown, ms = 15000) {
+  const r = await hc("hc", ["send", target, pointer, ...(seen === "idle" || seen === "working" ? ["--if", seen] : []), "--json"], ms);
+  if (r == null) return { code: "unknown" };
+  const parsed = (text: string) => { try { const v: unknown = JSON.parse(text); return v && typeof v === "object" ? fields(v) : null; } catch { return null; } };
+  const body = parsed(r.out) ?? (r.code !== 0 ? parsed(r.err ?? "") : null);
+  // `started`: whether it went working within a few seconds (hc's own answer). One that did not may have been pasted and
+  // not submitted: its turn is not kept, so a wait does not hold out for a turn that may never come.
+  if (r.code === 0 && typeof body?.turn === "number" && Number.isSafeInteger(body.turn) && body.turn >= 0) return { code: "handed_to_harness", turn: body.started === false ? null : body.turn };
+  const kind = fields(body?.error).kind;
+  if (r.code !== 0 && typeof kind === "string" && REFUSED_KINDS.has(kind)) return { code: "refused", why: "refused" };
+  return { code: "unknown" };
+}
+
+// hc 0.1.23 has no conversation id. Bind the lead's own command to one creation of
+// the terminal and its foreground harness, never to an alias, a shell or a multiplexer.
+export async function foregroundHarness(address: string, h: { app: string; executable: string }, run: Client, ms: number) {
+  const got = await getTerminal(address, run, ms);
+  if (!got.ok) throw new Error("terminal unavailable");
+  const t = fields(got.data), status = fields(t.status), fg = fields(t.foreground);
+  if (t.address !== address || t.state !== "live" || fields(t.labels)[WORKER_LABEL] != null || t.reported !== true || status.app !== h.app ||
+    typeof fg.name !== "string" || fg.name.replace(/\.exe$/i, "") !== h.executable ||
+    typeof fg.pid !== "number" || !Number.isSafeInteger(fg.pid) || fg.pid <= 1 ||
+    typeof t.created_ms !== "number" || !Number.isSafeInteger(t.created_ms) || t.created_ms <= 0) return;
+  return { pid: fg.pid, created: t.created_ms, idle: statusWord(t) === "idle" && status.kind == null };
+}

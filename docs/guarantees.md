@@ -9,6 +9,7 @@ tests in the same pull request.
 The advice commands (`subagent`, `dispatch`, `check`, `doctor`, `assess`, and `usage` but for `usage kiro`) change nothing of
 yours (`doctor --fix` is `setup` under another name). What they do besides answering:
 
+- refresh an existing lead's wake state after a move or terminal notice, as described below.
 - read your harnesses in the foreground, through each harness's own CLI (its status command, Claude's `/usage`);
 - keep routr's own bookkeeping under `~/.cache/routr` (which harnesses are signed in, and in `usage/`, one file per
   subscription, its last good usage reading and its last try: windows, class and note, as the harness reported them,
@@ -31,7 +32,8 @@ reading and its headline names the model that answered; only no answer starts wi
 
 `record`, `setup`, `team`, `inbox`, `message`, `uninstall`, `key set`, `skill install`, `share`, `dash`, `update`, `telemetry on|off|send`, `feedback`,
 `launch`, `cleanup`, `send`, `stop`, `usage kiro`, and a team worker's `ask` and `mail` act, and each says what it did. Their read-only forms
-(`telemetry status`, `team status`, `setup --show`) only read. `workers`, `wait` and `cleanup --dry-run` may
+(`telemetry status`, `team status`, `setup --show`) only read settings. Like other commands they can update the lead's wake state.
+`workers`, `wait` and `cleanup --dry-run` may
 queue records and start the detached OpenTelemetry sender when export is on. From a lead shell, `wait`
 refreshes its lead when it starts watching a set of runs in projects where the session already leads, wherever the
 command runs. Checking a worker never creates a lead. A listener (`wait --mail`) finds or creates one only
@@ -1149,6 +1151,29 @@ submission freezes its audience. A tool retry with the same key cannot reach lat
 Each `routr message` send is new. Project broadcasts skip full inboxes. Acknowledging a notice, reading its
 contents and sending an answer are separate operations. A message grants no permission to merge or release.
 
+Mail is saved before routr tries to wake a lead. A failed route never undoes delivery. On a harness where
+background completion starts a turn, a live listener or a wait covering the message suffices. A worker wait
+covers only questions from watched runs. Otherwise routr may submit exactly one line to the lead's idle
+terminal, `You have routr mail. Run routr inbox.` It contains no message, brief, description or other outside
+text. Routr never prompts a worker for mail. It never waits for a recipient to take a turn.
+
+The lead's commands record its pane or terminal address and a socket digest when available.
+Routr skips a notice when the sender is on a different known socket of the same kind. A session
+end or clear removes the place. The roster gives only the kind of place or null. With no place or no
+confirmation of identity and readiness, including working, blocked, unreported or unknown status, routr
+types nothing. It reads no screen to make this decision.
+
+- In a pane, `herdr pane get` must give the lead's conversation ID. `herdr agent get` must match the
+  terminal ID and harness and report idle or done with no negative readiness signal. Routr uses
+  `agent prompt`, which refuses a blocked agent. State can change between checking and prompting.
+- In the app, `hc get` must show the same live address, creation time, foreground harness name and
+  process group leader as at the lead's command. The program must report its own app and idle status
+  with no dialog kind. Routr uses `hc send --if idle`. Core cannot distinguish conversations switched
+  inside one process. A different lead claiming the same place in this project displaces the prior lead.
+
+Concurrent senders claim one notice under the project guard. Even a lost input receipt prevents another
+attempt until the lead runs a command. The next prompt hook where available and the unread count still apply.
+
 A listener (`routr wait --mail`) ends on unread mail or worker news. The harness decides whether a
 background command ending starts another turn. A listener uses the lead's own session in this project,
 even when watching workers from other projects. It picks up later launches and new turns as it waits,
@@ -1163,7 +1188,8 @@ look live until the heartbeat expires. A listener in a different process namespa
 Each command's JSON answer can show `unread`. Other commands point to `routr inbox`, and the inbox
 listing points to the command that reads each message. This optional count checks only
 the current project's bounded snapshot, without starting Git, taking a lock, creating folders, joining or
-updating presence. Unavailable mail leaves the answer alone. The count and the step are added after tracing
+updating presence. Separately, even a read-only command can refresh routr's internal wake state for an
+existing lead after a move or a notice. That update tries the guard once. Unavailable mail leaves the answer alone. The count and the step are added after tracing
 and go to neither the ledger nor telemetry.
 
 ### Worker participation

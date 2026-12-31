@@ -1,9 +1,10 @@
 // What a lead can do in its team, as one implementation: the request is checked, the member's right to it is
 // checked, and the operation runs over the store. Every entry point comes through here, so a rule about mail or
 // the roster is written once. How a caller proves who it is belongs to the entry point, not to this module.
-import { peerHistory, setPeers, audience, inbox, messageKey, receive, savedReply, sent, submit, validBody, validKey } from "./mail.ts";
+import { peerHistory, setPeers, audience, inbox, messageKey, receive, savedReply, sent, validBody, validKey } from "./mail.ts";
 import { defaultLease, describe, description, digest, exact, identifier, roster, type Member } from "./participants.ts";
 import { available, retireGone } from "./run.ts";
+import { sendMail } from "./wake.ts";
 import { TeamError, type Project, type State } from "./store.ts";
 
 // A server several sessions share answers one call at a time, and an approval lasts ten seconds: a wait held
@@ -74,7 +75,7 @@ export function perform(project: Project, s: State, me: Member, now: number, cal
       return { described: true };
     case "message": {
       const { key, text, to, request } = call;
-      return submit(s, me, now, { key, text, to, request }, recipient, delivery);
+      return sendMail(project, s, me, now, { key, text, to, request }, recipient, delivery);
     }
     case "status": case "cancel":
       return sent(s, me, now, call.key, call.name === "cancel", delivery);
@@ -91,10 +92,7 @@ export function perform(project: Project, s: State, me: Member, now: number, cal
       return;
     }
     case "reply": {
-      const prior = savedReply(s, me, call.key, call.text);
-      if (prior) return prior;
-      const saved = submit(s, me, now, { key: messageKey(now), reply_to: call.key, text: call.text }, recipient, delivery);
-      return { message_id: saved.message_id, reply_to: call.key };
+      return sendMail(project, s, me, now, { key: messageKey(now), reply_to: call.key, text: call.text }, recipient, delivery);
     }
   }
 }

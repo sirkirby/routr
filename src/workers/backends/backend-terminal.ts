@@ -13,7 +13,8 @@ import { leadSession, sessionId } from "../../observability/trace-context.ts";
 import { constants } from "node:os";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { amend, newRecord, readRecordAt, usableRecord, recordStore, runDir, WORKER_LABEL } from "../worker-record.ts";
+import { WORKER_LABEL } from "../../platform/herdr-ids.ts";
+import { amend, newRecord, readRecordAt, usableRecord, recordStore, runDir } from "../worker-record.ts";
 import { planWorktree } from "../../platform/worktree.ts";
 import { refuseInputs, refuseSandbox, refuseSettings, refuseTaken, takeRun, worktreeRecord } from "../worker-start.ts";
 import { terminalPlan } from "../../harnesses/start-plan.ts";
@@ -92,24 +93,6 @@ export async function observeTerminal(w: Here, dir: string, { hc = client, ms }:
 
 // hc's JSON error kind is an outside boundary. Only `blocked` is meaningful here: hc deliberately refuses to paste
 // into a program at a question. Every other failure is the same unknown result, and none of hc's text leaves this file.
-// hc answers a send on stdout, and a refusal as `{ error: { kind, message, hint } }` on stderr with a nonzero exit (hc
-// 0.1.19, seen 2026-11-10: a terminal still starting is `unavailable`, "nothing was typed"). A refusal it names typed
-// nothing: refused, never unknown. Only its kind is read; its message and hint are never passed on.
-const REFUSED_KINDS = new Set(["blocked", "unavailable"]);
-// `seen`: the status routr just read. hc's `--if` takes only idle or working, and types nothing when the status has
-// moved on since (a question that came up between the look and the send).
-export async function sendToTerminal(target: string, pointer: string, hc: typeof client, seen: unknown) {
-  const r = await hc("hc", ["send", target, pointer, ...(seen === "idle" || seen === "working" ? ["--if", seen] : []), "--json"], 15000);
-  if (r == null) return { code: "unknown" };
-  const parsed = (text: string) => { try { const v: unknown = JSON.parse(text); return v && typeof v === "object" ? fields(v) : null; } catch { return null; } };
-  const body = parsed(r.out) ?? (r.code !== 0 ? parsed(r.err ?? "") : null);
-  // `started`: whether it went working within a few seconds (hc's own answer). One that did not may have been pasted and
-  // not submitted: its turn is not kept, so a wait does not hold out for a turn that may never come.
-  if (r.code === 0 && typeof body?.turn === "number" && Number.isSafeInteger(body.turn) && body.turn >= 0) return { code: "handed_to_harness", turn: body.started === false ? null : body.turn };
-  if (r.code !== 0 && REFUSED_KINDS.has(textOf(fields(body?.error).kind) ?? "")) return { code: "refused", why: "refused" };
-  return { code: "unknown" };
-}
-
 // The harness has the pointer to its task from the moment it starts, so as in a pane once a task is sent, launch reads no
 // screen and returns none: it may show the brief. The lead reads the terminal itself.
 const WITHHELD = "withheld: the worker has its task from the start, so its terminal may show it. Read the terminal yourself.";

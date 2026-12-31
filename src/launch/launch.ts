@@ -337,7 +337,7 @@ async function launchBody(args: string[], { team, run = runHerdr, sleep = delay,
     o.owner = shell.launchOwner(env);
     // A new pane keeps its shell on a second launch, even if the first was isolated.
     if (!o.isolated || backend === "pane") try {
-      team ??= shell.launchTeam(process.cwd(), { env });
+      team ??= shell.launchTeam(process.cwd(), { env, hc });
       o.teamProject = team?.project;
     } catch {
       if (o.isolated) kept = !!o.pane;

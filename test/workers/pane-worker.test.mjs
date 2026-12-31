@@ -1,3 +1,4 @@
+import { herdrSim } from "../terminals.mjs";
 // The pane worker: a worker in a herdr pane answers the worker commands as a headless or a terminal one does, routr
 // acts only on the terminal launch saw, and every answer a lead reads first says where the lead is. A simulated herdr
 // only: no herdr, no hc and no harness runs here.
@@ -22,32 +23,6 @@ beforeEach(() => { process.env.HOME = process.env.USERPROFILE = scratch("pane-ho
 afterAll(() => { process.env.HOME = process.env.USERPROFILE = HOME_BEFORE; });
 
 const SOCKET = "/tmp/herdr-a.sock", ENV = { HERDR_ENV: "1", HERDR_SOCKET_PATH: SOCKET, HERDR_PANE_ID: "w1:p1" };
-// herdr as routr calls it: panes, each with the terminal in it and the agent herdr sees there (null: a shell), which a
-// test changes as it goes. A prompt starts the agent working and moves its state number, as herdr's does.
-function herdrSim(panes = [{ pane_id: "w1:p2", terminal_id: "term_a", agent: { agent: "claude", agent_status: "working", state_change_seq: 10 } }]) {
-  const sim = { panes, calls: [], down: false, onPrompt: null, onRemove: null };
-  const at = (id) => sim.panes.find((p) => p.pane_id === id);
-  sim.agent = (id = "w1:p2") => at(id).agent;
-  sim.set = (status, id = "w1:p2") => { const a = at(id).agent; if (a.agent_status !== status) { a.agent_status = status; a.state_change_seq += 1; } };
-  sim.words = () => sim.calls.map((a) => a.slice(0, 2).join(" "));
-  sim.run = async (a) => {
-    sim.calls.push(a);
-    if (sim.down) return null;
-    const key = a.slice(0, 2).join(" "), p = at(a[2]);
-    if (key === "agent get") return !p ? herdrError("pane_not_found") : !p.agent ? herdrError("agent_not_found") : herdrOK({ agent: { ...p.agent, pane_id: p.pane_id, terminal_id: p.terminal_id, terminal_title: "the task's own words" } });
-    // `session`: what herdr reports of the agent's own session, from its harness's hook (absent: it reports none).
-    if (key === "pane get") return p ? herdrOK({ pane: { pane_id: p.pane_id, terminal_id: p.terminal_id, ...(p.session ? { agent_session: { kind: "id", value: p.session } } : {}) } }) : herdrError("pane_not_found");
-    if (key === "pane list") return herdrOK({ panes: sim.panes.filter((x) => a[2] !== "--workspace" || x.workspace_id === a[3]).map((x) => ({ pane_id: x.pane_id, terminal_id: x.terminal_id, workspace_id: x.workspace_id ?? "w1", agent_status: x.agent?.agent_status ?? "unknown" })) });
-    if (key === "agent prompt") { const r = sim.onPrompt?.(a); if (r) return r; sim.set("working", a[2]); return herdrOK({ state: "working" }); }
-    if (key === "pane close") { sim.panes = sim.panes.filter((x) => x.pane_id !== a[2]); return herdrOK({}); }
-    if (key === "workspace list") return herdrOK({ workspaces: sim.workspaces ?? [{ workspace_id: "w1" }] });
-    if (key === "pane process-info") return herdrOK({ process_info: { shell_pid: 1, foreground_processes: sim.commands?.[a[3]] ?? [{ pid: 1 }] } });
-    if (key === "worktree list") return herdrOK(sim.worktrees);
-    if (key === "worktree remove") { sim.onRemove(a); sim.panes = sim.panes.filter((x) => x.workspace_id !== a[3]); return herdrOK({}); }
-    throw new Error(`unexpected herdr call: ${a.join(" ")}`);
-  };
-  return sim;
-}
 // A pane worker as launch records it: a task handed over (a turn owed) unless `owed` says otherwise.
 const paneWorker = ({ name = "w1", kind = "claude", owed = true, sent, seq = null, opened = true, pane = "w1:p2", terminal = "term_a", socket = SOCKET, cwd = process.env.HOME, worktree, session } = {}) => {
   const store = recordStore(), dir = store.runDir(name);

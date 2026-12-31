@@ -62,9 +62,10 @@ export async function invokeRequest(project: Project, member: Verify, live: () =
   }
   // Concurrent inbox polls can occupy the guard across several session
   // checks. Retry this transaction only, with the original spent grant.
-  return retryBusy(() => project.edit((s, now) => {
+  const result = await retryBusy(() => project.edit((s, now) => {
     const me = member(s, now);
     if (signal?.aborted || !me || !validAt(permit, now) || permit.request !== subject(me, call) || !eligible(s, me, call)) return;
     return perform(project, s, me, now, call);
   }), "mail", live, signal);
+  return typeof result === "function" ? result() : result;
 }

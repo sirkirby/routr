@@ -1311,6 +1311,10 @@ After registration it retries a temporary mailbox read failure for up to two sec
 deadline, whichever comes first. One that lasts longer ends the listener with `ok: false` and an `error` that
 says the team's mail could not be read and to check `routr team`, then listen again. Ending or clearing the session revokes the registration.
 
+When background completion is known not to start a turn or its effect is unknown,
+`where.listener` says "On this harness the listener ends but may not start a turn, though a notice in your terminal will."
+The wait still runs.
+
 On mail, `messages` contains the same entries as `routr inbox`, without text. The headline gives the number
 of unread messages and `next` includes `routr inbox read <id>` for each one. Two listeners can return the
 same message. Only a read or acknowledgement clears unread mail while it remains open.
@@ -2139,7 +2143,7 @@ exits 0 on success or 1 with `ok: false` and `error` on refusal. None runs advic
 
 | Command and inputs | Additional fields on success |
 |---|---|
-| `routr team` | Your `participant` address and `members` (yourself, other leads and your workers). Each has `participant`, `role`, `description`, `last_seen` in Unix milliseconds, `presence` (active, stale or unknown) and `delivery` (inbox or unavailable). Leads with a live listener add `listening: true`. Workers add `name` and have null `last_seen`. |
+| `routr team` | Your `participant` address and `members` (yourself, other leads and your workers). Each has `participant`, `role`, `description`, `last_seen` in Unix milliseconds, `presence` (active, stale or unknown) and `delivery` (inbox or unavailable). Leads add `place` (`pane`, `terminal` or null when unknown). Leads with a live listener add `listening: true`. Workers add `name` and have null `last_seen`. |
 | `routr team describe <text>` | `described: true`. One argument, one line up to 200 UTF-8 bytes, empty to clear. |
 | `routr team peers <a> <b> --allow` or `--revoke` | `allowed` (boolean). Use two of your worker addresses. Permission covers both directions. |
 | `routr inbox` | `messages`, unread mail including replies. Each entry has `message_id`, `sender`, `request`, `reply_to`, `created`, `expires`, `read`, `acknowledged`, `answered`, `withdrawn` and `expired`. Times are Unix milliseconds. Each message has a `routr inbox read <id>` step in `next`. |
@@ -2149,7 +2153,7 @@ exits 0 on success or 1 with `ok: false` and `error` on refusal. None runs advic
 | `routr inbox --peer` | `messages`, retained notes between your workers, each with `message_id`, `sender`, `to` and `created`. |
 | `routr inbox read <id> --peer` | `message_id`, `sender`, `to` and `correspondence`. Inspection leaves the recipient's receipt unchanged. |
 | `routr message --to <address> [--request] --task-file <file>` | `message_id` and `recipients`. Use one other lead or your worker, or replace `--to <address>` with `--project` for other project leads or `--team` for your workers. Add `--request` for one answer per recipient. |
-| `routr message --reply <id> --task-file <file>` | The answer's `message_id` and the question's `reply_to`. Read the question first. Only its sender receives the answer. |
+| `routr message --reply <id> --task-file <file>` | The answer's `message_id`, `recipients` and the question's `reply_to`. Read the question first. Only its sender receives the answer. |
 | `routr message status <id>` | `message_id` and current `recipients` for a message you sent. |
 | `routr message cancel <id>` | `message_id` and updated `recipients`. Withdraws unanswered deliveries. Answers stand and cannot be cancelled. |
 
@@ -2160,7 +2164,19 @@ shows as stale after 30 minutes without activity and leaves the roster after 24 
 the same session restores its address and unexpired mail. Repeating an answer with identical text
 recovers its receipt while available. A different answer fails. Each recipient has `participant`,
 `delivery`, `read`, `acknowledged`, `answer` (message ID or null), `withdrawn` and `expired`.
-Check the list for who received it. Delivery means storage. Unread mail ends a listener. The harness decides whether that starts a turn.
+Check the list for who received it. Delivery means storage.
+
+On send and reply, including the corresponding tools, each lead in `recipients` also has `wake`.
+Worker recipients and subsequent status and cancel results omit it.
+
+| `wake` | What the sender can expect |
+|---|---|
+| `listener` | A live listener or wait covers this mail on a harness where completion starts a turn. Expect attention soon. |
+| `notice` | The terminal client accepted the fixed notice for the idle lead. A turn can start now. |
+| `next` | No new wake was confirmed. Allow until the next prompt or command. This includes a working lead, a notice already sent and a recovered receipt. |
+
+A failed terminal lookup or send adds `wake_error: true` alongside `wake: "next"`. The mail remains saved.
+A timeout can leave typing uncertain. No route proves a read or an answer. Use `routr message status <id>`.
 
 ## Local team settings
 
@@ -2320,7 +2336,7 @@ Bad arguments exit 2 with fixed usage on standard error. A hook event or MCP lin
 | `ack` | `message_id` | Marks the delivery acknowledged and returns its metadata. It does not mark it read or answer it. Notices and answers leave the inbox. Questions remain until read or closed. |
 | `requests` | None | An array of open questions with `message_id`, `sender`, `created`, `expires` and `read`. Times are Unix milliseconds. |
 | `read` | `message_id` | The selected message's `message_id`, `sender` and `correspondence`. Marks it read. |
-| `reply` | `reply_to` and `text` | The answer's `message_id` and the question's `reply_to`. Requires a prior read. Only the original sender receives the answer. |
+| `reply` | `reply_to` and `text` | The answer's `message_id`, `recipients` and the question's `reply_to`. Requires a prior read. Only the original sender receives the answer. |
 
 Messages and replies must contain nonblank text of at most 4096 UTF-8 bytes without a NUL. If the response is lost, repeat
 the same reply with a new approval to recover its receipt while the record is available. Changing the text fails.
@@ -2328,7 +2344,7 @@ the same reply with a new approval to recover its receipt while the record is av
 The roster includes local leads in this Git project and your team workers. Worker entries add `name`, with
 `last_seen` null, `presence` `unknown` and `delivery` `inbox` while the worker's record stands. Each entry has
 `participant`, `role`, `description`, `last_seen`, `presence` and `delivery`.
-Leads with a live listener add `listening: true`. Presence can be active, stale or unknown. Roster delivery can be `inbox` or `unavailable`.
+Leads add `place` (`pane`, `terminal` or null when unknown). Leads with a live listener add `listening: true`. Presence can be active, stale or unknown. Roster delivery can be `inbox` or `unavailable`.
 The address belongs to the session. Its presence can become stale while its inbox still accepts mail.
 Project notices and questions skip full inboxes and leads unseen for 24 hours, as for the lead commands.
 Use the returned recipient list to check delivery. A message with no eligible recipient fails, a private
@@ -2384,7 +2400,8 @@ launch to finish adding it. Text files hold nonblank text of at most 4096 UTF-8 
   a question already asked).
 - Used when given: `--timeout <duration>` (default `90s`; `0` looks once).
 - Own fields: `state`, `question` (the message id, null when none was sent), `correspondence` (the answer's
-  text, when `answered`).
+  text, when `answered`). A send with `--question-file` adds `wake` and, on error, `wake_error` for its
+  own lead only, as on a recipient of `routr message`. Waiting again sends nothing.
 - `state`: `answered` (the answer is marked read); `waiting` (no answer within the timeout: `next` has the
   command that waits again); `failed` (`error`: no team lead, an
   unreadable or oversized file, a busy team store).
@@ -2403,7 +2420,8 @@ launch to finish adding it. Text files hold nonblank text of at most 4096 UTF-8 
   `correspondence`, its text. Marks it read.
 - `--ack <id>`: `state: "acknowledged"`. A notice or answer leaves the list.
 - `--answer <id> --text-file <path>`: answers a question it has read. `state: "answered"`, `message`
-  `{ message_id }`. Only the asker receives it.
+  `{ message_id }`. Only the asker receives it. The answer also has `wake` and, on error, `wake_error`
+  for the worker's lead as in `ask`. A peer note has no lead recipient and neither field.
 - `--to <worker> --text-file <path>`: a note to one teammate the lead has allowed. `state: "sent"`. Refused
   when the lead has not allowed that pair.
 - One of the four at a time. `--text-file` goes with `--answer` or `--to`, and each needs it.

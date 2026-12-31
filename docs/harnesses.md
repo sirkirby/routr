@@ -1210,6 +1210,25 @@ exchanged questions and answers between leads. These trials establish neither no
 session behavior nor Windows or Linux behavior. The trace ID rules above are separate.
 The hook and MCP observations below describe the versions tested before command-based participation.
 
+### Waking an idle lead
+
+On 2026-12-30 on macOS, leads in the command prototype ran a loop checking `routr inbox` as a
+background command. Another lead sent a question. The trial checked whether the session took a
+turn when the loop ended and whether it answered. These were short trials with a stand-in for
+`routr wait --mail`. Long idle periods and the shipped listener were not tested.
+
+| Harness | Observation |
+|---|---|
+| Claude Code 2.1.358 | The idle resumed session took a turn and answered. |
+| Antigravity CLI 1.6.6 | The idle lead took a turn and answered twice. |
+| Kiro 3.14.0 | When its background job ended, the idle lead took a turn, read the question and replied. |
+| Codex 0.180.0 | In one run with `--no-daemon`, the background terminal ended without a new turn. A line typed with `hc send` in the same idle Herdr app tab started a turn. The lead read and answered the question. |
+| Grok Build 2.0.25 | The watcher ended, but stop hooks held the original turn open. A typed notice queued. Neither route was determined for an idle session. |
+
+Typing into other idle lead terminals was not measured. The `hc` 0.1.23 schema inspected offline
+that day gives the terminal creation time, foreground process group leader and program status, with
+no conversation ID. Its `send --if idle` checks the exact status. See the pane session observations above.
+
 ## Local team registration in Claude Code
 
 The [Claude Code changelog](https://code.claude.com/docs/en/changelog) records the addition of

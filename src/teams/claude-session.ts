@@ -89,6 +89,8 @@ export async function claudeSession(cwd: string, { env = process.env, clock = Da
             }
             me.status = "detached";
             delete me.listeners;
+            delete me.place;
+            delete me.notified;
             me.pause = terminal;
             me.seen = now;
           }, s => {
