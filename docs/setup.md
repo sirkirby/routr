@@ -152,9 +152,9 @@ when the installer skips guided setup. Turning off a subscription leaves existin
 Use the installed `routr skill install` to retry without prompts. Check `wiring` even on exit 0.
 A source checkout, `--config` or `ROUTR_HOME` skips hook and server changes.
 Keep `CLAUDE_CONFIG_DIR` unset and `CODEX_HOME` at its default.
-Claude Code and Codex get five command groups. The `Stop` hook can continue a lead's turn once to
+Claude Code and Codex get four command groups. The `Stop` hook can continue a lead's turn once to
 point it to new mail. It gives the inbox commands without any message text. If doctor reports
-`outdated` hooks, run `routr doctor --fix` to add the missing group.
+`outdated` hooks, run `routr doctor --fix` to add missing groups and remove retired ones.
 
 - `skipped` can mean the harness is missing from PATH or you disabled hooks in the harness, including
   Claude Code's `disableAllHooks`. If another run holds the lock, let it finish.
@@ -169,9 +169,10 @@ point it to new mail. It gives the inbox commands without any message text. If d
   follow the `manual` steps for the entries left behind.
 - New Claude registrations require Claude Code 2.1.139 or later for separate hook arguments.
   If routr cannot confirm the version, check `claude --version`, update if needed and retry.
-- For Codex, `hook_trust` says whether all five commands may run. `allowed` needs no action.
+- For Codex, `hook_trust` says whether all four commands may run. `allowed` needs no action.
   For `not_allowed` (first review) or `changed` (review again), open Codex, review routr's hooks
-  with `/hooks` and start a fresh session. Only you can allow them. A Codex lead's team commands
+  with `/hooks` and start a fresh session. Only you can allow them. While review is pending, run
+  `routr team` in the session's shell to use the local MCP tools. A Codex lead's team commands
   can remind you until one of the hooks that waited runs for a lead, or wiring finds none waiting.
   Uninstall clears the reminder. If you turn off hooks in Codex, wiring clears it and
   reports `skipped`. If you disable a single hook and the rest are allowed, wiring reports

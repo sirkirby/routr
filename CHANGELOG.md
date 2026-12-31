@@ -5,6 +5,8 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
+- Claude Code and Codex can use local team tools without hooks. In Codex, run `routr team` once in the project if the session has yet to join. (#NNN)
+
 - A lead on Claude Code, Codex, Grok Build or Antigravity that is mid-turn when mail arrives is told when the turn ends even where no turn-end hook has run: a routr process waits for its Herdr app tab or herdr pane to go idle and types the usual one-line notice. (#382)
 
 - A Claude Code or Codex lead that is mid-turn when mail arrives is told once when that turn ends. Where routr can see that coming, the sender's answer says `wake: turn_end`. Codex asks you to review the new hook. (#381)
