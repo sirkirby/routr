@@ -137,6 +137,7 @@ repeats, reconnect routr with `/mcp` in Claude Code (in Codex, run `routr team` 
 the project where it started), or restart the session. `routr doctor` says whether routr's hooks and local MCP
 entry are in place; with hooks missing, Claude Code's tools do not follow a resumed session.
 
-A refusal that says routr was updated or removed after the tools started is another case: the session's tools
-still run the routr from before an update. The shell commands run the current one. The tools follow when the
-harness starts routr's server again: in Claude Code reconnect routr with `/mcp`, or restart the session.
+A refusal that says routr's program changed or was removed after the tools started is another case: the
+session's tools may still be running the routr from before an update or a reinstall. The shell commands run the
+installed one. The tools use it once the harness starts routr's server again: in Claude Code reconnect routr with
+`/mcp`, or restart the session. If routr was removed, the tools stay refused until it is installed again.

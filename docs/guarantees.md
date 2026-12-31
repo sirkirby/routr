@@ -1193,10 +1193,12 @@ shell is right, and reconnecting routr with `/mcp` or restarting Claude Code bri
 same address. If you open one session in two Claude Code processes at once, both are the same lead and
 the newer one holds the tools; a tool call in the older one is refused.
 
-An update replaces routr's program, and a session's team tools that started before it go on running the older
-routr until the harness starts routr's server again. Hooks and shell commands start the current routr each time.
-The older tools keep working where they can read what the current routr writes; a call they refuse says that
-routr was replaced after they started, to use the shell commands, and what brings the tools back.
+An update replaces routr's program, and a session's team tools that started before it go on running the routr
+they started with until the harness starts routr's server again. Hooks and shell commands start the installed
+routr each time. The older tools keep working where they can read what the installed routr writes. When they
+refuse a call and their program file has changed or gone since they started, the refusal says so, says to use
+the shell commands if routr is still installed, and says the tools use the installed routr once its server
+starts again. routr looks only at the file: a reinstall of the same release reads the same as an update.
 
 The project snapshot is limited to 8 MiB. New mail leaves room for changes to a lead's address
 during a clear. If a full snapshot has no room to pause a lead on clear, routr retires

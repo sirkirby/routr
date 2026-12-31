@@ -61,22 +61,21 @@ const object = (v: unknown) => !!v && typeof v === "object" && !Array.isArray(v)
 function refused(shared: boolean, reply: boolean, outlived: boolean) {
   // Never reveal whether a question exists or who owns it.
   let text = "Local request unavailable.";
-  // The routr this server runs was replaced while it ran. Whatever this refusal's cause, the shell has the current
-  // routr and these tools do not, until the harness starts the server again: say that, not how to retry here.
-  if (outlived) return { isError: true, content: [{ type: "text", text: text + " routr on this machine was updated or removed after these tools started," +
-    " so they still run the older routr, which may not read what the current one writes. Use routr team, routr inbox and routr message in the shell," +
-    " in the project where this session started: they run the current routr. Tell your person the tools follow when " +
-    (shared ? "this harness starts routr's server again." : "they reconnect routr with /mcp.") }] };
+  // The program this server runs from changed on disk while it ran. Whatever this refusal's cause, a retry here
+  // may meet an older routr: the shell runs the installed one, and these tools do once the server starts again.
+  if (outlived) text += " routr's program on this machine changed or was removed after these tools started, so they may be running an older routr than the one installed now." +
+    " If routr is still installed, use routr team, routr inbox and routr message in the shell, in the project where this session started. These tools use the installed routr once " +
+    (shared ? "this harness starts routr's server again." : "your person reconnects routr with /mcp.");
   // A server held by one session: these tools may have lost that session's address. The shell has it.
-  if (!shared) text += " If this repeats, use routr team, routr inbox and routr message in the shell, in the project where this session started, and tell your person they can reconnect routr with /mcp.";
-  if (shared) text += " If this session is in the Git project where this server started, run routr team once in its shell and retry." +
+  else if (!shared) text += " If this repeats, use routr team, routr inbox and routr message in the shell, in the project where this session started, and tell your person they can reconnect routr with /mcp.";
+  else text += " If this session is in the Git project where this server started, run routr team once in its shell and retry." +
     " This server only works there, so use routr's shell commands in other projects.";
   if (reply) text += " Check requests, read the question and use its message ID as reply_to.";
   return { isError: true, content: [{ type: "text", text }] };
 }
 
 // One connection per input stream. Closing it cancels pending work.
-// `outlived`: whether the routr this server runs has been replaced on disk since it started.
+// `outlived`: whether the program this server runs from has changed on disk since it started.
 export function protocol(server: Server, shared: boolean, outlived: () => boolean = () => false) {
   const controller = new AbortController(), catalog = shared ? sharedTools : tools;
   let phase: "new" | "starting" | "ready" | "stateless" = "new";
