@@ -1306,7 +1306,8 @@ A listener keeps waiting when workers go idle without news. It checks again each
 the lead has launched or sent another turn since it started. With `--name` it follows only those names,
 including later turns, and the same project inbox. Without `--timeout` a listener has no deadline.
 After registration it retries a temporary mailbox read failure for up to two seconds or until the
-deadline, whichever comes first. Ending or clearing the session revokes the registration.
+deadline, whichever comes first. One that lasts longer ends the listener with `ok: false` and an `error` that
+says the team's mail could not be read and to check `routr team`, then listen again. Ending or clearing the session revokes the registration.
 
 On mail, `messages` contains the same entries as `routr inbox`, without text. The headline gives the number
 of unread messages and `next` includes `routr inbox read <id>` for each one. Two listeners can return the

@@ -125,7 +125,8 @@ export async function listen(env: NodeJS.ProcessEnv, clock: () => number) {
         if (!(error instanceof TeamFolderError || error instanceof TeamError && ["busy", "unavailable"].includes(error.message))) throw error;
         const now = clock();
         missingSince ??= now;
-        if (now >= deadline || now - missingSince >= 2_000) throw error;
+        if (now >= deadline) throw error;
+        if (now - missingSince >= 2_000) throw new TeamError("your team's mail could not be read. Check routr team, then listen again");
         return [];
       }
     },

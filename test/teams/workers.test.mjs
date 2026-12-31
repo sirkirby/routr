@@ -176,4 +176,9 @@ test("team mail is only for the worker a team lead's launch recorded, for as lon
   prepare(spec("paned", "e"), "codex", { ...pane, shell_run: paned.run });
   expect((await shell(paned).mail()).ok).toBe(true);
   expect((await use("roster")).members.some((m) => m.participant === member)).toBe(true);
+  // Another lead's launch into that pane makes it the worker's lead: its questions go there.
+  const taker = { ...env, CLAUDE_CODE_SESSION_ID: "", KIRO_SESSION_ID: "taker" };
+  expect((await joinTeam(peer, paned, { env: taker, clock })).participant).toBe(member);
+  const whose = await shell(paned).ask("Whose am I?");
+  expect((await leadCommand("inbox", ["--open"], { cwd: peer, env: taker, clock })).messages).toMatchObject([{ message_id: whose.question, sender: member }]);
 });
