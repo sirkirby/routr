@@ -93,7 +93,7 @@ export function snapshot(path: string, name?: string): { raw: string | undefined
 // Claude events are newly created lists, Codex empty lists existed before us.
 // Freeze the implicit set so changing the shipped set never changes an old receipt.
 export const originalEvents = ["SessionStart", "UserPromptSubmit", "PreToolUse", "SessionEnd"];
-export const events = [...originalEvents];
+export const events = [...originalEvents, "Stop"];
 export function eventList(value: unknown): string[] {
   requireSafe(Array.isArray(value) && value.length <= 64 && value.every(n => typeof n === "string" && /^[A-Z][A-Za-z0-9]{0,63}$/.test(n))
     && new Set(value).size === value.length);

@@ -104,8 +104,8 @@ function failed<T extends Common>(out: T, e: unknown, cmd: string) {
 async function waitCommandBody(args: string[], { now = () => Date.now(), pause = sleep, env = process.env, asked, ...opts }: Setup = {}) {
   const out: Common & {state: string; workers: Waiting[]; messages?: Listener["first"]; questions: Asked[]; elsewhere: string[]; where: ReturnType<typeof whereOf> & { listener?: string }} = { ok: false, headline: "", unavailable: [], warnings: sandboxNote(env), next: [], state: "failed", workers: [], questions: [], elsewhere: [], where: whereOf(env) };
   let listener: Listener | undefined;
-  const close: (() => void)[] = [];
-  const stopWatching = () => { for (const remove of close.splice(0)) try { remove(); } catch { /* expires */ } };
+  const close: ((shown: Set<string>) => void)[] = [];
+  const stopWatching = (shown = new Set<string>()) => { for (const remove of close.splice(0)) try { remove(shown); } catch { /* expires */ } };
   try {
     const o = parseNamed(args, "wait", ["name", "timeout"], ["mail"]);
     const timeout = o.timeout == null ? o.mail ? Infinity : 90000 : milliseconds(o.timeout, { zero: true });
@@ -275,7 +275,12 @@ async function waitCommandBody(args: string[], { now = () => Date.now(), pause =
     }
     if (retry.length) out.next.push(runNext("Wait for the workers still running.", ["routr", "wait", ...(listener ? ["--mail"] : []), ...retry.flatMap((v) => ["--name", v.name])]));
   } catch (e) { return failed(out, e, "wait"); }
-  finally { stopWatching(); await listener?.close().catch(() => {}); } // A stranded claim expires and a dead process never counts.
+  finally {
+    const shown = new Set(out.questions.map(q => q.question));
+    stopWatching(shown);
+    for (const m of out.messages ?? []) shown.add(m.message_id);
+    await listener?.close(shown).catch(() => {}); // A stranded claim expires and a dead process never counts.
+  }
   return answer(out);
 }
 

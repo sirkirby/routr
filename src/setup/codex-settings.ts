@@ -71,7 +71,7 @@ function safeNumbers(value: unknown): boolean {
 }
 
 // Codex reads a person's hooks from hooks.json and from config.toml, and warns at every start when one folder has
-// hooks in both. So routr's four go where the person's already are: hooks.json when Codex loads their hooks from
+// hooks in both. So routr's groups go where the person's already are: hooks.json when Codex loads their hooks from
 // there and none from config.toml, otherwise config.toml. Codex says which it loads (hooks/list): a hooks.json
 // it rejects, or an event it does not know, holds no hook for it. A Codex without that answer gets config.toml.
 // The receipt keeps the place, since a later hook of theirs can change the answer.

@@ -1210,6 +1210,30 @@ exchanged questions and answers between leads. These trials establish neither no
 session behavior nor Windows or Linux behavior. The trace ID rules above are separate.
 The hook and MCP observations below describe the versions tested before command-based participation.
 
+### Mail at the end of a turn
+
+Checked 2026-12-31 on macOS arm64, signed out in a throwaway home with `CLAUDE_CONFIG_DIR` and
+`CODEX_HOME` unset. Each fixture had two separate `Stop` groups, a routr-shaped command and a neighbor.
+
+- Claude Code 2.1.358: `claude plugin validate --json` listed both command handlers in a fixture
+  plugin's `hooks/hooks.json`, including the separate `team`, `claude-hook` arguments. With the event
+  renamed to an unknown event it listed neither and warned. This checked the validator only.
+- Codex CLI 0.180.0: the app server's `hooks/list` for the home directory listed both user
+  `hooks.json` commands as `eventName: stop`, enabled and untrusted.
+- A literal byte search found `stop_hook_active` and `last_assistant_message` in both executables.
+  Codex also contained a diagnostic requiring a nonempty reason for a block.
+
+The [Claude Code reference](https://code.claude.com/docs/en/hooks#stop) and
+[Codex reference](https://developers.openai.com/codex/hooks/#stop) consulted that day describe
+`Stop` with the common session and directory fields, a boolean `stop_hook_active` for a continuation
+and the last assistant message. Codex also gives a turn ID. Both accept exit 0 with a JSON
+`decision` of `block` and a `reason` for the model. Claude runs matching hooks in parallel and
+deduplicates identical settings handlers. Codex runs matching hooks from multiple files and a
+`continue: false` from any one overrides a continuation. The reason acts as a new prompt in Codex.
+
+Not measured: actual event input, continuation or interaction with other hooks in a signed-in turn,
+Codex 0.177.4 support for Stop, or either harness on Linux or Windows.
+
 ### Waking an idle lead
 
 On 2026-12-30 on macOS, leads in the command prototype ran a loop checking `routr inbox` as a

@@ -218,9 +218,9 @@ export function workerProject(record: Record<string, unknown>, clock: () => numb
   return mailbox(project, clock, "project");
 }
 // No Git process or directory creation on the answer path.
-export function mailboxHere(cwd: string) {
+export function mailboxHere(cwd: string, clock = Date.now, harness = "project") {
   const project = projectOnDisk(cwd);
-  if (project) return mailbox(project, Date.now, "project", cwd, false);
+  if (project) return mailbox(project, clock, harness, cwd, false);
 }
 export type Mailbox = ReturnType<typeof mailbox>;
 function mailbox(project: string, clock: () => number, harness: string, path?: string, create = true) {

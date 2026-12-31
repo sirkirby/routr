@@ -12,8 +12,10 @@ const keyDay = (key: string) => Date.parse(key.slice(0, 10) + "T00:00:00Z");
 export const validKey = (key: unknown): key is string => typeof key === "string" && /^\d{4}-\d\d-\d\d\.[0-9a-f]{32}$/.test(key) &&
   Number.isFinite(keyDay(key)) && new Date(keyDay(key)).toISOString().slice(0, 10) === key.slice(0, 10);
 export const messageKey = (now = Date.now()) => new Date(now).toISOString().slice(0, 10) + "." + newId();
-// False is available. True means a wait or a prompt has already shown it.
-type Receipt = { participant: string; presented: boolean; read: boolean; acknowledged: boolean; withdrawn: boolean; answer: string | null };
+// True means a prompt or wait already presented the message. A terminal notice can
+// still be waiting for quiet, so leave it for the prompt and wait too. Only Stop
+// also ends a waiting worker's attempts to give a terminal notice for this question.
+type Receipt = { participant: string; presented: boolean | "notice" | "stop"; read: boolean; acknowledged: boolean; withdrawn: boolean; answer: string | null };
 export type Message = { id: string; sender: string; keys: string[]; to: string; request: boolean; reply_to: string | null;
   created: number; expires: number; text: string | null; retryDigest?: string; recipients: Receipt[] };
 type Outgoing = { key: string; text: string } & ({ to: string; request: boolean } | { reply_to: string });
@@ -23,7 +25,7 @@ export const audience = (v: unknown): v is string => identifier(v) || v === "pro
 const validReceipt = (value: unknown): value is Receipt => {
   const r = fields(value);
   return exact(r, ["participant", "presented", "read", "acknowledged", "withdrawn", "answer"]) && identifier(r.participant) &&
-    typeof r.presented === "boolean" && typeof r.read === "boolean" && typeof r.acknowledged === "boolean" &&
+    (typeof r.presented === "boolean" || r.presented === "notice" || r.presented === "stop") && typeof r.read === "boolean" && typeof r.acknowledged === "boolean" &&
     typeof r.withdrawn === "boolean" && (r.answer === null || identifier(r.answer) && r.read && !r.withdrawn);
 };
 function validMessage(value: unknown): value is Message {
@@ -222,11 +224,41 @@ export function sent(s: State, me: Member, now: number, id: string, cancel: bool
   }
   return status(s, m, available);
 }
+function delivery(s: State, m: Message, me: Member, includeRead = false) {
+  const r = receipt(m, me.id);
+  if (r && m.text && (includeRead || !r.read) && open(s, m, r)) return r;
+}
+
+// An unread question can need another typed notice even after a listener ended:
+// on some harnesses that does not start a turn. Never retype after a continuation.
+export function wakeable(s: State, me: Member, id: string) {
+  const m = s.messages.find(m => m.id === id), r = m && delivery(s, m, me);
+  if (r && r.presented !== "stop") return r.presented ? "retry" : "new";
+}
+
+// Claim just the mail this signal covers. A refused terminal handoff must not
+// take back a prompt or wait that presented the same mail in the meantime.
+export function announce(s: State, me: Member, route: "notice" | "stop") {
+  const ids = [];
+  for (const m of s.messages) {
+    const r = delivery(s, m, me);
+    if (!r || r.presented) continue;
+    r.presented = route;
+    ids.push(m.id);
+  }
+  return ids;
+}
+export function releaseNotice(s: State, me: Member, ids: Set<string>) {
+  for (const m of s.messages) if (ids.has(m.id)) {
+    const r = receipt(m, me.id);
+    if (r?.presented === "notice") r.presented = false;
+  }
+}
 export function inbox(s: State, me: Member, mode: "unread" | "open" | "present" | "pending", selected?: Set<string>) {
   return s.messages.flatMap((m) => {
-    const r = receipt(m, me.id);
-    if (!r || !m.text || !open(s, m, r) || (mode !== "open" && r.read) ||
-      (mode === "present" || mode === "pending") && r.presented || selected && !selected.has(m.id)) return [];
+    if (selected && !selected.has(m.id)) return [];
+    const r = delivery(s, m, me, mode === "open");
+    if (!r || (mode === "present" || mode === "pending") && (r.presented === true || r.presented === "stop")) return [];
     if (mode === "present") r.presented = true;
     return [summary(m, r)];
   });

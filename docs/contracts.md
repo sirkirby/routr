@@ -2187,11 +2187,12 @@ Worker recipients and subsequent status and cancel results omit it.
 |---|---|
 | `listener` | A live listener or wait covers this mail on a harness where completion starts a turn. Expect attention soon. |
 | `notice` | Routr handed the fixed notice to the idle lead's terminal client. The app may still be waiting for quiet. |
-| `next` | No new wake was confirmed. This includes a working lead, a recent notice and a recovered receipt. A lead's message has no retry. Without a wake already in progress, nothing wakes that lead for mail until its next prompt, its next routr command or later mail. |
+| `turn_end` | The verified terminal reports the lead working and routr has seen its turn-end hook run in this session. Expect a reminder when the turn ends if the mail still needs one. |
+| `next` | No new wake was confirmed. This includes a working lead without hook evidence, unknown terminal status, a suppressed notice and a recovered receipt. Allow until the next prompt, routr command or later mail. A lead's message has no retry. |
 
 A refusal confirming no input gives `next`. An unclassified lookup or send failure adds `wake_error: true`.
 An app send still running after a second gives `notice` and continues detached. A Kiro lead gets no notice:
-`listener` or `next`. After a notice, later mail gives `next` for 90 seconds, or until that lead reads a
+`listener` or `next`. A notice suppresses further typing for 90 seconds, or until that lead reads a
 message or dismisses a note or an answer. The mail remains saved
 even if typing fails. No route proves a read or an answer. Use `routr message status <id>`.
 
@@ -2226,7 +2227,7 @@ and one `state`:
 
 Registration requires a signed-in default account. No question, login or decision-model call is part
 of wiring. Both harnesses use a user MCP entry named `routr` and separate SessionStart, UserPromptSubmit,
-PreToolUse and SessionEnd command groups. Only PreToolUse has a matcher, `^mcp__routr__`.
+PreToolUse, SessionEnd and Stop command groups. Only PreToolUse has a matcher, `^mcp__routr__`.
 
 - Claude Code needs `CLAUDE_CONFIG_DIR` unset and `claude --version` of at least 2.1.139.
   Claude manages the server through its CLI. Removal has no version minimum.
@@ -2235,7 +2236,7 @@ PreToolUse and SessionEnd command groups. Only PreToolUse has a matcher, `^mcp__
   `hooks.json` when Codex loads user hooks from there alone and to `config.toml` otherwise.
 
 If you turn off hooks in Codex, the row is `skipped` with the reason and no review step. Otherwise
-Codex's `hook_trust` covers routr's recorded hooks. `allowed` needs no review. `not_allowed` means
+Codex's `hook_trust` checks all five recorded groups, including Stop. `allowed` needs no review. `not_allowed` means
 Codex has not been allowed to run them yet. `changed` means a previously allowed hook needs review
 again. Either makes the row `needs_you`, even on repeat installation. A changed hook takes precedence.
 `turned_off` means you disabled one or more of routr's hooks in Codex and none of the others waits
@@ -2259,6 +2260,26 @@ With the command available, a conflict stops removal. Restore a renamed server o
 entries you have verified, then retry. Extra server preferences survive updates and go with the server
 on uninstall. See [ownership and recovery](guarantees.md#local-team-connections).
 
+## Turn-end hook
+
+Both `routr team claude-hook` and `routr team codex-hook` accept a direct `Stop` event for an
+existing lead in this Git project. A valid event records that this session has run the hook, even
+with an empty inbox. Neither registration nor trust alone gives a sender `turn_end`.
+A session end or Claude Code clear drops the evidence.
+
+With `stop_hook_active: false` and unread mail still to announce, stdout is one JSON line:
+
+```json
+{"decision":"block","reason":"You have routr mail — run routr inbox and use routr inbox read <id> for each message."}
+```
+
+This asks the harness to continue once for all such messages. It leaves them unread. A wait, prompt
+note or terminal notice for a message rules it out here. A continuation rules out another notice
+for that message. Later mail qualifies separately. An already continued turn (`stop_hook_active: true`)
+leaves new mail pending. The harness and other hooks can still end the turn.
+In every other case, including an absent or invalid flag, a worker, an unknown session and a busy
+or unreadable store, the hook prints nothing and exits 0.
+
 ## Codex team endpoints
 
 The two Codex commands are harness endpoints. Neither registers a hook, trusts a command, starts
@@ -2271,6 +2292,7 @@ size and queue limits, argument errors, MCP protocol version and ten-second appr
   The startup response reports a count of other leads. A `UserPromptSubmit` can signal changes to
   the roster or waiting mail. It finds or creates the lead by session even without a matching start.
   Neither hook includes descriptions or message text.
+  A direct `Stop` uses the [turn-end hook](#turn-end-hook) above.
   `PreToolUse` records one approval without changing the input. `SessionEnd` retires the session.
 - `routr team codex-mcp` offers the tools in the table below, the same ones a Claude Code lead has, with one
   difference: its `wait` returns at once. The tool lists no `timeout_ms` there, and a value above 0 is refused. Several Codex sessions can share this
@@ -2279,7 +2301,7 @@ size and queue limits, argument errors, MCP protocol version and ten-second appr
   Listing grants no access. Calls require a matching hook event for the same session, thread, turn,
   tool, arguments and call. Codex supplies metadata. The arguments must omit `callId`. An expired
   permission prompt requires a fresh call. A call cannot open another session's inbox or reach another
-  lead's workers. The hook reports mail at the next prompt. A listener can return earlier.
+  lead's workers. A listener, the turn-end hook or the next prompt can signal new mail.
 - A shared server uses each call's session metadata to find the member bound by the hook. A thread
   naming a different root session in its shell cannot run team commands as that lead.
 
@@ -2292,13 +2314,14 @@ Bad arguments exit 2 with fixed usage on standard error. A hook event or MCP lin
 - `routr team claude-hook` reads one JSON document. A direct `SessionStart` with source `startup` or `resume`
   finds or creates the lead, offers a short-lived server startup record and returns fixed startup guidance in `hookSpecificOutput.additionalContext`.
   A session needs a direct event of an interactive session with no worker marker, in a participating
-  project. A busy project is retried for a short while, never past three seconds from the moment the hook
+  project. For startup, a busy project is retried for a short while, never past three seconds from the moment the hook
   has read its event. No terminal lookup is made, in herdr, herdr-core or anywhere else. The guidance contains no participant details or message text.
   A direct `UserPromptSubmit` finds or creates the lead by session, marks it as seen even without a
   matching start and can return `additionalContext` saying that
   the leads listed changed or that mail is waiting. Each is said once when routr can record that the harness
   took the line, within three seconds of reading the event; otherwise it is said again at the next prompt.
   It holds no description and no message text, and routr uses none of the prompt the event carries.
+  A direct `Stop` uses the [turn-end hook](#turn-end-hook) above.
   A matching
   `PreToolUse` can return `hookSpecificOutput` with `hookEventName` and `updatedInput`. The latter adds a one-use
   `callId` to the exact tool input. Other outcomes have empty stdout. The hook grants no harness permission.
@@ -2406,7 +2429,7 @@ launch to finish adding it. Text files hold nonblank text of at most 4096 UTF-8 
 - Own fields: `state`, `question` (the message id, null when none was sent), `correspondence` (the answer's
   text, when `answered`). Sending or trying to wake the lead adds `wake` and, on an uncertain failure,
   `wake_error` for its own lead only, as on a recipient of `routr message`. While waiting, every ten seconds routr retries
-  the wake for an unread question under the same rules, including suppression of recent notices.
+  the wake for an unread question under the same rules. A turn-end reminder for that question ends retries.
   Waiting again sends no second question.
 - `state`: `answered` (the answer is marked read); `waiting` (no answer within the timeout: `next` has the
   command that waits again); `failed` (`error`: no team lead, an

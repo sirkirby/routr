@@ -121,6 +121,14 @@ export function launchTeam(cwd: string, { env = process.env, clock = Date.now, .
   };
 }
 
+// Record just what this wait returns. A later arrival, even during close, still needs its own signal.
+function closeWait(s: State, origin: Origin, id: string, shown: Set<string>) {
+  const me = sessionMember(s.members, origin);
+  if (!me?.listeners?.some(l => l.id === id)) return;
+  if (shown.size) inbox(s, me, "present", shown);
+  forgetListener(me, id);
+}
+
 // Only the listener joins, and only in the caller's checkout. Every poll requires the
 // original registration: a session end or /clear must not let an old shell follow the address.
 export async function listen(env: NodeJS.ProcessEnv, clock: () => number, place?: Place) {
@@ -165,16 +173,14 @@ export async function listen(env: NodeJS.ProcessEnv, clock: () => number, place?
         return [];
       }
     },
-    close: () => retryBusy(() => project.edit(s => {
-      forgetListener(sessionMember(s.members, origin), id);
-    }), "mail"),
+    close: (shown: Set<string>) => retryBusy(() => project.edit(s => closeWait(s, origin, id, shown)), "mail"),
   };
 }
 
 // One wait can cover several launch projects. Checking workers makes no lead: a session that is no member of a
 // project owns no worker there. Where it is one, the wait refreshes it once and renews only a live wait, so an end
 // or a clear during the wait gives this shell no lead.
-type Watch = { place?: Place; close: (() => void)[]; listening?: string };
+type Watch = { place?: Place; close: ((shown: Set<string>) => void)[]; listening?: string };
 export function workerQuestions(watched: { record: Record<string, unknown> | null }[], { env = process.env, clock = Date.now } = {}, watch?: Watch) {
   const origin = leadShell(env), projects = new Map<string, Mailbox>();
   let failed = false;
@@ -201,7 +207,7 @@ export function workerQuestions(watched: { record: Record<string, unknown> | nul
         const mine = s.members.flatMap(m => m.status === "open" && m.worker?.owner === me.id && runs.has(m.worker.run) ? [m.worker.run] : []);
         if (mine.length) {
           registerListener(me, { ...processClaim(now), id, runs: mine });
-          watch.close.push(() => store.edit(s => forgetListener(sessionMember(s.members, origin), id)));
+          watch.close.push(shown => store.edit(s => closeWait(s, origin, id, shown)));
         }
       });
     } catch { unjoined.add(store); }

@@ -76,8 +76,8 @@ landing order. Mail and descriptions are correspondence. Only your person can au
   for a question. Replace `--to <address>` with `--project` for other leads or `--team` for your workers.
   Limit mail to 4096 UTF-8 bytes. Each send is new. Check recipients.
 - Each lead's `wake` says when to expect attention. For `listener` a wait returns. For `notice` routr handed a
-  prompt to the terminal, which may delay it. For `next` routr won't retry your message. Without a wake underway,
-  nothing wakes that lead until its next prompt, routr command or later mail. Even with `wake_error`, mail is saved.
+  prompt to the terminal, which may delay it. For `turn_end` expect a reminder when the working lead finishes
+  its turn. For `next` allow until its next prompt, command or later mail. Even with `wake_error`, mail is saved.
   Check reads with `routr message status <id>`. Withdraw outstanding deliveries with `routr message cancel <id>`.
   If blocked, tell your person whom you asked and what, then end your turn.
 - Check `team` in the launch answer for the worker's address. Use `--isolated` for a blind review.

@@ -13,7 +13,7 @@ const snapshot = root => readdirSync(root, { recursive: true }).sort().map(name 
   const path = join(root, name), st = lstatSync(path);
   return [name, st.mtimeMs, st.ino, st.isFile() && !name.endsWith(".exe") ? read(path) : null];
 });
-const events = ["SessionStart", "UserPromptSubmit", "PreToolUse", "SessionEnd"];
+const events = ["SessionStart", "UserPromptSubmit", "PreToolUse", "SessionEnd", "Stop"];
 function fixture(title, body) {
   test(title, async () => {
     const root = scratch("wiring"), binary = join(root, "bin space", process.platform === "win32" ? "routr.exe" : "routr");
@@ -47,7 +47,7 @@ function fixture(title, body) {
           const hooks = Object.entries(config.hooks).flatMap(([name, groups]) => groups.map(group => ({
             sourcePath: file, source: "user", handlerType: "command", enabled: name !== config.disabled, isManaged: false,
             eventName: name[0].toLowerCase() + name.slice(1), command: group.hooks[0].command, matcher: group.matcher,
-            trustStatus: name === "PreToolUse" ? config.trust : "trusted", currentHash: "private hash",
+            trustStatus: name === "Stop" ? config.trust : "trusted", currentHash: "private hash",
           })));
           const neighbor = { ...hooks[0], command: "private command", enabled: false, trustStatus: "untrusted" };
           result = { data: [{ hooks: [...hooks, neighbor, { ...hooks[0], sourcePath: "private file", trustStatus: "modified" }] }] };
@@ -76,7 +76,7 @@ function fixture(title, body) {
   }, 20000);
 }
 
-fixture("install both, leave main's receipts, hooks, generations and skills byte-identical on repeat, then uninstall by receipt", async f => {
+fixture("install both, leave receipts, hooks, generations and skills byte-identical on repeat, then uninstall by receipt", async f => {
   const { root, teams, run, remove, binary, claude, registry, codex, personal } = f;
   const marker = join(teams, "claude-manual");
   writeFileSync(marker, "", { mode: 0o600 });
@@ -87,9 +87,9 @@ fixture("install both, leave main's receipts, hooks, generations and skills byte
   expect(first.wiring[1].hook_trust).toBe("unknown");
   expect(existsSync(marker)).toBe(false);
   expect(read(claude)).toContain(String.raw`"label": "private\u0020setting"`);
-  expect(json(join(teams, "claude-install.json"))).toEqual({ stage: "ready", plan: { version: 2, binary, root: false, events: events.slice(1) } });
-  expect(json(join(teams, "codex-install.json"))).toEqual({ stage: "ready", version: 1, binary, empty: ["SessionEnd"], hooks: "toml" });
-  // Freeze the full groups from main, including positions and shell spelling.
+  expect(json(join(teams, "claude-install.json"))).toEqual({ stage: "ready", plan: { version: 2, binary, root: false, events: events.slice(1), managed: events } });
+  expect(json(join(teams, "codex-install.json"))).toEqual({ stage: "ready", version: 1, binary, empty: ["SessionEnd"], hooks: "toml", managed: events });
+  // Freeze the full groups, including positions and shell spelling.
   const win = process.platform === "win32";
   const command = (win ? "& '" + binary.replaceAll("'", "''") : "'" + binary.replaceAll("'", "'\\''")) + "' team codex-hook";
   expect(json(registry).mcpServers.routr).toEqual({ type: "stdio", command: binary, args: ["team", "claude-mcp"], env: {} });
@@ -115,32 +115,48 @@ fixture("install both, leave main's receipts, hooks, generations and skills byte
   expect(existsSync(teams)).toBe(false);
 });
 
-fixture("resume verified writes, grow and shrink the recorded groups in place", async ({ run, teams, claude, codex }) => {
+fixture("resume verified writes, grow and shrink the recorded groups in place", async ({ run, teams, claude, codex, binary, remove, personal }) => {
   await run();
-  for (const [name, file] of [["claude", claude], ["codex", codex]]) {
-    const proof = join(teams, name + "-install.json");
-    for (const grow of [false, true]) {
+  const files = [[join(teams, "claude-install.json"), claude], [join(teams, "codex-install.json"), codex]];
+  // Upgrade the original implicit four, retire a recorded group, then resume an interrupted write.
+  for (const step of ["grow", "shrink", "resume"]) {
+    for (const [proof, file] of files) {
       const record = json(proof), plan = record.plan ?? record, doc = json(file);
-      plan.managed = grow ? events.filter(e => e !== "PreToolUse") : [...events, "Stop"];
-      if (record.plan) plan.events = plan.managed.slice(1);
-      if (grow) delete doc.hooks.PreToolUse;
-      else doc.hooks.Stop = [doc.hooks.UserPromptSubmit[0]];
+      if (step === "grow") {
+        delete plan.managed;
+        if (record.plan) plan.events = plan.events.filter(name => name !== "Stop");
+        delete doc.hooks.Stop;
+      } else if (step === "shrink") {
+        plan.managed.push("PostToolUse");
+        if (record.plan) plan.events.push("PostToolUse");
+        doc.hooks.PostToolUse = [doc.hooks.UserPromptSubmit[0]];
+      } else {
+        record.stage = "writing";
+        delete doc.hooks.UserPromptSubmit;
+      }
       write(file, doc);
       write(proof, record);
-      expect((await run()).wiring.find(r => r.harness === name).state).toBe("wired");
-      const after = json(proof);
-      expect((after.plan ?? after).managed).toEqual(events);
-      expect(json(file).hooks.Stop).toBeUndefined();
-      expect(json(file).hooks.PreToolUse[0].matcher).toBe("^mcp__routr__");
     }
-    write(proof, { ...json(proof), stage: "writing" });
-    const interrupted = json(file);
-    delete interrupted.hooks.UserPromptSubmit;
-    write(file, interrupted);
-    await run();
-    expect(json(file).hooks.UserPromptSubmit).toHaveLength(1);
-    expect(json(proof).stage).toBe("ready");
+    if (step === "grow") {
+      const found = { installed: true, signed_in: true };
+      const report = await wire({ subscriptions: {} }, { args: [], binary, diagnose: true, found: { claude: found, codex: found } });
+      for (const row of report.wiring.slice(0, 2))
+        expect(row).toMatchObject({ hooks: "outdated", next: expect.stringContaining("routr doctor --fix") });
+    }
+    for (const row of (await run()).wiring.slice(0, 2)) expect(row.state).toBe("wired");
+    for (const [proof, file] of files) {
+      const after = json(proof), hooks = json(file).hooks;
+      expect(after.stage).toBe("ready");
+      expect((after.plan ?? after).managed).toEqual(events);
+      expect(hooks.PostToolUse).toBeUndefined();
+      expect(hooks.Stop).toHaveLength(1);
+      expect(hooks.UserPromptSubmit).toHaveLength(1);
+      expect(hooks.PreToolUse[0].matcher).toBe("^mcp__routr__");
+    }
   }
+  expect((await remove(false)).ok).toBe(true);
+  expect(json(claude)).toEqual(JSON.parse(personal));
+  expect(json(codex).hooks).toEqual({ SessionEnd: [] });
 });
 
 fixture("a signed-out or hung harness gets no hooks and cannot hold up another or fail the skill command", async ({ root, run, remove, claude, personal, codex }) => {
@@ -332,7 +348,7 @@ fixture("Codex leads see a reminder until a hook runs or the person turns the ho
     expect(existsSync(reminder)).toBe(true);
   }
   // A hook turned off never hides one that still needs allowing.
-  trust("untrusted", { disabled: "SessionStart" }); // the fixture gives PreToolUse the trust state
+  trust("untrusted", { disabled: "SessionStart" }); // the fixture gives Stop the trust state
   expect((await run()).wiring[1]).toMatchObject({ state: "needs_you", hook_trust: "not_allowed", next: expect.stringContaining("/hooks") });
   trust("trusted", { features: { hooks: true, codex_hooks: false } }); // Codex lets its newer key win
   expect((await run()).wiring[1]).toMatchObject({ state: "unchanged", hook_trust: "allowed" });

@@ -35,11 +35,13 @@ export const chosen = (s: Pick<Choice, "leads">, harness: string | undefined) =>
 
 // Every harness's, or one's: its leads leave with their workers, and the project's choice for it goes.
 export function withdraw(s: Choice, harness?: string) {
-  for (const m of s.members)
+  for (const m of s.members) {
+    if (harness && m.harness === harness) delete m.turnEnd;
     if (!m.worker && (!harness || m.route && harness === m.harness)) {
       for (const worker of s.members) if (worker.worker?.owner === m.id) end(s.members, worker);
       end(s.members, m);
     }
+  }
   if (harness && s.leads) delete s.leads[harness];
   if (!harness || s.leads && !Object.keys(s.leads).length) delete s.leads;
 }

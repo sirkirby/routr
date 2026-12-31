@@ -1094,7 +1094,7 @@ and uninstall list manual steps. Uninstall continues with the other harnesses an
 
 For Codex, the app server writes the named server
 in the default user's `config.toml` with a version check. It can reformat the edited tables.
-The four hook groups go where your Codex hooks already are, since Codex warns at each start when it
+The five hook groups go where your Codex hooks already are, since Codex warns at each start when it
 loads hooks from both files: in `hooks.json` when Codex says it loads your hooks from there and none
 from `config.toml`, and otherwise in `config.toml`, written by the app server in the same step.
 Routr writes `hooks.json` itself only if it has not changed since the read. The receipt keeps the
@@ -1165,6 +1165,20 @@ submission freezes its audience. A tool retry with the same key cannot reach lat
 Each `routr message` send is new. Project broadcasts skip full inboxes. Acknowledging a notice, reading its
 contents and sending an answer are separate operations. A message grants no permission to merge or release.
 
+On Claude Code and Codex, the turn-end hook can ask the harness to continue for unread mail alone.
+It checks a direct session against the project's existing leads and tries the local store once. It
+starts no process, waits for no lock, makes no network call and uses none of the assistant's reply.
+The only output is the [fixed inbox reminder](contracts.md#turn-end-hook) in a continuation request.
+It contains no names, message text or other outside text. Workers, other sessions, an empty or already
+announced inbox, a missing or invalid continuation flag and errors all get silence and exit 0.
+
+Routr records the messages under the project guard before returning the reminder. Even if the output
+is lost, each message can continue a turn at most once and will get no later terminal notice.
+It stays unread. Mail already reported by a wait or prompt hook or covered by a terminal notice
+cannot continue the turn. Later mail gets its own chance. If any hook already continued the turn,
+routr lets it end and leaves new mail pending. A sender sees `turn_end` only for a verified working
+terminal after this session has run the hook. Another hook can prevent continuation.
+
 Mail is saved before routr tries to wake a lead. A failed route never undoes delivery. On a harness where
 background completion starts a turn, a live listener or a wait covering the message suffices. A worker wait
 covers only questions from watched runs. Otherwise routr may submit exactly one line to the lead's idle
@@ -1197,12 +1211,12 @@ with text left in a pane's input box is unknown.
 Concurrent senders claim one notice under the project guard. The claim lasts 90 seconds or until the
 lead reads a message or dismisses a note or an answer, or another process takes its place in that terminal; listing mail
 or running another routr command does not end it. A refusal confirming nothing was typed releases it
-early. An uncertain result keeps the claim. If `hc send` is still running after a second, routr leaves
+early. An uncertain result keeps the quiet period but leaves the mail eligible for the turn-end hook. If `hc send` is still running after a second, routr leaves
 it running detached: the app may be holding the line for a person who is typing, or waiting to see the
 harness start. A later refusal can go unseen, and while a person types for longer than the claim lasts,
 further lines can be queued behind the first, one for each time the claim runs out. A wrapper that outlives its harness as the terminal's
 foreground process is not told from it. While a worker waits in `routr ask`, it tries again every ten
-seconds until the lead reads the question. A lead's message has no such retry. The next prompt
+seconds until the lead reads the question or gets a turn-end reminder for it. A lead's message has no such retry. The next prompt
 hook where available and the unread count still apply.
 
 A listener (`routr wait --mail`) ends on unread mail or worker news. The harness decides whether a

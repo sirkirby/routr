@@ -5,7 +5,7 @@
 //   label, executable: how it is named to a person, and the command that starts it. installAs: how the install hint
 //     names it ("Grok Build (grok)": the command, where the name does not already say it). shortLabel: its name in a
 //     sentence that names several, or names it again ("Claude", where the label is "Claude Code").
-//   wake: does a background command ending start a turn? May routr prompt a verified idle terminal?
+//   wake: does a background command ending start a turn? May routr prompt an idle terminal? Can a hook continue a turn for mail?
 //   app: the name it gives itself in program status, which herdr-core shows.
 //   herdrAlso: other kinds herdr's agent get gives it besides routr's id, which is the kind routr starts it as (herdr
 //     0.9.5 calls Grok Build started by its `cursor-agent` link `cursor`).
@@ -108,7 +108,7 @@ type Source = { source: string; windows: string[]; byHand(name?: string): string
     { read?: never; check(o?: ReadContext & { cwd?: string }): Promise<unknown>; reading(raw: unknown, at: number): Promise<unknown>;
       fields: string[]; used(r: Record<string, unknown>): string; left: { warning(): string; next: string } });
 type Entry = Harness & Auth & {
-  wake: { background: "yes" | "no" | "unknown"; notice: boolean };
+  wake: { background: "yes" | "no" | "unknown"; notice: boolean; turnEnd: boolean };
   shortLabel: string; app: string; installAs: string; otelProvider: string; suggested: { hardest_work: string; reserve: number; default_model?: string; default_effort?: string };
   skills?: string; folder?: { variable: string; default: string; unnamed?: boolean; firstRun?: boolean };
   session?: { assign?: string; find?: string }; core?: { startup?: string; interactive?: string[] };
@@ -175,7 +175,7 @@ const lines = async (cmd: string, args: string[], pattern: RegExp) => ((await ru
 
 export const HARNESSES: Record<string, Entry> = {
   claude: { label: "Claude Code", executable: "claude", app: "claude-code", installAs: "Claude Code", shortLabel: "Claude", skills: ".claude/skills", otelProvider: "anthropic",
-    wake: { background: "yes", notice: true },
+    wake: { background: "yes", notice: true, turnEnd: true },
     folder: { variable: "CLAUDE_CONFIG_DIR", default: ".claude", unnamed: true, firstRun: true }, session: { assign: "uuid", flag: "--session-id", used: "claude" },
     permissions: ["--dangerously-skip-permissions"], model: "--model", effort: "--effort",
     // Measured 2.1.316, 2026-11-02: plain Agent and /code-review; both explicit spawn settings beat a differing pair.
@@ -204,7 +204,7 @@ export const HARNESSES: Record<string, Entry> = {
       // Its /usage, or its statusline after a prompt, showed no windows: routr does not guess which plan that is.
       unexplainedNoWindows: true } },
   codex: { label: "Codex", executable: "codex", app: "codex", installAs: "Codex", shortLabel: "Codex", otelProvider: "openai",
-    wake: { background: "no", notice: true },
+    wake: { background: "no", notice: true, turnEnd: true },
     // A shared server can run hooks with another terminal's environment (docs/harnesses.md).
     // Both screen backends need the worker's own environment. Headless starts its own app-server.
     interactive: ["--no-daemon"],
@@ -240,7 +240,7 @@ export const HARNESSES: Record<string, Entry> = {
     usage: { source: "app-server", read: readCodexLive, windows: ["primary", "secondary", "monthly_cap", "spend_limit"],
       byHand: (n = "codex") => `open Codex and read /status, then pass --headroom ${n}=<share left>` } },
   grok: { label: "Grok Build", executable: GROK, app: "grok", herdrAlso: ["cursor"], installAs: `Grok Build (${GROK})`, shortLabel: "Grok Build", otelProvider: "x_ai",
-    wake: { background: "unknown", notice: true },
+    wake: { background: "unknown", notice: true, turnEnd: false },
     // The Cursor CLI, which Grok Build is replacing and routr does not run. Its vendor's way across is a command the
     // person runs, so a machine can have it and no `grok` (2026-12-11, the vendor's pages: docs/harnesses.md). What
     // doctor and setup then say, after naming the command: the vendor's command and none of its conditions (a
@@ -273,7 +273,7 @@ export const HARNESSES: Record<string, Entry> = {
   // and none of those in ~/.gemini/antigravity-cli/skills (the folder its web docs name) or ~/.agents/skills (it reads
   // only a workspace's .agents/skills). Its bundled guide and its binary name ~/.gemini/config/skills too.
   agy: { label: "Antigravity", executable: "agy", app: "antigravity", installAs: "Antigravity (agy)", shortLabel: "Antigravity", skills: ".gemini/config/skills", promptFlag: "-i", otelProvider: "gcp.gen_ai", session: { find: "agy", used: "stream" },
-    wake: { background: "yes", notice: true },
+    wake: { background: "yes", notice: true, turnEnd: false },
     // Measured 2026-11-03 in a core terminal: it reports blocked at this question.
     startup: "Antigravity asks whether to trust a folder it has not been told to trust, and waits at that question.",
     permissions: ["--dangerously-skip-permissions"], model: "--model", list: "agy models", dirFlag: "--add-dir",
@@ -305,7 +305,7 @@ export const HARNESSES: Record<string, Entry> = {
   kiro: { label: "Kiro", executable: "kiro-cli", app: "kiro-cli", installAs: "Kiro (kiro-cli)", shortLabel: "Kiro", skills: ".kiro/skills", otelProvider: "kiro", // Kiro reads only ~/.kiro/skills (measured)
     // No typed notice: herdr read a Kiro V3 question as idle and ready, and Kiro reports nothing to herdr-core at it
     // (docs/harnesses.md, 2026-11-04), so a line submitted there could answer one. A running listener starts a turn.
-    wake: { background: "yes", notice: false },
+    wake: { background: "yes", notice: false, turnEnd: false },
     interactive: ["--v2", "chat"], permissions: ["--trust-tools=*"], model: "--model", effort: "--effort", autoEffort: "auto", autoEffortMeans: "the model decides; nothing is saved in Kiro", list: "kiro-cli chat --list-models",
     // 2026-09-26: an unknown id ran its default model without a word (its footer then showed no model). Checked
     // against `kiro-cli chat --list-models` before launch, not read from its screen; drop once Kiro refuses one.

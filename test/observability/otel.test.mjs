@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { cliEnv, fakeExecutable, fixtureGit, scratch, SCRIPT } from "../helpers.mjs";
 import { ROUTR_VERSION } from "../../src/platform/version.ts";
 import { writeJsonAtomic } from "../../src/platform/state-files.ts";
+import { automatic } from "../../src/teams/store.ts";
 import { uninstall } from "../../src/setup/uninstall.ts";
 import { COMMANDS, endpointLine } from "../../src/cli/command-table.ts";
 import { formatCommandHelp } from "../../src/cli/help.ts";
@@ -358,18 +359,29 @@ else if (a.join(' ') === 'usage --json') {
   fixtureGit(f.home, "init", "-q");
   const mail = join(f.home, "mail.txt"), mailMarker = "PRIVATE_MAIL_917d";
   writeFileSync(mail, mailMarker);
-  const seed = (session, ...args) => JSON.parse(Bun.spawnSync([process.execPath, SCRIPT, ...args], {
-    cwd: f.home, env: cliEnv(f.home, { KIRO_SESSION_ID: session, ROUTR_WORKER: "" }),
+  const session_id = crypto.randomUUID(), hooks = {
+    "claude-hook": { CLAUDE_CODE_SESSION_ID: session_id, CLAUDE_CODE_ENTRYPOINT: "cli" },
+    "codex-hook": { CODEX_THREAD_ID: session_id },
+  };
+  const seed = (env, ...args) => JSON.parse(Bun.spawnSync([process.execPath, SCRIPT, ...args], {
+    cwd: f.home, env: cliEnv(f.home, { ...env, ROUTR_WORKER: "" }),
   }).stdout);
-  const who = seed("reader", "team").participant;
-  expect(seed("sender", "message", "--to", who, "--task-file", mail).ok).toBe(true);
+  process.env.ROUTR_HOME = f.home;
+  try {
+    for (const harness of ["claude", "codex"]) {
+      automatic(true, harness);
+      expect(seed(hooks[harness + "-hook"], "team").ok).toBe(true);
+    }
+  } finally { delete process.env.ROUTR_HOME; }
+  seed({ KIRO_SESSION_ID: "reader" }, "team");
+  expect(seed({ KIRO_SESSION_ID: "sender" }, "message", "--project", "--task-file", mail).recipients).toHaveLength(3);
   const teams = join(f.home, ".local/state/routr/teams");
   const snapshot = () => readdirSync(teams).sort().map(name => {
     const file = join(teams, name), { ino, mtimeMs } = statSync(file);
     return [name, ino, mtimeMs, readFileSync(file, "utf8")];
   });
   const before = snapshot();
-  expect(seed("nonmember", "workers")).not.toHaveProperty("unread");
+  expect(seed({ KIRO_SESSION_ID: "nonmember" }, "workers")).not.toHaveProperty("unread");
   expect(snapshot()).toEqual(before);
   const cases = [
     ["dispatch", "safe task"], ["subagent", "safe task"], ["check", "--brief", advice, "--report", advice], ["doctor", "--json"], ["doctor"], ["setup", "--show"],
@@ -381,7 +393,13 @@ else if (a.join(' ') === 'usage --json') {
   expect(new Set(cases.map((a) => a[0])).size).toBe(Object.keys(COMMANDS).length);
   for (const args of cases) {
     const prior = snapshot();
-    const result = Bun.spawnSync([process.execPath, SCRIPT, ...args], { cwd: f.home, env: cliEnv(f.home, { PATH: f.home, ROUTR_OTEL_HEADERS: marker, KIRO_SESSION_ID: "reader", ROUTR_WORKER: "" }), stdin: Buffer.from(`authorization=${marker}\n`) });
+    const hook = hooks[args[1]];
+    const input = hook ? JSON.stringify({ cwd: f.home, session_id, hook_event_name: "Stop", stop_hook_active: false, last_assistant_message: briefMarker }) : `authorization=${marker}\n`;
+    const result = Bun.spawnSync([process.execPath, SCRIPT, ...args], { cwd: f.home, env: cliEnv(f.home, { PATH: f.home, ROUTR_OTEL_HEADERS: marker, ...(hook ?? { KIRO_SESSION_ID: "reader" }), ROUTR_WORKER: "" }), stdin: Buffer.from(input) });
+    if (hook) {
+      expect(result.exitCode).toBe(0);
+      expect(JSON.parse(result.stdout)).toEqual({ decision: "block", reason: "You have routr mail — run routr inbox and use routr inbox read <id> for each message." });
+    }
     if (!["team", "inbox", "message"].includes(args[0])) expect(snapshot()).toEqual(prior);
     const stdout = result.stdout.toString(), stderr = result.stderr.toString();
     for (const secret of [marker, briefMarker, mailMarker]) expect(stdout + stderr).not.toContain(secret);
