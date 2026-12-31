@@ -415,7 +415,7 @@ the ranking, which goes on to the next one. So that this is said and not only sk
 `board` add a `warnings` line for each such account (`<name> is set up in routr but gets no work: <why>`, the
 sentence `routr doctor` has for it; `<why>` is the sign-in gate's reason: what to run, with an extra account's
 folder, or that the harness did not answer its sign-in check), and put before every other step in `next` one for
-the lead to tell the user that reason, once in a session, and that `routr doctor` checks it again; the headline
+the lead to tell the user that reason, once in a session; the headline
 of `dispatch` and of an unnamed `usage` names the account. A named `usage` of a default account that is the
 same sign-in as an extra account here says only that, as before. The
 account stays in `subscriptions.excluded` with the same reason. One the user turned off gets no line. Guided setup

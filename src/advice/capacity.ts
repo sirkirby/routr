@@ -48,7 +48,7 @@ function idleAccounts(usage: RankingRow[], config: Config) {
   return usage.flatMap((p) => p.signedIn === false && config.subscriptions[p.pool] && config.subscriptions[p.pool]!.enabled !== false ? [{
     subscription: p.pool,
     warning: warning("account_idle", `${p.pool} is set up in routr but gets no work: ${p.note}`),
-    tell: doNext(`Tell the user, once in this session: ${p.pool} is set up in routr but gets no work (${p.note}). routr doctor checks it again`),
+    tell: doNext(`Tell the user, once in this session: ${p.pool} is set up in routr but gets no work (${p.note})`),
   }] : []);
 }
 // The words a headline adds for them.

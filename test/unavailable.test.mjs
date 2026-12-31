@@ -200,7 +200,7 @@ test("CLI distinguishes failed reads, stale snapshots with age, valid metered un
   const why = lapsed.subscriptions.excluded.find((e) => e.subscription === "codex").why;
   expect(lapsed.warnings).toContain(`codex is set up in routr but gets no work: ${why}`);
   expect(lapsed.headline).toContain("codex set up but getting no work");
-  expect(lapsed.next[0]).toEqual({ kind: "do", why: `Tell the user, once in this session: codex is set up in routr but gets no work (${why}). routr doctor checks it again` });
+  expect(lapsed.next[0]).toEqual({ kind: "do", why: `Tell the user, once in this session: codex is set up in routr but gets no work (${why})` });
   expect(r.warnings.join()).not.toContain("gets no work"); expect(r.headline).not.toContain("getting no work");
   const failed = run("snapshot_failure", false);
   expect(failed.unavailable).toEqual([{ part: "usage", subscription: "kiro", source: "kiro /usage", ...usageFailure("invalid_response"), reading: "unknown" }]);
