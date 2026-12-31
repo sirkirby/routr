@@ -321,6 +321,8 @@ fixture("doctor checks both registrations without repair, and Codex leads see a 
   // A hook turned off never hides one that still needs allowing.
   trust("untrusted", { disabled: "SessionStart" }); // the fixture gives PreToolUse the trust state
   expect((await run()).wiring[1]).toMatchObject({ state: "needs_you", hook_trust: "not_allowed", next: expect.stringContaining("/hooks") });
+  trust("trusted", { features: { hooks: true, codex_hooks: false } }); // Codex lets its newer key win
+  expect((await run()).wiring[1]).toMatchObject({ state: "unchanged", hook_trust: "allowed" });
   trust("trusted");
   await run();
   expect(existsSync(reminder)).toBe(false);

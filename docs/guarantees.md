@@ -1109,7 +1109,7 @@ with routr's verified events and commands. Only a complete set of enabled, trust
 Routr never consults or edits Codex's trust records, stores its hashes or prints its hook list.
 Only a person can allow the hooks. Wiring can leave an empty review reminder in routr's private team
 folder. Wiring keeps it through uncertain answers and clears it on permission or an explicit choice
-to turn off hooks or any routr hook. Uninstall and a direct Codex lead hook also clear it.
+to turn off hooks, or a routr hook while none of the others waits for review. Uninstall and a direct Codex lead hook also clear it.
 A worker hook or another harness cannot clear it.
 The reminder goes only to the printed answer, after tracing. It grants no access and changes no approvals.
 

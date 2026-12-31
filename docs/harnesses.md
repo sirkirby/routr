@@ -1569,7 +1569,8 @@ receipts byte-identical. The app server initialized its own state files even for
 
 The same day, from an independent review's runs with Codex 0.180.0 in throwaway homes: a hook the person
 disabled in Codex is listed with `enabled: false` and keeps its trust status; with `[features] hooks = false`
-and with the older `[features] codex_hooks = false` Codex listed no hooks at all.
+and with the older `[features] codex_hooks = false` Codex listed no hooks at all. With `hooks = true` and
+`codex_hooks = false` together, in either order, 0.177.4 and 0.180.0 listed all four as enabled.
 
 On 2026-12-31 on Ubuntu 24.04 arm64, in an account with Claude Code 2.1.346 and Codex CLI 0.177.4 signed in,
 a local build ran from the installed path, one run per step. Doctor before wiring: hooks and local MCP entry

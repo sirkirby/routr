@@ -187,8 +187,8 @@ First and full setup, including `routr doctor --fix`, run the same check. Read e
 exit 0. Follow `why` and `next` for a harness that needs attention. A turned-off subscription is skipped.
 Use the default home without `ROUTR_HOME` or `--config`. Registration needs a signed-in default account.
 
-- `skipped` includes a missing command and hooks turned off in the harness, such as Claude Code's
-  `disableAllHooks` or a single routr hook disabled in Codex. Respect that choice and skip review.
+- `skipped` includes a missing command and all hooks turned off in the harness, such as Claude Code's
+  `disableAllHooks` or hooks turned off in Codex's settings. Respect that choice and skip review.
   If another run holds the lock, let it finish.
 - A command that gave no answer is `needs_you`. Run `routr doctor --fix` to retry wiring. The next
   update also retries. If uninstall stopped, run `routr uninstall` again.

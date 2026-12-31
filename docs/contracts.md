@@ -2246,7 +2246,7 @@ check gives a retry step. The last automatic update describes that run, even aft
 
 For a Codex lead, `team`, `inbox`, `message`, `launch` and `wait` add one review reminder to `warnings`
 after wiring finds `not_allowed` or `changed`. An inconclusive check leaves it as it was. Wiring clears
-it when Codex reports permission or says hooks are turned off, including a single routr hook.
+it when Codex reports permission or says hooks are turned off, or when `hook_trust` is `turned_off`.
 A direct routr hook in the default account or uninstall also clears it. The command starts no harness
 to check. The reminder has no effect on the command's result.
 

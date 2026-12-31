@@ -106,8 +106,8 @@ function hookTrust(list: Data[], file: string, groups: ReturnType<typeof entries
   const trust = states.filter(h => h?.enabled !== false).map(h => h?.enabled === true ? h.trustStatus : undefined);
   if (trust.includes("modified")) return "changed";
   if (trust.includes("untrusted")) return "not_allowed";
-  if (states.some(h => h?.enabled === false)) return "turned_off";
-  return trust.length && trust.every(s => s === "trusted") ? "allowed" : "unknown";
+  if (!trust.every(s => s === "trusted")) return "unknown";
+  return states.some(h => h?.enabled === false) ? "turned_off" : trust.length ? "allowed" : "unknown";
 }
 
 type Prior = { empty: string[]; managed: string[]; place: HookPlace; binary: string };
@@ -174,8 +174,10 @@ export async function codexPlan(call: CodexCall, file: string, binary: string, w
     if (hasCodexHook(data.hooks)) hookConflict();
   }
   const config = fields(layer.config);
-  // Codex 0.180.0 still honours its older key (measured 2026-12-31).
-  if (wire && (fields(config.features).hooks === false || fields(config.features).codex_hooks === false)) return null;
+  // Codex still honours its older key where the newer one is absent, and lets the newer one win where
+  // both are set (measured 2026-12-31, Codex 0.177.4 and 0.180.0).
+  const { hooks: on, codex_hooks: older } = fields(config.features);
+  if (wire && (on === false || on === undefined && older === false)) return null;
   const separate = join(dirname(file), "hooks.json"), json = snapshot(separate, "~/.codex/hooks.json");
   requireSafe((config.hooks === undefined || object(config.hooks)) && (json.data.hooks === undefined || object(json.data.hooks)));
   if (!prior && list === null) throw noAnswer("The Codex hook list");
