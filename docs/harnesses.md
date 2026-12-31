@@ -1524,6 +1524,27 @@ flows on Linux or Windows, a tool call the person refuses at Claude Code's permi
 end hook is missed, a server replaced by `/mcp` reconnect during a resume, and Codex, whose calls name their
 session.
 
+### Claude Code and Codex leads: the protocol revision of the local MCP
+
+On 2026-12-31 on macOS arm64 with a local build of the change that added revision `2026-07-28` to routr's
+server, a temporary routr state folder and a scratch Git project. Each line is one run. The server's input and
+output were copied to files by a pipe around it.
+
+- **Claude Code 2.1.358**, in a tab of the Herdr app with the hooks and server on its command line: its first
+  request was `server/discover` naming `2026-07-28`; after routr's answer it sent no `initialize`, and
+  `tools/list` and `tools/call` each named the revision in `_meta`. The call kept `claudecode/toolUseId`, and
+  the `roster` tool gave the session's address. Without the pipe, the tool gave a new address after `/branch`
+  and the same one after `/clear`.
+- **Claude Code told to use the earlier handshake** (`MCP_PROTOCOL_NEGOTIATION=legacy` in its environment):
+  `initialize` with `2025-11-25`, then the same tool and answer.
+- **Codex CLI 0.180.0**, `codex exec` in a throwaway Codex home with a stand-in model on the loopback
+  interface that called `roster` twice: `server/discover` naming `2026-07-28` first, no `initialize`, and
+  each call kept `_meta["x-codex-turn-metadata"]` with the session and thread. The first call was refused,
+  the session not having joined; after routr's start hook was run by hand for that session, the second gave
+  its address. Asked for its server status with no session, Codex's app server started routr's server in the
+  Codex home, where it offers no tools.
+- Not run: Linux and Windows, and a Codex session in its terminal interface.
+
 ### Team workers in a pane, a tab and headless
 
 On 2026-12-28 on macOS arm64, a local build in which every worker a lead launches joins its team ran with a

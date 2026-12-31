@@ -2399,8 +2399,15 @@ Bad arguments exit 2 with fixed usage on standard error. A hook event or MCP lin
   crash, a kill) only closes its server: the lead stays, disconnected, with its address and its workers,
   until a command, hook or server reconnects it.
   A snapshot without space to record the pause retires the lead immediately too.
-- `routr team claude-mcp` negotiates MCP `2025-11-25` over newline-delimited JSON-RPC.
-  It needs an interactive Claude Code session in a Git checkout with no worker or child marker.
+- `routr team claude-mcp` and `routr team codex-mcp` speak MCP over newline-delimited JSON-RPC, in one of two
+  revisions, settled by a client's first request for the life of the connection. A client that asks
+  `server/discover`, or names a revision in a request's `_meta`, gets revision `2026-07-28`: no handshake, every
+  result with `resultType: "complete"`, and `ttlMs` and `cacheScope: "private"` on the answers to
+  `server/discover` and `tools/list`. Another revision named there gets error `-32022` with the supported one.
+  A client that sends `initialize` gets revision `2025-11-25` with its handshake. The tools and their answers
+  are the same in both.
+- `routr team claude-mcp` needs an interactive Claude Code session in a Git checkout with no worker or child
+  marker.
   On connection it finds or creates the lead from `CLAUDE_CODE_SESSION_ID` in its environment.
   For the same session name in a project, the shell, server and start hook reach the same
   address in any order. The server can join without a hook.
