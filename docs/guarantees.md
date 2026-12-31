@@ -1186,7 +1186,7 @@ A worker's team commands (`routr ask` and `routr mail`) are accepted from a proc
 worker's name, record ID and team project in its environment. The worker's record must still match
 and the membership must still stand. For earlier launches without a project in the record and shell,
 routr checks the Git project of the recorded folder. A pane worker keeps the identity its shell was
-given when a second launch finishes the first in the same pane. When another lead makes that second launch,
+given when a second launch finishes the first in the same pane. When another lead makes that second launch in the same Git project,
 the worker leaves the first lead's team (its mail and grants with that lead do not follow it to another) and
 is in no team; the launching lead's waits hear it. Sending does not need the lead's session
 to be there: what a worker sends is kept for its lead.

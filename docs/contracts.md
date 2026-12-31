@@ -717,7 +717,9 @@ can be in another project or outside Git. With `--pane`
 it is null for a pane of the lead's own. A launch into the pane routr opened for the same worker (the rerun
 after `needs_input`, or a task given later) decides as a first launch does, by the id that pane's shell was
 given: without `--isolated` the worker is in the team and `team` is its address, the same one as before;
-with `--isolated` it is out of the team from then on. A launch with `--pane` changes no other membership:
+with `--isolated` it is out of the team from then on. When the lead making that launch is not the lead whose
+team the worker is in, the worker leaves that team and `team` is null: its mail with the first lead does not
+follow it to another. A launch with `--pane` changes no other membership:
 an agent adopted under another name keeps the name and id its shell has, and with them that worker's team
 mail, until that worker is cleaned up. When the team's mail could not be reached, or the lead's project
 could not be read just now, `team` is null, `unavailable` has `{ part: "team", code: "unreachable", why }`
