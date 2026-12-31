@@ -40,9 +40,15 @@ if (homeProblem && !runnerLine(argv)) { console.error(`routr: ${homeProblem}`); 
 let traceOutput: (result: unknown) => void = () => {};
 const print: import("./cli/contexts.ts").First["print"] = async (r, indent) => {
   traceOutput(r);
-  // Only the printed copy gets the count, after tracing and any writes of the answer.
+  // Only the printed copy gets the reminder and unread count, after tracing and any writes of the answer.
   try {
-    const unread = (await import("./teams/shell.ts")).unreadHere();
+    const shell = await import("./teams/shell.ts");
+    if (way.to === "run" && ["team", "inbox", "message", "launch", "wait"].includes(way.entry.name) &&
+      r && typeof r === "object" && "warnings" in r && Array.isArray(r.warnings)) {
+      const note = shell.teamWarning();
+      if (note) r = { ...r, warnings: [...r.warnings, note] };
+    }
+    const unread = shell.unreadHere();
     if (unread && r && typeof r === "object") {
       const next = "next" in r && Array.isArray(r.next) ? r.next : [];
       const { runNext } = await import("./cli/next.ts");
@@ -130,7 +136,7 @@ if (traced && way.to === "run") {
 // Team operations and the mail listener register their own place. Other
 // commands update an existing lead only, independently of their result.
 if (way.to === "run" && !endpointLine(argv) && !runnerLine(argv) &&
-  !["inbox", "message"].includes(way.entry.name) && !(way.entry.name === "wait" && argv.includes("--mail"))) {
+  !["doctor", "inbox", "message"].includes(way.entry.name) && !(way.entry.name === "wait" && argv.includes("--mail"))) {
   try { await (await import("./teams/shell.ts")).refreshHere(); } catch { /* optional */ }
 }
 const code = await invoke();

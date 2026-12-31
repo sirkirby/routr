@@ -30,6 +30,14 @@ It changes none of the user's settings. It says which harnesses are installed an
 decision model answers, and whether a config exists. Lines marked `!!` need fixing, and it ends with a numbered list
 of what to do next, or says everything is in place.
 
+- Read `routr doctor --json` by harness. `harnesses` says installed and signed in. In `wiring`,
+  `skill` checks both skills, `hooks` checks routr's groups and `mcp` checks its local server entry.
+  Current skills and hooks and a present entry need no repair. For missing or outdated parts,
+  offer the installed `routr doctor --fix` with permission. For a conflict or an unverified part,
+  read `why` and follow `next` below. A skipped check proves nothing about the files.
+- `team_store` checks the current Git project. Readable or empty is fine. Outside Git, run doctor
+  in the checkout. If unavailable, ask the person to check the checkout and private team folder
+  permissions. Preserve their messages.
 - **A harness that is installed but not signed in gets no work.** Setup does not add it either, unless one of its
   extra accounts is signed in. doctor names the command that signs it in, and the user runs it. You never start a
   sign-in; routr does only in its guided screen, when the person chooses to there.
@@ -189,8 +197,12 @@ Use the default home without `ROUTR_HOME` or `--config`. Registration needs a si
 
 - Claude Code needs `CLAUDE_CONFIG_DIR` unset and a version with command hook arguments.
   Check `claude --version` against the minimum the wiring result names.
-- Codex needs its default `CODEX_HOME`. Have the person review the four commands with `/hooks` and
-  decide whether to trust them. Start a fresh session. Codex may repeat its question until they decide.
+- Codex needs its default `CODEX_HOME`. Read `hook_trust`. For `allowed` say nothing about review.
+  For `not_allowed` tell the person Codex cannot run routr's hooks yet. For `changed` say they
+  need allowing again. In either case ask them to open Codex, review routr's hooks with `/hooks`
+  and start a fresh session. Only they can decide. For `unknown`, say routr cannot tell and have
+  them check `/hooks` once the hooks are in place. Follow a retry step if the check failed.
+  The automatic update line reports the last update. Use today's hook trust line for current advice.
 - Both register a user MCP server named `routr` and separate SessionStart, UserPromptSubmit, PreToolUse
   and SessionEnd groups. Only PreToolUse has the matcher `^mcp__routr__`. Never grant hook trust for the person.
 

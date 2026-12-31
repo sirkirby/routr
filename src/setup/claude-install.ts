@@ -3,7 +3,7 @@
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { HARNESSES } from "../harnesses/harnesses.ts";
-import { type Action, authenticated, register } from "./registration.ts";
+import { type Action, authenticated, inspectionBinary, register } from "./registration.ts";
 import { fields } from "../platform/fields.ts";
 import { run, standalone } from "../platform/processes.ts";
 import { compareVersions, isVersion } from "../platform/version.ts";
@@ -38,10 +38,11 @@ const serverStep = "Claude Code is missing. In ~/.claude.json, remove mcpServers
 const hookStep = "In ~/.claude/settings.json, remove only hook groups that run routr team claude-hook.";
 
 export async function configureClaude(action: Action, { binary = standalone() ? process.execPath : "", check = () => authenticated("claude"), version = claudeVersion, mcp = change, missing = false } = {}) {
-  return register("claude", action, async ({ saved, guard, save, leave }) => {
+  return register("claude", action, async ({ parts, saved, guard, save, leave }) => {
     if (!missing && process.env.CLAUDE_CONFIG_DIR !== undefined)
       throw new Problem("Claude Code is using an account override.", "Unset CLAUDE_CONFIG_DIR and retry with the default Claude account.");
-    const wire = action === "wire", root = home();
+    const wire = action === "wire" || action === "diagnose", root = home();
+    if (action === "diagnose" && !binary) binary = inspectionBinary(fields(saved?.plan).binary);
     const read = () => files(root, !wire, binary, fields(saved?.plan).binary, missing);
     if (wire) {
       requireSafe(await check());
@@ -70,6 +71,10 @@ export async function configureClaude(action: Action, { binary = standalone() ? 
     const next = teamSettings({ binary, ...before, receipt: saved?.plan, enabled: wire });
     const hooks = !isDeepStrictEqual(next.settings, before.settings);
     const server = before.server !== undefined;
+    if (action === "diagnose") {
+      parts.hooks = hooks ? referencesTeam(before.settings, undefined) ? "outdated" : "missing" : "current";
+      parts.mcp = server ? "present" : "missing";
+    }
     if (wire && server && !hooks && saved?.stage === "ready" && isDeepStrictEqual(saved.plan, next.receipt)) return;
     checkSettingsSize(next.settings);
     return async () => {

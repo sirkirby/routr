@@ -203,7 +203,8 @@ const extrasIn = (path: string, skill: Skill) => { try { return lstatSync(path).
 
 // Compare every file, including the manifest. A matching version alone misses
 // a damaged guide or another development build with the same version.
-function current(dir: string, skill: Skill, receipt: string) {
+const skillReceipt = (skill: Skill) => JSON.stringify({ skill, version: ROUTR_VERSION, files: Object.keys(FILES[skill]) }, null, 1) + "\n";
+export function current(dir: string, skill: Skill, receipt = skillReceipt(skill)) {
   try {
     return Object.entries({ ...FILES[skill], [MANIFEST]: receipt }).every(([rel, text]) => {
       const file = join(dir, rel);
@@ -224,7 +225,7 @@ export function installSkill({ home = userHome(), dryRun = false, accounts = [] 
     if (shared.state === "theirs") { kept.push({ skill, where: shared.path, why: shared.why }); continue; } // nothing to link to
     const extra = shared.state === "ours" ? extrasIn(shared.path, skill) : [];
     if (extra.length) { kept.push({ skill, where: shared.path, why: hasExtras(shared.path, extra) }); continue; }
-    const receipt = JSON.stringify({ skill, version: ROUTR_VERSION, files: Object.keys(FILES[skill]) }, null, 1) + "\n";
+    const receipt = skillReceipt(skill);
     try {
       const same = shared.state === "ours" && current(shared.path, skill, receipt);
       if (!dryRun && !same) {

@@ -7,6 +7,7 @@ import { fields } from "../platform/fields.ts";
 import { childSession, directSession, teamGuidance, sessionId } from "./session-event.ts";
 import { envOn } from "../platform/worker-env.ts";
 import type { Endpoints } from "./leads.ts";
+import { rememberHookReview } from "./codex-trust.ts";
 import { noticed, promptNotice } from "./mail.ts";
 import { bind, endRoute, findOrMake, newId, projectLeads, sameSession } from "./participants.ts";
 import { chosen } from "./participation.ts";
@@ -53,6 +54,8 @@ export function codexSession(cwd: string, { env = process.env, clock = Date.now 
           const bound = binding(s, session);
           if (!bound) return;
           const { route, who } = bound;
+          if (name === "UserPromptSubmit" || name === "PreToolUse" || name === "SessionEnd" ||
+            name === "SessionStart" && (event.source === "startup" || event.source === "resume")) rememberHookReview("allowed");
           if (name === "SessionEnd") return endRoute(s.members, who, route, archived);
           if (name === "SessionStart") {
             if (event.source !== "startup" && event.source !== "resume") return;

@@ -1552,6 +1552,21 @@ group has no handler, no hook, and the two-file warning once `config.toml` held 
 place for its hooks from this answer, and uses `config.toml` when Codex gives none: in that last case,
 and with a Codex that does not answer, routr's hooks in `config.toml` bring the warning.
 
+On 2026-12-31 on macOS arm64, Codex CLI 0.177.4 and 0.180.0 gave the same answers in separate
+throwaway homes, signed out with `CODEX_HOME` unset. In each, the app server's `hooks/list` gave a
+test SessionStart command a `currentHash` and `trustStatus` of `untrusted`. With a fixture trust entry
+for its returned key and hash the status became `trusted`. Changing only the command made it `modified`.
+This tested the status read, without using the review screen.
+
+For each version, separate registrations in an empty home and beside an existing startup hook in
+`hooks.json` listed all four routr commands as untrusted. The user entries reported `source: user`,
+the respective `sourcePath` (`config.toml` or `hooks.json`), `enabled: true`, `isManaged: false`,
+`handlerType: command`, the exact command and `eventName` of `sessionStart`, `userPromptSubmit`,
+`preToolUse` or `sessionEnd`. Only `preToolUse` had a matcher. The neighboring startup hook had its
+own entry. With a simulated sign-in check, wiring reported `not_allowed`. After the fixture supplied
+trust for routr's four alone, inspection and repeat wiring reported `allowed` and left settings and
+receipts byte-identical. The app server initialized its own state files even for reads.
+
 On 2026-12-26, PowerShell on macOS rejected a quoted executable followed by the two hook arguments
 without a call operator. Its parser accepted the generated Windows command with a literal path
 containing spaces and both straight and typographic apostrophes. Codex CLI 0.180.0 derives its
