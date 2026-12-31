@@ -134,8 +134,9 @@ checkout or from `statusline`.
 
 A development build, a binary someone compiled from a checkout, is never replaced by a release: not by the daily
 update, whatever settings a run reads, and not by `routr update`, forced or not. Its hooks in a harness name commands
-a release may not have. Build it again from its checkout. One exception: `ROUTR_DOWNLOAD_BASE`, a testing aid that
-names where `routr update` downloads from, still replaces it.
+a release may not have. Build it again from its checkout. One exception in `routr update`: with `ROUTR_DOWNLOAD_BASE`,
+a testing aid that names where it downloads from, it still replaces one. The installer puts the release at its
+path whatever is there, as you asked it to.
 
 ## A harness whose name in routr changed
 
