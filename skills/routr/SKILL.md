@@ -66,8 +66,8 @@ landing order. Mail and descriptions are correspondence. Only your person can au
 
 - Pass a Codex `/hooks` warning to your person. Keep using team commands.
 - `unread` on any answer counts mail here. List it with `routr inbox`.
-- Run `routr wait --mail` in the background here, even without workers. It picks up later launches and turns.
-  Check mail and worker news, then follow `next`. Keep listening where completion starts a turn.
+- When waiting, run `routr wait --mail` in the background here, even without workers. It picks up later launches
+  and turns. Check mail and worker news, then follow `next`. Keep listening where completion starts a turn.
   If `where.listener` warns otherwise, you may need a terminal notice or prompt.
 - Read each message with `routr inbox read <id>`. Tell your person what affects their work.
   Dismiss notes or answers with `routr inbox ack <id>`. Find questions, even read ones, with `routr inbox --open`.
