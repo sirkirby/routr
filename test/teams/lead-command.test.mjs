@@ -257,7 +257,7 @@ test("two senders share one detached turn-end watcher and Grok gets one line for
     if (args[0] === "wait" && realpathSync(process.cwd()) !== realpathSync(${JSON.stringify(home)})) args.push("wrong cwd");
     appendFileSync(${JSON.stringify(log)}, JSON.stringify(args) + "\\n");
     if (args[0] === "wait") {
-      for (let i = 0; i < 500 && !idle(); i++) await Bun.sleep(10);
+      for (let i = 0; i < 3000 && !idle(); i++) await Bun.sleep(10);
       console.log(JSON.stringify({ terminal: "t3", ended: true, reason: "status" }));
     } else if (args[0] === "get") console.log(JSON.stringify({ ...${JSON.stringify(tab)}, status: { app: "grok", state: idle() ? "idle" : "working" } }));
     else if (args[0] === "send") console.log('{"turn":1}');
@@ -265,7 +265,10 @@ test("two senders share one detached turn-end watcher and Grok gets one line for
   const run = (session, ...args) => {
     const env = cliEnv(home, { PATH: home + delimiter + process.env.PATH, ROUTR_WORKER: "", HC_TERMINAL_SOCKET: "fixture.sock",
       ...(session === "lead" ? { GROK_SESSION_ID: session, HC_TERMINAL_ID: "t3" } : { KIRO_SESSION_ID: session }) });
-    const result = Bun.spawnSync([process.execPath, SCRIPT, ...args], { cwd, env, timeout: 4000 });
+    // This test runs real processes, and a loaded Windows runner has taken more than four seconds to run one
+    // (2026-12-31, the fourth failure of this test that day on a time limit of its own). Its limits are there
+    // to end a hang, so they are far above any runner: what is checked is what the processes do, not how fast.
+    const result = Bun.spawnSync([process.execPath, SCRIPT, ...args], { cwd, env, timeout: 20_000 });
     expect(result.exitCode, result.stderr.toString()).toBe(0);
     return JSON.parse(result.stdout);
   };
@@ -280,7 +283,7 @@ test("two senders share one detached turn-end watcher and Grok gets one line for
   };
   const to = joined();
   const waitFor = async check => {
-    for (let i = 0; i < 200 && !check(); i++) await Bun.sleep(20);
+    for (let i = 0; i < 750 && !check(); i++) await Bun.sleep(20);
     expect(check()).toBe(true);
   };
   // A real process looks at the terminal within a second. A loaded Windows runner takes longer, three
@@ -302,12 +305,15 @@ test("two senders share one detached turn-end watcher and Grok gets one line for
     run("lead", "inbox", "read", first.message_id);
   } finally { writeFileSync(idle, ""); }
   await waitFor(() => calls().some(a => a[0] === "send") && !watcher());
-  expect(calls().filter(a => a[0] !== "get")).toEqual([
-    ["wait", "t3", "--timeout", "10", "--json"], ["send", "t3", notice, "--if", "idle", "--json"],
-  ]);
+  // The watcher waits ten seconds at a time. A runner slow enough to keep the lead working past one wait
+  // makes the same watcher wait again: any number of waits, then the one line.
+  const acted = calls().filter(a => a[0] !== "get"), waits = acted.slice(0, -1);
+  expect(waits.length).toBeGreaterThan(0);
+  for (const wait of waits) expect(wait).toEqual(["wait", "t3", "--timeout", "10", "--json"]);
+  expect(acted.at(-1)).toEqual(["send", "t3", notice, "--if", "idle", "--json"]);
   expect(watcher()).toBeUndefined();
   expect(send("two").recipients[0].wake).toBe("next");
-});
+}, 90_000);
 
 test("the turn-end watcher rechecks the pane and mail after each wait, even on the first turn", async () => {
   const { cwd, clock, shell, advance, start } = fixture(), session = crypto.randomUUID();
