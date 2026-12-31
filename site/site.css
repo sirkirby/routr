@@ -645,4 +645,8 @@ section.wrap{padding-block:60px}
 
 .demo-note{display:block;text-align:right;font-size:12px;color:var(--sub);margin-top:8px}
 .demo-note:hover{color:var(--mint)}
-@media (scripting:none){.lab,.studio,.conversation,.installtabs,.search,.source,.copy,.appearance,.filter,.searchbox{display:none!important}}
+@media (scripting:none){
+ .lab,.studio,.conversation,.installtabs,.search,.source,.copy,.appearance,.filter,.searchbox,.drawerbtn,.mobile{display:none!important}
+ #sidebar{display:block;position:static;height:auto;padding-block:20px}
+ @media(max-width:860px){.docsgrid{display:flex;flex-direction:column}.docbody{width:100%}#sidebar{order:1;display:grid;grid-template-columns:1fr 1fr}#sidebar strong{grid-column:1/-1}}
+}

@@ -49,7 +49,6 @@ A short history of what changed in each routr release, one line per change. Each
 - Fixed a race between concurrent commands that could skip a usage refresh or leave telemetry settings busy. (#324)
 - On [routr.build](https://routr.build/), try routing with sample subscriptions, search the guides and release notes, and preview how agents coordinate. (#387)
 
-
 ## v0.26.1 — 2026-12-22
 
 [Full notes](docs/releases/v0.26.1.md)

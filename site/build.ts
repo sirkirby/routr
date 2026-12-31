@@ -62,7 +62,8 @@ function markdown(md:string,file:string){
    return 'href="'+repo+stable+'/'+target+(anchor?'#'+anchor:'')+'"';
  }).replaceAll('<table>','<div class="overflow"><table>').replaceAll('</table>','</table></div>');
 }
-const notes=[];
+type Page={group:string,id:string,label:string,file:string,md:string,html:string};
+const notes:(Page & {date:string,title:string})[]=[];
 for(const r of releases){
  const md=published(r.file);
  const first=md.match(/^## (.+)$/m)?.[1]??'Release notes';
@@ -71,7 +72,7 @@ for(const r of releases){
  notes.push({group:'Releases',label:r.version,id:r.version,file:r.file,md,title,html,date:r.date});
 }
 const preview=new Set(['teams','team-help','review']);
-const data=[];
+const data:(Page & {edition:string})[]=[];
 for(const [group,id,label,file] of pages){
  const draft=file.startsWith('site/guides/');
  const edition=preview.has(id)?'Preview · In development':(draft?'Guide · ':'Stable · ')+stable;
@@ -159,6 +160,8 @@ for(const {from,to} of links){
  const available=anchors.get(path||from);
  if(!available||(id&&!available.has(decodeURIComponent(id))))throw Error('Broken link on '+from+' to '+to);
 }
+// Allow people to type the docs root while keeping a single canonical Quickstart.
+await Bun.write(out+'/docs/index.html','<!doctype html><html lang="en"><meta charset="utf-8"><title>routr docs</title><link rel="canonical" href="https://routr.build/docs/start/"><meta http-equiv="refresh" content="0; url=/docs/start/"><a href="/docs/start/">Quickstart</a></html>');
 await Bun.write(out+'/search.json',JSON.stringify(search));
 await Bun.write(out+'/sitemap.xml','<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'+urls.map(u=>'<url><loc>'+u+'</loc></url>').join('\n')+'\n</urlset>');
 await Bun.write(out+'/demo.js','const registry='+JSON.stringify(harnessList)+';\n'+await read('site/demo.js'));
