@@ -3,7 +3,7 @@
 import { removeWhenFree } from "./remove-when-free.mjs";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
 
@@ -99,7 +99,8 @@ async function walk(upgrade) {
   }
   const wired = read(settings);
   assert.equal(JSON.parse(wired).hooks.SessionStart.length, 2);
-  assert.equal(JSON.parse(read(registry)).mcpServers.routr.command, binary);
+  // routr registers the path it runs from with links and short names resolved (macOS /var, Windows 8.3 names).
+  assert.equal(JSON.parse(read(registry)).mcpServers.routr.command, realpathSync.native(binary));
   await install(candidate);
   assert.equal(read(settings), wired);
   for (const cmd of [["skill", "install"], ["setup", "--yes", "--json"], ["doctor", "--fix", "--yes", "--json"]]) {
