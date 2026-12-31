@@ -47,6 +47,8 @@ A short history of what changed in each routr release, one line per change. Each
 - Keep a lead in its team when git answers slowly on a busy machine. (#350)
 - Stop waiting out a time limit for a command that ended before routr was handed it, seen on a busy Mac: a git read, a sign-in check or a model list is started once more, where a launch with a worktree could be refused after twenty seconds. (#355)
 - Fixed a race between concurrent commands that could skip a usage refresh or leave telemetry settings busy. (#324)
+- On [routr.build](https://routr.build/), try routing with sample subscriptions, search the guides and release notes, and preview how agents coordinate. (#387)
+
 
 ## v0.26.1 — 2026-12-22
 
