@@ -39,6 +39,14 @@ default. After a run given `--config <path>`, add the same flag to a `setup`, `d
 `dispatch`, `check`, `record`, `board` or `top` it names, or that command reads, and `setup` writes, the default file.
 `launch`, `cleanup`, `wait`, `send`, `workers`, `stop` and `watch` take no `--config`, and refuse it.
 
+A line that names no routr command prints one line on stderr, nothing on stdout, and exits 2:
+`routr <version> has no command "<word>". Run routr --help for its commands.` It names this routr's version, since a
+command of a newer routr is the usual cause. The word is repeated only when it has the shape of a command name
+(lower-case letters and hyphens, at most 24 characters), since anything else typed there may be a brief or a key;
+otherwise the line reads `routr <version> found no command in that line. Run routr --help for its commands.` A
+command given in a way it does not run (after a global flag it does not take, or without the word it needs) gets
+`routr: that is not how <command> is run. Run routr <command> --help for its usage.`
+
 One refusal comes before any of this: with `ROUTR_HOME` set to anything but a full path, every command prints "routr:
 ROUTR_HOME is set and is not a full path to a folder, so routr did nothing: set it to a full path with no `..` in it
 (on Windows, one that starts at a drive or a share), or unset it" on stderr, prints nothing on stdout and exits 2,

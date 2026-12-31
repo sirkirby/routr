@@ -1,4 +1,4 @@
-// The command table: every routr command, one entry each, and the one place that knows a command. Help, unknown usage
+// The command table: every routr command, one entry each, and the one place that knows a command. Help
 // and the contract tests read its help fields (name, description, args, flags) and `contract`, which marks a command
 // whose output docs/contracts.md covers: `fields`, its own top-level fields beside the five every answer starts with,
 // or `text` for a screen. The dispatcher (routr.ts) and tracing read the rest. Every entry writes out each rule below,

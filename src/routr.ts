@@ -88,7 +88,7 @@ async function exited(entry: {exit: string; indent?: number}, out: number | null
 async function main() {
   const { warning } = await import("./cli/warnings.ts"), { list } = await import("./cli/wording.ts");
   if (way.to === "version") { console.log((await import("./platform/version.ts")).ROUTR_VERSION); return 0; }
-  if (way.to === "unknown") { console.error((await import("./cli/help.ts")).formatUnknownUsage()); return 2; }
+  if (way.to === "unknown") { console.error((await import("./cli/help.ts")).formatUnknownCommand(way.word, (await import("./platform/version.ts")).ROUTR_VERSION)); return 2; }
   if (way.args) {
     const { entry } = way;
     const context: import("./cli/contexts.ts").First = { args: way.args, settings, print, failed, loadConfig };
@@ -108,7 +108,7 @@ async function main() {
   const args = line.slice(1), loaded = () => configAt(configPath);
   const refused = guardRefusal(entry, argv, args);
   const refuse = async (reason: string) => {
-    if (entry.refusal === "screen") { console.error(`routr: ${reason}`); return 2; } // a screen refuses as unknown usage does
+    if (entry.refusal === "screen") { console.error(`routr: ${reason}`); return 2; } // a screen refuses as an unknown command does
     const { headline, extra, indent } = entry.refusal ?? { headline: "no answer" };
     await print({ ...(await import("./cli/output.ts")).refusal(headline, reason), ...extra }, indent);
     return 0;

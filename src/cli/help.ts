@@ -1,5 +1,5 @@
 // Help text for routr and each of its commands, formatted from the command table: `routr --help`, `routr <command>
-// --help`, and the usage an unknown command line gets.
+// --help`, and the line an unknown command gets.
 import { COMMANDS } from "./command-table.ts";
 
 export const DESCRIPTION = "routr: quick, calibrated advice for an agent that is about to hand out work.";
@@ -26,10 +26,15 @@ export function formatCommandSynopsis(cmd: Help) {
   return parts.join(" ");
 }
 
-export function formatUnknownUsage() {
-  return Object.values(COMMANDS)
-    .map((cmd, i) => (i === 0 ? "usage: " : "       ") + formatCommandSynopsis(cmd))
-    .join("\n");
+// What a line with no routr command gets, on stderr: one line, since a harness shows a hook's stderr to the person
+// and the full usage hid what was wrong (2026-12-31: a hook ran a command its routr did not have). It names this
+// routr's version, which is what differs when the command exists in a newer one. A word that is a command (one given
+// after a global flag it does not take, or without the word it needs) is sent to that command's help. Any other word
+// is repeated only when it has the shape of a command name: what else is typed there may be a brief or a key.
+export function formatUnknownCommand(word: unknown, version: string) {
+  if (typeof word === "string" && Object.hasOwn(COMMANDS, word)) return `routr: that is not how ${word} is run. Run routr ${word} --help for its usage.`;
+  const named = typeof word === "string" && /^[a-z][a-z-]{0,23}$/.test(word);
+  return `routr ${version} ${named ? `has no command "${word}"` : "found no command in that line"}. Run routr --help for its commands.`;
 }
 
 export function formatTopLevelHelp() {
