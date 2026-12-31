@@ -170,7 +170,9 @@ Keep `CLAUDE_CONFIG_DIR` unset and `CODEX_HOME` at its default.
   For `not_allowed` (first review) or `changed` (review again), open Codex, review routr's hooks
   with `/hooks` and start a fresh session. Only you can allow them. A Codex lead's team commands
   can remind you until a lead hook runs, you uninstall, or wiring confirms permission. If you turn
-  off hooks or disable a routr hook in Codex, wiring clears the reminder and reports `skipped`.
+  off hooks in Codex, wiring clears the reminder and reports `skipped`. If you disable a routr hook
+  there, it clears the reminder and reports `hook_trust` as `turned_off`, unless another of the hooks
+  still waits for review.
   For `unknown`, routr cannot tell and leaves any reminder in place. Check `/hooks` yourself
   once the commands are in place. If you continue without
   trusting them, Codex may ask again at each start. Codex warns when it loads hooks from both `hooks.json`

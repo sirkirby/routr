@@ -242,6 +242,7 @@ fixture("doctor checks both registrations without repair, and Codex leads see a 
   const allowed = (await run()).wiring[1];
   expect(allowed).toMatchObject({ hook_trust: "allowed", state: "wired" });
   expect(allowed.next).toBeUndefined();
+  writeFileSync(join(teams, "codex-manual"), "", { mode: 0o600 }); // the former setting's marker is no fault
   const ready = check();
   expect(ready.team_store).toBe("empty");
   for (const row of ready.wiring.slice(0, 2)) expect(row).toMatchObject({ state: "unchanged", skill: "current", hooks: "current", mcp: "present" });
@@ -297,14 +298,19 @@ fixture("doctor checks both registrations without repair, and Codex leads see a 
   expect(unknown).toMatchObject({ hook_trust: "unknown", state: "unchanged" });
   expect(JSON.stringify(unknown)).not.toContain("private");
   expect(snapshot(teams)).toEqual(pending);
-  for (const options of [{ disabled: "PreToolUse" }, { features: { hooks: false } }]) {
+  // The person's own choices end the reminder and ask for no review: all hooks off (either of Codex's keys) skips
+  // the harness; one routr hook turned off is a trust value of its own and leaves the row's state to the rest.
+  for (const options of [{ disabled: "PreToolUse" }, { features: { hooks: false } }, { features: { codex_hooks: false } }]) {
     trust("trusted", options);
     const report = check();
     expect(report.text).not.toContain("/hooks");
     expect(existsSync(reminder)).toBe(true);
     for (const row of [report.wiring[1], (await run()).wiring[1]]) {
-      expect(row).toMatchObject({ state: "skipped", why: expect.stringContaining("turned off") });
-      expect(row.hook_trust).toBeUndefined();
+      if (options.disabled) expect(row).toMatchObject({ state: "unchanged", hook_trust: "turned_off" });
+      else {
+        expect(row).toMatchObject({ state: "skipped", why: expect.stringContaining("turned off") });
+        expect(row.hook_trust).toBeUndefined();
+      }
       expect(row.next ?? "").not.toContain("/hooks");
     }
     expect(existsSync(reminder)).toBe(false);
@@ -312,6 +318,9 @@ fixture("doctor checks both registrations without repair, and Codex leads see a 
     await run();
     expect(existsSync(reminder)).toBe(true);
   }
+  // A hook turned off never hides one that still needs allowing.
+  trust("untrusted", { disabled: "SessionStart" }); // the fixture gives PreToolUse the trust state
+  expect((await run()).wiring[1]).toMatchObject({ state: "needs_you", hook_trust: "not_allowed", next: expect.stringContaining("/hooks") });
   trust("trusted");
   await run();
   expect(existsSync(reminder)).toBe(false);

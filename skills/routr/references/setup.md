@@ -202,7 +202,8 @@ Use the default home without `ROUTR_HOME` or `--config`. Registration needs a si
 - Codex needs its default `CODEX_HOME`. Read `hook_trust`. For `allowed` say nothing about review.
   For `not_allowed` tell the person Codex cannot run routr's hooks yet. For `changed` say they
   need allowing again. In either case ask them to open Codex, review routr's hooks with `/hooks`
-  and start a fresh session. Only they can decide. For `unknown`, say routr cannot tell and have
+  and start a fresh session. Only they can decide. For `turned_off` the person disabled a routr hook
+  in Codex: say so if it matters and ask for nothing. For `unknown`, say routr cannot tell and have
   them check `/hooks` once the hooks are in place. Follow a retry step if the check failed.
   The automatic update line reports the last update. Use today's hook trust line for current advice.
 - Both register a user MCP server named `routr` and separate SessionStart, UserPromptSubmit, PreToolUse

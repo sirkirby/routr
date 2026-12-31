@@ -1567,6 +1567,19 @@ own entry. With a simulated sign-in check, wiring reported `not_allowed`. After 
 trust for routr's four alone, inspection and repeat wiring reported `allowed` and left settings and
 receipts byte-identical. The app server initialized its own state files even for reads.
 
+The same day, from an independent review's runs with Codex 0.180.0 in throwaway homes: a hook the person
+disabled in Codex is listed with `enabled: false` and keeps its trust status; with `[features] hooks = false`
+and with the older `[features] codex_hooks = false` Codex listed no hooks at all.
+
+On 2026-12-31 on Ubuntu 24.04 arm64, in an account with Claude Code 2.1.346 and Codex CLI 0.177.4 signed in,
+a local build ran from the installed path, one run per step. Doctor before wiring: hooks and local MCP entry
+missing for both, Codex's hook trust "cannot tell". After `routr skill install`: hooks current and entry
+present for both, Codex `not_allowed`, and doctor left every settings file and receipt identical in bytes,
+inode and modification time. A real Codex session then asked "Hooks need review. 9 hooks are new or changed"
+(four were routr's); continued without trusting, Codex ran none of them ("hook approval required"), and
+`routr team` run inside that session carried the reminder. Not run: allowing the hooks on Codex's review
+screen and a session after it, which is the person's to do.
+
 On 2026-12-26, PowerShell on macOS rejected a quoted executable followed by the two hook arguments
 without a call operator. Its parser accepted the generated Windows command with a literal path
 containing spaces and both straight and typographic apostrophes. Codex CLI 0.180.0 derives its

@@ -77,8 +77,10 @@ export async function register(name: string, action: Action, plan: (r: Registrat
       const change = await plan({ parts, saved: before.raw ? before.data : undefined, guard, save, leave: step => manual.push(step) });
       const removal = { changed: !!change, ...(manual.length && { manual }) };
       requireSafe(snapshot(proof).raw === raw);
-      // Doctor plans the same additions and repairs, but cannot acquire a lock or apply the plan.
-      if (dry && wire) return { ok: true, ...parts, changed: !!change || !enabled || !!stat(marker), text: "Checked." };
+      // Doctor plans the same additions and repairs, but cannot acquire a lock or apply the plan. The former
+      // setting's empty marker is not a fault of the registration: the next wiring run clears it, and until then
+      // nothing reads it (seen 2026-12-31 on an install made by a build before wiring: doctor called it incomplete).
+      if (dry && wire) return { ok: true, ...parts, changed: !!change || !enabled, text: "Checked." };
       if (dry) return { ok: true, ...removal, text: "Remove recorded hooks and user MCP entry." };
       if (wire && !change && enabled && !stat(marker)) return { ok: true, ...parts, changed: false, text: "Unchanged." };
       guard();

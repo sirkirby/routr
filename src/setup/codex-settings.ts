@@ -93,7 +93,7 @@ function hookPlace(list: Data[], file: string, separate: string): HookPlace {
 
 // Only after the settings plan has matched the exact groups to the receipt.
 // Never infer permission from presence, a neighbor on the same event or a hash.
-function hookTrust(list: Data[], file: string, groups: ReturnType<typeof entries>["groups"]): HookTrust | "disabled" {
+function hookTrust(list: Data[], file: string, groups: ReturnType<typeof entries>["groups"]): HookTrust {
   const path = realOr(file);
   const local = list.filter(h => isAbsolute(String(h.sourcePath)) && realOr(String(h.sourcePath)) === path);
   const states = groups.map(({ name, group }) => {
@@ -102,10 +102,11 @@ function hookTrust(list: Data[], file: string, groups: ReturnType<typeof entries
     const hook = matches[0];
     if (matches.length === 1 && hook?.isManaged === false) return hook;
   });
-  if (states.some(h => h?.enabled === false)) return "disabled";
-  const trust = states.map(h => h?.enabled === true ? h.trustStatus : undefined);
+  // A hook the person turned off waits for nobody; the ones still on are judged first.
+  const trust = states.filter(h => h?.enabled !== false).map(h => h?.enabled === true ? h.trustStatus : undefined);
   if (trust.includes("modified")) return "changed";
   if (trust.includes("untrusted")) return "not_allowed";
+  if (states.some(h => h?.enabled === false)) return "turned_off";
   return trust.length && trust.every(s => s === "trusted") ? "allowed" : "unknown";
 }
 
@@ -173,7 +174,8 @@ export async function codexPlan(call: CodexCall, file: string, binary: string, w
     if (hasCodexHook(data.hooks)) hookConflict();
   }
   const config = fields(layer.config);
-  if (wire && fields(config.features).hooks === false) return null;
+  // Codex 0.180.0 still honours its older key (measured 2026-12-31).
+  if (wire && (fields(config.features).hooks === false || fields(config.features).codex_hooks === false)) return null;
   const separate = join(dirname(file), "hooks.json"), json = snapshot(separate, "~/.codex/hooks.json");
   requireSafe((config.hooks === undefined || object(config.hooks)) && (json.data.hooks === undefined || object(json.data.hooks)));
   if (!prior && list === null) throw noAnswer("The Codex hook list");
@@ -197,7 +199,7 @@ export async function codexPlan(call: CodexCall, file: string, binary: string, w
   return {
     present, server: registered !== undefined, place: where, empty, changed: edits.length > 0 || changeJson,
     hooks: changeHooks ? hasCodexHook(hooks) ? "outdated" as const : "missing" as const : "current" as const,
-    async trust(): Promise<HookTrust | "disabled"> {
+    async trust(): Promise<HookTrust> {
       if (changeHooks || !prior) return "unknown";
       if (list === null) throw noAnswer("The Codex hook list");
       return hookTrust(list ?? await listedHooks(call), where === "json" ? separate : file, groups);

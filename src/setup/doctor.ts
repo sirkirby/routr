@@ -23,7 +23,7 @@ import { dailyTelemetrySend, hoursAgo, lastTelemetrySend, pendingCount, telemetr
 import { baseVersion, ROUTR_VERSION } from "../platform/version.ts";
 import { otelStatus } from "../observability/otel.ts";
 import { teamStoreStatus } from "../teams/store.ts";
-import { registrationRepair, wire } from "./wiring.ts";
+import { registrationRepair, reviewWhy, wire } from "./wiring.ts";
 import { current, extraFiles, hasExtras, missingFiles, NOT_OURS, notOursWhy, owner, skillPlaces } from "./skill-install.ts";
 
 // Search PATH directly (no shell), so this works the same on macOS, Linux, and Windows. On Windows it is the process
@@ -146,9 +146,10 @@ export function nextSteps(r: Inspection): string[] {
     const label = HARNESSES[row.harness].label;
     const reason = [label, row.why].filter(Boolean).join(" · ");
     if (row.next.startsWith(fix)) {
-      repairs.push(reason);
       const review = row.next.slice(fix.length).trim();
-      if (review) manual.push(review);
+      const waits = review && (row.hook_trust === "not_allowed" || row.hook_trust === "changed") ? reviewWhy[row.hook_trust] : "";
+      repairs.push(waits ? [label, row.why?.replace(waits, "").trim()].filter(Boolean).join(" · ") : reason);
+      if (review) manual.push([label, waits, review].filter(Boolean).join(" · "));
     } else if (row.next.includes("routr doctor --fix")) {
       repairs.push(reason);
       if (!r.from_source) command = row.next;
@@ -443,8 +444,8 @@ export function render(r: Report) {
     if (!h.installed || !row) continue;
     if (row.checked.includes("hooks")) {
       line(row.hooks === "current" ? "ok" : row.state === "skipped" ? "absent" : "need", `${n} hooks · ${row.hooks ?? "not verified"}`);
-      if (row.hook_trust) line(row.hook_trust === "allowed" ? "ok" : row.hook_trust === "unknown" ? "absent" : "need",
-        `${n} hook trust · ${({ allowed: "allowed", not_allowed: "not yet allowed", changed: "changed", unknown: "routr cannot tell" })[row.hook_trust]}`);
+      if (row.hook_trust) line(row.hook_trust === "allowed" ? "ok" : row.hook_trust === "unknown" || row.hook_trust === "turned_off" ? "absent" : "need",
+        `${n} hook trust · ${({ allowed: "allowed", not_allowed: "not yet allowed", changed: "changed", turned_off: "a routr hook is turned off in Codex", unknown: "routr cannot tell" })[row.hook_trust]}`);
       line(row.mcp === "present" ? "ok" : row.state === "skipped" ? "absent" : "need", `${n} local MCP entry · ${row.mcp ?? "not verified"}`);
     }
     if (row.why && row.state === "skipped") line("absent", n + " · " + row.why);

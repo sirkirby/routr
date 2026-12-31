@@ -41,10 +41,10 @@ const tomlStep = "In ~/.codex/config.toml, remove only hook groups that run rout
 const jsonStep = "In ~/.codex/hooks.json, remove only hook groups that run routr team codex-hook.";
 
 export async function configureCodex(action: Action, { binary = standalone() ? process.execPath : "", check = () => authenticated("codex"), call = codexCall, missing = false } = {}) {
-  let trust: (() => Promise<HookTrust | "disabled">) | undefined;
+  let trust: (() => Promise<HookTrust>) | undefined;
   const leaveOff = "Routr leaves that choice in place.";
   function hooksOff(): never {
-    if (action === "wire") rememberHookReview("disabled");
+    if (action === "wire") rememberHookReview("turned_off");
     throw new Problem("Hooks are turned off in Codex user settings.", leaveOff, true);
   }
   const result = await register("codex", action, async ({ parts, saved, guard, save, leave }) => {
@@ -124,8 +124,6 @@ export async function configureCodex(action: Action, { binary = standalone() ? p
   try {
     const hook_trust = await trust();
     if (action === "wire") rememberHookReview(hook_trust);
-    if (hook_trust === "disabled") return { ...result, ok: false, skipped: true,
-      text: "A routr hook is turned off in Codex.", next: leaveOff };
     return { ...result, hook_trust };
   } catch {
     return { ...result, ok: false, hook_trust: "unknown" as const, text: "Codex did not answer the hook trust check.",

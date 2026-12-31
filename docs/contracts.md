@@ -2234,10 +2234,12 @@ PreToolUse and SessionEnd command groups. Only PreToolUse has a matcher, `^mcp__
   writes the server with arguments `team codex-mcp`, forwarding `ROUTR_WORKER`. The groups go to
   `hooks.json` when Codex loads user hooks from there alone and to `config.toml` otherwise.
 
-If you turn off hooks in Codex or disable even one of routr's recorded hooks, the row is
-`skipped` with the reason and no review step. Otherwise Codex's `hook_trust` covers routr's recorded hooks. `allowed` needs no review. `not_allowed` means
+If you turn off hooks in Codex, the row is `skipped` with the reason and no review step. Otherwise
+Codex's `hook_trust` covers routr's recorded hooks. `allowed` needs no review. `not_allowed` means
 Codex has not been allowed to run them yet. `changed` means a previously allowed hook needs review
 again. Either makes the row `needs_you`, even on repeat installation. A changed hook takes precedence.
+`turned_off` means you disabled one or more of routr's hooks in Codex and none of the others waits
+for review: it asks for nothing, and the row's state says whether anything else was done or needs you.
 `unknown` means routr cannot tell, including when Codex reports no trust status. With the hooks in
 place, check them in Codex with `/hooks` and start a fresh session after allowing them. A failed
 check gives a retry step. The last automatic update describes that run, even after a later review.

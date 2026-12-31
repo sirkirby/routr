@@ -10,6 +10,8 @@ import { signInIssue } from "./team-files.ts";
 import { installSkill, sharedPath, type Folder } from "./skill-install.ts";
 
 export const registrationRepair = (fromSource: boolean) => fromSource ? "Run the installed routr doctor --fix." : "Run routr doctor --fix.";
+// Why a person has to review routr's hooks in the harness. Only they can; no repair of routr's does it.
+export const reviewWhy = { not_allowed: "Codex has not been allowed to run routr's hooks yet.", changed: "routr's hooks changed and need allowing again." };
 export type Wiring = RegistrationCheck & { skill?: "current" | "missing" | "outdated" | "conflict" | "kept"; harness: string; checked: string[]; state: "wired" | "unchanged" | "skipped" | "needs_you"; why?: string; next?: string };
 type Options = {
   diagnose?: boolean; args: string[]; full?: boolean; binary?: string; accounts?: Folder[]; install?: typeof installSkill | null;
@@ -69,9 +71,8 @@ export async function wire(config: { subscriptions: Partial<Record<string, { ena
       }
       if (lead.review && row.hook_trust) {
         const trust = row.hook_trust;
-        if (trust === "not_allowed") why.push("Codex has not been allowed to run routr's hooks yet.");
-        if (trust === "changed") why.push("routr's hooks changed and need allowing again.");
-        if (trust !== "allowed" && (!diagnose || row.hooks === "current")) next.push(lead.review);
+        if (trust === "not_allowed" || trust === "changed") why.push(reviewWhy[trust]);
+        if (trust !== "allowed" && trust !== "turned_off" && (!diagnose || row.hooks === "current")) next.push(lead.review);
       }
       if (why.length) return { ...row, state: "needs_you", why: why.join(" "), next: next.join(" ") };
       return { ...row, state: !diagnose && (changed || result.changed) ? "wired" : "unchanged",

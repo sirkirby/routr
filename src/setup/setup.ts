@@ -399,7 +399,8 @@ export async function setup(args: string[], { installer, inspect: look = inspect
     for (const row of out.wiring) {
       if (!r.harnesses[row.harness]?.installed || !row.why && !row.checked.includes("hooks")) continue;
       const trust = row.hook_trust === "allowed" ? "hooks allowed" :
-        row.hook_trust === "unknown" ? "routr cannot tell whether Codex allows its hooks" : "";
+        row.hook_trust === "unknown" ? "routr cannot tell whether Codex allows its hooks" :
+        row.hook_trust === "turned_off" ? "a routr hook is turned off in Codex" : "";
       const note = [HARNESSES[row.harness].label, row.state, trust, row.why, row.next].filter(Boolean).join(" · ");
       (row.state === "wired" ? did : skipped).push(note);
     }

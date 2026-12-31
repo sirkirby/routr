@@ -24,7 +24,9 @@ export type Endpoints = {
   // The tool server of one input stream, or none where no lead is. `opening` ends with the stream.
   server(cwd: string, options: Options | undefined, opening: AbortSignal): Promise<{ connect(signal: AbortSignal): Promise<Connection | undefined> } | undefined>;
 };
-export type HookTrust = "allowed" | "not_allowed" | "changed" | "unknown";
+// `turned_off`: the person disabled a routr hook in Codex. Their choice, so it asks for nothing, and it never hides a
+// hook that still needs allowing or a registration that needs repair.
+export type HookTrust = "allowed" | "not_allowed" | "changed" | "turned_off" | "unknown";
 export type RegistrationCheck = { hooks?: "current" | "missing" | "outdated"; mcp?: "present" | "missing"; hook_trust?: HookTrust };
 export type Installer = {
   configure(action: "wire" | "diagnose" | "inspect" | "remove", options?: { binary?: string; missing?: boolean; check?: () => Promise<boolean> }): Promise<RegistrationCheck & {
