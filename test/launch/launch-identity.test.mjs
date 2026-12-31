@@ -119,7 +119,7 @@ test("a pane launch: prompted and ready count and are findable; needs_input is f
   for (const id of [p.r.launch_id, r.r.launch_id]) new LaunchIndex({ home: w.home }).finish(id);
 
   // Needs input at a shell question: no launch_id and no ledger row, but an index entry under its trace's id.
-  const joins = [], left = [], team = { joinTeam: async (_cwd, worker) => { joins.push(worker); return { participant: "f".repeat(32) }; }, leaveTeam: async (_cwd, worker) => { left.push(worker); } };
+  const joins = [], left = [], team = { joinTeam: async worker => { joins.push(worker); return { participant: "f".repeat(32) }; }, leaveTeam: async worker => { left.push(worker); } };
   const s = { question: true }, q = await w.go([...newPane, ...w.task()], { ...paneOpts(s), team });
   const shellId = JSON.parse(readFileSync(join(q.r.worker.run, "worker.json"), "utf8")).id;
   expect([q.r.state, q.r.launch_id, q.r.run_id, q.runs.length]).toEqual(["needs_input", null, null, 2]);

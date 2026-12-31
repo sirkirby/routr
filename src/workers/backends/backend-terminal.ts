@@ -189,11 +189,11 @@ async function startTerminal(o: LaunchArgs, out: LaunchResult, { id, prompt, env
     // An id its runner assigns as the harness starts (worker-session.ts) shows as a placeholder.
     shown = terminalPlan({ ...planOf({ kind: o.kind, model: o.model, effort: o.effort ?? null, cwd: out.cwd, subagent_model: o["subagent-model"], subagent_effort: o["subagent-effort"] }),
       session: sessionSource(o.kind)?.assign ? "<session id>" : undefined }, firstMessage(file));
-    out.start = { executable: h.executable, argv: shown.argv, env: { ...workerMarker({ name: o.name, id }), ...shown.env, ...Object.fromEntries([...Object.keys(found.carriers), ...Object.keys(locations)].map((k) => [k, FORWARDED])), ...accountShownEnv(o.account?.env) } };
+    out.start = { executable: h.executable, argv: shown.argv, env: { ...workerMarker({ name: o.name, id, team_project: o.teamProject }), ...shown.env, ...Object.fromEntries([...Object.keys(found.carriers), ...Object.keys(locations)].map((k) => [k, FORWARDED])), ...accountShownEnv(o.account?.env) } };
     out.ran.push(displayCommand([h.executable, ...shown.argv]));
     out.prompt_chars = prompt.length;
     writeFileSync(file, prompt, { flag: "wx", mode: 0o600 });
-    w = newRecord({ id, name: o.name, kind: o.kind, model: o.model, effort: o.effort, cwd: out.cwd, carriers: found.carriers, ...savedAccount(o.account),
+    w = newRecord({ id, team_project: o.teamProject, name: o.name, kind: o.kind, model: o.model, effort: o.effort, cwd: out.cwd, carriers: found.carriers, ...savedAccount(o.account),
       subagent_model: o["subagent-model"] || undefined, subagent_effort: o["subagent-effort"] || undefined, launch: launchTrace, worktree: worktreeRecord(wt).worktree, lead: place },
     { backend: "terminal", terminal_name: o.name, config: locations });
     save({});
@@ -295,7 +295,7 @@ export async function runWorker(dir: string, id: string, { env = process.env, be
     const p = terminalPlan({ ...planned, session: given?.session }, first);
     // The terminal is the harness's: on Windows a hidden start would take its console from it.
     // Its extra account, as launch saved it: its folder, whatever the caller's or the core's is.
-    child = begin(p.executable, p.argv, { stdio: "inherit", cwd: w.cwd, env: terminalEnv({ worker: { name, id }, carriers: w.carriers, config: w.config, fallbacks: p.env, account }, env), visible: true });
+    child = begin(p.executable, p.argv, { stdio: "inherit", cwd: w.cwd, env: terminalEnv({ worker: { name, id, team_project: w.team_project }, carriers: w.carriers, config: w.config, fallbacks: p.env, account }, env), visible: true });
   } catch (e) { return notStarted(typeof fields(e).code === "string" ? fields(e).code : "start_failed"); }
   if (Number.isInteger(child.pid)) { began.harness_pid = child.pid; record({}); }
   // `hc kill` is hangup, then terminate, then kill: this process stays until the harness has had each. An interrupt

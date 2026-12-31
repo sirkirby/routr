@@ -42,12 +42,12 @@ test("the first prompt learns of peers and later prompts report changes once, wi
   expect(context.additionalContext).not.toContain("private fixture");
   expect(await a.prompt()).toBeUndefined();
   expect(await b.start()).toBeDefined();
-  expect((await a.prompt()).hookSpecificOutput.additionalContext).toContain("roster");
+  expect((await a.prompt()).hookSpecificOutput.additionalContext).toContain("routr team");
   expect(await a.prompt()).toBeUndefined();
   const roster = await a.use("roster");
   expect(roster.members).toHaveLength(3);
   expect(await a.use("describe", { description: "editing" })).toEqual({ described: true });
-  expect((await b.prompt()).hookSpecificOutput.additionalContext).toContain("roster");
+  expect((await b.prompt()).hookSpecificOutput.additionalContext).toContain("routr team");
   const msg = await a.use("message", { to: "project", text: "fixture payload", key: roster.key, request: false });
   expect(msg.recipients).toHaveLength(2);
   const notice = (await b.prompt()).hookSpecificOutput.additionalContext;
@@ -60,7 +60,7 @@ test("the first prompt learns of peers and later prompts report changes once, wi
   expect((await a.use("status", { message_id: msg.message_id })).recipients.filter(r => r.read && !r.acknowledged)).toHaveLength(1);
   await b.hook("SessionEnd");
   expect((await a.use("roster")).members).toHaveLength(2);
-  expect(await b.start()).toBeUndefined();
+  expect(await b.start({ source: "resume" })).toBeDefined();
 });
 
 test("a shared client must match the approved tool, arguments, thread, turn and call once", async () => {
@@ -104,9 +104,10 @@ test("an excluded project, changed installation or ended session drops pending a
     if (kind === "end") await a.hook("SessionEnd");
     if (kind === "exclude") { excludeProject(f.cwd, true, f.clock); excludeProject(f.peer, false, f.clock); }
     if (kind === "disable") { automatic(false, "codex"); automatic(true, "codex"); }
+    if (kind === "exclude") f.api.join(alpha);
+    expect(await a.start({ source: "resume" })).toBeDefined();
     expect(await call.invoke()).toBeUndefined();
     expect(f.api.inbox(alpha)).toEqual([]);
-    expect(await a.start()).toBeUndefined();
     expect(await client(f).start()).toBeDefined();
   }
 });
@@ -145,17 +146,17 @@ test("sessions on one server exchange a private question and answer that a third
   expect(await c.use("inbox")).toEqual([]);
 });
 
-test("unmarked fresh starts join automatically, explicit children, workers and unfamiliar resumes stay out", async () => {
+test("direct starts join once, explicit children and workers stay out", async () => {
   const f = fixture(), a = client(f);
   expect(await a.start()).toBeUndefined();
   automatic(true, "codex");
   f.api.join(beta);
-  for (const extra of [{ cwd: f.cwd }, { agent_id: "sub" }, { source: "resume" }, { source: "fork" }, { parent_thread_id: null },
+  for (const extra of [{ cwd: f.cwd }, { agent_id: "sub" }, { source: "fork" }, { parent_thread_id: null },
     { session_id: "missing" }, { agent_type: "child" }]) expect(await client(f).start(extra)).toBeUndefined();
   expect(await client(f, crypto.randomUUID(), { ROUTR_WORKER: "1" }).start()).toBeUndefined();
   expect(f.api.roster(beta)).toHaveLength(1);
   expect(await a.start()).toBeDefined();
-  expect(await a.start()).toBeUndefined();
+  expect(await a.start()).toBeDefined();
   expect(f.api.roster(beta)).toHaveLength(2);
 });
 
@@ -226,7 +227,7 @@ test("a Codex UUID has one identity across starts and ends", async () => {
   await call.approve();
   await a.hook("SessionEnd", { session_id: a.session.toUpperCase() });
   expect(await call.invoke()).toBeUndefined();
-  expect(await client(f, a.session.toUpperCase()).start()).toBeUndefined();
+  expect(await client(f, a.session.toUpperCase()).start({ source: "resume" })).toBeDefined();
 });
 
 test("each harness has its own opt-in and changing one leaves the other session intact", async () => {

@@ -76,8 +76,8 @@ function valid(value: unknown, project: string): value is State {
     validPairs(s.pairs, s.members) && validMail(s.messages, s.members, s.pairs);
 }
 // The snapshot points at immutable batches of replay digests. Write the
-// batch first so a crash leaves the old snapshot authoritative. Only a new
-// identity needs to consult history. Missing or damaged history denies entry.
+// batch first so a crash leaves the old snapshot authoritative. New worker runs and
+// clear aliases still consult history. A resumed lead needs only the live snapshot.
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
 function retired(dir: string, project: string, head: string | undefined): Archived {
   return (...keys) => {
@@ -198,10 +198,24 @@ export function projectIfAny(cwd: string, clock = Date.now, harness: string) {
   try { return projectStore(cwd, clock, harness); } catch (error) { if (error instanceof TeamError && error.cause instanceof NoProject) return null; throw error; }
 }
 function openProject(cwd: string, clock: () => number, harness: string) {
-  const home = ownRoot(), root = STATE_DIR(), path = realPath(cwd), found = localCheckout(path);
+  const path = realPath(cwd), found = localCheckout(path);
   // No project where the folder is in no checkout at all. A checkout Git could not describe just now is a failure.
   if (!found) throw outsideGit(path) ? new NoProject("no project") : new Error("project unavailable");
-  const { project, root: checkout } = found, dir = directory(home, root), identity = folderId(dir, { link: true }), file = join(dir, project + ".json");
+  const { project, root: checkout } = found;
+  return { ...mailbox(project, clock, harness, path), path, checkout };
+}
+
+// A worker can run outside its lead's checkout. The launch record and shell
+// agree on the project's digest. Only a member of this exact run may use it.
+export function workerProject(record: Record<string, unknown>, clock: () => number) {
+  const project = record.team_project;
+  if (project === undefined && typeof record.cwd === "string") return projectIfAny(record.cwd, clock, "project");
+  if (!digest(project)) throw new TeamError("unavailable");
+  return mailbox(project, clock, "project");
+}
+export type Mailbox = ReturnType<typeof mailbox>;
+function mailbox(project: string, clock: () => number, harness: string, path?: string) {
+  const home = ownRoot(), root = STATE_DIR(), dir = directory(home, root), identity = folderId(dir, { link: true }), file = join(dir, project + ".json");
   // Both choices serialize with project publication under the original guard.
   const control = switches(dir);
   // A damaged switch blocks its own harness. Other participants treat it as
@@ -216,9 +230,9 @@ function openProject(cwd: string, clock: () => number, harness: string) {
   const permissions = () => Object.fromEntries(leadHarnesses().map(key => [key, permission(key)]));
   function verify() {
     if (!identity || root !== STATE_DIR() || directory(home, root) !== dir || identity !== folderId(dir, { link: true }) ||
-      !stillInProject(path, project)) throw new Error("project changed");
+      path !== undefined && !stillInProject(path, project)) throw new Error("project changed");
   }
-  function edit<T>(fn: (state: State, now: number, archived: Archived) => T, onFull?: (state: State) => T): T {
+  function edit<T>(fn: (state: State, now: number, archived: Archived) => T, onFull?: (state: State) => T, readOnly = false): T {
     let result!: T;
     try {
       verify();
@@ -228,7 +242,10 @@ function openProject(cwd: string, clock: () => number, harness: string) {
         const state: unknown = present ? JSON.parse(readFileSync(file, "utf8")) : { format: 1, project, members: [], messages: [], pairs: [] };
         const now = clock();
         if (!valid(state, project) || !timestamp(now)) throw new Error("invalid team state");
-        const before = JSON.stringify(state), allowed = permissions();
+        const before = readOnly ? "" : JSON.stringify(state), allowed = permissions();
+        const verifyPermissions = () => {
+          if (JSON.stringify(permissions()) !== JSON.stringify(allowed)) throw new Error("installation changed");
+        };
         // The first approval and /clear added reservations at different
         // times. An older full mailbox can use the slots it already had.
         // Any shortfall in a newer reservation may shrink but never grow.
@@ -238,7 +255,7 @@ function openProject(cwd: string, clock: () => number, harness: string) {
           const slot = permitReserve(state.permits);
           return { base, approval: base + slot, total: bytes + slot + memberReserve(state.members, state.archive) };
         };
-        const prior = usage(before);
+        const prior = readOnly ? null : usage(before);
         followInstallation(state, allowed, harness);
         expirePaused(state.members, now);
         expire(state, now);
@@ -246,6 +263,8 @@ function openProject(cwd: string, clock: () => number, harness: string) {
         if (state.permits) state.permits = activePermits(state.permits, now);
         result = fn(state, now, retired(dir, project, state.archive));
         if (result instanceof Promise || !valid(state, project)) throw new Error("invalid team change");
+        // Polls see expiry and withdrawals but never publish maintenance or presence.
+        if (!prior) { verify(); verifyPermissions(); return true; }
         if (!state.permits?.length) delete state.permits;
         let batch = compact(state), after = JSON.stringify(state);
         const fits = () => {
@@ -283,7 +302,7 @@ function openProject(cwd: string, clock: () => number, harness: string) {
           }
         }
         const publish = () => {
-          if (JSON.stringify(permissions()) !== JSON.stringify(allowed)) throw new Error("installation changed");
+          verifyPermissions();
           if (before !== after) writeJsonAtomic(file, state, { mkdir: false, preserveOnError: true, mode: 0o600 });
           return true;
         };
@@ -296,7 +315,8 @@ function openProject(cwd: string, clock: () => number, harness: string) {
     }
     return result;
   }
-  return { edit, root, project, path, checkout };
+  const read = <T>(fn: (state: State, now: number) => T) => edit(fn, undefined, true);
+  return { edit, read, root, project };
 }
 
 // A worker's command and its lead's tool can meet at the guard. Retry only a

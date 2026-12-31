@@ -3,20 +3,18 @@
 // environment, and every command here checks both against the record and the team before it reads
 // or sends anything. No harness is asked, on any backend. A worker's own subagents inherit that
 // environment and so speak as the worker.
-import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { milliseconds } from "../cli/command-line.ts";
 import { doNext, runNext, optionSaid } from "../cli/next.ts";
 import { answer } from "../cli/output.ts";
 import { envOn } from "../platform/worker-env.ts";
 import { recordStore, shellRun, WORKER_NAME } from "../workers/worker-record.ts";
+import { body, retryKey as key } from "./mail-input.ts";
 import { pair } from "./peers.ts";
-import { answerTo, inbox, receive, savedReply, submit, validBody } from "./mail.ts";
-import { identifier, reachable, workerOf, type Member, type Run } from "./participants.ts";
+import { answerTo, inbox, receive, savedReply, submit } from "./mail.ts";
+import { digest, identifier, reachable, workerOf, type Member, type Run } from "./participants.ts";
 import { available, recorded } from "./run.ts";
-import { projectIfAny, retryBusy, TeamError, type Project, type State } from "./store.ts";
+import { retryBusy, TeamError, workerProject, type Mailbox, type State } from "./store.ts";
 
 type Setup = { env?: NodeJS.ProcessEnv; clock?: () => number; pause?: (ms: number) => Promise<unknown> };
 const NO_TEAM = "this worker has no team lead to write to: go on with the task, and say in your report what you would have asked";
@@ -35,22 +33,22 @@ function identity(env: NodeJS.ProcessEnv): Run {
   if (envOn(env, "ROUTR_WORKER") !== "1" || !name || !WORKER_NAME.test(name) || !identifier(run)) throw new NoTeam();
   return { name, run };
 }
-// The project is the one the worker's folder is in, as its record has it: a worker that changed directory is still found.
-// A record or a project that cannot be read just now is no answer either way: the worker is told to run the
-// command again. No team where the record is another run's, or its folder is in no Git project.
-function open(id: Run, clock: () => number) {
+// Older workers had to run in their lead's checkout. A new launch records
+// the actual team project, which must match what this shell received.
+function open(id: Run, clock: () => number, team: string | undefined) {
   const found = recordStore().read(id.name), record = found.worker;
   if (found.unreadable || record && !shellRun(record)) throw new TeamError("busy");
   if (!record || shellRun(record) !== id.run || typeof record.cwd !== "string") return;
   let project;
-  try { project = projectIfAny(record.cwd, clock, "project"); } catch { throw new TeamError("busy"); }
+  if (team !== record.team_project || team !== undefined && !digest(team)) throw new NoTeam();
+  try { project = workerProject(record, clock); } catch { throw new TeamError("busy"); }
   if (!project) throw new NoTeam();
   return { project, created: Date.parse(String(record.created_at)) };
 }
 type Mine = { me: Member; lead: Member };
-function member(project: Project, s: State, id: Run): Mine {
+function member(project: Mailbox, s: State, id: Run): Mine {
   const me = workerOf(s.members, id), lead = me && s.members.find((m) => m.id === me.worker?.owner);
-  if (!me || !lead) throw new NoTeam();
+  if (!me || !lead || lead.status === "ended") throw new NoTeam();
   const state = recorded(project, id);
   // One that cannot be read just now proves nothing: the worker is told to run the command again, not that it has no lead.
   if (state === "busy" || state === "unknown") throw new TeamError("busy");
@@ -60,9 +58,9 @@ function member(project: Project, s: State, id: Run): Mine {
 // A worker can run its first command before its launch has finished writing it down: the record, then the
 // team. Only a worker started in the last half minute waits for that, and for three seconds at most: one with
 // no team lead is told so at once after that, and soon before it.
-async function enter(id: Run, { clock, pause }: Required<Pick<Setup, "clock" | "pause">>) {
+async function enter(id: Run, { clock, pause, env }: Required<Setup>) {
   for (let waited = 0; ; waited += 250) {
-    const here = open(id, clock);
+    const here = open(id, clock, envOn(env, "ROUTR_TEAM_PROJECT"));
     if (here) {
       try { await retryBusy(() => here.project.edit((s) => { member(here.project, s, id); }), "mail"); return here.project; }
       catch (e) { if (!(e instanceof NoTeam) || !(Math.abs(Date.now() - here.created) < 30_000)) throw e; }
@@ -71,7 +69,7 @@ async function enter(id: Run, { clock, pause }: Required<Pick<Setup, "clock" | "
     await pause(250);
   }
 }
-const edit = <T>(project: Project, id: Run, fn: (s: State, now: number, mine: Mine) => T) =>
+const edit = <T>(project: Mailbox, id: Run, fn: (s: State, now: number, mine: Mine) => T) =>
   retryBusy(() => project.edit((s, now) => fn(s, now, member(project, s, id))), "mail");
 
 function parse(args: string[], cmd: string, values: string[]) {
@@ -85,17 +83,8 @@ function parse(args: string[], cmd: string, values: string[]) {
   }
   return o;
 }
-function body(path: string, flag: string) {
-  let text: string;
-  try { text = readFileSync(resolve(path), "utf8"); } catch { throw new Error(`${flag} could not be read`); }
-  if (!validBody(text)) throw new Error(`${flag} must hold text of at most 4096 bytes`);
-  return text;
-}
 const message = (value: string, flag: string) => { if (!identifier(value)) throw new Error(`${flag} takes a message id`); return value; };
-// The same text from the same run on the same day is the same message: a command run again after its
-// answer was lost finds the one it sent, and sends no second.
-const key = (now: number, ...parts: string[]) => new Date(now).toISOString().slice(0, 10) + "." + createHash("sha256").update(JSON.stringify(parts)).digest("hex").slice(0, 32);
-const eligible = (project: Project) => (m: Member) => available(project, m, { strict: true });
+const eligible = (project: Mailbox) => (m: Member) => available(project, m, { strict: true });
 
 // ask: a question to the lead, and the wait for its answer inside this turn.
 export async function askCommand(args: string[], { env = process.env, clock = Date.now, pause = sleep }: Setup = {}) {
@@ -105,7 +94,7 @@ export async function askCommand(args: string[], { env = process.env, clock = Da
     if ((o["question-file"] == null) === (o.question == null)) throw new Error("Give --question-file <path> to ask, or --question <id> to wait again for the answer to one you asked");
     const timeout = o.timeout == null ? 90_000 : milliseconds(o.timeout, { zero: true });
     const text = o["question-file"] == null ? null : body(o["question-file"], "--question-file");
-    const id = identity(env), project = await enter(id, { clock, pause });
+    const id = identity(env), project = await enter(id, { clock, pause, env });
     const question = text == null ? message(o.question ?? "", "--question") : await edit(project, id, (s, now, { me, lead }) => {
       if (!reachable(lead)) throw new Refusal("your lead is not there to be asked just now: go on with what does not depend on the answer, and say in your report what you would have asked");
       return submit(s, me, now, { key: key(now, id.run, "ask", text), to: lead.id, text, request: true }, eligible(project)).message_id;
@@ -143,7 +132,7 @@ export async function mailCommand(args: string[], { env = process.env, clock = D
     if ((o["text-file"] != null) !== (o.answer != null || o.to != null)) throw new Error("--text-file goes with --answer <id> or --to <worker>, and each needs it");
     const text = o["text-file"] == null ? null : body(o["text-file"], "--text-file");
     if (o.to != null && !WORKER_NAME.test(o.to)) throw new Error("--to takes a worker's name");
-    const id = identity(env), project = await enter(id, { clock, pause });
+    const id = identity(env), project = await enter(id, { clock, pause, env });
     // A worker knows its lead as its lead and another worker by its name: never an address. The role is its own
     // field, since a worker may be named anything, lead included.
     const from = (s: State, { me, lead }: Mine, sender: string) => sender === lead.id ? { from: "lead" as const }

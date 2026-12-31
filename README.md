@@ -80,10 +80,10 @@ ones routr may use and each one's everyday model, effort, hardest work, reserve 
 Save with team registration or choose **Skip teams this time** to save your other changes.
 A key is saved when you type it. Claude Code's usage needs no setup: routr reads it from Claude's own `/usage` in each
 call. `routr doctor` then shows what is in place and lists anything left to do, and `routr doctor --fix` is
-the same command as `routr setup`. Run it again to review settings or turn **Local teams** on or off per harness. Or ask your agent to "set up
+the same command as `routr setup`. Run it again to review settings or manage hooks and tools under **Local teams**. Or ask your agent to "set up
 routr", or paste [INSTALL.md](INSTALL.md) into it: it uses the same command and talks the choices through with you. Every
 setting, and everything setup asks and writes, is in [docs/setup.md](docs/setup.md).
-Setup also turns on [local teams](#local-teams) for enabled, signed-in default Claude Code and Codex accounts, Codex
+Setup also registers [local team](#local-teams) hooks and tools for enabled, signed-in default Claude Code and Codex accounts, Codex
 after you review the commands in `/hooks`. Use `routr setup --no-teams` to skip that this time.
 
 Later, ask your agent to change a setting ("switch Grok Build to Grok 4.7", "stop using Antigravity"): nearly every
@@ -128,18 +128,19 @@ Sizing subagents needs neither Herdr tool.
 
 The agents working in one Git project on your machine can write to each other.
 
-- **A worker can ask its lead.** A worker a Claude Code or Codex lead launches joins that lead's team, on any
+- **A worker can ask its lead.** A worker a lead launches joins that lead's team, on any
   harness and wherever it runs. It asks with `routr ask` instead of guessing, and the lead's `routr wait` returns
   when it does.
-- **Leads see each other.** Claude Code and Codex sessions you start in the same project, across its worktrees, list
-  each other and exchange notes and questions, so two sessions do not land colliding changes without knowing.
-  Nothing wakes an idle lead: it is told at its next prompt.
+- **Leads see each other.** Run `routr team` from a supported harness's shell to see other leads in the project,
+  including its linked worktrees. Exchange notes and questions with `routr message` and `routr inbox`.
+  A resumed session can pick up its mail. Mail alone wakes no session.
+  [Harness notes](docs/harnesses.md#lead-commands) cover the prototype trials and their limits.
 - **A message approves nothing.** Each lead still follows its own person. There is no mail service: routr keeps the
   messages as files in its state folder on your machine, where a notice expires after seven days and a question
   after thirty at most.
 
-`routr team disable` turns teams off, for both harnesses or the one you name, `routr team exclude` keeps one project
-out, and `routr launch --isolated` starts a worker that sees no team mail. [Guarantees](docs/guarantees.md#local-team-connections) says what is
+`routr team disable` removes optional hooks and tools. Commands still work.
+`routr team exclude` keeps one project out, and `routr launch --isolated` starts a worker that sees no team mail. [Guarantees](docs/guarantees.md#local-team-connections) says what is
 registered and stored, and [local team settings](docs/contracts.md#local-team-settings) has the commands.
 
 Something not working? `routr doctor` says what is missing, and [docs/troubleshooting.md](docs/troubleshooting.md)
@@ -236,6 +237,7 @@ model, and goes higher only when a fact calls for it. At every launch it says th
 | `usage [<subscription>]` | Each subscription's usage and the order your settings put them in, with no brief. A name narrows the view. `usage kiro` also refreshes Kiro now. |
 | `launch` | Start one worker, with the harness's flags and model syntax, in a git worktree of its own with `--worktree <branch>` (`--base` starts it from another branch or commit), else in the current folder. `--harness <name>` takes that harness's first account by your settings; `--subscription <name>` names one; with a task, a fallback account is then refused while a first or normal one of that harness has room or its room is unknown, unless `--account-why` says why (advice that has gone out of date needs a new `dispatch` either way). In herdr it runs in a pane: launch handles shell prompts, reports startup questions (never answered), then gives it the task. In the Herdr app it runs in a tab. Anywhere else it runs headless, where no one answers a harness's own question: a worker puts it in its report, or asks its lead with `routr ask` when it is in a team. A task requires matching `--advice`. `--dry-run` shows the plan and starts nothing; it catches what it can see from the inputs, and a real launch can still refuse. `--ledger <file>` sets where the run is recorded. `next` holds recovery, the record template and cleanup. |
 | `wait`, `send`, `workers`, `stop` | Follow a worker by its name, the same way wherever it runs: `wait` returns when one finishes a turn, needs input or, in a team, asks its lead a question, `send` gives it a message and says what it is (`--kind fix` or `other`; from the third fix on it first asks what you take the problem to be), `workers` shows each one's state, `stop` ends one (a pane only if routr opened it). In a herdr pane they go through herdr, and in the Herdr app through `hc`; the worker's screen is read there. Outside both, `launch` starts Claude Code, Codex, Grok Build, Antigravity and Kiro workers headless: `wait` gives a finished turn's report path; `send` corrects it (Codex: steered into the running turn; Claude Code: written to its input, joining the running turn or starting the next as Claude decides, not yet measured through routr; Grok Build, Antigravity and Kiro: as the next turn) or resumes its session with a follow-up; `workers` shows each one's state; `stop` ends one. |
+| `team`, `inbox`, `message` | [Lead a local team](docs/contracts.md#lead-commands) from your session's shell. List leads and workers, read mail, ask questions and answer them. |
 | `ask`, `mail` | A team worker's own commands: `ask` puts a question to its lead and waits for the answer inside its turn; `mail` lists, reads and answers what its lead or a teammate sent it. |
 | `watch` | A person's view of one headless worker: state, tools and report paths as they change, never its text, until it is cleaned up. |
 | `cleanup` | Finish a worker: remove its worktree and workspace (or close its pane), never while anything it can see runs there (outside herdr it cannot see what runs in a worktree's folder) or it holds uncommitted work (files git ignores go with it, and so does an untracked file identical to the main checkout's). `--worker <name>` finishes any worker by its name: its worktree, with the same checks, a pane routr opened for it, then its run folder and reports. Before that folder goes it can ask the harness of a Claude Code, Codex or Grok Build worker in a tab or headless, or of a Claude Code worker in a pane it closes, what the session used, for the run's row (a headless Antigravity worker's count is the one its own output gave). It says when the run it finishes had a task and has no verdict yet, and gives the record template. Keeps the branch unless `--delete-branch` and it is merged. With no worker named, lists the repo's worktrees. `--dry-run` says what it would do. |

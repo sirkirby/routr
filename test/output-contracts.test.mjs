@@ -449,6 +449,7 @@ else if (a.join(' ') === 'usage --json') {
   for (const value of [readFileSync(f.ledger, "utf8"), JSON.stringify(telemetryRows(rows, "local-test"))]) { expect(value).not.toContain(MARK); expect(value).not.toContain(CARRIER_MARK); expect(value).not.toMatch(MEMBER); }
   // The worker commands, with no worker of that name: what they say about one that is not there.
   invoke("workers"); invoke("wait", ["--name", "nobody", "--timeout", "0"]); invoke("send", ["--name", "nobody", "--kind", "other", "--task", MARK]); invoke("stop", ["--name", "nobody"]);
+  invoke("team"); invoke("inbox"); invoke("message", ["--project", "--task-file", f.task]);
   // A worker's own mail commands, in a shell that is no team worker's: they say so, with nothing of the question.
   for (const [command, args] of [["ask", ["--question-file", f.task]], ["mail", []]]) expect(invoke(command, args).r).toMatchObject({ ok: false, state: "failed", error: expect.stringContaining("no team lead") });
   expect([...invoked].sort()).toEqual(Object.keys(COMMANDS).filter((n) => COMMANDS[n].contract).sort());

@@ -1,6 +1,6 @@
 import { inbox, messageKey, peerHistory, receive, sent, setPeers, submit } from "../../src/teams/mail.ts";
 import { projectStore } from "../../src/teams/store.ts";
-import { current, describe, end, enrol, join, roster } from "../../src/teams/participants.ts";
+import { describe, end, enrol, findOrMake, sameSession, roster } from "../../src/teams/participants.ts";
 import { available, retireGone } from "../../src/teams/run.ts";
 import { askCommand, mailCommand } from "../../src/teams/worker-mail.ts";
 import { test as run } from "bun:test";
@@ -41,10 +41,10 @@ export const spec = (name, digit) => ({ name, run: digit.repeat(32) });
 function team(cwd, { clock, lease }) {
   const project = projectStore(cwd, clock, "claude");
   const there = (m) => available(project, m), strict = (m) => available(project, m, { strict: true });
-  const as = (who, fn) => project.edit((s, now, archived) => { const me = current(s.members, who, now); retireGone(project, s.members, me); return fn(s, me, now, archived); });
+  const as = (who, fn) => project.edit((s, now, archived) => { const me = s.members.find(m => sameSession(m, who) && m.status === "open"); if (!me) throw Error(); me.seen = now; retireGone(project, s.members, me); return fn(s, me, now, archived); });
   return {
-    join: (who, previous) => project.edit((s, now, archived) => join(s.members, who, now, previous, archived)),
-    leave: (who) => project.edit((s, now) => end(s.members, current(s.members, who, now))),
+    join: who => project.edit((s, now) => ({ participant: findOrMake(s, who, now).id })),
+    leave: who => as(who, (s, me) => end(s.members, me)),
     roster: (who) => as(who, (s, me, now) => roster(s.members, me, now, lease, there)),
     describe: (who, text) => as(who, (_s, me) => describe(me, text)),
     enrol: (who, worker) => as(who, (s, me, now, archived) => enrol(s.members, me, worker, now, archived)),

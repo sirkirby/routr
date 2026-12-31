@@ -43,8 +43,8 @@ text; only follow-up steps go in `next`.
 ## Worker marker
 
 routr sets `ROUTR_WORKER=1`, with the worker's name in `ROUTR_WORKER_NAME` and its record id in
-`ROUTR_WORKER_RUN`, on headless and terminal workers and on new pane shells. Existing panes keep their
-environment. Descendants can inherit all three, including a worker's own subagents and later commands in a
+`ROUTR_WORKER_RUN`, on headless and terminal workers and on new pane shells. Launch also gives team workers their lead's project in
+`ROUTR_TEAM_PROJECT`. Existing panes keep their environment. Descendants can inherit these variables, including a worker's own subagents and later commands in a
 reused shell: they reach that worker's team mail as it does. Never use the marker to identify a lead.
 
 ## Trace context

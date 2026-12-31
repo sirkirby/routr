@@ -216,7 +216,7 @@ function world(over = {}) {
   for (const d of [bin, work, inputs]) mkdirSync(d, { recursive: true });
   // The child's own entries, by the names it has them under: on Windows process.env[k] finds a variable under any case,
   // so looking each name up would record one variable under both its spellings.
-  const recordEnv = `if (process.env.FAKE_ENV) { const names = new Set(${JSON.stringify([...Object.keys(LEAD_ENV), ...Object.keys(LEAD_ENV).map((k) => k.toLowerCase()), ...Object.keys(CONFIG_ENV), ...CARRIERS, ...CARRIERS.map((k) => k.toLowerCase()), ...(over.FAKE_SUBAGENT_ENV ? ["CLAUDE_CODE_SUBAGENT_MODEL", "CLAUDE_CODE_SUBAGENT_EFFORT"] : []), "ROUTR_WORKER", "ROUTR_WORKER_NAME", "ROUTR_WORKER_RUN", "GROK_CONFIG"])}); require("node:fs").appendFileSync(process.env.FAKE_ENV, JSON.stringify({ argv: process.argv.slice(2), env: Object.fromEntries(Object.entries(process.env).filter(([k]) => names.has(k))) }) + "\\n"); }\n`;
+  const recordEnv = `if (process.env.FAKE_ENV) { const names = new Set(${JSON.stringify([...Object.keys(LEAD_ENV), ...Object.keys(LEAD_ENV).map((k) => k.toLowerCase()), ...Object.keys(CONFIG_ENV), ...CARRIERS, ...CARRIERS.map((k) => k.toLowerCase()), ...(over.FAKE_SUBAGENT_ENV ? ["CLAUDE_CODE_SUBAGENT_MODEL", "CLAUDE_CODE_SUBAGENT_EFFORT"] : []), "ROUTR_WORKER", "ROUTR_WORKER_NAME", "ROUTR_WORKER_RUN", "ROUTR_TEAM_PROJECT", "GROK_CONFIG"])}); require("node:fs").appendFileSync(process.env.FAKE_ENV, JSON.stringify({ argv: process.argv.slice(2), env: Object.fromEntries(Object.entries(process.env).filter(([k]) => names.has(k))) }) + "\\n"); }\n`;
   fakeExecutable(bin, "claude", recordEnv + FAKE_CLAUDE);
   fakeExecutable(bin, "codex", recordEnv + FAKE_CODEX);
   fakeExecutable(bin, "agy", recordEnv + FAKE_AGY);
@@ -281,8 +281,8 @@ function world(over = {}) {
     } else await import(${JSON.stringify(new URL("../../src/routr.ts", import.meta.url).href)});
   `);
   const outputs = [];
-  const run = (args, extra = {}) => {
-    const r = Bun.spawnSync([process.execPath, entry, ...args], { cwd: work, env: { ...env, ...extra }, stdin: "ignore" });
+  const run = (args, extra = {}, cwd = work) => {
+    const r = Bun.spawnSync([process.execPath, entry, ...args], { cwd, env: { ...env, ...extra }, stdin: "ignore" });
     const text = r.stdout.toString(); outputs.push(text, r.stderr.toString());
     let out; try { out = JSON.parse(text); } catch { return { raw: text }; }
     // Every answer a covered command gives here, a real worker's included, keeps to its contract's fields.

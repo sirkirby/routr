@@ -15,7 +15,7 @@ function setup() {
   return { ...f, a, b, key, ask: { key: key(), to: b, request: true, text } };
 }
 
-test("one resolution survives a verified resume and fresh retry keys without leaking text or claiming completion", () => {
+test("one resolution survives a resume and fresh retry keys without leaking text or claiming completion", () => {
   const { api, open, peer, key, ask } = setup(), other = open(peer);
   const saved = api.message(alpha, ask), id = saved.message_id;
   const reply = { reply_to: id, key: key(), text: "Use both fields" };
@@ -31,8 +31,8 @@ test("one resolution survives a verified resume and fresh retry keys without lea
   expect(api.status(alpha, id).recipients[0]).toMatchObject({ acknowledged: true, read: false, answer: null });
   expect(JSON.stringify([saved, ack, other.inbox(beta), api.status(alpha, id)])).not.toContain(text);
   const resumed = { ...beta, instance: "now" };
-  other.join(resumed, beta.instance);
-  expect(() => api.read(beta, id)).toThrow();
+  api.leave(beta);
+  other.join(resumed);
   expect(other.read(resumed, id).text).toBe(text);
   expect(other.inbox(resumed)).toHaveLength(0);
   expect(other.inbox(resumed, true)).toHaveLength(1);
@@ -94,21 +94,21 @@ test("resolved bodies expire earlier than unanswered questions and expired keys 
   expect(() => api.message(alpha, pending)).toThrow();
 });
 
-test("capacity is per recipient and a failed fan-out creates no partial deliveries", () => {
+test("project mail skips a full inbox until a question is resolved", () => {
   const { api, cwd, ask, key, clock } = setup(), third = lead("third");
-  api.join(third);
+  const other = api.join(third).participant;
   projectStore(cwd, clock).edit((state, now) => {
     for (let i = 0; i < 256; i++) submit(state, state.members[0], now, { ...ask, key: key() }, () => true);
   });
-  const broadcast = { ...ask, to: "project" };
-  expect(() => api.message(alpha, broadcast)).toThrow();
-  expect(api.inbox(third)).toEqual([]);
+  const broadcast = () => api.message(alpha, { ...ask, key: key(), to: "project" }).recipients;
+  expect(broadcast().map(r => r.participant)).toEqual([other]);
+  expect(api.inbox(third)).toHaveLength(1);
   const full = api.inbox(beta);
   expect(full).toHaveLength(256);
   api.ack(beta, full[0].message_id);
-  expect(() => api.message(alpha, broadcast)).toThrow();
+  expect(broadcast()).toHaveLength(1);
   api.cancel(alpha, full[0].message_id);
-  expect(api.message(alpha, broadcast).recipients).toHaveLength(2);
+  expect(broadcast()).toHaveLength(2);
   expect(api.inbox(beta)).toHaveLength(256);
 });
 

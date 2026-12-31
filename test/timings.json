@@ -51,7 +51,6 @@
     "test/setup/claude-install.test.mjs": 1114,
     "test/teams/entry.test.mjs": 1059,
     "test/unavailable.test.mjs": 990,
-    "test/teams/codex-lead.test.mjs": 832,
     "test/launch/launch-identity.test.mjs": 830,
     "test/teams/automatic.test.mjs": 828,
     "test/usage/usage-refresh-cli.test.mjs": 796,

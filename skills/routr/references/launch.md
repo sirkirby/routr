@@ -6,27 +6,25 @@ Read this when you launch a worker, and when a launch comes back `needs_input` o
 Contents: every worker gets its own worktree; the launch command and its flags; reading its answer; `needs_input`;
 the sequence launch performs.
 
-**A worker joins your team.** When you are a Claude Code or Codex lead with the routr team tools, a worker that
-`routr launch` starts is in your team, in a pane, a tab or headless and on any harness. The answer's `team`
-holds its participant address, the one `roster` lists and `peers` takes. Go by `team`, not by having the
-tools: they can be listed before your session has joined. `team` is null when you have no
-team, with `--isolated` (pass it for a blind review, whose worker should hear from no one), for a worker
-whose folder is outside your Git project, and for a pane of your own given with `--pane`. A second
+**A worker joins your team.** Run `routr launch` from your Git project in your own harness shell. A worker
+can run in another project and still reach you. Check the answer's `team` for its participant address,
+the one `routr team` lists and `routr team peers` takes. It is null when you have no team, with `--isolated`
+(pass it for a blind review), and for a pane of your own given with `--pane`. A second
 launch into the pane routr opened for a worker decides again: without `--isolated` the worker is in your team,
 so repeat `--isolated` for a reviewer you are keeping out. If routr could not add
 the worker, `unavailable` names `team` and says why: the worker runs all the same, without team mail. It names
-`team` too when it could not take a worker out, which may then still be in your team: look at `roster`.
+`team` too when it could not take a worker out, which may then still be in your team: look at `routr team`.
 
 A team worker can ask you a question from its own shell and wait for your answer inside its turn.
 `routr wait` on it returns once for each new question, with `questions` naming the worker and the message.
-Use `read` on it, answer with `reply` and the question ID, then wait again. An answer that arrives while
+Use `routr inbox read <id>`, then `routr message --reply <id> --task-file <file>` and wait again. An answer that arrives while
 the worker waits starts no turn. A worker that stopped waiting says in its report what it asked: your
 answer stays in its mail, so tell it with `routr send --name <worker> --kind other` that the answer is
 there. That starts a turn and uses subscription capacity, as any send does.
-To ask a worker something, use `message` with its address and `request: true`, then tell it with
+To ask a worker something, use `routr message --to <address> --request --task-file <file>`, then tell it with
 `routr send --kind other` to read its mail: mail interrupts no turn. Keep corrections on
-`routr send --kind fix`. Cleaning a worker up, or quitting your own session, takes it out of the team: its
-commands then say it has no team lead, and it finishes by its report.
+`routr send --kind fix`. Cleaning a worker up takes it out of the team. If you quit while workers run,
+resume the same session and check `routr inbox --open` in the launch project for unanswered questions.
 
 **Every worker in a git repository gets its own worktree.** Pass `--worktree <branch>` to `routr launch`, even
 for read-only work. In herdr, the worktree opens as a workspace under the repository. For terminal and headless
@@ -69,8 +67,8 @@ settings file. If it reports a config mismatch, dispatch again with those settin
 does not stand in for a fresh dispatch. Pass no `--pane` where the settings list more than one
 account of the harness, except in routr's own rerun: an existing pane keeps its own shell's environment, so the worker could
 run on another account (launch refuses it for an extra account, and cannot see it for the harness's own name).
-A Claude Code or Codex worker in a `--pane` you name also gets no worker marker from routr: where the pane had none, with
-local teams on it can join as a lead of its own. Let routr split the pane when the roster should show leads only.
+A worker in a `--pane` you name gets no new worker marker. A session there with no marker can join as
+a lead of its own. Let routr split the pane when the roster should show leads only.
 `--name` is the worker's name for as long as it exists, and what every later command takes: launch refuses a name a
 worker still holds. Finish that worker first (`routr cleanup --worker <name>`), or choose another name.
 

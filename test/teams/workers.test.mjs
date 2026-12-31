@@ -2,13 +2,18 @@
 import { expect } from "bun:test";
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { Readable } from "node:stream";
+import { recordStore } from "../../src/workers/worker-record.ts";
+import { leadCommand } from "../../src/teams/lead-command.ts";
 import { codexSession } from "../../src/teams/codex-session.ts";
-import { joinTeam, workerQuestions } from "../../src/teams/shell.ts";
+import { launchTeam, workerQuestions } from "../../src/teams/shell.ts";
 import { teamHook } from "../../src/teams/stdio.ts";
 import { loadLead } from "../../src/teams/leads.ts";
 import { automatic } from "../../src/teams/store.ts";
 import { alpha, fixture, spec, test } from "./fixture.mjs";
 import { setup } from "./session-fixture.mjs";
+
+const watch = (name, env, clock) => workerQuestions([{ record: recordStore().read(name).worker }], { env, clock });
+const joinTeam = (cwd, worker, options) => launchTeam(cwd, options)?.joinTeam(worker);
 
 // A Claude Code lead in its session, and what its shell does when it runs launch: `launch(worker)` is the
 // record a start leaves and the join that follows it.
@@ -17,7 +22,7 @@ async function team() {
   automatic(true, "claude");
   const { server, use } = await f.connect();
   const launch = async (worker, kind) => { prepare(worker, kind); return (await joinTeam(peer, worker, { env, clock }))?.participant; };
-  const asked = () => workerQuestions({ env, clock })([peer]).questions;
+  const asked = worker => watch(worker.name, env, clock)().questions;
   return { ...f, lead: server.joined.participant, use, launch, asked };
 }
 
@@ -31,12 +36,12 @@ test("a worker its lead launched asks a question and gets the answer inside its 
   // The same question asked again is the same question: a lost answer sends no second.
   expect((await w.ask("Which branch do I build on?")).question).toBe(first.question);
   // The lead's wait hears of it by id; only the lead reads it.
-  expect(await asked()).toEqual([{ name: "writer", question: first.question }]);
+  expect(asked(writer)).toEqual([{ name: "writer", question: first.question }]);
   expect(() => api.read(alpha, first.question)).toThrow();
   expect((await use("read", { message_id: first.question })).correspondence).toBe("Which branch do I build on?");
   await use("reply", { reply_to: first.question, text: "On main." });
   expect(await w.again(first.question)).toMatchObject({ ok: true, state: "answered", question: first.question, correspondence: "On main." });
-  expect(await asked()).toEqual([]);
+  expect(asked(writer)).toEqual([]);
 });
 
 test("a Codex lead's launch puts the worker in its team: the worker asks, the lead's wait names the question and its answer reaches the worker", async () => {
@@ -59,7 +64,7 @@ test("a Codex lead's launch puts the worker in its team: the worker asks, the le
   const id = (await joinTeam(peer, writer, { env, clock })).participant;
   expect((await use("roster")).members.find((m) => m.participant === id)).toMatchObject({ role: "worker", name: "writer", delivery: "inbox" });
   const w = f.shell(writer), first = await w.ask("Which branch do I build on?");
-  expect(workerQuestions({ env, clock })([peer])).toEqual({ questions: [{ name: "writer", question: first.question }], unread: false });
+  expect(watch("writer", env, clock)()).toEqual({ questions: [{ name: "writer", question: first.question }], unread: false });
   expect((await use("read", { message_id: first.question })).correspondence).toBe("Which branch do I build on?");
   await use("reply", { reply_to: first.question, text: "On main." });
   expect(await w.again(first.question)).toMatchObject({ ok: true, state: "answered", correspondence: "On main." });
@@ -68,15 +73,27 @@ test("a Codex lead's launch puts the worker in its team: the worker asks, the le
   // A team store that cannot be read is said, not passed over as no question.
   const stored = readFileSync(f.file, "utf8");
   writeFileSync(f.file, "{");
-  expect(workerQuestions({ env, clock })([peer])).toEqual({ questions: [], unread: true });
+  expect(watch("writer", env, clock)()).toEqual({ questions: [], unread: true });
   writeFileSync(f.file, stored);
-  // The lead's session ends: its worker leaves the team with it.
+  // Polling after a quit must not reopen the lead. Resume restores the worker
+  // and its open question, even when the shell is the first thing back.
+  const poll = watch("writer", env, clock);
+  expect(poll().questions).toEqual([]);
+  const next = await w.ask("May I merge?");
   await hook("SessionEnd");
+  expect(poll().questions).toEqual([]);
   expect((await w.mail()).ok).toBe(false);
+  const here = { cwd: peer, env, clock };
+  expect((await leadCommand("inbox", ["--open"], here)).messages).toMatchObject([{ message_id: next.question, sender: id }]);
+  await leadCommand("inbox", ["read", next.question], here);
+  await leadCommand("message", ["--reply", next.question, "--task-file", w.text("No.")], here);
+  expect(await w.again(next.question)).toMatchObject({ state: "answered", correspondence: "No." });
+  const later = await w.ask("What next?");
+  expect((await leadCommand("inbox", [], here)).messages).toMatchObject([{ message_id: later.question, sender: id }]);
 });
 
 test("a lead's question reaches its worker's mail, and two workers write to each other only while their lead allows it", async () => {
-  const { use, launch, shell } = await team(), a = spec("left", "a"), b = spec("right", "b");
+  const { use, launch, shell, env, cwd, clock } = await team(), a = spec("left", "a"), b = spec("right", "b");
   const left = await launch(a), right = await launch(b, "grok"), l = shell(a), r = shell(b);
   const { key } = await use("roster");
   const asked = await use("message", { to: left, request: true, key, text: "Is the index built?" });
@@ -93,10 +110,13 @@ test("a lead's question reaches its worker's mail, and two workers write to each
   expect((await use("status", { message_id: asked.message_id })).recipients[0].answer).toBe(answer.message.message_id);
 
   expect((await l.mail("--to", "right", "--text-file", l.text("The schema is v3."))).ok).toBe(false);
-  await use("peers", { left, right, allow: true });
+  expect((await leadCommand("team", ["peers", left, right, "--allow"], { env, cwd, clock })).allowed).toBe(true);
   const note = await l.mail("--to", "right", "--text-file", l.text("The schema is v3."));
   expect(note).toMatchObject({ ok: true, state: "sent" });
-  expect((await r.mail()).peers).toEqual(["left"]);
+  const history = await leadCommand("inbox", ["--peer"], { env, cwd, clock });
+  expect(history.messages).toMatchObject([{ sender: left, to: right, message_id: note.message.message_id }]);
+  expect((await leadCommand("inbox", ["read", note.message.message_id, "--peer"], { env, cwd, clock })).correspondence).toBe("The schema is v3.");
+  expect(await r.mail()).toMatchObject({ peers: ["left"], messages: [{ read: false }] });
   expect(await r.mail("--read", note.message.message_id)).toMatchObject({ correspondence: "The schema is v3.", message: { from: "worker", name: "left", request: false } });
   // The lead can read what they said to each other.
   expect((await use("peer_history", { message_id: note.message.message_id })).correspondence).toBe("The schema is v3.");
@@ -105,7 +125,7 @@ test("a lead's question reaches its worker's mail, and two workers write to each
 });
 
 test("team mail is only for the worker a team lead's launch recorded, for as long as both are there", async () => {
-  const f = await team(), { use, launch, asked, shell, cleanup, env, clock, peer, prepare, cwd, hook, end } = f;
+  const f = await team(), { use, launch, shell, cleanup, env, clock, peer, prepare, cwd, hook, end } = f;
   const none = /no team lead/;
   // Launched by no team lead, from a worker's own shell, or with a name and id that are not a record's.
   const stray = spec("stray", "c");
@@ -124,8 +144,9 @@ test("team mail is only for the worker a team lead's launch recorded, for as lon
 
   // Cleanup ends it: its open question closes, and a new worker of the same name is another worker.
   const { question } = await w.ask("Can I delete the old index?");
+  const poll = watch(writer.name, env, clock);
   cleanup(writer);
-  expect(await asked()).toEqual([]);
+  expect(poll().questions).toEqual([]);
   expect(await use("requests")).toEqual([]);
   expect((await use("roster")).members.some((m) => m.participant === id)).toBe(false);
   expect((await w.again(question)).error).toMatch(none);
@@ -148,7 +169,7 @@ test("team mail is only for the worker a team lead's launch recorded, for as lon
   expect((await shell(paned).mail()).ok).toBe(true);
   expect((await use("roster")).members.some((m) => m.participant === member)).toBe(true);
 
-  // The lead quits: its workers go on with their task, outside any team.
+  // Until the lead returns, its workers cannot send.
   await hook(end);
   expect((await shell(next).ask("Still there?")).error).toMatch(none);
 });

@@ -45,7 +45,7 @@ async function project() {
 test("independent leads can find each other, coordinate a change and privately read the answer", async () => {
   const lead = await project(), a = await lead(), b = await lead("linked"), c = await lead();
   expect(a.tools).toContain("roster");
-  expect(a.startup.hookSpecificOutput.additionalContext).toContain("roster");
+  expect(a.startup.hookSpecificOutput.additionalContext).toContain("routr team");
   expect(await b.use("describe", { description: "Landing schema" })).toEqual({ described: true });
   expect(await b.use("describe", { description: "bad\nline" })).toBeUndefined();
   const { participant, members, key } = await a.use("roster");
@@ -186,7 +186,7 @@ test("a prompt tells an idle lead once that mail is waiting or the leads changed
   expect(await a.prompt()).toBe("");
   const b = await lead("linked");
   await b.use("describe", { description: "Release coordination" });
-  expect(await a.prompt()).toContain("mcp__routr__roster");
+  expect(await a.prompt()).toContain("routr team");
   expect(await a.prompt()).toBe("");
   const { participant } = await a.use("roster");
   await b.use("message", { to: participant, request: false, key: (await b.use("roster")).key, text: "Hold your edits" });
@@ -194,8 +194,8 @@ test("a prompt tells an idle lead once that mail is waiting or the leads changed
   expect(await a.prompt(true)).toBe("");
   const told = await a.prompt();
   expect(JSON.parse(told).hookSpecificOutput.hookEventName).toBe("UserPromptSubmit");
-  expect(told).toContain("mcp__routr__inbox");
-  expect(told).toContain("mcp__routr__read");
+  expect(told).toContain("routr inbox");
+  expect(told).toContain("routr inbox read");
   expect(told).not.toMatch(/Hold your edits|Release coordination|the person's own words/);
   expect(await a.prompt()).toBe("");
   expect((await a.use("inbox"))[0].read).toBe(false);

@@ -1,11 +1,10 @@
 // One operation owns the original audience. A request has one resolution per recipient,
 // independent of retry keys. Nothing here starts, resumes or writes to a harness: a
-// worker reads its mail with a command it runs, and a lead with its tools.
+// worker reads its mail with a command it runs, and a lead by command or tool.
 import { createHash } from "node:crypto";
 import { pair, peers, type Pair } from "./peers.ts";
 import { fields } from "../platform/fields.ts";
-import { callProven, leadTool } from "./leads.ts";
-import { digest, exact, identifier, newId, projectLeads, reachable, timestamp, type Member } from "./participants.ts";
+import { approvalRoute, digest, exact, findOrMake, identifier, listed, newId, projectLeads, reachable, timestamp, type Member, type Origin } from "./participants.ts";
 import { readMail } from "./session-event.ts";
 
 const day = 86_400_000;
@@ -185,14 +184,14 @@ export function submit(s: State, me: Member, now: number, action: Outgoing, elig
   if (!target) throw new Error("unknown recipient");
   const peer = !request && !reply && pair(s.pairs, me.id, target)?.active;
   const recipients = s.members.filter((p) => {
+    if (target === "project" && !listed(p, now)) return false;
     if (!(permitted(me, p, target) || peer && p.id === target) || !reachable(p) || !eligible(p)) return false;
     const outstanding = s.messages.filter((m) => {
       const prior = receipt(m, p.id);
       return m.text && prior && open(s, m, prior);
     });
-    // A shared client can go away before a session ends. Its full inbox
-    // must not prevent delivery to every other project lead.
-    if (callProven(p) && outstanding.length >= 256) return false;
+    // One full inbox must not block a notice to the rest of the project.
+    if (target === "project" && outstanding.length >= 256) return false;
     if (peer && outstanding.filter(m => m.sender !== me.worker?.owner).length >= 32) throw new Error("peer inbox full");
     if (outstanding.length >= 256) throw new Error("inbox full");
     return true;
@@ -228,16 +227,20 @@ export function inbox(s: State, me: Member, mode: "unread" | "open" | "present" 
 // What a lead is told at a prompt, on every harness: that the leads listed changed or that mail is waiting, never a
 // description or a message's text. `noticed` records it once the harness has taken the line, so a short write or a
 // closed hook stream leaves the signal for the next prompt, and mail arriving meanwhile keeps its own.
-export function promptNotice(s: State, me: Member, now: number) {
+export function promptNotice(s: State, origin: Origin, now: number) {
+  const me = findOrMake(s, origin, now);
+  if (!me || !reachable(me) || me.seen > now) return;
   const { roster_key } = projectLeads(s.members, me, now);
   const changed = me.roster !== roster_key, mail = inbox(s, me, "pending").map(item => item.message_id);
   if (!changed && !mail.length) return;
-  return { roster_key, mail, text: [
-    ...(changed ? [`Local leads changed. Check ${leadTool(me.harness, "roster")}.`] : []),
-    ...(mail.length ? [`Team mail is waiting. Check ${leadTool(me.harness, "inbox")}. ` + readMail(leadTool(me.harness, "read"))] : []),
+  return { participant: me.id, instance: me.instance, route: approvalRoute(me), roster_key, mail, text: [
+    ...(changed ? [`Local leads changed. Check routr team.`] : []),
+    ...(mail.length ? [`Team mail is waiting. Check routr inbox. ` + readMail] : []),
   ].join(" ") };
 }
-export function noticed(s: State, me: Member, now: number, notice: { roster_key: string; mail: string[] }) {
+export function noticed(s: State, now: number, notice: Omit<NonNullable<ReturnType<typeof promptNotice>>, "text">) {
+  const me = s.members.find(m => m.id === notice.participant);
+  if (!me || !reachable(me) || me.seen > now || me.instance !== notice.instance || approvalRoute(me) !== notice.route) return;
   if (projectLeads(s.members, me, now).roster_key === notice.roster_key) me.roster = notice.roster_key;
   if (notice.mail.length) inbox(s, me, "present", new Set(notice.mail));
 }

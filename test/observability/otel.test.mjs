@@ -360,7 +360,7 @@ else if (a.join(' ') === 'usage --json') {
     ["key", "set", "otel-headers"], ["launch", "--dry-run"], ["cleanup", "--dry-run"], ["workers"], ["wait", "--timeout", "1ms"], ["send"], ["stop"], ["watch"], ["usage"], ["usage", "grok"],
     ["record", "--advice", advice, "--ledger", ledger, "--subscription", "codex", "--model", "fixture", "--effort", "low", "--verdict", "done", "--check", "pass"],
     ["assess", "--ledger", ledger], ["board"], ["top"], ["dash", "--no-open"], ["share", "--ledger", ledger, "--out", join(f.home, "share.jsonl")], ["telemetry", "status"], ["feedback"], ["skill", "install", "--dry-run"], ["uninstall", "--dry-run", "--json"], ["update", "--help"], ["statusline"], ["team", "claude-hook"], ["team", "claude-mcp"],
-    ["team", "codex-hook"], ["team", "codex-mcp"], ["ask", "--question-file", advice], ["mail"]
+    ["team", "codex-hook"], ["team", "codex-mcp"], ["team"], ["inbox"], ["message", "--project", "--task-file", advice], ["ask", "--question-file", advice], ["mail"]
   ];
   expect(new Set(cases.map((a) => a[0])).size).toBe(Object.keys(COMMANDS).length);
   for (const args of cases) {

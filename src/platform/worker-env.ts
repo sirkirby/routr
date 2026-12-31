@@ -32,16 +32,17 @@ export const envGet = (env: Env, name: string) => { const k = Object.keys(env).f
 // The other harness session names were checked in vendor source and installed binaries
 // 2026-10-24 (versions and sources in docs/harnesses.md). Exact names, not harness prefixes: sign-in, provider
 // and config settings (CLAUDE_CODE_OAUTH_TOKEN, CLAUDE_CODE_USE_BEDROCK, CODEX_HOME, …) stay.
-const LEAD_SESSION = /^(?:HERDR_(?:ENV|SOCKET_PATH|CLIENT_SOCKET_PATH|SESSION|BIN_PATH|WORKSPACE_ID|TAB_ID|PANE_ID)|HC_(?:TERMINAL_ID|TERMINAL_SOCKET|SCOPE)|CLAUDECODE|CLAUDE_PID|CLAUDE_EFFORT|CLAUDE_CODE_(?:ENTRYPOINT|EXECPATH|SESSION_ID|SESSION_ATTENDED|CHILD_SESSION|BRIDGE_SESSION_ID|MESSAGING_SOCKET|MESSAGING_TOKEN|SSE_PORT)|CODEX_THREAD_ID|CODEX_SESSION_ID|CODEX_TOOL_CALL_ID|CODEX_SANDBOX|CODEX_SANDBOX_NETWORK_DISABLED|CURSOR_CONVERSATION_ID|CURSOR_REQUEST_ID|CURSOR_AGENT|CURSOR_ASKPASS_SOCKET|CURSOR_ASKPASS_SECRET|CURSOR_AGENT_STORE_FILES_DIR|CURSOR_AGENT_STORE_SHARED_PATHS|CURSOR_SANDBOX|AGENT_TRANSCRIPTS|ANTIGRAVITY_CONVERSATION_ID|KIRO_SESSION_ID)$/i;
+const LEAD_SESSION = /^(?:ROUTR_TEAM_PROJECT|HERDR_(?:ENV|SOCKET_PATH|CLIENT_SOCKET_PATH|SESSION|BIN_PATH|WORKSPACE_ID|TAB_ID|PANE_ID)|HC_(?:TERMINAL_ID|TERMINAL_SOCKET|SCOPE)|CLAUDECODE|CLAUDE_PID|CLAUDE_EFFORT|CLAUDE_CODE_(?:ENTRYPOINT|EXECPATH|SESSION_ID|SESSION_ATTENDED|CHILD_SESSION|BRIDGE_SESSION_ID|MESSAGING_SOCKET|MESSAGING_TOKEN|SSE_PORT)|CODEX_THREAD_ID|CODEX_SESSION_ID|CODEX_TOOL_CALL_ID|CODEX_SANDBOX|CODEX_SANDBOX_NETWORK_DISABLED|CURSOR_CONVERSATION_ID|CURSOR_REQUEST_ID|CURSOR_AGENT|CURSOR_ASKPASS_SOCKET|CURSOR_ASKPASS_SECRET|CURSOR_AGENT_STORE_FILES_DIR|CURSOR_AGENT_STORE_SHARED_PATHS|CURSOR_SANDBOX|AGENT_TRANSCRIPTS|ANTIGRAVITY_CONVERSATION_ID|KIRO_SESSION_ID)$/i;
 // Of those, the names by which each harness says which session a command runs in. A shell that has one was started
 // by that harness, whatever else it inherited: the harnesses whose session a shell names, by registry key.
 // Grok Build names its own beside the Cursor one, and routr leaves that one in what it starts (docs/harnesses.md).
-// Codex names the thread first, then the session it began as. No other module writes these names: what a harness's
-// session is, read from them, is its entry's in the lead table.
+// Codex names the thread first, then the session it began as. A shell naming two different
+// sessions cannot identify one lead.
 const SHELL_SESSION: Record<string, string[]> = {
   claude: ["CLAUDE_CODE_SESSION_ID"], codex: ["CODEX_THREAD_ID", "CODEX_SESSION_ID"], grok: ["CURSOR_CONVERSATION_ID", "GROK_SESSION_ID"],
   agy: ["ANTIGRAVITY_CONVERSATION_ID"], kiro: ["KIRO_SESSION_ID"],
 };
+export const shellHarness = (value: unknown): value is string => typeof value === "string" && Object.hasOwn(SHELL_SESSION, value);
 export const shellHarnesses = (env: NodeJS.ProcessEnv) => Object.keys(SHELL_SESSION).filter((h) => SHELL_SESSION[h].some((name) => envOn(env, name)));
 // What a shell says of one harness's session: the value of each of that harness's names, in the order above.
 export const shellSession = (env: NodeJS.ProcessEnv, harness: string) => (Object.hasOwn(SHELL_SESSION, harness) ? SHELL_SESSION[harness]! : []).map((name) => envOn(env, name));
@@ -139,8 +140,11 @@ export const harnessEnv = (env = process.env) => Object.fromEntries(Object.entri
 // wrote. A routr command the worker runs (its mail) says who it is with these, and the command checks them against that
 // record. Kept outside trace context so a full BAGGAGE or missing lead id cannot crowd them out. No value is a secret:
 // the record is the proof, and it is the user's own file.
-export type WorkerId = { name: string; id: string };
-export const workerMarker = ({ name, id }: WorkerId) => ({ ROUTR_WORKER: "1", ROUTR_WORKER_NAME: name, ROUTR_WORKER_RUN: id });
+export type WorkerId = { name: string; id: string; team_project?: unknown };
+export const workerMarker = ({ name, id, team_project }: WorkerId) => ({
+  ROUTR_WORKER: "1", ROUTR_WORKER_NAME: name, ROUTR_WORKER_RUN: id,
+  ...(typeof team_project === "string" && /^[a-f0-9]{64}$/.test(team_project) && { ROUTR_TEAM_PROJECT: team_project }),
+});
 // Every headless start, including a resumed holder. Apply the marker
 // last with the same case rules as terminal workers.
 export const workerEnv = (worker: WorkerId, carriers: unknown, extra: Env = {}, env = process.env, account: Overlay | null = null, { platform = process.platform } = {}) =>

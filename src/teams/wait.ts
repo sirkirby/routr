@@ -17,7 +17,7 @@ export async function waitForMember(project: Project, member: (s: State, now: nu
     if (!me || me.worker) throw new TeamError("lead required");
     // An idle poll should not rewrite the project snapshot just for presence.
     if (now - me.seen >= renew) me.seen = now;
-    retireGone(project, s.members, me);
+    retireGone(project, s.members);
     const messages = inbox(s, me, "present");
     // Omitted leaves the leads out. Null asks for an initial roster, including an empty one.
     const view = roster_key === undefined ? undefined : projectLeads(s.members, me, now, lease);

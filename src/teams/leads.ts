@@ -1,24 +1,15 @@
-// The harnesses whose sessions can lead a local team, one entry each: the one place team code learns anything
-// about a harness. The shared modules (the project store, members, mail, the tool protocol, a lead's shell)
-// name none, and a stored team names one only by its key here. A new lead harness is an entry here, the module
-// its `endpoints` loads and the installer its `installer` loads; a harness with no entry still works in a team,
-// as a worker (worker-mail).
-//   session(env): the session a shell of this harness names when a routr command runs in it, or none where
-//     that shell is not a lead's own (a thread the harness started for a subagent). A lead's own launch and
-//     wait find its member by it. The names it reads are the worker environment's (shellSession).
+// Optional hook and MCP integrations. Every harness with a shell session can lead by command.
 //   proof: how a tool call is known to be its session's.
 //     held: each session has a tool server of its own, a child of the session's process, which holds the
 //       session's address while it lives. That session's hook approves a call, and a wait may stay open.
 //     call: sessions may share one tool server, so every call is matched to the hook event of its own session
 //       and turn, and no call stays open.
 //   spell(session): the one spelling of a session id the harness writes in more than one (Codex: letter case).
-//   tool(name): the name its model knows one of routr's team tools by, for what routr tells a lead to use.
 //   review: what the person still does in the harness before a registration works there, for guided setup to
 //     say beside it. None where registering is enough.
 //   endpoints(): its hook and its tool server, loaded when one runs.
 //   installer(): what puts its hooks and its server in the harness's own settings and takes them out, for the
 //     `team` command, setup and uninstall.
-import { shellSession } from "../platform/worker-env.ts";
 import { sessionId } from "./session-event.ts";
 
 export type Options = { env?: NodeJS.ProcessEnv; clock?: () => number };
@@ -41,32 +32,21 @@ export type Installer = {
   registered(root: string): boolean;
 };
 type Lead = {
-  session(env: NodeJS.ProcessEnv): string | undefined;
   proof: "held" | "call";
   spell?(session: string): string;
-  tool(name: string): string;
   review?: string;
   endpoints(): Promise<Endpoints>;
   installer(): Promise<Installer>;
 };
 
-// How Claude Code and Codex name the tools of an MCP server registered as `routr`.
-const mcpTool = (name: string) => "mcp__routr__" + name;
 const LEADS: Record<string, Lead> = {
   claude: {
-    // Claude Code's own child marker says nothing here: it is set in a lead's own shell too.
-    session: (env) => { const [id] = shellSession(env, "claude"); return sessionId(id) ? id : undefined; },
-    proof: "held", tool: mcpTool,
+    proof: "held",
     endpoints: async () => (await import("./claude-session.ts")).endpoints,
     installer: async () => (await import("../setup/claude-install.ts")).installer,
   },
   codex: {
-    // Codex names the thread and the session it began as: they differ in a thread it started for a subagent.
-    session: (env) => {
-      const [thread, root] = shellSession(env, "codex").map((id) => id?.toLowerCase());
-      return sessionId(thread) && (!root || root === thread) ? thread : undefined;
-    },
-    proof: "call", tool: mcpTool, review: "review with /hooks",
+    proof: "call", review: "review with /hooks",
     spell: (session) => sessionId(session) ? session.toLowerCase() : session,
     endpoints: async () => (await import("./codex-session.ts")).endpoints,
     installer: async () => (await import("../setup/codex-install.ts")).installer,
@@ -83,8 +63,5 @@ export async function loadLead(id: unknown): Promise<Loaded | undefined> {
   return lead && { endpoints: await lead.endpoints(), shared: lead.proof === "call" };
 }
 export const leadHarness = (id: unknown): Lead | undefined => typeof id === "string" && Object.hasOwn(LEADS, id) ? LEADS[id] : undefined;
-// A member's or a caller's harness, asked of a lead only: one with no entry is no lead's.
-export const callProven = (who: { harness?: string }) => leadHarness(who.harness)?.proof === "call";
+// How this harness proves an MCP call, where it has that integration.
 export const held = (who: { harness?: string }) => leadHarness(who.harness)?.proof === "held";
-// A team tool as that lead's model knows it: the bare name where no lead harness is known.
-export const leadTool = (harness: string | undefined, name: string) => leadHarness(harness)?.tool(name) ?? name;
