@@ -40,12 +40,13 @@ default. After a run given `--config <path>`, add the same flag to a `setup`, `d
 `launch`, `cleanup`, `wait`, `send`, `workers`, `stop` and `watch` take no `--config`, and refuse it.
 
 A line that names no routr command prints one line on stderr, nothing on stdout, and exits 2:
-`routr <version> has no command "<word>". Run routr --help for its commands.` It names this routr's version, since a
-command of a newer routr is the usual cause. The word is repeated only when it has the shape of a command name
-(lower-case letters and hyphens, at most 24 characters), since anything else typed there may be a brief or a key;
-otherwise the line reads `routr <version> found no command in that line. Run routr --help for its commands.` A
-command given in a way it does not run (after a global flag it does not take, or without the word it needs) gets
-`routr: that is not how <command> is run. Run routr <command> --help for its usage.`
+`routr <version> has no command by that name. Run routr --help for its commands.` It names this routr's version: a
+command of a newer routr is one cause. The word typed there is never repeated, since it may be a brief or a key. A
+line with no word at all gets `routr <version> was given no command. …`. Only a word of routr's own is named: a
+command in a place or form it does not run in (after a global flag, for a command that has to come first, or
+without the second word it needs) gets `routr: that is not how <command> is run. Run routr <command> --help for its
+usage.`, and `help` after a global flag gets `routr: help comes first in a line. Run routr --help, or routr help
+<command>.`
 
 One refusal comes before any of this: with `ROUTR_HOME` set to anything but a full path, every command prints "routr:
 ROUTR_HOME is set and is not a full path to a folder, so routr did nothing: set it to a full path with no `..` in it

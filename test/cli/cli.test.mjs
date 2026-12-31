@@ -119,14 +119,14 @@ test("a brief containing --help is routed as a brief and advice fails open witho
 
 test("a line with no routr command gets one line on stderr that names the version, and exits 2", async () => {
   const { ROUTR_VERSION } = await import("../../src/platform/version.ts");
-  const none = `routr ${ROUTR_VERSION} found no command in that line. Run routr --help for its commands.\n`;
+  const unknown = `routr ${ROUTR_VERSION} has no command by that name. Run routr --help for its commands.\n`;
+  // The word is never repeated: a brief or a key may be typed there, in the shape of a command name too.
   // An inherited name ("constructor") is no command, asked for help or not: it once reached Object and exited 0 silently.
-  // A word that is not shaped like a command name may be a brief or a key: it is not repeated.
   for (const [args, line] of [
-    [["unknown-mode"], `routr ${ROUTR_VERSION} has no command "unknown-mode". Run routr --help for its commands.\n`],
-    [["constructor", "--help"], `routr ${ROUTR_VERSION} has no command "constructor". Run routr --help for its commands.\n`],
-    [[], none], [["Fix the login in src/auth"], none], [["sk-ABC123"], none],
+    [["unknown-mode"], unknown], [["investigate"], unknown], [["Fix the login in src/auth"], unknown], [["constructor", "--help"], unknown],
+    [[], `routr ${ROUTR_VERSION} was given no command. Run routr --help for its commands.\n`],
     [["--config", "x.json", "launch"], "routr: that is not how launch is run. Run routr launch --help for its usage.\n"],
+    [["--config", "x.json", "help", "launch"], "routr: help comes first in a line. Run routr --help, or routr help <command>.\n"],
   ]) {
     const res = Bun.spawnSync(["bun", SCRIPT, ...args]);
     expect([args, res.exitCode, res.stdout.toString(), res.stderr.toString()]).toEqual([args, 2, "", line]);
