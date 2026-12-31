@@ -178,7 +178,22 @@ export function installedVersion(self: string, spawn = startSync) {
 // What `routr skill install` (the new binary's, which prints its result as JSON) did, from that JSON rather
 // than its exit status alone. Skills it kept (not routr's, or holding files routr did not write) were reported
 // as reinstalled. Installed, kept and failed are each said, with what to do about a kept one.
-type SkillResult = { wiring?: import("./wiring.ts").Wiring[]; skill_reinstalled: boolean; skill_repair?: string; skill?: {
+// The reader runs the previous binary. Keep new words from a newer installer,
+// and let an incompatible wiring shape cost only this optional field.
+type ReportRow = { harness: string; checked: string[]; state: string; why?: string; next?: string };
+function readWiring(value: unknown): ReportRow[] | undefined {
+  if (!Array.isArray(value)) return;
+  const result: ReportRow[] = [];
+  for (const item of value) {
+    const { harness, checked, state, why, next } = fields(item);
+    if (typeof harness !== "string" || typeof state !== "string" || !Array.isArray(checked) ||
+      !checked.every(part => typeof part === "string") || why !== undefined && typeof why !== "string" ||
+      next !== undefined && typeof next !== "string") return;
+    result.push({ harness, checked, state, ...(why !== undefined && { why }), ...(next !== undefined && { next }) });
+  }
+  return result;
+}
+type SkillResult = { wiring?: ReportRow[]; skill_reinstalled: boolean; skill_repair?: string; skill?: {
   installed: string[]; kept: { where: string; why: string }[]; failed: { where: string; error: string }[];
 } };
 export function skillOutcome(res: { status: number | null; stdout?: unknown }): SkillResult {
@@ -198,14 +213,7 @@ export function skillOutcome(res: { status: number | null; stdout?: unknown }): 
   };
   const data = fields(j);
   const kept = rows(data.kept === undefined ? [] : data.kept).map((k) => ({ where: text(k.where), why: text(k.why) })), failed = rows(data.failed === undefined ? [] : data.failed).map((f) => ({ where: text(f.where), error: text(f.error) }));
-  const wiring = data.wiring === undefined ? undefined : rows(data.wiring).map((row): import("./wiring.ts").Wiring => {
-    const { state, checked } = row;
-    if (!Array.isArray(checked) || !checked.every(k => ["skill", "hooks", "mcp"].includes(k)) ||
-      state !== "wired" && state !== "unchanged" && state !== "skipped" && state !== "needs_you")
-      throw new Error("invalid wiring result");
-    return { harness: text(row.harness), checked, state, ...(row.why !== undefined && { why: text(row.why) }),
-      ...(row.next !== undefined && { next: text(row.next) }) };
-  });
+  const wiring = readWiring(data.wiring);
   return { ...(wiring && { wiring }), skill_reinstalled: res.status === 0 && !kept.length && !failed.length,
     skill: { installed: rows(data.installed).map((x) => text(x.where)), kept, failed },
     ...(kept.length ? { skill_repair: `routr's skills were not reinstalled at ${kept.map((k) => `${k.where} (${k.why})`).join("; ")}. Move or clear each, then run \`routr skill install\`` } : {}) };

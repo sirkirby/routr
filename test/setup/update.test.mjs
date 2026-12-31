@@ -118,6 +118,20 @@ test("an update never replaces a binary that is already as new as the download, 
   expect((await run("0.5.2", true)).bin).toBe("NEW-BINARY");               // --force installs it anyway
 });
 
+test("a newer installer can extend wiring or change its shape without failing the swap or losing skills", async () => {
+  const { update, updateRecord } = await import("../../src/setup/update.ts");
+  const self = join(scratch("future-wiring"), "routr");
+  const future = [{ harness: "codex", checked: ["skill", "hooks", "trust"], state: "untrusted", next: "Review hooks." }];
+  for (const wiring of [future, { changed: true }, [{ ...future[0], checked: [1] }]]) {
+    writeFileSync(self, "OLD");
+    const result = await update({ current: "0.5.0", self, fetchFn: await fakeGitHub([]), isStandalone: () => true,
+      spawn: (_, args) => ({ status: 0, stdout: args[0] === "--version" ? "" : JSON.stringify({ installed: [{ where: "/skill" }], wiring }) }) });
+    expect(result).toMatchObject({ ok: true, updated: true, skill_reinstalled: true, skill: { installed: ["/skill"] } });
+    expect(result.wiring).toEqual(wiring === future ? future : undefined);
+    expect(updateRecord(result, "stable").wiring).toEqual(result.wiring);
+  }
+});
+
 test("an update reports which skills were reinstalled, kept and failed, from the installer's JSON", async () => {
   const { update } = await import("../../src/setup/update.ts");
   const self = join(scratch("upd-skill"), "routr"); writeFileSync(self, "OLD");
