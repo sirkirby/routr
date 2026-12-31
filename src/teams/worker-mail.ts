@@ -48,7 +48,9 @@ function open(id: Run, clock: () => number, team: string | undefined) {
 type Mine = { me: Member; lead: Member };
 function member(project: Mailbox, s: State, id: Run): Mine {
   const me = workerOf(s.members, id), lead = me && s.members.find((m) => m.id === me.worker?.owner);
-  if (!me || !lead || lead.status === "ended") throw new NoTeam();
+  // A lead whose session ended can come back as the same lead: its workers keep their place, and what they
+  // write waits for it. Only a project taken out of teams ends a worker's membership with its lead's.
+  if (!me || !lead) throw new NoTeam();
   const state = recorded(project, id);
   // One that cannot be read just now proves nothing: the worker is told to run the command again, not that it has no lead.
   if (state === "busy" || state === "unknown") throw new TeamError("busy");
@@ -96,14 +98,15 @@ export async function askCommand(args: string[], { env = process.env, clock = Da
     const text = o["question-file"] == null ? null : body(o["question-file"], "--question-file");
     const id = identity(env), project = await enter(id, { clock, pause, env });
     const question = text == null ? message(o.question ?? "", "--question") : await edit(project, id, (s, now, { me, lead }) => {
-      if (!reachable(lead)) throw new Refusal("your lead is not there to be asked just now: go on with what does not depend on the answer, and say in your report what you would have asked");
       return submit(s, me, now, { key: key(now, id.run, "ask", text), to: lead.id, text, request: true }, eligible(project)).message_id;
     });
     out.question = question;
     const deadline = performance.now() + timeout;
+    let away = false;
     for (;;) {
-      const got = await edit(project, id, (s, _now, { me }) => {
+      const got = await edit(project, id, (s, _now, { me, lead }) => {
         const reply = answerTo(s, me, question);
+        away = !reachable(lead);
         if (!reply) return;
         const letter = receive(s, me, reply.id, "read");
         return "text" in letter ? letter.text : undefined;
@@ -114,7 +117,7 @@ export async function askCommand(args: string[], { env = process.env, clock = Da
       if (left <= 0) break;
       await pause(Math.min(1000, left));
     }
-    return answer({ ...out, ok: true, state: "waiting", headline: "routr: your lead has not answered yet",
+    return answer({ ...out, ok: true, state: "waiting", headline: away ? "routr: your lead is away just now; your question is kept for it" : "routr: your lead has not answered yet",
       next: [runNext("Do the work that does not depend on the answer first. Then wait for it once more with this command. If it is still not there, say in your report what you asked and end your turn: your lead can send you the answer.", ["routr", "ask", "--question", question, "--timeout", "90s"])] });
   } catch (e) {
     const error = said(e);
@@ -162,7 +165,7 @@ export async function mailCommand(args: string[], { env = process.env, clock = D
     if (o.to != null && text != null) {
       const sent = await edit(project, id, (s, now, { me, lead }) => {
         const peer = s.members.find((m) => m.status === "open" && m !== me && m.worker?.owner === lead.id && m.worker.name === o.to);
-        if (!peer || !pair(s.pairs, me.id, peer.id)?.active || !reachable(lead)) throw new Refusal(`your lead has not allowed notes between you and ${o.to}`);
+        if (!peer || !pair(s.pairs, me.id, peer.id)?.active) throw new Refusal(`your lead has not allowed notes between you and ${o.to}`);
         // By the teammate's name: the same text again is the same note, and never reaches a worker launched since
         // under that name (a retry cannot widen who a note went to).
         return submit(s, me, now, { key: key(now, id.run, "note", o.to, text), to: peer.id, text, request: false }, eligible(project)).message_id;

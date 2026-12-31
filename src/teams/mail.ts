@@ -185,7 +185,9 @@ export function submit(s: State, me: Member, now: number, action: Outgoing, elig
   const peer = !request && !reply && pair(s.pairs, me.id, target)?.active;
   const recipients = s.members.filter((p) => {
     if (target === "project" && !listed(p, now)) return false;
-    if (!(permitted(me, p, target) || peer && p.id === target) || !reachable(p) || !eligible(p)) return false;
+    // A worker's own lead takes its mail while its session is away: it can come back as the same lead.
+    const own = me.worker?.owner === p.id;
+    if (!(permitted(me, p, target) || peer && p.id === target) || !(reachable(p) || own) || !eligible(p)) return false;
     const outstanding = s.messages.filter((m) => {
       const prior = receipt(m, p.id);
       return m.text && prior && open(s, m, prior);

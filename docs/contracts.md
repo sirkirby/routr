@@ -2342,14 +2342,14 @@ says", change nothing but the team's mail, write no ledger line and send no tele
 Each checks, on every call, that the record under that name still stands for that id (its own, or for a
 pane worker the id its pane's shell was given), that the project matches the record (older workers use the recorded
 folder's Git project) and that the worker is in
-the team of a lead whose session is open or disconnected. A session end suspends access until resume.
+the team of a lead. The lead's session need not be there: a worker keeps its place while its lead's session
+is away (ended, disconnected, or in a Claude Code `/clear`), and what it sends is kept for the lead.
 If a check fails, `ok` is false, `state` is `failed` and `error`
 says the worker has no team lead and to go on with the task. A record or folder that cannot be read just now
-is not that: `error` says to run the command again once and, if it says so again, to go on with the task. A new question, an answer to the lead and a note to a
-teammate also need the lead connected: while it is not (during a Claude Code `/clear`, or after a Claude Code
-session went away without ending), they are refused with their own `error`, and listing, reading and acknowledging mail, and
-waiting again for an answer, still work. A Codex lead whose session went away without ending still counts as
-connected: a question to it is taken and waits unanswered, and the worker's wait ends at its timeout. A worker whose launch is under half a minute old is given up to three seconds for
+is not that: `error` says to run the command again once and, if it says so again, to go on with the task. A
+question asked while the lead's session is away is taken and waits: the worker's wait ends at its timeout with
+`waiting`, its `headline` says the lead is away, and the lead finds the question in its inbox when its session
+returns. A worker whose launch is under half a minute old is given up to three seconds for
 launch to finish adding it. Text files hold nonblank text of at most 4096 UTF-8 bytes.
 
 **`routr ask`** asks the lead a question and waits for the answer.
@@ -2360,7 +2360,7 @@ launch to finish adding it. Text files hold nonblank text of at most 4096 UTF-8 
 - Own fields: `state`, `question` (the message id, null when none was sent), `correspondence` (the answer's
   text, when `answered`).
 - `state`: `answered` (the answer is marked read); `waiting` (no answer within the timeout: `next` has the
-  command that waits again); `failed` (`error`: no team lead, the lead is not there to be asked just now, an
+  command that waits again); `failed` (`error`: no team lead, an
   unreadable or oversized file, a busy team store).
 - The same text from the same worker on the same UTC day is the same question: a repeated command finds it
   and its answer and sends no second one.

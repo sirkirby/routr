@@ -75,21 +75,25 @@ test("a Codex lead's launch puts the worker in its team: the worker asks, the le
   writeFileSync(f.file, "{");
   expect(watch("writer", env, clock)()).toEqual({ questions: [], unread: true });
   writeFileSync(f.file, stored);
-  // Polling after a quit must not reopen the lead. Resume restores the worker
-  // and its open question, even when the shell is the first thing back.
+  // Polling after a quit must not reopen the lead. Its worker keeps its place meanwhile, and a resume finds
+  // what the worker asked, even when the shell is the first thing back.
   const poll = watch("writer", env, clock);
   expect(poll().questions).toEqual([]);
   const next = await w.ask("May I merge?");
   await hook("SessionEnd");
   expect(poll().questions).toEqual([]);
-  expect((await w.mail()).ok).toBe(false);
+  // While its lead is away the worker keeps its place: its question waits, and so does one asked meanwhile.
+  expect((await w.mail()).ok).toBe(true);
+  expect(await w.again(next.question)).toMatchObject({ ok: true, state: "waiting" });
+  const meanwhile = await w.ask("Still there?");
+  expect(meanwhile).toMatchObject({ ok: true, state: "waiting" });
   const here = { cwd: peer, env, clock };
-  expect((await leadCommand("inbox", ["--open"], here)).messages).toMatchObject([{ message_id: next.question, sender: id }]);
+  expect((await leadCommand("inbox", ["--open"], here)).messages).toMatchObject([{ message_id: next.question, sender: id }, { message_id: meanwhile.question, sender: id }]);
   await leadCommand("inbox", ["read", next.question], here);
   await leadCommand("message", ["--reply", next.question, "--task-file", w.text("No.")], here);
   expect(await w.again(next.question)).toMatchObject({ state: "answered", correspondence: "No." });
   const later = await w.ask("What next?");
-  expect((await leadCommand("inbox", [], here)).messages).toMatchObject([{ message_id: later.question, sender: id }]);
+  expect((await leadCommand("inbox", [], here)).messages).toMatchObject([{ message_id: meanwhile.question, sender: id }, { message_id: later.question, sender: id }]);
 });
 
 test("a lead's question reaches its worker's mail, and two workers write to each other only while their lead allows it", async () => {
@@ -125,7 +129,7 @@ test("a lead's question reaches its worker's mail, and two workers write to each
 });
 
 test("team mail is only for the worker a team lead's launch recorded, for as long as both are there", async () => {
-  const f = await team(), { use, launch, shell, cleanup, env, clock, peer, prepare, cwd, hook, end } = f;
+  const f = await team(), { use, launch, shell, cleanup, env, clock, peer, prepare, cwd } = f;
   const none = /no team lead/;
   // Launched by no team lead, from a worker's own shell, or with a name and id that are not a record's.
   const stray = spec("stray", "c");
@@ -168,8 +172,4 @@ test("team mail is only for the worker a team lead's launch recorded, for as lon
   prepare(spec("paned", "e"), "codex", { ...pane, shell_run: paned.run });
   expect((await shell(paned).mail()).ok).toBe(true);
   expect((await use("roster")).members.some((m) => m.participant === member)).toBe(true);
-
-  // Until the lead returns, its workers cannot send.
-  await hook(end);
-  expect((await shell(next).ask("Still there?")).error).toMatch(none);
 });

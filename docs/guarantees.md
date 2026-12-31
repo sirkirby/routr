@@ -1128,11 +1128,11 @@ pause a lead on clear, routr retires the lead immediately.
 
 A session-end hook retires the lead. During a clear the address stays visible with unavailable
 delivery for up to ten seconds. The next edit after that retires the lead if no matching start arrived.
-Its workers keep their places but lose access to team mail until the lead returns. Resuming restores
-access for workers whose launch records still stand, including questions they left open.
+Its workers keep their places and their mail: a question, an answer or a note a worker sends meanwhile is
+kept, and the lead finds it when its session resumes.
 Without an end event, a reachable lead shows as stale after 30 minutes without activity. After 24 hours
 it leaves the roster and receives no project broadcasts. Its address and unexpired mail remain available
-on return. A disconnected lead's workers can read mail and check for answers but cannot send.
+on return.
 Excluding the project ends participation. Disabling an
 integration withdraws its bindings, and the workers of the leads it had bound. A lead that had ended, or that
 leads by command only, keeps its workers. A later command can still lead in an included project.
