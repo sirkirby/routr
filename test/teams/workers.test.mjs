@@ -80,20 +80,24 @@ test("a Codex lead's launch puts the worker in its team: the worker asks, the le
   const poll = watch("writer", env, clock);
   expect(poll().questions).toEqual([]);
   const next = await w.ask("May I merge?");
+  const here = { cwd: peer, env, clock };
+  const due = await leadCommand("message", ["--to", id, "--request", "--task-file", w.text("Done yet?")], here);
   await hook("SessionEnd");
   expect(poll().questions).toEqual([]);
   // While its lead is away the worker keeps its place: its question waits, and so does one asked meanwhile.
-  expect((await w.mail()).ok).toBe(true);
+  // What its lead asked it stays open to answer.
+  expect((await w.mail()).messages).toMatchObject([{ message_id: due.message_id, request: true }]);
+  await w.mail("--read", due.message_id);
+  expect((await w.mail("--answer", due.message_id, "--text-file", w.text("Not yet."))).state).toBe("answered");
   expect(await w.again(next.question)).toMatchObject({ ok: true, state: "waiting" });
   const meanwhile = await w.ask("Still there?");
   expect(meanwhile).toMatchObject({ ok: true, state: "waiting" });
-  const here = { cwd: peer, env, clock };
   expect((await leadCommand("inbox", ["--open"], here)).messages).toMatchObject([{ message_id: next.question, sender: id }, { message_id: meanwhile.question, sender: id }]);
   await leadCommand("inbox", ["read", next.question], here);
   await leadCommand("message", ["--reply", next.question, "--task-file", w.text("No.")], here);
   expect(await w.again(next.question)).toMatchObject({ state: "answered", correspondence: "No." });
   const later = await w.ask("What next?");
-  expect((await leadCommand("inbox", [], here)).messages).toMatchObject([{ message_id: meanwhile.question, sender: id }, { message_id: later.question, sender: id }]);
+  expect((await leadCommand("inbox", [], here)).messages).toMatchObject([{ reply_to: due.message_id, sender: id }, { message_id: meanwhile.question, sender: id }, { message_id: later.question, sender: id }]);
 });
 
 test("a lead's question reaches its worker's mail, and two workers write to each other only while their lead allows it", async () => {

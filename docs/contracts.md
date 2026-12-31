@@ -2261,13 +2261,11 @@ Bad arguments exit 2 with fixed usage on standard error. A hook event or MCP lin
   wait briefly for that start. The address and worker ownership stay the same. Old approvals expire
   immediately. An unmatched clear returns guidance in
   `hookSpecificOutput.additionalContext` and grants no access to the previous address.
-  While waiting for a clear, delivery is `unavailable` and presence is `unknown`, and a worker's `ask` is
-  refused. The next edit after ten seconds retires the lead if no matching start arrived. A `SessionEnd`
-  for any other reason retires the lead at once. Its workers keep their places but cannot use team
-  commands until the lead returns. A session that ends without one (a
+  While waiting for a clear, delivery is `unavailable` and presence is `unknown`. The next edit after ten seconds retires the lead if no matching start arrived. A `SessionEnd`
+  for any other reason retires the lead at once. Its workers keep their places and their team
+  commands, and what they send is kept for the lead's return. A session that ends without one (a
   crash, a kill) only closes its server: the lead stays, disconnected, with its address and its workers,
-  until a command, hook or matching server reconnects it, or participation ends. While disconnected,
-  its workers can read their mail but cannot ask new questions.
+  until a command, hook or matching server reconnects it, or participation ends.
   A snapshot without space to record the pause retires the lead immediately too.
 - `routr team claude-mcp` negotiates MCP `2025-11-25` over newline-delimited JSON-RPC.
   Routr defines the tool names and who may use them. After initialization, `tools/list` advertises tools
@@ -2347,9 +2345,10 @@ is away (ended, disconnected, or in a Claude Code `/clear`), and what it sends i
 If a check fails, `ok` is false, `state` is `failed` and `error`
 says the worker has no team lead and to go on with the task. A record or folder that cannot be read just now
 is not that: `error` says to run the command again once and, if it says so again, to go on with the task. A
-question asked while the lead's session is away is taken and waits: the worker's wait ends at its timeout with
-`waiting`, its `headline` says the lead is away, and the lead finds the question in its inbox when its session
-returns. A worker whose launch is under half a minute old is given up to three seconds for
+question asked while the lead's session is away is taken and waits: the lead finds it in its inbox when its
+session returns, and the worker gets the answer if it is still waiting then. A wait that ends at its timeout
+with the lead still away says so in its `headline`. A question the lead asked a worker stays open for the
+worker to answer while the lead's session is away. A worker whose launch is under half a minute old is given up to three seconds for
 launch to finish adding it. Text files hold nonblank text of at most 4096 UTF-8 bytes.
 
 **`routr ask`** asks the lead a question and waits for the answer.
@@ -2379,7 +2378,7 @@ launch to finish adding it. Text files hold nonblank text of at most 4096 UTF-8 
 - `--answer <id> --text-file <path>`: answers a question it has read. `state: "answered"`, `message`
   `{ message_id }`. Only the asker receives it.
 - `--to <worker> --text-file <path>`: a note to one teammate the lead has allowed. `state: "sent"`. Refused
-  when the lead has not allowed that pair or has left.
+  when the lead has not allowed that pair.
 - One of the four at a time. `--text-file` goes with `--answer` or `--to`, and each needs it.
 
 Peer notes use the same size limit and retention as other messages. A worker can have up to

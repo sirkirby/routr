@@ -29,7 +29,8 @@ session's subscription and has no ledger row)
 **Team worker**:
 A worker in its lead's local team: one its lead's launch started and recorded, in a pane, a tab or
 headless, on any harness. It asks its lead and reads its mail with routr commands, under the name and record
-id launch gave it, until it is cleaned up or its lead's membership ends.
+id launch gave it, until it is cleaned up or its lead is taken out of the team. A lead whose session ended is still its lead:
+it can return.
 _Avoid_: enrolled worker
 
 **Peer note**

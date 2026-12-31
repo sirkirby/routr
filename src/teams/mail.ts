@@ -115,10 +115,15 @@ export function expire(s: State, now: number) {
     return false;
   });
 }
-// A permanent departure closes the obligation, without withdrawing the text
-// from the recipient. Stale presence alone says nothing about a future reply.
+// A departure closes the obligation, without withdrawing the text from the recipient, and frees the
+// recipient's inbox. A lead's own workers are the exception: its session can come back for their answers, so
+// what it asked them stays open. Stale presence alone says nothing about a future reply.
+const departed = (s: State, m: Message, r: Receipt) => {
+  const sender = s.members.find((p) => p.id === m.sender);
+  return sender?.status === "ended" && !s.members.some((w) => w.id === r.participant && w.worker?.owner === sender.id);
+};
 const open = (s: State, m: Message, r: Receipt) => !r.withdrawn && (m.request
-  ? !r.answer && !s.members.some((p) => p.id === m.sender && p.status === "ended")
+  ? !r.answer && !departed(s, m, r)
   : !r.read && !r.acknowledged);
 const summary = (m: Message, r: Receipt) => ({
   message_id: m.id, sender: m.sender, request: m.request, reply_to: m.reply_to, created: m.created, expires: m.expires,
