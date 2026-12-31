@@ -58,8 +58,10 @@ test("Kiro's effort: auto passes no flag (the model decides, nothing remembered)
   expect(plan({ kind: "claude", model: "sonnet", effort: "auto" }).argv).toContain("auto"); // only Kiro reads auto as "no flag"
 });
 
-test("agy rejects separate effort, even when it agrees with the model suffix", () => {
-  for (const effort of ["low", "high"]) expect(() => plan({ kind: "agy", model: "gemini-3.8-flash-low", effort, cwd: "/work" })).toThrow("omit --effort");
+test("an effort that repeats the model id's is taken and one that differs is refused", () => {
+  for (const [kind, model] of [["agy", "gemini-3.8-flash-low"], ["grok", "grok-4.7-low"]]) expect(plan({ kind, model, effort: "low", cwd: "/work" })).toEqual(plan({ kind, model, cwd: "/work" }));
+  expect(() => plan({ kind: "agy", model: "gemini-3.8-flash-low", effort: "high", cwd: "/work" })).toThrow("omit --effort");
+  expect(() => plan({ kind: "agy", model: "gemini-3.8-flash", effort: "low", cwd: "/work" })).toThrow("omit --effort");
   expect(() => plan({ kind: "agy", model: "gemini-3.8-flash-low" })).toThrow("--add-dir");
 });
 

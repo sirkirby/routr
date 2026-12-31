@@ -645,7 +645,7 @@ Inputs:
   `needs_input` `wrong_account`, and the task is not sent.
 - Used when given: `--cwd` (default `.`), `--worktree <branch>`, `--base <ref>` and `--copy <path>` (relative to
   `--cwd`, with `--worktree`),
-  `--pane <id>`, `--direction`, `--isolated` (the worker joins no team, below), `--task` or `--task-file`, `--rules-file` (with a task: a readable file with text in it, added after the task), `--lead-session <id>`, `--effort` (not for Antigravity, whose model id carries it), `--timeout <duration>`
+  `--pane <id>`, `--direction`, `--isolated` (the worker joins no team, below), `--task` or `--task-file`, `--rules-file` (with a task: a readable file with text in it, added after the task), `--lead-session <id>`, `--effort` (Antigravity takes none of its own: its model id carries it), `--timeout <duration>`
   (more than 0: a whole number with its unit, `ms`, `s`, `m` or `h`, such as `120s` or `2m`; digits without a unit are refused, and so is 0),
   `--subagent-model <id>`, `--subagent-effort <level>`, `--ledger <file>` (default `~/.local/share/routr/ledger.jsonl`),
   `--dry-run`. The ledger path resolves from the launch command's working directory. A repeated flag or one
@@ -688,8 +688,9 @@ Build lists none: warning `effort_unchecked` says so, and for a worker with a sc
 which shows the effort in force. An existing `--pane` gets none: the effort is checked as given and then dropped, so
 `effort` is null in the answer and in the run's row, `start.env` lists none, and warning `effort_not_passed` says the
 pane keeps the environment it started with. A model id that ends in an effort is refused
-beside `--effort` with `error`, before any harness, pane or worktree call and on dry runs: the ending is the effort
-Grok Build runs at.
+beside an `--effort` that differs from it, with `error`, before any harness, pane or worktree call and on dry runs:
+the ending is the effort the model runs at. An `--effort` that repeats the ending is taken, and nothing is passed
+for it. This is the same for Grok Build and Antigravity; an Antigravity id with no such ending takes no `--effort`.
 
 `--takes-over <launch_id>` says this worker takes over the work of an earlier launch: the count of fixes sent to that
 work goes on from there ("send", the checkpoint). Launch counts them as it starts, with any that launch took over
@@ -2197,7 +2198,7 @@ exits 0 on success or 1 with `ok: false` and `error` on refusal. None runs advic
 
 | Command and inputs | Additional fields on success |
 |---|---|
-| `routr team` | Your `participant` address and `members` (yourself, other leads and your workers). Each has `participant`, `role`, `description`, `last_seen` in Unix milliseconds, `presence` (active, stale or unknown) and `delivery` (inbox or unavailable). Leads add `place` (`pane`, `terminal` or null when unknown). Leads with a live listener add `listening: true`. Workers add `name` and have null `last_seen`. |
+| `routr team` | Your `participant` address and `members` (yourself, other leads and your workers). While your own `description` is empty, `next` holds one step: say what this session is working on, with `routr team describe`. Each has `participant`, `role`, `description`, `last_seen` in Unix milliseconds, `presence` (active, stale or unknown) and `delivery` (inbox or unavailable). Leads add `place` (`pane`, `terminal` or null when unknown). Leads with a live listener add `listening: true`. Workers add `name` and have null `last_seen`. |
 | `routr team describe <text>` | `described: true`. One argument, one line up to 200 UTF-8 bytes, empty to clear. |
 | `routr team peers <a> <b> --allow` or `--revoke` | `allowed` (boolean). Use two of your worker addresses. Permission covers both directions. |
 | `routr inbox` | `messages`, unread mail including replies. Each entry has `message_id`, `sender`, `request`, `reply_to`, `created`, `expires`, `read`, `acknowledged`, `answered`, `withdrawn` and `expired`. Times are Unix milliseconds. Each message has a `routr inbox read <id>` step in `next`. |

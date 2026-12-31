@@ -33,6 +33,9 @@ export function plan({ kind, model, effort, cwd, dryRun = false, subagentModel, 
   if (!h) throw kindError();
   const subagents = subagentDefaults({ kind, subagentModel, subagentEffort });
   if (!model && !dryRun) throw new Error(MODEL_REQUIRED);
+  // An effort that repeats the one the model id ends in says nothing new: it is taken, not refused (leads passed
+  // it from habit and had to launch again without it). One that differs is still refused: the two cannot both hold.
+  if (effort && effort === effortInModel(kind, model)) effort = undefined;
   if (effort && !h.effort) throw new Error(h.noEffort);
   if (effort && effortInModel(kind, model)) throw new Error(`${model} already ends in an effort: leave --effort off, or use the id without the ending`);
   if (h.dirFlag && !cwd) throw new Error(`${kind} requires a directory for ${h.dirFlag}`);

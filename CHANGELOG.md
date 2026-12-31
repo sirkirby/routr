@@ -5,6 +5,8 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
+- `routr team` tells a lead with no description how to set one, so other leads do not see a blank line for it (#395)
+- `routr launch` takes an `--effort` that repeats the effort a model id ends in, for Antigravity and Grok Build, and still refuses one that differs (#395)
 - A command routr does not have gets one line with routr's version, not the usage of every command (#394)
 - An account that is on in your settings but signed out no longer drops out of use in silence: `routr dispatch`, `routr usage` and `routr board` name it in a warning with the reason, the lead is told to tell you, and `routr setup` opens with it. (#392)
 - routr's local MCP speaks the 2026-07-28 revision of the protocol, which Claude Code and Codex ask for first, and still answers a client on the revision before it. The team tools are unchanged. (#389)
