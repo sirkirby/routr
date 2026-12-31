@@ -1,6 +1,7 @@
 // Hook stdin is one document. MCP stdin is newline-delimited JSON. Never
 // write diagnostics or unrelated CLI output to either protocol's stdout.
 import type { Readable } from "node:stream";
+import { fields } from "../platform/fields.ts";
 import { envOn } from "../platform/worker-env.ts";
 import type { Loaded, Options } from "./leads.ts";
 import { protocol } from "./protocol.ts";
@@ -16,7 +17,9 @@ const worker = (options?: Options) => envOn(options?.env ?? process.env, "ROUTR_
 // One hook event of a lead harness, on standard input: `lead` is its entry of the lead table, loaded.
 export async function teamHook(lead: Loaded, cwd: string, input: Readable, write: Write, options?: Options) {
   return readHook(input, write, async (event, deliver) => {
-    if (worker(options)) return;
+    // Ignore events from older registrations before opening a project or touching the store.
+    const name = fields(event).hook_event_name;
+    if (worker(options) || name !== "SessionStart" && name !== "UserPromptSubmit" && name !== "SessionEnd" && name !== "Stop") return;
     return lead.endpoints.hook(cwd, event, deliver, options);
   });
 }
@@ -31,7 +34,7 @@ async function readHook(input: Readable, write: Write, respond: (event: unknown,
     }
     const event = decode(Buffer.concat(chunks));
     await respond(event, result => write(JSON.stringify(result) + "\n"));
-  } catch { /* No hook response means no new authority. */ }
+  } catch { /* An unreadable event gets no response. */ }
 }
 
 // The tool server of a lead harness, on standard input and output.

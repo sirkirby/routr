@@ -13,7 +13,6 @@ import { spawnSelf } from "../platform/processes.ts";
 import { ownRoot } from "../platform/state-files.ts";
 import { announce, newMail, releaseNotice, savedReply, sent, submit, wakeable } from "./mail.ts";
 import { identifier, listed, listenerHeartbeat, listening, newId, reachable, watching, sessionKey, sessionMember, validPlace, type Member, type Origin, type Place } from "./participants.ts";
-import { chosen } from "./participation.ts";
 import { mailboxHere, retryBusy, watcherMailbox, type Mailbox, type State } from "./store.ts";
 
 const notice = "You have routr mail. Run routr inbox.";
@@ -27,9 +26,9 @@ const failed: Wake = { ...next, wake_error: true };
 // Claim the pending receipts before writing stdout: even simultaneous hooks may continue only once.
 export function turnEnd(cwd: string, origin: Origin, active: unknown, clock = Date.now) {
   if (typeof active !== "boolean" || !HARNESSES[origin.harness].wake.turnEnd) return;
-  return mailboxHere(cwd, clock, origin.harness)?.edit((s, now) => {
+  return mailboxHere(cwd, clock)?.edit((s, now) => {
     const me = sessionMember(s.members, origin);
-    if (!chosen(s, origin.harness) || !me || !reachable(me) || me.seen > now) return;
+    if (!me || !reachable(me) || me.seen > now) return;
     me.turnEnd = true;
     // A previous continuation doesn't cover new arrivals. The claim is the loop guard.
     return announce(s, me, "stop").length > 0;
@@ -76,7 +75,7 @@ export async function entryLocation(origin: Origin) {
 }
 
 // The address alone is useful on the roster. Without matching evidence at send
-// time it never permits input. No screen, argv, socket path or title is kept.
+// time it never allows input. No screen, argv, socket path or title is kept.
 export async function location(env: NodeJS.ProcessEnv, origin: Origin, { hc = client, herdr = runHerdr }: Clients = {}): Promise<Location | undefined> {
   const place = leadPlace(env);
   if (!validPlace(place)) return;

@@ -5,7 +5,6 @@ import { join } from "node:path";
 import { cliEnv, fakeExecutable, fixtureGit, scratch, SCRIPT } from "../helpers.mjs";
 import { ROUTR_VERSION } from "../../src/platform/version.ts";
 import { writeJsonAtomic } from "../../src/platform/state-files.ts";
-import { automatic } from "../../src/teams/store.ts";
 import { uninstall } from "../../src/setup/uninstall.ts";
 import { COMMANDS, endpointLine } from "../../src/cli/command-table.ts";
 import { formatCommandHelp } from "../../src/cli/help.ts";
@@ -366,13 +365,7 @@ else if (a.join(' ') === 'usage --json') {
   const seed = (env, ...args) => JSON.parse(Bun.spawnSync([process.execPath, SCRIPT, ...args], {
     cwd: f.home, env: cliEnv(f.home, { ...env, ROUTR_WORKER: "" }),
   }).stdout);
-  process.env.ROUTR_HOME = f.home;
-  try {
-    for (const harness of ["claude", "codex"]) {
-      automatic(true, harness);
-      expect(seed(hooks[harness + "-hook"], "team").ok).toBe(true);
-    }
-  } finally { delete process.env.ROUTR_HOME; }
+  for (const env of Object.values(hooks)) expect(seed(env, "team").ok).toBe(true);
   seed({ KIRO_SESSION_ID: "reader" }, "team");
   expect(seed({ KIRO_SESSION_ID: "sender" }, "message", "--project", "--task-file", mail).recipients).toHaveLength(3);
   const teams = join(f.home, ".local/state/routr/teams");

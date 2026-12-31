@@ -1,9 +1,8 @@
 import { expect } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { claudeSession } from "../../src/teams/claude-session.ts";
-import { permitLifetime, permitReserve } from "../../src/teams/permits.ts";
 import { memberReserve } from "../../src/teams/participants.ts";
-import { automatic, projectStore } from "../../src/teams/store.ts";
+import { projectStore } from "../../src/teams/store.ts";
 import { messageKey, submit } from "../../src/teams/mail.ts";
 import { test, alpha, beta, fixture, lead, spec } from "./fixture.mjs";
 
@@ -156,8 +155,8 @@ test("departed requests free inbox capacity without a read or answer", () => {
 
 function occupied(file) {
   const raw = readFileSync(file);
-  const { members, archive, permits } = JSON.parse(raw.toString());
-  return raw.length + memberReserve(members, archive) + permitReserve(permits);
+  const { members, archive } = JSON.parse(raw.toString());
+  return raw.length + memberReserve(members, archive);
 }
 
 // Requests remain through day seven.
@@ -168,7 +167,7 @@ function capacity() {
   function fill(free) {
     project.edit((s, now) => {
       let size = Buffer.byteLength(JSON.stringify(s)) + 1;
-      const target = 8 * 1024 * 1024 - free - memberReserve(s.members, s.archive) - permitReserve(s.permits);
+      const target = 8 * 1024 * 1024 - free - memberReserve(s.members, s.archive);
       for (let i = 0; size < target; i++) {
         const to = recipients[i % recipients.length];
         submit(s, s.members[0], now, { key: key(), to, text: "x".repeat(4096), request: true }, () => true);
@@ -182,48 +181,20 @@ function capacity() {
   return { ...f, project, fill };
 }
 
-async function routedMailbox() {
-  const mailbox = capacity(), { cwd, clock } = mailbox;
-  const session = crypto.randomUUID();
-  const env = { CLAUDE_CODE_SESSION_ID: session, CLAUDE_CODE_ENTRYPOINT: "cli" };
-  automatic(true, "claude");
-  const open = () => claudeSession(cwd, { clock, env });
-  const hook = async event => (await open()).hook({ cwd, session_id: session, ...event });
-  await hook({ hook_event_name: "SessionStart", source: "startup" });
-  const server = await (await open()).connect();
-  return { ...mailbox, hook, server };
-}
-
-test("a full mailbox still allows a direct hook to approve reading and cancelling mail", async () => {
-  const { api, a, key, fill, file, project, advance, hook, server } = await routedMailbox();
-  async function use(name, args) {
-    const callId = await hook({ hook_event_name: "PreToolUse", tool_name: "mcp__routr__" + name, tool_input: args });
-    expect(callId).toBeString();
-    const raw = readFileSync(file);
-    expect(raw.length).toBeLessThanOrEqual(8 * 1024 * 1024);
-    expect(raw.toString()).not.toContain(callId);
-    if (name === "read") {
-      expect(() => project.edit(s => { s.messages[0].text += "x"; })).toThrow("unavailable");
-      expect(await hook({ hook_event_name: "PreToolUse", tool_name: "mcp__routr__inbox", tool_input: {} })).toBeUndefined();
-    }
-    return server.invoke(name, { ...args, callId });
-  }
+test("a full mailbox still allows reading and cancelling mail", async () => {
+  const { cwd, clock, api, a, key, fill, file, project } = capacity();
+  const env = { CLAUDE_CODE_SESSION_ID: crypto.randomUUID(), CLAUDE_CODE_ENTRYPOINT: "cli" };
+  const server = await (await claudeSession(cwd, { clock, env })).connect();
   const text = "x".repeat(128);
   const incoming = api.message(alpha, { key: key(), to: server.joined.participant, text, request: false });
-  const outgoing = await use("message", { key: key(), to: a, text, request: false });
+  const outgoing = await server.invoke("message", { key: key(), to: a, text, request: false });
   fill(0);
   expect(occupied(file)).toBe(8 * 1024 * 1024);
   expect(() => project.edit(s => { s.messages[0].text += "x"; })).toThrow("unavailable");
-  // Another harness turned on meanwhile takes none of this lead's room.
-  automatic(true, "codex");
-  expect(await use("read", { message_id: incoming.message_id })).toMatchObject({ correspondence: text });
-  expect((await use("cancel", { message_id: outgoing.message_id })).recipients[0].withdrawn).toBe(true);
-  const approval = await hook({ hook_event_name: "PreToolUse", tool_name: "mcp__routr__inbox", tool_input: {} });
-  expect(approval).toBeString();
-  advance(permitLifetime);
-  expect(await server.invoke("inbox", { callId: approval })).toBeUndefined();
+  expect(await server.invoke("read", { message_id: incoming.message_id })).toMatchObject({ correspondence: text });
+  expect((await server.invoke("cancel", { message_id: outgoing.message_id })).recipients[0].withdrawn).toBe(true);
   expect(JSON.parse(readFileSync(file, "utf8")).format).toBe(1);
-  expect(await use("inbox", {})).toEqual([]);
+  expect(await server.invoke("inbox", {})).toEqual([]);
 });
 
 test("a bounded snapshot must still fit after short bodies expire", () => {

@@ -7,15 +7,12 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { fields } from "../platform/fields.ts";
 import { localCheckout, outsideGit, projectOnDisk, stillInProject } from "../platform/git-checkout.ts";
 import { folderId, ownRoot, readJsonFile, realPath, STATE_DIR, underGuard, writeJsonAtomic } from "../platform/state-files.ts";
-import { leadHarness, leadHarnesses } from "./leads.ts";
-import { chosen, followInstallation, validLeads, validStart, type Participation } from "./participation.ts";
-import { activePermits, permitReserve, validPermits, type Permit } from "./permits.ts";
+import { leadHarness } from "./leads.ts";
 import { validPairs, type Pair } from "./peers.ts";
 import { expire, mailReserve, validMail, type Message } from "./mail.ts";
 import { digest, exact, expirePaused, identifier, newId, memberReserve, takeRetired, timestamp, validMembers, type Archived, type Member } from "./participants.ts";
 
-// Leads track the installation generation per harness. An old exclusion is readable but has no effect.
-export type State = { format: 1; excluded?: true; leads?: Record<string, Participation>; archive?: string; prunedThrough?: number; project: string; members: Member[]; messages: Message[]; pairs: Pair[]; permits?: Permit[] };
+export type State = { format: 1; archive?: string; prunedThrough?: number; project: string; members: Member[]; messages: Message[]; pairs: Pair[] };
 const limit = 8 * 1024 * 1024;
 const stat = (path: string) => lstatSync(path, { throwIfNoEntry: false });
 export class TeamError extends Error {}
@@ -57,22 +54,7 @@ function valid(value: unknown, project: string): value is State {
     if (!timestamp(s.prunedThrough)) return false;
     keys.push("prunedThrough");
   }
-  if (Object.hasOwn(s, "excluded")) {
-    if (s.excluded !== true) return false;
-    keys.push("excluded");
-  }
-  let leads: State["leads"];
-  if (Object.hasOwn(s, "leads")) {
-    if (!validLeads(s.leads)) return false;
-    leads = s.leads;
-    keys.push("leads");
-  }
-  if (Object.hasOwn(s, "permits")) {
-    if (!validPermits(s.permits)) return false;
-    keys.push("permits");
-  }
   return exact(s, keys) && s.format === 1 && s.project === project && validMembers(s.members) &&
-    !s.members.some(m => m.route && !chosen({ leads }, m.harness)) &&
     validPairs(s.pairs, s.members) && validMail(s.messages, s.members, s.pairs);
 }
 // The snapshot points at immutable batches of replay digests. Write the
@@ -174,23 +156,22 @@ export function finishTeamRemoval(harness: string) {
 
 export type Project = ReturnType<typeof projectStore>;
 class NoProject extends Error {}
-// `harness`: the lead harness the caller is, whose damaged switch stops it; "project" for a caller that is none.
-export function projectStore(cwd: string, clock = Date.now, harness: string) {
-  try { return openProject(cwd, clock, harness); } catch (error) {
+export function projectStore(cwd: string, clock = Date.now) {
+  try { return openProject(cwd, clock); } catch (error) {
     if (error instanceof TeamError) throw error;
     throw new TeamError("unavailable", error instanceof NoProject ? { cause: error } : undefined);
   }
 }
 // The same, for a caller to whom a folder in no local Git project is no failure: there is no team there.
-export function projectIfAny(cwd: string, clock = Date.now, harness: string) {
-  try { return projectStore(cwd, clock, harness); } catch (error) { if (error instanceof TeamError && error.cause instanceof NoProject) return null; throw error; }
+export function projectIfAny(cwd: string, clock = Date.now) {
+  try { return projectStore(cwd, clock); } catch (error) { if (error instanceof TeamError && error.cause instanceof NoProject) return null; throw error; }
 }
-function openProject(cwd: string, clock: () => number, harness: string) {
+function openProject(cwd: string, clock: () => number) {
   const path = realPath(cwd), found = localCheckout(path);
   // No project where the folder is in no checkout at all. A checkout Git could not describe just now is a failure.
   if (!found) throw outsideGit(path) ? new NoProject("no project") : new Error("project unavailable");
   const { project, root: checkout } = found;
-  return { ...mailbox(project, clock, harness, path), path, checkout };
+  return { ...mailbox(project, clock, path), path, checkout };
 }
 
 // Doctor checks the same snapshot as a lead command without creating a
@@ -201,7 +182,7 @@ export function teamStoreStatus(cwd: string) {
     if (project === null) return "outside_git";
     if (project) {
       if (!stat(join(STATE_DIR(), "teams"))) return "empty";
-      const store = mailbox(project, Date.now, "project", cwd, false);
+      const store = mailbox(project, Date.now, cwd, false);
       store.read(() => undefined);
       return stat(join(store.root, "teams", project + ".json")) ? "readable" : "empty";
     }
@@ -213,35 +194,23 @@ export function teamStoreStatus(cwd: string) {
 // agree on the project's digest. Only a member of this exact run may use it.
 export function workerProject(record: Record<string, unknown>, clock: () => number) {
   const project = record.team_project;
-  if (project === undefined && typeof record.cwd === "string") return projectIfAny(record.cwd, clock, "project");
+  if (project === undefined && typeof record.cwd === "string") return projectIfAny(record.cwd, clock);
   if (!digest(project)) throw new TeamError("unavailable");
-  return mailbox(project, clock, "project");
+  return mailbox(project, clock);
 }
 // No Git process or directory creation on the answer path.
-export function mailboxHere(cwd: string, clock = Date.now, harness = "project") {
+export function mailboxHere(cwd: string, clock = Date.now) {
   const project = projectOnDisk(cwd);
-  if (project) return mailbox(project, clock, harness, cwd, false);
+  if (project) return mailbox(project, clock, cwd, false);
 }
 // A turn-end watcher has only the project digest. Never create a missing team folder.
 export function watcherMailbox(project: string, clock = Date.now) {
   if (!digest(project)) throw new TeamError("unavailable");
-  return mailbox(project, clock, "project", undefined, false);
+  return mailbox(project, clock, undefined, false);
 }
 export type Mailbox = ReturnType<typeof mailbox>;
-function mailbox(project: string, clock: () => number, harness: string, path?: string, create = true) {
+function mailbox(project: string, clock: () => number, path?: string, create = true) {
   const home = ownRoot(), root = STATE_DIR(), dir = directory(home, root, create), identity = folderId(dir, { link: true }), file = join(dir, project + ".json");
-  // Both choices serialize with project publication under the original guard.
-  const control = switches(dir);
-  // A damaged switch blocks its own harness. Other participants treat it as
-  // off and retire that route. Excluding the whole project remains possible.
-  function permission(key: string) {
-    try { return installation(setting(dir, key)); }
-    catch (error) {
-      if (key === harness) throw error;
-      return null;
-    }
-  }
-  const permissions = () => Object.fromEntries(leadHarnesses().map(key => [key, permission(key)]));
   function verify() {
     if (!identity || root !== STATE_DIR() || directory(home, root, false) !== dir || identity !== folderId(dir, { link: true }) ||
       path !== undefined && !stillInProject(path, project)) throw new Error("project changed");
@@ -256,35 +225,32 @@ function mailbox(project: string, clock: () => number, harness: string, path?: s
         if (present) check(file, false);
         const state: unknown = present ? readJsonFile(file).value : { format: 1, project, members: [], messages: [], pairs: [] };
         const now = clock();
+        // Drop obsolete top-level fields from development snapshots before checking the current shape.
+        const record = fields(state);
+        let migrated = false;
+        for (const key of ["excluded", "leads", "permits"]) if (Object.hasOwn(record, key)) {
+          delete record[key];
+          migrated = true;
+        }
         if (!valid(state, project) || !timestamp(now)) throw new Error("invalid team state");
-        const before = readOnly ? "" : JSON.stringify(state), allowed = permissions();
-        const verifyPermissions = () => {
-          if (JSON.stringify(permissions()) !== JSON.stringify(allowed)) throw new Error("installation changed");
-        };
-        // The first approval and /clear added reservations at different
-        // times. An older full mailbox can use the slots it already had.
-        // Any shortfall in a newer reservation may shrink but never grow.
+        const before = readOnly ? "" : JSON.stringify(state);
+        // An older full mailbox can lack room for /clear. Never increase that shortfall.
         const usage = (json: string) => {
           const bytes = Buffer.byteLength(json) + 1 + mailReserve(state.messages);
           const base = bytes + memberReserve(state.members, state.archive, { clear: false });
-          const slot = permitReserve(state.permits);
-          return { base, approval: base + slot, total: bytes + slot + memberReserve(state.members, state.archive) };
+          return { base, total: bytes + memberReserve(state.members, state.archive) };
         };
         const prior = readOnly ? null : usage(before);
-        followInstallation(state, allowed, harness);
         expirePaused(state.members, now);
         expire(state, now);
-        for (const choice of Object.values(state.leads ?? {})) choice.starts = choice.starts.filter(s => validStart(s, now));
-        if (state.permits) state.permits = activePermits(state.permits, now);
         result = fn(state, now, retired(dir, project, state.archive));
         if (result instanceof Promise || !readOnly && !valid(state, project)) throw new Error("invalid team change");
-        // Polls see expiry and withdrawals but never publish maintenance or presence.
-        if (!prior) { verify(); verifyPermissions(); return true; }
-        if (!state.permits?.length) delete state.permits;
+        // Polls see expiry but never publish maintenance or presence.
+        if (!prior) { verify(); return true; }
         let batch = compact(state), after = JSON.stringify(state);
         const fits = () => {
           const next = usage(after);
-          return next.base <= limit && next.approval <= Math.max(limit, prior.approval) && next.total <= Math.max(limit, prior.total);
+          return next.base <= limit && next.total <= Math.max(limit, prior.total);
         };
         // At capacity even one predecessor may need to move out of line.
         // Keep a single batch per edit so its predecessor is always durable.
@@ -303,7 +269,7 @@ function mailbox(project: string, clock: () => number, harness: string, path?: s
           if (!fits()) throw new Error("cannot publish");
         }
         verify();
-        if (before !== after) {
+        if (migrated || before !== after) {
           if (stat(file + ".tmp." + process.pid)) throw new Error("cannot publish");
           if (batch) {
             const path = join(dir, state.archive + ".retired");
@@ -315,13 +281,9 @@ function mailbox(project: string, clock: () => number, harness: string, path?: s
               writeJsonAtomic(path, batch, { mkdir: false, preserveOnError: true, mode: 0o600 });
             }
           }
+          writeJsonAtomic(file, state, { mkdir: false, preserveOnError: true, mode: 0o600 });
         }
-        const publish = () => {
-          verifyPermissions();
-          if (before !== after) writeJsonAtomic(file, state, { mkdir: false, preserveOnError: true, mode: 0o600 });
-          return true;
-        };
-        return Object.values(allowed).some(Boolean) && before !== after ? underGuard(control, publish) : publish();
+        return true;
       };
       if (readOnly) transaction();
       else if (!underGuard(file, transaction)) throw new TeamError("busy");

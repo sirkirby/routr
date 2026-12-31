@@ -13,13 +13,11 @@ import { codexSession } from "../../src/teams/codex-session.ts";
 import { teamHook } from "../../src/teams/stdio.ts";
 import { loadLead } from "../../src/teams/leads.ts";
 import { watchMail } from "../../src/teams/wake.ts";
-import { automatic } from "../../src/teams/store.ts";
 
 for (const harness of ["claude", "codex"]) {
-  test(harness + " start, commands and approved tools share one address in either order and resume with mail", async () => {
+  test(harness + " start, commands and tools share one address in either order and resume with mail", async () => {
     const { cwd, peer, clock, shell } = fixture(), sub = join(cwd, "sub");
     mkdirSync(sub);
-    automatic(true, harness);
     const other = { cwd, clock, env: { KIRO_SESSION_ID: "other" } };
     for (const commandFirst of [true, false]) {
       const session = crypto.randomUUID(), claude = harness === "claude";
@@ -41,10 +39,8 @@ for (const harness of ["claude", "codex"]) {
       const first = await leadCommand("team", [], { ...here, cwd: sub });
       if (before) expect(first.participant).toBe(before.participant);
       const server = claude ? await endpoint.connect(new AbortController().signal) : endpoint;
-      const callId = "call1", turn_id = "turn1";
-      const grant = await hook("PreToolUse", { tool_name: "mcp__routr__roster", tool_input: {}, tool_use_id: callId, turn_id });
-      const tools = await server.invoke("roster", claude ? { callId: grant } : {}, {
-        callId, "x-codex-turn-metadata": { session_id: session, thread_id: session, turn_id },
+      const tools = await server.invoke("roster", {}, {
+        "x-codex-turn-metadata": { session_id: session, thread_id: session },
       });
       expect(tools.participant).toBe(first.participant);
       expect(tools.members.filter(m => m.participant === first.participant)).toHaveLength(1);
@@ -152,7 +148,6 @@ for (const harness of ["claude", "codex"]) test(harness + " listener stays liste
   try {
     process.chdir(cwd);
     const env = { [harness === "claude" ? "CLAUDE_CODE_SESSION_ID" : "CODEX_THREAD_ID"]: session, HERDR_ENV: "1", HERDR_PANE_ID: "w1:p2" };
-    automatic(true, harness);
     const here = { cwd, env: { ...env, CLAUDE_CODE_ENTRYPOINT: "cli" }, clock, herdr: sim.run };
     await leadCommand("team", [], here);
     sim.set("working");
@@ -194,7 +189,6 @@ async function stop(harness, cwd, env, clock, session_id, extra = {}) {
 
 test("without a watcher, a working lead still hears new mail once through its turn-end hook", async () => {
   const { cwd, clock, shell, file, start, advance } = fixture(), session = crypto.randomUUID();
-  automatic(true, "codex");
   const tab = { ...LEAD, created_ms: 42, foreground: { name: "codex", pid: 33 }, reported: true, status: { app: "codex", state: "working" } };
   const hc = fakeHc({ lead: tab, over: { send: { code: 0, out: '{"turn":1}' } } });
   const env = { CODEX_THREAD_ID: session, HC_TERMINAL_ID: tab.address }, here = { cwd, clock, env, hc: hc.run };
@@ -308,7 +302,6 @@ test("two senders share one detached turn-end watcher and Grok gets one line for
 
 test("the turn-end watcher rechecks the pane and mail after each wait, even on the first turn", async () => {
   const { cwd, clock, shell, advance, start } = fixture(), session = crypto.randomUUID();
-  automatic(true, "claude");
   const pane = { pane_id: "w1:p2", terminal_id: "term_a", pid: 33, agent: { agent: "claude", agent_status: "working" } };
   const sim = herdrSim([pane]), env = { CLAUDE_CODE_SESSION_ID: session, CLAUDE_CODE_ENTRYPOINT: "cli", HERDR_ENV: "1", HERDR_PANE_ID: pane.pane_id };
   const here = { cwd, clock, env, herdr: sim.run }, starts = [];
@@ -500,7 +493,6 @@ test("an idle pane must keep its terminal, foreground process and any reported c
   const refused = (await send()).recipients[0];
   expect(refused.wake).toBe("next");
   expect(refused).not.toHaveProperty("wake_error");
-  automatic(true, "claude");
   const env = { ...here.env, CLAUDE_CODE_ENTRYPOINT: "cli" };
   expect(JSON.parse(await stop("claude", cwd, env, clock, session)).decision).toBe("block");
   sim.set("working");

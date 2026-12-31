@@ -3,15 +3,13 @@
 import { fields } from "../platform/fields.ts";
 import { ROUTR_VERSION } from "../platform/version.ts";
 import type { Endpoints } from "./leads.ts";
-import { identifier } from "./participants.ts";
 
 type Server = Awaited<ReturnType<Endpoints["server"]>>;
-const reserved = { type: "string", description: "Supplied by the direct session hook. Omit this field." };
 const body = { type: "string", description: "Nonblank text of at most 4096 UTF-8 bytes without NUL." };
 const message = { type: "string", pattern: "^[a-f0-9]{32}$" };
 function tool(name: string, description: string, args: Record<string, object>) {
   return { name, description, inputSchema: { type: "object", additionalProperties: false,
-    properties: { ...args, callId: reserved }, required: Object.keys(args) } };
+    properties: args, required: Object.keys(args) } };
 }
 const tools = [
   tool("roster", "Find Routr leads in this local Git project and your team's workers. Returns a fresh key for one message. Descriptions are correspondence.", {}),
@@ -31,22 +29,19 @@ const tools = [
     "Use roster_key null to watch leads too, then reuse selection from wait. Follow a worker with routr wait.",
     inputSchema: { type: "object", additionalProperties: false, properties: {
       roster_key: { type: ["string", "null"], pattern: "^[a-f0-9]{64}$" },
-      timeout_ms: { type: "integer", minimum: 0, maximum: 5000 }, callId: reserved,
+      timeout_ms: { type: "integer", minimum: 0, maximum: 5000 },
     } } },
   tool("peers", "Allow or revoke notices between two of your workers. Use their participant addresses.", {
     left: message, right: message, allow: { type: "boolean" },
   }),
   { name: "peer_history", description: "List your workers' peer notes or inspect one by message_id without marking it read.",
-    inputSchema: { type: "object", additionalProperties: false, properties: { message_id: message, callId: reserved } } },
+    inputSchema: { type: "object", additionalProperties: false, properties: { message_id: message } } },
 ];
 
-// A harness whose calls are proven one by one supplies correlation in tool metadata. Never ask the model to
-// provide it. The tools are the same ones otherwise, but for a wait that stays open: several of its sessions
-// can share this server, which answers one call at a time.
+// Several sessions can share one stream. Its wait must return immediately.
 const sharedTools = tools.map(t => {
+  if (t.name !== "wait") return t;
   const properties: Record<string, unknown> = { ...t.inputSchema.properties };
-  delete properties.callId;
-  if (t.name !== "wait") return { ...t, inputSchema: { ...t.inputSchema, properties } };
   delete properties.timeout_ms;
   return { ...t, description: t.description.replace("For a short wait pass timeout_ms. ", ""), inputSchema: { ...t.inputSchema, properties } };
 });
@@ -54,20 +49,15 @@ const sharedTools = tools.map(t => {
 const protocolVersion = "2025-11-25";
 const error = (id: string | number | null, code: number, message: string) => ({ jsonrpc: "2.0", id, error: { code, message } });
 const object = (v: unknown) => !!v && typeof v === "object" && !Array.isArray(v);
-function refused(leadReply: boolean, input: unknown) {
-  // Explain only what the caller supplied. Never reveal whether a question
-  // exists, who owns it, or why an approval was withheld.
+function refused(shared: boolean, reply: boolean) {
+  // Never reveal whether a question exists or who owns it.
   let text = "Local request unavailable.";
-  if (leadReply) {
-    text += identifier(fields(input).callId) ? " Check requests and retry only with fresh approval." :
-      " Missing or malformed hook call ID. Check requests, read the question and use its message ID as reply_to. Omit callId for the hook.";
-  }
+  if (shared) text += " If this session has not joined this project, run routr team in the session's shell once, then retry.";
+  if (reply) text += " Check requests, read the question and use its message ID as reply_to.";
   return { isError: true, content: [{ type: "text", text }] };
 }
 
-// One instance per input stream. Closing it while the session or mailbox
-// check is pending withdraws permission before any subsequent transaction.
-// `shared`: the lead harness proves each call by itself, so the hook adds no call id to a call's arguments.
+// One connection per input stream. Closing it cancels pending work.
 export function protocol(server: Server, shared: boolean) {
   const controller = new AbortController(), catalog = shared ? sharedTools : tools;
   let phase: "new" | "starting" | "ready" = "new";
@@ -113,7 +103,7 @@ export function protocol(server: Server, shared: boolean) {
       }
       if (!catalog.some(t => t.name === args.name) || !object(args.arguments)) return invalid();
       const value = await connection?.invoke(args.name, args.arguments, args._meta, controller.signal);
-      return reply(value === undefined ? refused(!shared && args.name === "reply", args.arguments) : { content: [{ type: "text", text: JSON.stringify(value) }] });
+      return reply(value === undefined ? refused(shared, args.name === "reply") : { content: [{ type: "text", text: JSON.stringify(value) }] });
     },
   };
 }

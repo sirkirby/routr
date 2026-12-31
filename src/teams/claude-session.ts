@@ -1,58 +1,34 @@
-// The hook and stdio server are independent children of the same Claude
-// process. That parent and its session identify the tool binding in every terminal: no
-// multiplexer is asked what runs in it. Only the server holds the live
-// instance.
+// The session name identifies the lead. The parent process pairs the two hooks of a /clear.
+// Only the server holds the live instance.
 import { createHash } from "node:crypto";
 import { isAbsolute } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fields } from "../platform/fields.ts";
 import { envOn } from "../platform/worker-env.ts";
-import { direct, directTool } from "./claude.ts";
 import type { Endpoints } from "./leads.ts";
-import { active, approvalRoute, clearGrace, end, endRoute, identifier, bind, findOrMake, keepClearedName, newId, projectLeads, reachable, retiredSession, sameSession, sessionKey, type Caller } from "./participants.ts";
-import { chosen as choice, startLimit, validStart } from "./participation.ts";
+import { active, hookRoute, clearGrace, end, endRoute, bind, findOrMake, keepClearedName, newId, projectLeads, reachable, retiredSession, sameSession, sessionKey, type Caller } from "./participants.ts";
 import { noticed, promptNotice } from "./mail.ts";
-import { approveRequest, invokeRequest } from "./requests.ts";
+import { invokeTool } from "./operations.ts";
 import { continuation, turnEnd } from "./wake.ts";
-import { teamGuidance } from "./session-event.ts";
+import { directSession, teamGuidance } from "./session-event.ts";
 import { projectStore, retryBusy, TeamError, type State } from "./store.ts";
 
 const harness = "claude";
 const interactive = (env: NodeJS.ProcessEnv) => env.CLAUDE_CODE_ENTRYPOINT === "cli" && envOn(env, "ROUTR_WORKER") !== "1";
 
-// The server can open first. Allow two seconds of skew, three for
-// the hook and two for observing its record.
-const serverBudget = 7000;
-
 export async function claudeSession(cwd: string, { env = process.env, clock = Date.now } = {}, opening?: AbortSignal) {
-  const opened = performance.now(), deadline = opened + serverBudget;
+  const opened = performance.now();
   const parent = process.ppid, session = env.CLAUDE_CODE_SESSION_ID;
-  // One rule for every terminal: the harness's own evidence and the process
-  // tree decide. Herdr Core was once asked to confirm a lead in its own
-  // terminals. It could only refuse sessions this evidence had already let in
-  // (a terminal another terminal opened, a multiplexer nested in one), and
-  // leads joined, corresponded, cleared and enrolled a worker with no Core on
-  // macOS, Linux and Windows (routr-lab outside-core, 2026-12-27).
   // Claude marks direct hooks as children too. Check that marker on the
   // server only. The hook must instead pass the direct event checks.
   const server = () => !envOn(env, "CLAUDE_CODE_CHILD_SESSION");
   if (!isAbsolute(cwd) || !session || parent <= 1 || !interactive(env)) return;
-  const project = projectStore(cwd, clock, harness), { path, checkout } = project;
-  // A hook's first look shares the three seconds its later steps have, so a busy project ends it there.
-  const generation = await retryBusy(() => project.edit(s => choice(s, harness)?.generation), opening ? { until: deadline, signal: opening } : "mail",
-    opening ? undefined : async () => performance.now() < opened + 3000);
-  if (!generation) return;
+  const project = projectStore(cwd, clock), { path, checkout } = project;
   const origin = { harness, session };
-  const route = createHash("sha256").update(JSON.stringify([project.project, generation, checkout, session, parent])).digest("hex");
-  // Both hook and server must be children of this exact Claude process.
-  // Only a matched clear may change the hook session while the server lives.
-  const terminal = createHash("sha256").update(JSON.stringify([project.project, generation, checkout, parent])).digest("hex");
-  const hookOwner = (s: State) => s.members.find(m => !m.worker && m.harness === harness && approvalRoute(m) === route);
+  const route = createHash("sha256").update(JSON.stringify([project.project, checkout, session, parent])).digest("hex");
+  const terminal = createHash("sha256").update(JSON.stringify([project.project, checkout, parent])).digest("hex");
+  const hookOwner = (s: State) => s.members.find(m => !m.worker && m.harness === harness && hookRoute(m) === route);
   const bound = () => process.ppid === parent && env.CLAUDE_CODE_SESSION_ID === session && interactive(env);
-  const chosen = (s: State) => bound() && choice(s, harness)?.generation === generation ? choice(s, harness) : undefined;
-  const live = async () => bound();
-  // A start or a clear is taken only within its hook's (or tools/list's)
-  // original time budget.
   const ready = async (until: number) => bound() && performance.now() < until;
 
   let shown: ReturnType<typeof promptNotice>;
@@ -63,20 +39,17 @@ export async function claudeSession(cwd: string, { env = process.env, clock = Da
       if (!notice) return;
       try {
         await retryBusy(() => project.edit((s, now) => {
-          if (chosen(s)) noticed(s, now, notice);
+          if (bound()) noticed(s, now, notice);
         }), "mail", () => ready(opened + 3000));
       } catch { /* the signal stays for the next prompt */ }
     },
     async hook(input: unknown) {
       const event = fields(input);
       try {
-        if (!bound() || direct(path, input)?.session !== session) return;
+        if (!bound() || directSession(path, input) !== session) return;
         if (event.hook_event_name === "SessionEnd") {
-          // Closing grants nothing, so it needs no fresh evidence.
           return await retryBusy(() => project.edit((s, now, archived) => {
-            const choice = chosen(s);
-            if (!choice) return;
-            choice.starts = choice.starts.filter(start => start.route !== route);
+            if (!bound()) return;
             const me = hookOwner(s);
             if (!me) {
               // A late end from the original hook must not end its successor.
@@ -98,14 +71,14 @@ export async function claudeSession(cwd: string, { env = process.env, clock = Da
             me.seen = now;
           }, s => {
             // A full snapshot from before pause reservations may only
-            // have room to retire the address. Never keep the old grant.
+            // have room to retire the address.
             const me = hookOwner(s);
             if (me?.pause) end(s.members, me);
           }), "mail");
         }
         if (event.hook_event_name === "SessionStart" && event.source === "clear") {
           const result = await retryBusy(() => project.edit((s, now, archived) => {
-            if (!chosen(s)) return;
+            if (!bound()) return;
             const waiting = s.members.filter(m => m.pause === terminal);
             const me = waiting[0];
             if (!me || waiting.length !== 1 || now - me.seen >= clearGrace ||
@@ -124,38 +97,25 @@ export async function claudeSession(cwd: string, { env = process.env, clock = Da
           return result ?? "outside" as const;
         }
         if (event.hook_event_name === "SessionStart" && (event.source === "startup" || event.source === "resume")) {
-          // Share one budget across the mailbox retries.
-          const start = { route, issued: clock() }, until = opened + 3000;
           return await retryBusy(() => project.edit((s, now) => {
-            const choice = chosen(s);
-            if (!choice || !validStart(start, now)) return;
+            if (!bound()) return;
             const me = findOrMake(s, origin, now);
             if (!me) return;
             // A new process resuming after a clear needs its own server route.
             if (me.cleared && (me.hook !== route || !me.instance)) keepClearedName(s.members, me);
             if (!me.cleared) bind(me, route);
             me.roster = projectLeads(s.members, me, now).roster_key;
-            if (!me.instance && choice.starts.length < startLimit && !choice.starts.some(e => e.route === route))
-              choice.starts.push(start);
             return "startup" as const;
-          }), "mail", () => ready(until));
+          }), "mail", () => ready(opened + 3000));
         }
         if (event.hook_event_name === "UserPromptSubmit") {
           // A prompt shows the lead is there. The notice
           // and its record share the start's three seconds, so a busy project cannot hold a prompt past the hook's five.
           return shown = await retryBusy(() => project.edit((s, now) => {
-            if (!chosen(s)) return;
+            if (!bound()) return;
             return promptNotice(s, origin, now);
           }), "mail", () => ready(opened + 3000));
         }
-        const tool = directTool(path, input, origin, "mcp__routr__");
-        if (!tool) return;
-        return await retryBusy(() => project.edit((s, now) => {
-          if (!chosen(s)) return;
-          const me = hookOwner(s);
-          if (!me?.instance || me.status !== "open" || me.seen > now) return;
-          return approveRequest(s, me, now, tool.name, tool.input);
-        }), "mail", live);
       } catch {
         if (event.hook_event_name === "SessionStart" && (event.source === "clear" || event.source === "resume")) return "outside" as const;
         return;
@@ -166,57 +126,29 @@ export async function claudeSession(cwd: string, { env = process.env, clock = Da
       try {
         if (!server()) return;
         const who: Caller = { ...origin, role: "lead", instance: newId() };
-        // A stdio server may start before the hook. Only wait for an
-        // outstanding startup on this route.
-        const until = opening ? deadline : performance.now() + serverBudget;
-        if (signal) {
-          for (let delay = 10; ; delay = Math.min(200, delay * 2)) {
-            if (signal.aborted || performance.now() >= until) return;
-            try {
-              const state = project.edit(s => {
-                const choice = chosen(s);
-                if (!choice) return "closed";
-                const prior = s.members.find(m => sameSession(m, origin));
-                // The session before a /clear, resumed: its start hook gives it a member of its own. Asked
-                // first: a pause there is its successor's, clearing again, and not this session's.
-                if (prior?.cleared && prior.route !== route) return "pending";
-                if (prior?.pause) return "closed";
-                if (prior?.route === route && (prior.status === "detached" || !prior.instance && choice.starts.some(a => a.route === route))) return "ready";
-                return "pending";
-              });
-              if (state === "closed") return;
-              if (state === "ready") break;
-            } catch (error) {
-              if (!(error instanceof TeamError) || error.message !== "busy") throw error;
-            }
-            await sleep(Math.min(delay, until - performance.now()), undefined, { signal });
-          }
-        }
-        const connected = async () => !signal?.aborted && await live();
-        if (signal?.aborted) return;
-        const verifyJoin = async () => {
-          const remaining = Math.floor(until - performance.now());
-          return !signal?.aborted && remaining > 0 && bound();
-        };
+        const until = (opening ? opened : performance.now()) + 7000;
+        const connected = async () => !signal?.aborted && server() && bound();
         const joined = await retryBusy(() => project.edit((s, now) => {
-          const choice = chosen(s);
-          if (signal?.aborted || !server() || !choice) return;
-          const me = findOrMake(s, origin, now, { serverRoute: route });
-          if (!me || me.seen > now || me.status !== "detached" &&
-            (me.instance || !choice.starts.some(a => a.route === route))) return;
+          if (signal?.aborted || !server() || !bound()) return;
+          const me = findOrMake(s, origin, now);
+          if (!me || me.seen > now) return;
+          // A replacement on this route can race the previous connection's close.
+          if (me.instance && hookRoute(me) === route) {
+            if (signal) throw new TeamError("busy");
+            return;
+          }
+          if (me.cleared) keepClearedName(s.members, me);
           bind(me, route, who.instance);
-          me.seen = now;
-          choice.starts = choice.starts.filter(a => a.route !== route);
           const leads = projectLeads(s.members, me, now);
-          // The start-of-session line already says to look: only a later change is news at a prompt.
+          // Only a later roster change is news at a prompt.
           me.roster ??= leads.roster_key;
           return { participant: me.id, ...leads };
-        }), signal ? { until, signal } : 4, verifyJoin);
+        }), signal ? { until, signal } : 4, connected);
         if (!joined) return;
         const { participant } = joined;
         let closed = false;
         function member(s: State, now: number) {
-          if (closed || signal?.aborted || !server() || !chosen(s)) return;
+          if (closed || signal?.aborted || !server() || !bound()) return;
           return active(s.members, participant, who, now);
         }
         return {
@@ -243,7 +175,7 @@ export async function claudeSession(cwd: string, { env = process.env, clock = Da
             closed = true;
             try {
               await retryBusy(() => project.edit((s, now) => {
-                if (!chosen(s)) return;
+                if (!bound()) return;
                 // A server that closes during a clear has quit: no session follows.
                 const pending = s.members.find(m => m.id === joined.participant && m.pause === terminal);
                 if (pending) { end(s.members, pending); return; }
@@ -254,15 +186,7 @@ export async function claudeSession(cwd: string, { env = process.env, clock = Da
           async invoke(name: unknown, input: unknown) {
             try {
               if (closed) return;
-              // Bind long calls to the hook that spent their approval.
-              let approved: string | undefined;
-              return await invokeRequest(project, (s, now) => {
-                const me = member(s, now);
-                if (!me) return;
-                const hook = approvalRoute(me);
-                approved ??= hook;
-                if (approved === hook) return me;
-              }, connected, name, input, { signal });
+              return await invokeTool(project, member, connected, name, input, signal);
             } catch { return; }
           },
         };
@@ -271,22 +195,18 @@ export async function claudeSession(cwd: string, { env = process.env, clock = Da
   };
 }
 
-// What Claude Code is told at a hook: a line of context, or for a tool call the call id only its hook can add.
 async function hookResponse(session: Awaited<ReturnType<typeof claudeSession>>, input: unknown) {
   const event = fields(input);
-  const callId = await session?.hook(input);
-  if (callId === "outside" && event.hook_event_name === "SessionStart") {
+  const response = await session?.hook(input);
+  if (response === "outside" && event.hook_event_name === "SessionStart") {
     return { hookSpecificOutput: { hookEventName: "SessionStart",
       additionalContext: "Check routr team and routr inbox for this session. Check existing workers with routr wait --name before repeating work." } };
   }
-  if (callId === "startup" && event.hook_event_name === "SessionStart") {
+  if (response === "startup" && event.hook_event_name === "SessionStart") {
     return { hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: teamGuidance } };
   }
-  if (callId && typeof callId === "object" && event.hook_event_name === "UserPromptSubmit") {
-    return { hookSpecificOutput: { hookEventName: "UserPromptSubmit", additionalContext: callId.text } };
-  }
-  if (identifier(callId) && event.hook_event_name === "PreToolUse") {
-    return { hookSpecificOutput: { hookEventName: "PreToolUse", updatedInput: { ...fields(event.tool_input), callId } } };
+  if (response && typeof response === "object" && event.hook_event_name === "UserPromptSubmit") {
+    return { hookSpecificOutput: { hookEventName: "UserPromptSubmit", additionalContext: response.text } };
   }
 }
 
@@ -294,9 +214,9 @@ export const endpoints: Endpoints = {
   async hook(cwd, event, deliver, options) {
     const input = fields(event);
     if (input.hook_event_name === "Stop") {
-      const env = options?.env ?? process.env, origin = direct(cwd, event);
-      if (!origin || origin.session !== env.CLAUDE_CODE_SESSION_ID || !interactive(env) || process.ppid <= 1) return;
-      if (turnEnd(cwd, origin, input.stop_hook_active, options?.clock)) await deliver(continuation);
+      const env = options?.env ?? process.env, session = directSession(cwd, event);
+      if (!session || session !== env.CLAUDE_CODE_SESSION_ID || !interactive(env) || process.ppid <= 1) return;
+      if (turnEnd(cwd, { harness, session }, input.stop_hook_active, options?.clock)) await deliver(continuation);
       return;
     }
     const session = await claudeSession(cwd, options), response = await hookResponse(session, event);
