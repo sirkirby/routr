@@ -100,7 +100,7 @@ test("every CLI caller prints fixed failures, never provider text", () => {
   // Every command the table says calls a decision model, with the lines that drive it here: one without lines fails.
   // setup keeps the config it finds (it covers every harness here) and names a failing model in next_steps, as doctor does.
   const lines = { dispatch: [["dispatch", BRIEF_MARKER]], subagent: [["subagent", BRIEF_MARKER]], check: [["check", "--brief", brief, "--report", report]],
-    doctor: [["doctor", "--json"], ["doctor"]], setup: [["setup", "--yes", "--json"]], key: [["key", "set", provider]] };
+    doctor: [["doctor", "--json"], ["doctor", "--verbose"]], setup: [["setup", "--yes", "--json"]], key: [["key", "set", provider]] };
   expect(Object.keys(lines).sort()).toEqual(Object.keys(COMMANDS).filter((n) => COMMANDS[n].decisionModel).sort());
   const commands = Object.values(lines).flat();
   const run = (args, scenario, noKey = false, extraEnv = {}) => {
@@ -181,7 +181,7 @@ test("every CLI caller prints fixed failures, never provider text", () => {
     unavailable(stdout, command, "secrets_unreadable");
     if (command[0] === "doctor" && command.includes("--json")) doctorFailure(stdout, 0);
   }
-  const identity = run(["doctor"], "identity", false, { ROUTR_DECISION_MODEL: "jev-preview" });
+  const identity = run(["doctor", "--verbose"], "identity", false, { ROUTR_DECISION_MODEL: "jev-preview" });
   expect(identity).toContain("jev-1.15.0, asked as jev-preview answers");
   expect(JSON.parse(run(["doctor", "--json"], "identity")).decision[0].measured).toBe(false);
   expect(JSON.parse(run(["dispatch", BRIEF_MARKER], "identity"))).toMatchObject({ decision_model: "jev-1.15.0", unmeasured: true });

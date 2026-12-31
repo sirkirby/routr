@@ -183,7 +183,7 @@ test("doctor and setup --show share the complete read-only export status", () =>
   const status = JSON.parse(run("setup", "--show")).otel;
   expect(JSON.parse(run("doctor", "--json")).otel).toEqual(status);
   expect(status).toMatchObject({ on: true, endpoint_origin: "http://127.0.0.1:4318" });
-  expect(run("doctor")).toContain("OpenTelemetry export on");
+  expect(run("doctor", "--verbose")).toContain("OpenTelemetry export on");
   expect(existsSync(f.root)).toBe(false);
 });
 
@@ -378,7 +378,7 @@ else if (a.join(' ') === 'usage --json') {
   expect(seed({ KIRO_SESSION_ID: "nonmember" }, "workers")).not.toHaveProperty("unread");
   expect(snapshot()).toEqual(before);
   const cases = [
-    ["dispatch", "safe task"], ["subagent", "safe task"], ["check", "--brief", advice, "--report", advice], ["doctor", "--json"], ["doctor"], ["setup", "--show"],
+    ["dispatch", "safe task"], ["subagent", "safe task"], ["check", "--brief", advice, "--report", advice], ["doctor", "--json"], ["doctor", "--verbose"], ["setup", "--show"],
     ["key", "set", "otel-headers"], ["launch", "--dry-run"], ["cleanup", "--dry-run"], ["workers"], ["wait", "--timeout", "1ms"], ["send"], ["stop"], ["watch"], ["usage"], ["usage", "grok"],
     ["record", "--advice", advice, "--ledger", ledger, "--subscription", "codex", "--model", "fixture", "--effort", "low", "--verdict", "done", "--check", "pass"],
     ["assess", "--ledger", ledger], ["board"], ["top"], ["dash", "--no-open"], ["share", "--ledger", ledger, "--out", join(f.home, "share.jsonl")], ["telemetry", "status"], ["feedback"], ["skill", "install", "--dry-run"], ["uninstall", "--dry-run", "--json"], ["update", "--help"], ["statusline"], ["team", "claude-hook"], ["team", "claude-mcp"],
@@ -567,7 +567,8 @@ test("doctor flags an enabled but missing queue with a setup repair command", ()
   const run = (...args) => Bun.spawnSync([process.execPath, SCRIPT, "doctor", ...args], { env: cliEnv(f.home, { PATH: f.home }), stdin: "ignore" }).stdout.toString();
   const r = JSON.parse(run("--json"));
   expect(r.otel).toMatchObject({ on: true, can_queue: false }); expect(r.next_steps.some((s) => s.includes("OpenTelemetry") && s.includes("routr setup"))).toBe(true);
-  expect(run()).toMatch(/!! OpenTelemetry export on[^\n]*routr setup/);
+  expect(run("--verbose")).toMatch(/!! OpenTelemetry export on[^\n]*routr setup/);
+  expect(run()).toMatch(/Next steps\n(  \d+\. .*\n)*  \d+\. [^\n]*OpenTelemetry[^\n]*routr setup/);
   expect(existsSync(f.root)).toBe(false);
 });
 

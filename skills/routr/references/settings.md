@@ -21,7 +21,7 @@ can go in one run. A flag that names a subscription (`--model`, `--effort`, `--b
 
 | The user wants to… | Run |
 |---|---|
-| change the everyday model on a subscription | `routr setup --yes --model grok=<id>`, an id from the harness's list (`routr doctor` shows the first of it and where the rest is; Claude Code also takes a model's full name, and Grok Build a listed id with an effort ending such as `-high`). To have no everyday model, the guided screen has "leave it to the lead agent" |
+| change the everyday model on a subscription | `routr setup --yes --model grok=<id>`, an id from the harness's list (`routr doctor --verbose` shows the first of it and where the rest is; Claude Code also takes a model's full name, and Grok Build a listed id with an effort ending such as `-high`). To have no everyday model, the guided screen has "leave it to the lead agent" |
 | change the everyday effort | `routr setup --yes --effort codex=high`, a level that harness takes for that model; Kiro's `auto` leaves it to the model. A Grok Build level is saved unchecked, since Grok Build lists none, and refused beside a model id that ends in an effort |
 | set a model by work level | `routr setup --yes --basic '<subscription>=<model>[=<effort>]'`, or use `--standard` or `--strong`. Model and effort use the everyday checks. Use `<subscription>=off` to remove an entry: that works signed out too. |
 | change the hardest work a subscription may take | `routr setup --yes --hardest grok=strong` (`basic`, `standard` or `strong`) |
@@ -49,7 +49,7 @@ file. A subscription that is turned off keeps every setting and gets no work unt
 
 ## When the file itself needs correcting
 
-Some entries in the file routr cannot use, and leaves out: `routr doctor` lists each under the settings file, and
+Some entries in the file routr cannot use, and leaves out: `routr doctor` names each in a step or under the settings file, and
 `setup --show` names them only in its notes.
 
 - An entry under `subscriptions` whose name is no harness: a misspelt one, or an extra account written beside its
@@ -138,7 +138,7 @@ only with their yes.
 ## routr's folders somewhere else
 
 When `ROUTR_HOME` is set in your environment, routr's settings, keys, ledger, worker records and cache are under that
-folder, not the home folder: `routr doctor` prints the settings file's real path, and a path in this skill that
+folder, not the home folder: `routr doctor --verbose` prints the settings file's real path, and a path in this skill that
 starts `~/.config/routr`, `~/.local/share/routr`, `~/.local/state/routr` or `~/.cache/routr` is under that folder.
 Harness sign-ins and the skills stay where they are. Workers you launch get the same value, so their routr commands use the same folders; an existing pane
 keeps its own, and launch warns. Commands run without it, or with another folder, do not see these workers. Do not
@@ -161,7 +161,7 @@ Claude Code and Codex can each have more than one account, each signed in from i
   account"), sign-in included.
 - **For Claude Code, have the user open it in that folder once** and answer its first screens, or a worker stops at
   them: `CLAUDE_CONFIG_DIR=<folder> claude --dangerously-skip-permissions`. Codex needs no such step. Setup links
-  routr's skills into a Claude Code account's folder; `routr skill install` repairs the link if doctor says it is
+  routr's skills into a Claude Code account's folder; `routr skill install` repairs the link if `routr doctor --verbose` says it is
   missing.
 - **It is then a subscription of its own,** named `<harness>-<name>` (`claude-work`), with its harness's settings
   until it is given its own by the same flags (`--reserve claude-work=10%`, `--use claude-work=fallback`,
@@ -177,7 +177,7 @@ Separate from anonymous telemetry. Never turn it on unasked.
 - **On:** `routr setup --yes --otel-endpoint <url>`, with the person's own base endpoint: HTTPS, or HTTP on
   loopback, with no user name, password, query or fragment in it. routr adds each signal's path.
 - **Headers:** the person sets them, in their own terminal, with `routr key set otel-headers`, as comma-separated
-  `name=value` pairs. Do not ask for a header value or pass one through this conversation. `routr doctor` and
+  `name=value` pairs. Do not ask for a header value or pass one through this conversation. `routr doctor --verbose` and
   `routr setup --show` say whether headers are set, absent or invalid, without showing them.
 - **Off:** `routr setup --yes --otel-off` removes the person's consent and has what is still queued discarded.
   `OTEL_SDK_DISABLED=true` or `ROUTR_OTEL=0` only stop export for the processes that have that variable: they

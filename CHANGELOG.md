@@ -5,6 +5,8 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
+- `routr doctor` is short: what is ready, then the steps to take, with a problem said once where a step names it. `routr doctor --verbose` lists every check as before. `routr doctor --fix` now says `Fixed` with one line for each thing that changed, `Could not fix` for what it could not put right, or that nothing needed fixing, then what still needs you. If a script or guide of yours reads a line of doctor's text, add `--verbose`, or read `--json`, which keeps its fields: in `next_steps` a step two decision models share is now given once and names them, and `doctor --fix --json` gives doctor's steps after the repair. (#386)
+
 - Claude Code and Codex can use local team tools without hooks. In Codex, run `routr team` once in the project if the session has yet to join. (#384)
 
 - A routr hook can no longer stop a prompt by failing: every hook call ends quietly, also one this routr does not know. `routr doctor --fix` repairs in a terminal without opening setup. A build compiled from a checkout is never replaced by a release. (#385)

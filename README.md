@@ -78,8 +78,8 @@ Clef reads the level of work less accurately than Jev on routr's tests ([the num
 model and an optional backup. Then it finds the harnesses that are installed and signed in, and lets you choose which
 ones routr may use and each one's everyday model, effort, hardest work, reserve and account use. Arrow keys choose and Esc goes back.
 A key is saved when you type it. Claude Code's usage needs no setup: routr reads it from Claude's own `/usage` in each
-call. `routr doctor` then shows what is in place and lists anything left to do, and `routr doctor --fix`
-repairs what it can without asking anything: skills, hooks and local MCP entries, a missing config, and a
+call. `routr doctor` then says what is ready and lists anything left to do (`--verbose` lists every check), and
+`routr doctor --fix` repairs what it can without asking anything, then says what it fixed and what it could not: skills, hooks and local MCP entries, a missing config, and a
 signed-in harness your settings do not list, which it adds with suggested settings. Run `routr setup` again
 to review settings. Or ask your agent to "set up
 routr", or paste [INSTALL.md](INSTALL.md) into it: it uses the same command and talks the choices through with you. Every
@@ -114,7 +114,7 @@ Where the lead runs decides how you see its workers:
 - In the [Herdr app](https://herdr.dev/download/), each worker runs its real harness in a tab of its own, which the
   lead follows with `hc`, herdr-core's command. `routr doctor` tells you when `hc` is not on that terminal's PATH.
 - In [herdr](https://herdr.dev) in a terminal, each worker runs in a pane on the harness's own screen. This needs herdr
-  and its agent skill (`npx skills add herdrdev/herdr --skill herdr -g`); `routr doctor` tells you when either is missing.
+  and its agent skill (`npx skills add herdrdev/herdr --skill herdr -g`); `routr doctor --verbose` shows whether each is installed.
 - Anywhere else, `routr launch` starts Claude Code, Codex, Grok Build, Antigravity and Kiro workers headless, followed with
   `routr wait`, and `routr watch` shows one in any terminal.
 
@@ -162,8 +162,8 @@ covers the rest.
 
 routr keeps itself current. At most once a day a command starts a background check; a new release is downloaded,
 verified against its checksums, and swapped in, and your next `routr` run uses it. Nothing you are running is
-interrupted. `routr update` does it on demand, `routr doctor` shows when it last checked and any newer release that
-check saw (doctor makes no network call for it), and `"auto_update": false` in the config turns it off. Check the update’s `wiring` result for any harness that needs attention.
+interrupted. `routr update` does it on demand, `routr doctor` shows any newer release that check saw and, with
+`--verbose`, when it last checked (doctor makes no network call for it), and `"auto_update": false` in the config turns it off. Check the update’s `wiring` result for any harness that needs attention.
 After updating, run `routr setup` to review your settings. See the
 [release notes](https://github.com/sirkirby/routr/releases) for changes and upgrade details.
 
@@ -263,7 +263,7 @@ model, and goes higher only when a fact calls for it. At every launch it says th
 | `update` | Update to the newest release on your update channel now (routr also does this by itself in the background, at most once a day). |
 | `setup` | Your settings. At a terminal, a guided screen for which subscriptions routr uses, then each one's everyday model and effort, hardest work, optional models by work level, reserve and account use. Add another Claude Code or Codex account if you have one. Set a launch share for a metered account that takes turns with others of the same use. Run it again to change one setting or add an account. An agent reads the settings with `--show` and changes them with a flag (`--model`, `--effort`, `--basic`, `--standard`, `--strong`, `--hardest`, `--reserve`, `--use`, `--share`, `--enable`, `--disable`, `--account`, `--remove-account`, `--channel`, `--decision`). |
 | `uninstall` | Remove verified hooks and local MCP entries by receipt, then routr itself, including the binary, its two skills, the cache and its own state, and a `routr statusline` entry in Claude Code's settings (an older routr's setup set one). Keeps your config, keys, and ledger; `--purge` removes those too. It refuses while a worker's run folder is still there under your home folder (`cleanup --worker` finishes it; it does not look in a folder `ROUTR_HOME` named), or when `--purge` would remove a worktree under routr's data folder. |
-| `doctor` | Check the setup: harnesses found, live usage, every decision-list entry in order, config, each harness's current model list (for Claude Code, its aliases), and what to do next. Changes nothing. |
+| `doctor` | Check the setup: harnesses found, live usage, every decision-list entry in order, config, each harness's current model list (for Claude Code, its aliases). Prints what is ready, what needs you and what to do next; `--verbose` lists every check. Changes nothing. |
 
 The advice commands change nothing of yours and never block an agent: with no network or no key they still answer
 with a `no reading` headline and one entry per failed decision model in `unavailable`. What they may still write, all

@@ -135,6 +135,13 @@ request to judge missing readings applies only to true fallback or unavailable u
   the effective list it kept. A change of list that takes dropped entries out with it says how many. Comparisons use the shared settings check, so ignored entries never become the old
   model in a change message. A first run reports the file it wrote; only a real change to an existing effective
   list is described as a changed decision list.
+- `doctor`'s text is short: this routr and any newer release, one line of the subscriptions ready for work (signed
+  in, in the settings and not turned off) and the decision models that answer, then the steps to take, each with
+  its reason. A problem a step names is not said again; a `!!` line stays for one no step names (a harness outside
+  the settings that is installed off PATH, a failed export), as do the settings file's notes. The last line counts
+  the checks left out. `--verbose` prints every check instead, one line each, marked `ok`, `--` or `!!`; what
+  follows about a line of the text is about that listing. `--json` is the same with either.
+- `next_steps` gives a decision-list failure once for entries that share it, and then names those entries.
 - `doctor` tests every entry independently in effective order, even after a ready entry or a refused key. Text has
   one decision-model line per entry. JSON has `decision`, a list replacing the former single `key` object: each
   entry carries `provider`, `label`, `asked`, `measured`, `local`, `where`, optional `unversioned`, `found`, `works`;
@@ -252,7 +259,7 @@ result is `{ ok: false, key: "otel-headers", error }` with fixed wording and no 
 | `dropped_total` | Lifetime lost batches and explicitly rejected records |
 | `dropped_by_code` | Lifetime counts by fixed code; also includes `partial_warning` and `response_unreadable` diagnostics, which do not increase `dropped_total` |
 
-Doctor prints the same values in text too. Status reads create no files and start no sender. `DO_NOT_TRACK` and CI
+`routr doctor --verbose` prints these values in text, all but `can_queue`; the short text has a queue problem, as a step, and a failed last export. Status reads create no files and start no sender. `DO_NOT_TRACK` and CI
 do not disable this export; `OTEL_SDK_DISABLED=true` (any case), `ROUTR_OTEL=0`, or no valid endpoint/consent do.
 Missing queue folders produce a doctor repair step naming `routr setup`. Invalid saved headers are detected before
 claiming a batch: it stays queued, `last_export` has `{ ok: false, sent: 0, refused: 0, error: "headers_invalid" }`,
@@ -410,7 +417,7 @@ user's `billing`) is ranked as unknown capacity, and gets no such line; nor does
 anything (already `unknown` in `unavailable`). A fresh `usage <name>` read that works clears it; one that fails again
 keeps it. It needs an older reading to have an age: Grok Build and Antigravity, read in the call with nothing standing
 in for them, never get the line, and their failed read is a `usage` entry in `unavailable` of every `dispatch` and `usage`
-instead (`doctor` says why on the harness's usage line; `board` and `top` read nothing live).
+instead (`doctor --verbose` says why on the harness's usage line; `board` and `top` read nothing live).
 
 **Reading usage by hand.** A `next` step gives the harness's command and a `--headroom <name>=<share left>`
 template. The fixed failure `code` and `why` are in `unavailable`.
@@ -2222,7 +2229,13 @@ even if typing fails. Routr never resends a lead's message. No route proves a re
 The installers and every updater run `routr skill install` on the new binary. It installs both skills
 and checks hooks and the local user MCP server for each supported harness independently. First setup
 (even with flags), full setup (guided or `--yes`) and `routr doctor --fix` run the same wiring step.
-`routr doctor --fix` is setup without its questions, in a terminal too: it repairs and prints what it did.
+`routr doctor --fix` is setup without its questions, in a terminal too. It looks as doctor does before and
+after the repair. Its text is `Fixed` with one line for each thing that changed (skills written, a config
+written, a harness whose hooks or local MCP entry doctor found missing or outdated before and in place after),
+`Could not fix` with one line for each registration still not in place and each skill write that failed, or
+`Nothing needed fixing.` when neither list has a line; then doctor's short text as it now stands, so a step a
+repair leaves to you (hook review in Codex) is there. `--verbose` with it prints setup's own lines instead: each
+harness's state, each note, and every check. In `--json`, `next_steps` are doctor's after the repair.
 A settings flag on an existing config skips registration. So do `--config`, `ROUTR_HOME`, a source
 checkout and `skill install --dry-run`. Skills still follow the usual folder rules.
 
@@ -2242,7 +2255,7 @@ and one `state`:
   Routr also respects a harness setting that disables all hooks and skips registration while another
   run holds the lock. Setup omits absent harnesses from its notes and names the harness in each other note.
 - `needs_you` gives `why` and `next`. One harness can finish while another needs attention.
-  Doctor shows these actions in the last automatic update's result. If a command gave no answer,
+  `routr doctor --verbose` shows these actions in the last automatic update's result. If a command gave no answer,
   `routr doctor --fix` tries again and so does the next update. To retry an interrupted uninstall,
   run `routr uninstall` again. For a settings problem, check the default folder, use a
   regular local settings file instead of a link, or resolve the named server or hook conflict as directed.

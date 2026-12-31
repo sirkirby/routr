@@ -25,11 +25,11 @@ there is none, ask for it and stop.
    time you reach it. Read "For every harness" in `../routr/references/harnesses.md` before the first launch, and
    each harness's entry before using it. If the routr skill has no section called "The orchestrator's loop",
    it is not the one this command came with (an older one routr left in
-   place because it holds a file routr did not write, or someone else's skill of the same name): run `routr doctor`,
+   place because it holds a file routr did not write, or someone else's skill of the same name): run `routr doctor --verbose`,
    tell the user what it says about the routr skill, and stop here until it is fixed.
 2. Run `routr doctor`. If it reports no key or no config, tell the user and follow the routr skill's
    `../routr/references/setup.md` first. Until it is set up, routr's advice may be a fallback, with no `worker` suggestion.
-3. `routr doctor` says where you are ("you are in …", or, in a herdr-core terminal without `hc` on PATH, that no worker can start there until it is), and so does `where` in every dispatch and launch answer: you do not test for it. In herdr, each worker runs in a pane. In the Herdr app, each runs its real harness in a tab of its own: follow the routr skill's `../routr/references/herdr-app.md` where it differs from below. Anywhere else, workers run headless (Claude Code,
+3. `routr doctor --verbose` says where you are ("you are in …", or, in a herdr-core terminal without `hc` on PATH, that no worker can start there until it is), and so does `where` in every dispatch and launch answer: you do not test for it. In herdr, each worker runs in a pane. In the Herdr app, each runs its real harness in a tab of its own: follow the routr skill's `../routr/references/herdr-app.md` where it differs from below. Anywhere else, workers run headless (Claude Code,
    Codex, Grok Build, Antigravity and Kiro): follow the routr skill's `../routr/references/headless.md`.
 
 ## For the rest of this session

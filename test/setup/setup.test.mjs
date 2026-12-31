@@ -10,7 +10,7 @@ test("doctor reports opted-in telemetry sends in text and JSON and flags failure
   const config = join(home, ".config/routr/config.json"), state = join(home, ".local/share/routr/telemetry.json");
   const ledger = join(home, ".local/share/routr/ledger.jsonl"), log = join(home, ".cache/routr/telemetry.log");
   const json = () => JSON.parse(Bun.spawnSync([process.execPath, SCRIPT, "doctor", "--json"], { env }).stdout.toString());
-  const text = () => Bun.spawnSync([process.execPath, SCRIPT, "doctor"], { env }).stdout.toString();
+  const text = () => Bun.spawnSync([process.execPath, SCRIPT, "doctor", "--verbose"], { env }).stdout.toString();
   try {
     mkdirSync(dirname(config), { recursive: true });
     writeFileSync(config, JSON.stringify({ telemetry: false }));
@@ -739,7 +739,7 @@ test("setup distinguishes missing, unsupported and unavailable local decision mo
 test("doctor names the decision model, its provider, and the fix that provider needs", async () => {
   const { nextSteps, render: painted } = await import("../../src/setup/doctor.ts");
   // Doctor colours its marks when stdout is a terminal (bun test run by hand); the words are what is checked.
-  const render = (x) => painted(x).replace(/\x1b\[[0-9;]*m/g, "");
+  const render = (x) => painted(x, { verbose: true }).replace(/\x1b\[[0-9;]*m/g, "");
   const r = (key) => ({ runtime: "routr 0.0.0-dev (from source)", from_source: true, herdr: { path: "/bin/herdr", skill: true }, skill: [], harnesses: {}, decision: [key],
     config: { path: "/c.json", exists: true, subscriptions: [], off: [], problems: [], notes: [] }, auto_update: { on: false, why_off: "running from source" }, next_steps: [] });
   expect(render(r({ provider: "typesafe", label: "TypeSafe", asked: "jev-1.16.0", model: "jev-1.16.0", works: true, ms: 271, measured: true }))).toContain("ok decision model TypeSafe: jev-1.16.0 answers (271 ms)");
@@ -1141,8 +1141,14 @@ test("doctor reports both skills with their versions, setup repairs a missing on
     harnesses: {}, decision: [{ works: true, model: "jev", ms: 300 }], config: { path: "/c.json", exists: true, subscriptions: [], off: [], problems: [], notes: [] },
     auto_update: { on: false, why_off: "running from source" }, telemetry: { on: false, why_off: "not turned on" }, next_steps: [] };
   expect(skillsMissing(r)).toEqual(["routr-orchestrate"]);
-  expect(render(r)).toContain("routr skill ~/.agents/skills/routr, ~/.kiro/skills/routr are 0.0.0-dev");
-  expect(render(r)).toContain("routr-orchestrate skill not installed for your agents: run `routr skill install`");
+  expect(render(r, { verbose: true })).toContain("routr skill ~/.agents/skills/routr, ~/.kiro/skills/routr are 0.0.0-dev");
+  expect(render(r, { verbose: true })).toContain("routr-orchestrate skill not installed for your agents: run `routr skill install`");
+  // Without --verbose doctor says what is ready and the steps to take, each problem once, and where the rest is.
+  const short = render({ ...r, next_steps: nextSteps(r) }).replace(/\x1b\[[0-9;]*m/g, "");
+  expect(short).toContain("ok decision model answers: jev\n\nNext steps\n");
+  expect(short).toContain(". Install the routr skills that match this routr: routr skill install\n");
+  expect(short).not.toMatch(/skills\/routr|not installed for your agents/);
+  expect(short).toMatch(/Add `--verbose` to list every check \(\d+ more\)\./);
   expect(nextSteps(r)).toContain("Install the routr skills that match this routr: routr skill install");
   // A person who leaves setup unchanged still gets the missing skill installed (it is not a setting).
   const kept = await runSetup({ config: { telemetry: false, subscriptions: { agy: { hardest_work: "standard", reserve: 0.1 } } }, found: ["agy"], skill: r.skill, answers: ["7"] });
@@ -1165,7 +1171,7 @@ test("doctor reports both skills with their versions, setup repairs a missing on
   expect(partial.skill.find((k) => k.where === "~/.agents/skills/routr-orchestrate").missing).toEqual(["agents/openai.yaml"]);
   expect(partial.skill_unlinked).toEqual([{ name: "routr", where: join("~", ".kiro/skills/routr"), for: "Kiro" }]);
   expect(partial.next_steps).toContain("Install the routr skills that match this routr: routr doctor --fix");
-  const text = Bun.spawnSync([process.execPath, SCRIPT, "doctor"], { env }).stdout.toString();
+  const text = Bun.spawnSync([process.execPath, SCRIPT, "doctor", "--verbose"], { env }).stdout.toString();
   expect(text).toContain("routr-orchestrate skill ~/.agents/skills/routr-orchestrate");
   expect(text.match(/incomplete \(no agents\/openai.yaml\)/g)).toHaveLength(1);
   expect(text).toContain(`routr skill not linked for Kiro (${join("~", ".kiro/skills/routr")})`);
@@ -1196,7 +1202,7 @@ test("the shared copy of each skill is required on its own: a harness copy does 
   expect(doc.skill.filter((k) => k.name === "routr-orchestrate").map((k) => [k.where, k.ours])).toEqual([["~/.claude/skills/routr-orchestrate", true]]);
   expect(skillsMissing(doc)).toEqual(["routr-orchestrate"]);
   expect(doc.next_steps).toContain("Install the routr skills that match this routr: routr doctor --fix");
-  expect(Bun.spawnSync([process.execPath, SCRIPT, "doctor"], { env }).stdout.toString())
+  expect(Bun.spawnSync([process.execPath, SCRIPT, "doctor", "--verbose"], { env }).stdout.toString())
     .toContain("routr-orchestrate skill missing from ~/.agents/skills/routr-orchestrate, the copy Codex and Grok Build read");
   // setup's repair sees it too, and runs the install.
   const config = { telemetry: false, subscriptions: { agy: { hardest_work: "standard", reserve: 0.1 } } };

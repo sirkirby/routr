@@ -66,7 +66,7 @@ newest release, once it is compared with the pin and anything it does worse is u
 
 `ROUTR_DECISION_MODEL=<model>` (on the first configured provider) or `<provider>:<model>` runs routr on that model alone without
 a release, for the gate and for trying one on real work; a model with no profile is read with its provider's default
-profile, and doctor says it is not measured. A ledger row with advice records the provider and the model that answered
+profile, and `routr doctor --verbose` says it is not measured. A ledger row with advice records the provider and the model that answered
 (`provider`, `decision_model`; rows from before providers have `jev_model`), so real outcomes can be compared across
 models.
 

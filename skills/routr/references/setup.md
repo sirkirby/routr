@@ -24,9 +24,10 @@ irm https://raw.githubusercontent.com/sirkirby/routr/main/install.ps1 | iex
 
 ## 1. Check
 
-    routr doctor
+    routr doctor --verbose
 
-It changes none of the user's settings. It says which harnesses are installed and signed in, which have a usage reading, whether each
+It changes none of the user's settings. Plain `routr doctor` is the short form: what is ready, then the steps. With
+`--verbose` it says which harnesses are installed and signed in, which have a usage reading, whether each
 decision model answers, and whether a config exists. Lines marked `!!` need fixing, and it ends with a numbered list
 of what to do next, or says everything is in place.
 
@@ -88,7 +89,7 @@ own, outside the conversation: the command asks for the key there.
     routr key set typesafe        # or: routr key set cloudflare (the token, then the account ID), or routr key set openai
 
 - Do not ask the user to paste a key to you, and never print or log one.
-- Afterwards run `routr doctor`: each decision model has its own line saying whether it answers, and why not.
+- Afterwards run `routr doctor`: it names the decision models that answer, and says why for each that does not.
 - A user who manages keys themselves can export `TYPESAFE_API_KEY`, or `CLOUDFLARE_API_TOKEN` and
   `CLOUDFLARE_ACCOUNT_ID`, in their shell profile: it wins over the saved one.
 - For OpenAI, use `routr key set openai` and leave `OPENAI_API_KEY` unset: an exported one reaches every worker
@@ -102,8 +103,8 @@ Ask whether they have a second Claude Code or Codex account to use: "Another acc
 
 For each subscription, settle with the user:
 
-- **its everyday model and effort:** `routr doctor` shows the start of each harness's list and the command for the
-  rest;
+- **its everyday model and effort:** `routr doctor --verbose` shows the start of each harness's list and the
+  command for the rest;
 - **its optional models by work level:** ask if they prefer a model and optionally an effort for `basic`, `standard`
   or `strong` work on that account. Use `--basic`, `--standard` or `--strong` with `<subscription>=<model>[=<effort>]`.
   That gives the lead the user's starting choice at that level.
@@ -150,7 +151,7 @@ or terminal beside the lead. `routr dash` writes a longer view of the ledger to 
 in a terminal; when you run it for someone, give them the path it prints.
 
 For pane workers the lead uses herdr's own skill for pane and agent commands. Both herdr and its skill come from
-herdr, not from routr. If `routr doctor` shows either missing and the user wants pane workers, offer to install
+herdr, not from routr. If `routr doctor --verbose` shows either missing and the user wants pane workers, offer to install
 them; the app and headless workers need neither:
 
     curl -fsSL https://herdr.dev/install.sh | sh                 # herdr itself (see herdr.dev for brew and Windows)

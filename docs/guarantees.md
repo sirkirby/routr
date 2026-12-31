@@ -192,7 +192,7 @@ capacity, and age alone is not a failure. A source whose last reading is a day o
 failed is also said in `warnings` of `dispatch` and `usage`, with a step to read it again, and `doctor` lists it; a
 metered seat, which has no reading to make, is not. That warning is for a source with an older reading standing in
 (Kiro's kept one, Claude Code's snapshot, Codex's session log). Grok Build and Antigravity have none: a read of theirs
-that fails is in `unavailable` of every `dispatch` and `usage`, with its code, from the first failure, and `doctor`
+that fails is in `unavailable` of every `dispatch` and `usage`, with its code, from the first failure, and `doctor --verbose`
 says why on that harness's usage line. `board` and `top` call no harness themselves: they show the last reading with its age,
 and no failed try, and start the detached refresh above for a subscription that is due one. Metered accounts without known capacity are valid readings. Accounts
 left out by settings or sign-in status stay in `excluded`, outside the failed readings.
@@ -558,7 +558,7 @@ ledger or workers, and for a second, separate routr setup on one machine. What t
   the setting first, start none there while uninstall runs, then remove what routr made under that folder yourself: `.config/routr`, `.cache/routr`,
   `.local/share/routr` and `.local/state/routr`.
 - **Fixed text.** Help, and a few sentences that name a default place (`~/.config/routr/config.json`), say the home
-  folder's path whatever the setting. `routr doctor` prints the settings file's real path.
+  folder's path whatever the setting. `routr doctor --verbose` prints the settings file's real path.
 
 ## Processes and platforms
 

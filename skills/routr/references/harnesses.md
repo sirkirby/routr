@@ -29,7 +29,7 @@ To see what a pane launch would do without starting a worker, run
 
 ## Model and effort
 
-Start with `routr doctor` for the models each signed-in harness offers, and use the harness's own list command when
+Start with `routr doctor --verbose` for the models each signed-in harness offers, and use the harness's own list command when
 you need the rest. Run a list command by hand only for a harness that is signed in: signed out, Kiro's opens its
 sign-in.
 

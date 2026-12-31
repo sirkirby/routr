@@ -1,7 +1,8 @@
 # Troubleshooting
 
 Start with `routr doctor`. It changes nothing and says what is missing: the key, the config, a harness that is not on
-your PATH, herdr or its skill. Each harness's usage line names where the reading came from.
+your PATH, herdr or its skill. `routr doctor --verbose` lists every check; each harness's usage line there names where the
+reading came from.
 
 ## `routr: command not found`
 
@@ -25,13 +26,13 @@ xattr -d com.apple.quarantine ~/.local/bin/routr
 ## Updates
 
 routr updates itself in the background, at most once a day, and the new version takes effect on your next run.
-`routr doctor` shows when it last checked, the result, and a newer release that check saw on your channel; doctor
-itself asks GitHub nothing. `routr update` updates now; `routr update --check` only looks. To stop automatic updates,
-set `"auto_update": false` in `~/.config/routr/config.json`; doctor then reminds you that `routr update --check`
-looks by hand. Versions before
+`routr doctor` shows a newer release that check saw on your channel, and `routr doctor --verbose` when it last
+checked and the result; doctor itself asks GitHub nothing. `routr update` updates now; `routr update --check` only looks. To stop automatic updates,
+set `"auto_update": false` in `~/.config/routr/config.json`; `routr doctor --verbose` then reminds you that
+`routr update --check` looks by hand. Versions before
 0.1.7 do not update themselves: run the install command once more.
 
-Both follow your update channel, which `routr doctor` shows: stable releases, unless you chose beta builds with
+Both follow your update channel, which `routr doctor --verbose` shows: stable releases, unless you chose beta builds with
 `routr setup --channel beta`. Back on stable after a beta, routr stays on that beta until a stable release is newer;
 `routr update --force` installs the newest stable now.
 
@@ -97,7 +98,7 @@ itself, except that guided setup offers to for an extra account you are adding o
 
 routr reads Grok Build's plan usage with `grok usage --json`, in each call. When that fails, the `usage` entry
 for Grok Build in `unavailable` has the code, on `dispatch` and `usage` (`routr usage grok` narrows the view
-to it, once Grok Build is in your settings), and `routr doctor` says why on Grok Build's usage line. Run `grok usage --json` yourself:
+to it, once Grok Build is in your settings), and `routr doctor --verbose` says why on Grok Build's usage line. Run `grok usage --json` yourself:
 
 - It succeeds and prints JSON with `"status": "ok"`, a `usedPercent` of 0 or more and no `partialFailure`: pass `--headroom grok=<share left>`, which is `1 - usedPercent/100`
   (0.9 or 90% when 10% is used; 0 when it is over 100), until routr reads it again.
