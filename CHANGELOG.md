@@ -5,7 +5,7 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
-- `routr doctor` checks skills, hooks, local MCP entries and the project's team store. Setup, updates, doctor and Codex team commands tell you when routr's hooks need your review.
+- `routr doctor` checks skills, hooks, local MCP entries and the project's team store. Setup, updates, doctor and Codex team commands tell you when routr's hooks need your review. (#380)
 
 - Local teams need no switch: install and every update place routr's skill, hooks and local MCP entry for each signed-in harness, `routr setup` and `routr doctor --fix` repair them, and `routr uninstall` removes what routr wrote. `routr team enable`, `disable`, `status`, `exclude` and `include`, `--no-teams` and setup's Local teams menu are gone. (#379)
 
