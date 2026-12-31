@@ -1,13 +1,18 @@
 import { expect, test } from "bun:test";
-import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fakeExecutable, scratch } from "../helpers.mjs";
+import { releaseFileLock, takeLock, UNINSTALL_LOCK } from "../../src/platform/state-files.ts";
 import { wire } from "../../src/setup/wiring.ts";
 import { uninstall } from "../../src/setup/uninstall.ts";
 
 const read = path => readFileSync(path, "utf8");
 const json = path => JSON.parse(read(path));
 const write = (file, data) => writeFileSync(file, JSON.stringify(data), { mode: 0o600 });
+const snapshot = root => readdirSync(root, { recursive: true }).sort().map(name => {
+  const path = join(root, name), st = lstatSync(path);
+  return [name, st.mtimeMs, st.ino, st.isFile() && !name.endsWith(".exe") ? read(path) : null];
+});
 const events = ["SessionStart", "UserPromptSubmit", "PreToolUse", "SessionEnd"];
 function fixture(title, body) {
   test(title, async () => {
@@ -23,8 +28,9 @@ function fixture(title, body) {
       writeFileSync(claude, personal);
       write(registry, { mcpServers: { other: { command: "private" } } });
       write(codex, { mcp_servers: { other: { command: "private" } }, hooks: { SessionEnd: [] } });
-      fakeExecutable(root, "claude", read(join(import.meta.dir, "../../scripts/fixtures/install-claude.mjs")));
-      fakeExecutable(root, "codex", `
+      const claudeCommand = read(join(import.meta.dir, "../../scripts/fixtures/install-claude.mjs"));
+      fakeExecutable(root, "claude", claudeCommand);
+      const codexCommand = `
         import { readFileSync, writeFileSync } from "node:fs";
         const file = ${JSON.stringify(codex)}, config = JSON.parse(readFileSync(file, "utf8"));
         if (process.argv[2] === "login") { console.log("Logged in"); process.exit(0); }
@@ -45,10 +51,15 @@ function fixture(title, body) {
           result = { status: "ok", filePath: file };
         }
         console.log(JSON.stringify({ id: 2, result }));
-      `);
+      `;
+      fakeExecutable(root, "codex", codexCommand);
+      const signedOut = () => {
+        fakeExecutable(root, "claude", claudeCommand.replace("loggedIn: true", "loggedIn: false"));
+        fakeExecutable(root, "codex", codexCommand.replace('console.log("Logged in"); process.exit(0)', 'process.exit(1)'));
+      };
       const run = () => wire({ subscriptions: {} }, { args: [], binary });
       const remove = dry => uninstall(["--json", dry ? "--dry-run" : "--yes"], { binary, accounts: [], senderStatus: () => false });
-      await body({ root, teams, run, remove, binary, claude, registry, codex, personal });
+      await body({ root, teams, run, remove, binary, claude, registry, codex, personal, signedOut });
     } finally {
       for (const [key, value] of Object.entries(saved)) if (value === undefined) delete process.env[key]; else process.env[key] = value;
     }
@@ -60,7 +71,8 @@ fixture("install both, leave main's receipts, hooks, generations and skills byte
   const marker = join(teams, "claude-manual");
   writeFileSync(marker, "", { mode: 0o600 });
   const first = await run();
-  expect(first.installed.length).toBeGreaterThan(0);
+  expect(first.installed.filter(s => s.where === join(root, ".agents/skills/routr"))).toHaveLength(1);
+  for (const row of first.wiring.slice(2)) expect(row).toMatchObject({ state: "skipped", why: expect.stringContaining("not found") });
   expect(first.wiring.slice(0, 2).map(r => r.state)).toEqual(["wired", "wired"]);
   expect(existsSync(marker)).toBe(false);
   expect(read(claude)).toContain(String.raw`"label": "private\u0020setting"`);
@@ -78,17 +90,13 @@ fixture("install both, leave main's receipts, hooks, generations and skills byte
       { ...matcher, hooks: [{ type: "command", command: binary, args: ["team", "claude-hook"], timeout: 5 }] }]);
     expect(json(codex).hooks[name]).toEqual([{ ...matcher, hooks: [{ type: "command", command, timeout: name === "SessionEnd" ? 3 : 5 }] }]);
   }
-  const snapshot = () => readdirSync(root, { recursive: true }).sort().map(name => {
-    const path = join(root, name), st = lstatSync(path);
-    return [name, st.mtimeMs, st.ino, st.isFile() && !name.endsWith(".exe") ? read(path) : null];
-  });
-  const before = snapshot();
+  const before = snapshot(root);
   const again = await run();
-  expect(again.wiring.every(row => row.state === "unchanged")).toBe(true);
-  expect(snapshot()).toEqual(before);
+  expect(again.wiring.slice(0, 2).every(row => row.state === "unchanged")).toBe(true);
+  expect(snapshot(root)).toEqual(before);
   const dry = await remove(true);
   expect(dry.would_remove).toContain("codex hooks and user MCP entry");
-  expect(snapshot()).toEqual(before);
+  expect(snapshot(root)).toEqual(before);
   expect((await remove(false)).ok).toBe(true);
   expect(read(claude)).toBe(personal);
   expect(json(registry).mcpServers).toEqual({ other: { command: "private" } });
@@ -135,6 +143,53 @@ fixture("a signed-out or hung harness gets no hooks and cannot hold up another o
   const start = performance.now(), result = await run();
   expect(performance.now() - start).toBeLessThan(15000);
   expect(result.ok && result.installed.length > 0).toBe(true);
-  expect(result.wiring[0].why).toContain("did not answer");
+  expect(result.wiring[0]).toMatchObject({ state: "skipped", why: expect.stringContaining("did not answer"), next: expect.stringContaining("next") });
   expect(read(claude)).toBe(personal);
+});
+
+fixture("live installer and uninstall locks leave a pending repair untouched and say who is doing it", async ({ run, root, teams, claude, personal }) => {
+  await run();
+  writeFileSync(claude, personal);
+  for (const lock of [join(teams, "claude-install.lock"), UNINSTALL_LOCK(root)]) {
+    expect(takeLock(lock, () => false)).toBe(true);
+    try {
+      const before = snapshot(root);
+      const row = (await run()).wiring[0];
+      expect(row).toMatchObject({ state: "skipped", why: expect.stringContaining("Another routr run") });
+      expect(snapshot(root)).toEqual(before);
+    } finally { releaseFileLock(lock); }
+  }
+  write(claude, { disableAllHooks: true });
+  expect((await run()).wiring[0]).toMatchObject({ state: "skipped", why: expect.stringContaining("turned off") });
+  expect(json(claude)).toEqual({ disableAllHooks: true });
+  writeFileSync(claude, personal);
+  expect((await run()).wiring[0].state).toBe("wired");
+});
+
+fixture("uninstall works signed out and lists only the manual steps left by absent commands", async f => {
+  const { run, root, remove, teams, claude, registry, codex, personal, signedOut } = f;
+  await run();
+  signedOut();
+  const signed = await remove(true);
+  expect(signed.ok).toBe(true);
+  expect(signed.manual).toBeUndefined();
+  const gone = name => unlinkSync(join(root, name + (process.platform === "win32" ? ".cmd" : "")));
+  const codexScript = join(root, process.platform === "win32" ? "codex.cmd" : "codex");
+  const original = readFileSync(codexScript);
+  gone("codex");
+  const withoutCodex = await remove(true);
+  expect(withoutCodex.manual).toEqual([expect.stringContaining("[mcp_servers.routr]"), expect.stringContaining("team codex-hook")]);
+  expect(withoutCodex.would_remove).not.toContain("codex hooks and user MCP entry");
+  writeFileSync(codexScript, original, { mode: 0o700 });
+  gone("claude");
+  const dry = await remove(true);
+  expect(dry.would_remove).toContain("claude hooks");
+  expect(dry.manual).toEqual([expect.stringContaining("mcpServers.routr")]);
+  const result = await remove(false);
+  expect(result.ok).toBe(true);
+  expect(result.manual).toEqual(dry.manual);
+  expect(read(claude)).toBe(personal);
+  expect(json(registry).mcpServers.routr).toBeDefined();
+  expect(json(codex).mcp_servers.routr).toBeUndefined();
+  expect(existsSync(teams)).toBe(false);
 });

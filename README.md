@@ -167,9 +167,10 @@ keeps your beta until a stable release passes it; `routr update --force` switche
 
 ### Removing it
 
-Run `routr uninstall` while still signed in. It previews removal and asks first. It checks its receipts
+Run `routr uninstall` even if you signed out. It previews removal and asks first. It checks its receipts
 and removes verified hooks and MCP entries before removing routr and local team messages. Use
-`--dry-run` to preview. Your config, keys and ledger stay unless you choose `--purge`.
+`--dry-run` to preview. If a harness command is missing, follow the listed manual steps for any
+entries left behind. Your config, keys and ledger stay unless you choose `--purge`.
 Finish each worker with `routr cleanup --worker <name>` first.
 Uninstall refuses while a worker's run folder remains under your home folder; it does not look in a folder
 `ROUTR_HOME` named ([guarantees](docs/guarantees.md)).

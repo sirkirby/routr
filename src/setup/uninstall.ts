@@ -14,7 +14,7 @@ import { CACHE_DIR, CONFIG_DIR, DATA_DIR, folderId, lockIsStale, home as userHom
 import { standalone, start } from "../platform/processes.ts";
 import { recordStore } from "../workers/worker-record.ts";
 import { isOurStatusline } from "../views/statusline.ts";
-import { accountSkillFolders } from "../harnesses/harnesses.ts";
+import { accountSkillFolders, HARNESSES } from "../harnesses/harnesses.ts";
 import { CONFIG_PATH, loadConfig } from "./config.ts";
 import { leadHarness, leadHarnesses } from "../teams/leads.ts";
 import { installationStatus } from "../teams/store.ts";
@@ -94,18 +94,20 @@ const keepBinary = (entry: Item, platform: NodeJS.Platform, senderRunning: boole
 // each adapter reads its own files again and verifies removal before the
 // binary, skills or state can go.
 async function registrations(home: string, binary: string | null, dry: boolean) {
-  const entries: string[] = [];
+  const entries: string[] = [], manual: string[] = [];
   for (const name of leadHarnesses()) {
     try {
       const { dir, recorded } = installationStatus(home, name);
       if (!recorded && !stat(join(dir, name + "-install.json")) && !stat(join(dir, name + "-install.lock"))) continue;
       if (home !== userHome()) throw new Error();
-      const result = await (await leadHarness(name)!.installer()).configure(dry ? "inspect" : "remove", { binary: binary ?? "" });
-      if (!result.ok) return { entries, error: `Uninstall stopped at ${name}. ${result.text}` };
-      if (result.changed) entries.push(`${name} hooks and user MCP entry`);
-    } catch { return { entries, error: `Uninstall stopped. Check access to private ${name} registration files and retry.` }; }
+      const missing = !!binary && !(await import("./doctor.ts")).which(HARNESSES[name]!.executable);
+      const result = await (await leadHarness(name)!.installer()).configure(dry ? "inspect" : "remove", { binary: binary ?? "", missing });
+      if (!result.ok) return { entries, manual, error: [`Uninstall stopped at ${name}.`, result.text, result.next].filter(Boolean).join(" ") };
+      if (result.manual) manual.push(...result.manual);
+      if (result.changed) entries.push(missing ? name + " hooks" : name + " hooks and user MCP entry");
+    } catch { return { entries, manual, error: `Uninstall stopped. Check access to private ${name} registration files and retry.` }; }
   }
-  return { entries };
+  return { entries, manual };
 }
 export async function uninstall(args: string[], { home = userHome(), env = process.env, platform = process.platform, senderStatus = otelSenderRunning, binary = standalone() ? process.execPath : null, print = console.log,
   // Each extra account's skills folder, from the config as it is before anything is removed: routr's links there go too.
@@ -126,7 +128,7 @@ export async function uninstall(args: string[], { home = userHome(), env = proce
   if (preview.error) return { ok: false, error: preview.error };
   if (interactive && !dry) {
     const rl = createInterface({ input: process.stdin, output: process.stdout });
-    const show = (p: ReturnType<typeof uninstallPlan>) => { say("\nThis removes:"); for (const entry of preview.entries) say("  " + entry); for (const x of p.remove) say(`  ${x.path}   (${x.what})`); if (p.statusline) say("  the `routr statusline` entry in ~/.claude/settings.json (a backup is kept)"); if (p.keep.length || p.not_ours.length) { say("and keeps:"); for (const x of [...p.keep, ...p.not_ours]) say(`  ${x.path}   (${x.what})`); } };
+    const show = (p: ReturnType<typeof uninstallPlan>) => { say("\nThis removes:"); for (const entry of preview.entries) say("  " + entry); for (const step of preview.manual) say("  Left for you. " + step); for (const x of p.remove) say(`  ${x.path}   (${x.what})`); if (p.statusline) say("  the `routr statusline` entry in ~/.claude/settings.json (a backup is kept)"); if (p.keep.length || p.not_ours.length) { say("and keeps:"); for (const x of [...p.keep, ...p.not_ours]) say(`  ${x.path}   (${x.what})`); } };
     if (!purge && plan.keep.length && /^y/i.test((await rl.question("Also remove your config, decision provider keys, and ledger? [y/N] ")).trim())) {
       purge = true; plan = uninstallPlan({ home, purge, binary, accounts });
       if (plan.blocked) { rl.close(); return { ok: false, error: plan.blocked }; }
@@ -140,7 +142,7 @@ export async function uninstall(args: string[], { home = userHome(), env = proce
   const senderNote = (kept?: string | null) => senderRunning ? { otel_sender_running: true, note: `An OpenTelemetry sender is running. An in-flight request can finish within its 10 s timeout.${kept ? ` The binary at ${kept} can be removed once that sender exits (about a minute).` : ""}` } : {};
   if (dry) {
     const kept = plan.remove.filter((x) => keepBinary(x, platform, senderRunning));
-    return { ok: true, dry_run: true, would_remove: [...preview.entries, ...plan.remove.filter((x) => !keepBinary(x, platform, senderRunning)).map((x) => x.path)], would_keep: [...plan.keep, ...kept].map((x) => x.path), not_ours: plan.not_ours.map((x) => x.path), statusline: plan.statusline, ...senderNote(kept[0]?.path) };
+    return { ok: true, dry_run: true, ...(preview.manual.length && { manual: preview.manual }), would_remove: [...preview.entries, ...plan.remove.filter((x) => !keepBinary(x, platform, senderRunning)).map((x) => x.path)], would_keep: [...plan.keep, ...kept].map((x) => x.path), not_ours: plan.not_ours.map((x) => x.path), statusline: plan.statusline, ...senderNote(kept[0]?.path) };
   }
 
   // Again now, under the uninstall lock: the person may have been asked for minutes, and a launch that reserves a run
@@ -159,8 +161,9 @@ export async function uninstall(args: string[], { home = userHome(), env = proce
   const resultEntries = await registrations(home, binary, false);
   if (resultEntries.error) {
     releaseLock(lock);
-    return { ok: false, error: resultEntries.error, removed: resultEntries.entries };
+    return { ok: false, error: resultEntries.error, removed: resultEntries.entries, ...(resultEntries.manual.length && { manual: resultEntries.manual }) };
   }
+  const { manual } = resultEntries;
   const removed = resultEntries.entries, failed: string[] = [], userFiles = [];
   if (plan.statusline) try {
     // Read again now: the plan may be minutes old (a person was asked), and the entry may have been replaced since.
@@ -177,10 +180,11 @@ export async function uninstall(args: string[], { home = userHome(), env = proce
   finally { releaseLock(lock); }
   removed.push(...done.removed, ...state.removed); failed.push(...done.failed, ...state.failed); userFiles.push(...done.userFiles);
   const notOurs = [...plan.not_ours, ...done.notOurs, ...state.notOurs];
-  const result = { ok: !failed.length, removed, kept: plan.keep.map((x) => x.path), ...senderNote(done.keptBinary), ...(notOurs.length ? { not_ours: notOurs.map((x) => x.path) } : {}),
+  const result = { ok: !failed.length, removed, ...(manual.length && { manual }), kept: plan.keep.map((x) => x.path), ...senderNote(done.keptBinary), ...(notOurs.length ? { not_ours: notOurs.map((x) => x.path) } : {}),
     ...(done.keptBinary ? { kept_binary: done.keptBinary } : {}),
     ...(userFiles.length ? { kept_files: userFiles } : {}), ...(failed.length ? { failed } : {}) };
   for (const p of removed) say(`removed ${p}`);
+  for (const step of manual) say("Left for you. " + step);
   for (const p of result.kept) say(`kept    ${p}`);
   for (const x of notOurs) say(`kept    ${x.path} (${x.what})`);
   for (const p of userFiles) say(`kept    ${p} (yours, in routr's skill folder)`);

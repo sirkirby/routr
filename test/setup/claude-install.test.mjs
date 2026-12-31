@@ -74,7 +74,11 @@ scenario("wire twice, preserve neighbors added later, remove twice and remove sa
   expect(automatic(undefined, "claude")).toBe(true);
   first.hooks.SessionEnd.push({ hooks: [{ type: "prompt", prompt: "new" }] });
   write(settings, first);
-  expect(await act("remove")).toBe(true);
+  // Claude can publish unrelated session state between planning and removal.
+  const removing = act("remove");
+  queueMicrotask(() => write(registry, { ...updated, session: "private" }));
+  expect(await removing).toBe(true);
+  expect(read(registry).session).toBe("private");
   expect(await act("remove")).toBe(true);
   expect(read(settings)).toEqual({ ...original, hooks: { ...original.hooks, SessionEnd: [first.hooks.SessionEnd[1]] } });
   expect(read(registry).mcpServers).toEqual(neighbor);
@@ -132,15 +136,27 @@ scenario("a concurrent edit after registration survives interruption and manual 
   expect(read(settings)).toEqual({ ...original, changed: true });
 });
 
-scenario("a lost registration result cannot authorize removal of an identical server", async ({ act, mcp, registry, settings, calls }) => {
-  expect(await act("wire", { mcp: async args => { await mcp(args); return false; } })).toBe(false);
+scenario("after an interrupted add only the exact server can be finished or removed", async ({ act, mcp, registry, settings, calls, proof }) => {
+  const interrupt = () => act("wire", { mcp: async args => { await mcp(args); return false; } });
+  expect(await interrupt()).toBe(false);
+  expect(read(proof).stage).toBe("adding");
+  const exact = read(registry);
+  const edited = structuredClone(exact);
+  edited.mcpServers.routr.env = { OTHER: "personal-setting" };
+  write(registry, edited);
+  expect(await act("wire")).toBe(false);
   expect(await act("remove")).toBe(false);
-  expect(read(settings)).toEqual(original);
+  expect(read(registry)).toEqual(edited);
+  write(registry, exact);
+  expect(await act("wire")).toBe(true);
+  expect(read(proof).stage).toBe("ready");
+  expect(read(settings).hooks.SessionStart).toHaveLength(2);
   expect(calls).toHaveLength(1);
-  expect(read(registry).mcpServers.routr).toBeDefined();
-  write(registry, { mcpServers: neighbor });
   expect(await act("remove")).toBe(true);
-  expect(automatic(undefined, "claude")).toBe(false);
+  expect(await interrupt()).toBe(false);
+  expect(await act("remove")).toBe(true);
+  expect(read(settings)).toEqual(original);
+  expect(read(registry).mcpServers).toEqual(neighbor);
 });
 
 scenario("uninstall after manual removal or sign-out can retire an empty receipt", async ({ act, settings, registry, calls, proof }) => {
@@ -246,7 +262,7 @@ scenario("only register with a verified Claude version supporting command hook a
       const result = await configureClaude("wire", { binary: f.binary, check: async () => true,
         version: async () => output, mcp: f.mcp });
       expect(result.ok).toBe(false);
-      expect(result.text).toContain("2.1.139");
+      expect(result.text).toContain(output === null ? "did not answer" : "2.1.139");
       expect(result.text).not.toContain("private");
       expect(existsSync(f.proof)).toBe(false);
       expect(read(f.settings)).toEqual(original);

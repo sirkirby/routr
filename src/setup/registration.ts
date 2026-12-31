@@ -7,11 +7,12 @@ import { signInState } from "../harnesses/signin.ts";
 import { probe } from "../platform/processes.ts";
 import { home, realOr, lockIsStale, lockOwned, lockToken, releaseFileLock, routrHomeSet, takeLock, UNINSTALL_LOCK, writeJsonAtomic } from "../platform/state-files.ts";
 import { automatic, checkTeamAccess, finishTeamRemoval, installationStatus, retryBusy, teamDirectory, TeamFolderError } from "../teams/store.ts";
-import { requireSafe, snapshot, stat } from "./team-files.ts";
+import { Problem, requireSafe, signInIssue, snapshot, stat } from "./team-files.ts";
 
 export type Action = "wire" | "inspect" | "remove";
 type Registration = {
   saved?: Record<string, unknown>;
+  leave(step: string): void;
   guard(): void;
   save(record: object): void;
 };
@@ -19,30 +20,37 @@ export async function authenticated(name: string) {
   const entry = HARNESSES[name]!;
   const { state } = await signInState(name, entry, { file: null,
     ask: (cmd, args, opts) => probe(cmd, args, { ...opts, timeoutMs: 5000, maxBytes: 65536 }) });
-  if (state !== "yes") throw new Problem(state === "no" ? "Signed out. Sign in to the default account and retry."
-    : "The sign-in check did not answer. Check the harness installation and retry.");
+  if (state !== "yes") throw signInIssue(state);
   return true;
 }
-export class Problem extends Error {}
-export async function register(name: string, action: Action, plan: (r: Registration) => Promise<(() => Promise<void>) | undefined>) {
+function busy(): never {
+  throw new Problem("Another routr run is managing this registration.", "Let it finish. The next wiring run checks again.", true);
+}
+export async function register(name: string, action: Action, plan: (r: Registration) => Promise<(() => Promise<void>) | undefined>,
+  offline?: string[]) {
   const wire = action === "wire", dry = action === "inspect", root = home();
-  const repair = "Check the default account, routr hooks and user MCP server, including renamed copies. Restore changed entries or remove only verified routr entries manually, then retry.";
+  const repair = "Check access to the default settings and the registration receipt, then retry.";
   try {
     requireSafe(!routrHomeSet());
     const { dir, recorded, enabled } = installationStatus(root, name);
     const proof = join(dir, name + "-install.json"), lock = join(dir, name + "-install.lock");
     const marker = join(dir, name + "-manual");
-    requireSafe(!stat(lock) || lockIsStale(lock));
+    const uninstalling = () => wire && stat(UNINSTALL_LOCK(root));
+    if (uninstalling() || stat(lock) && !lockIsStale(lock)) busy();
     const before = snapshot(proof);
     if (!wire && !recorded && !before.raw) return { ok: true, text: "No registration." };
     let raw = before.raw, token: ReturnType<typeof lockToken> | undefined;
     const guard = () => {
       requireSafe(!dry && teamDirectory() === realOr(dir));
       if (!token) {
-        requireSafe(takeLock(lock, lockIsStale));
+        if (!takeLock(lock, lockIsStale)) {
+          if (stat(lock)) busy();
+          throw new Problem("Routr could not take its registration lock.", "Check write access to the private team folder and retry.");
+        }
         token = lockToken(lock);
       }
-      requireSafe(lockOwned(lock, token) && snapshot(proof).raw === raw && (!wire || !stat(UNINSTALL_LOCK(root))));
+      if (!lockOwned(lock, token) || uninstalling()) busy();
+      requireSafe(snapshot(proof).raw === raw);
     };
     const save = (record: object) => {
       guard();
@@ -50,10 +58,12 @@ export async function register(name: string, action: Action, plan: (r: Registrat
       writeJsonAtomic(proof, record, { mode: 0o600, preserveOnError: true, mkdir: false });
       raw = JSON.stringify(record) + "\n";
     };
+    const manual: string[] = [];
     try {
-      const change = await plan({ saved: before.raw ? before.data : undefined, guard, save });
+      const change = await plan({ saved: before.raw ? before.data : undefined, guard, save, leave: step => manual.push(step) });
+      const removal = { changed: !!change, ...(manual.length && { manual }) };
       requireSafe(snapshot(proof).raw === raw);
-      if (dry) return { ok: true, changed: true, text: "Remove recorded hooks and user MCP entry." };
+      if (dry) return { ok: true, ...removal, text: "Remove recorded hooks and user MCP entry." };
       if (wire && !change && enabled && !stat(marker)) return { ok: true, changed: false, text: "Unchanged." };
       guard();
       if (!wire) await retryBusy(() => { guard(); automatic(false, name); });
@@ -73,9 +83,14 @@ export async function register(name: string, action: Action, plan: (r: Registrat
           if (raw) unlinkSync(proof);
         }
       });
-      return { ok: true, changed: true, text: wire ? "Wired." : "Registration removed." };
+      return { ok: true, ...(wire ? { changed: true } : removal), text: wire ? "Wired." : "Registration removed." };
     } finally { if (token) releaseFileLock(lock, token); }
   } catch (error) {
-    return { ok: false, text: error instanceof Problem || error instanceof TeamFolderError ? error.message : repair };
+    // Without a CLI, leave anything unverified for manual cleanup. A live
+    // installer still owns its lock and must finish before state can go.
+    if (offline && !(error instanceof Problem && error.skipped))
+      return { ok: true, changed: false, manual: offline, text: "Check the remaining entries manually." };
+    if (error instanceof Problem) return { ok: false, text: error.message, next: error.next, skipped: error.skipped };
+    return { ok: false, text: error instanceof TeamFolderError ? error.message : "Routr could not verify the registration.", next: repair };
   }
 }

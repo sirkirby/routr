@@ -2192,7 +2192,9 @@ checkout and `skill install --dry-run`. Skills still follow the usual folder rul
 `skill install` keeps its `installed` array of `{ skill, where, how }` including unchanged copies,
 optional `kept` and `failed`, and its exit status (1 for a failed skill write, 0 otherwise).
 Check `wiring` even on exit 0. It is the same array in setup's JSON and, after a swap, in the
-update result and background update log. An older updater may only report the skills.
+update result and background update log. Each shared skill placement appears once in `installed`.
+An updater keeps unfamiliar part and state names. An unreadable `wiring` section is omitted without
+changing the swap or skill result. Older updaters may only report the skills.
 Each row names the `harness`, `checked` parts (`skill`, and where applicable `hooks` and `mcp`),
 and one `state`:
 
@@ -2200,8 +2202,11 @@ and one `state`:
 - `unchanged` leaves matching files, receipts and the installation generation alone.
 - `skipped` gives `why` a registration was left alone. A missing harness or a subscription turned off
   in settings gets no new registration. Turning off routing leaves existing registrations in place.
+  Routr also respects a harness setting that disables all hooks. A command that does not answer in
+  time or another run holding the lock leaves the check for the next wiring run.
 - `needs_you` gives `why` and `next`. One harness can finish while another needs attention.
-  Doctor shows these actions in the last automatic update's result.
+  Doctor shows these actions in the last automatic update's result. Check the default folder, use a
+  regular local settings file instead of a link, or resolve the named server or hook conflict as directed.
 
 Registration requires a signed-in default account. No question, login or decision-model call is part
 of wiring. Both harnesses use a user MCP entry named `routr` and separate SessionStart, UserPromptSubmit,
@@ -2214,10 +2219,12 @@ PreToolUse and SessionEnd command groups. Only PreToolUse has a matcher, `^mcp__
   `hooks.json` when Codex loads user hooks from there alone and to `config.toml` otherwise.
   Review the commands with `/hooks` and start a new session.
 
-`routr uninstall --dry-run` includes recorded hooks and MCP entries in `would_remove`.
+`routr uninstall --dry-run` includes hooks and MCP entries it can remove in `would_remove`.
 Uninstall checks all registrations first, then removes verified entries before deleting the binary and
 state, including correspondence even without `--purge`. It reports completed removals in `removed`.
-Stay signed in. A conflict stops removal. Restore a renamed server or changed hook or remove only
+Removal needs no sign-in. If a harness command is missing from PATH, routr removes the verified hooks
+it writes directly. Preview and removal both return `manual`, a list of steps for entries left to you.
+With the command available, a conflict stops removal. Restore a renamed server or changed hook or remove only
 entries you have verified, then retry. Extra server preferences survive updates and go with the server
 on uninstall. See [ownership and recovery](guarantees.md#local-team-connections).
 

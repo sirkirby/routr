@@ -6,17 +6,19 @@ import { isDeepStrictEqual } from "node:util";
 import { standalone } from "../platform/processes.ts";
 import { home, realOr } from "../platform/state-files.ts";
 import { checkTeamAccess } from "../teams/store.ts";
-import { codexCall, codexPlan, hasCodexHook } from "./codex-settings.ts";
-import { eventList, events, originalEvents, requireSafe, snapshot, stat } from "./team-files.ts";
-import { type Action, authenticated, Problem, register } from "./registration.ts";
+import { codexCall, codexPlan, hasCodexHook, removeJsonHooks } from "./codex-settings.ts";
+import { eventList, events, originalEvents, Problem, regularFile, requireSafe, settingsFolder, snapshot, stat } from "./team-files.ts";
+import { type Action, authenticated, register } from "./registration.ts";
 
 function userFile(root: string, allowAbsent = false) {
   const folder = join(root, ".codex"), directory = stat(folder);
   const file = join(folder, "config.toml"), config = stat(file);
-  requireSafe(directory && directory.isDirectory());
+  if (!directory?.isDirectory()) settingsFolder("~/.codex");
   checkTeamAccess(directory, "~/.codex");
   if (!config && allowAbsent) return file;
-  requireSafe(config && config.isFile() && config.nlink === 1 && config.size <= 8 * 1024 * 1024);
+  requireSafe(config);
+  regularFile(config, "~/.codex/config.toml");
+  requireSafe(config.size <= 8 * 1024 * 1024);
   checkTeamAccess(config, "~/.codex/config.toml");
   return file;
 }
@@ -32,12 +34,16 @@ function emptyConfig(root: string) {
   return text.split("\n").every(line => /^[ \t]*(?:#.*)?\r?$/.test(line));
 }
 
-export async function configureCodex(action: Action, { binary = standalone() ? process.execPath : "", check = () => authenticated("codex"), call = codexCall } = {}) {
-  return register("codex", action, async ({ saved, guard, save }) => {
+const serverStep = "Codex is missing. In ~/.codex/config.toml, remove [mcp_servers.routr] only if it runs routr team codex-mcp.";
+const tomlStep = "In ~/.codex/config.toml, remove only hook groups that run routr team codex-hook.";
+const jsonStep = "In ~/.codex/hooks.json, remove only hook groups that run routr team codex-hook.";
+
+export async function configureCodex(action: Action, { binary = standalone() ? process.execPath : "", check = () => authenticated("codex"), call = codexCall, missing = false } = {}) {
+  return register("codex", action, async ({ saved, guard, save, leave }) => {
     const wire = action === "wire", root = home(), config = join(root, ".codex");
-    if (process.env.CODEX_HOME && realOr(process.env.CODEX_HOME) !== realOr(config))
-      throw new Problem("Unset CODEX_HOME and retry with the default Codex account.");
-    if (!wire && emptyConfig(root)) {
+    if (!missing && process.env.CODEX_HOME && realOr(process.env.CODEX_HOME) !== realOr(config))
+      throw new Problem("Codex is using an account override.", "Unset CODEX_HOME and retry with the default Codex account.");
+    if (!wire && !missing && emptyConfig(root)) {
       requireSafe(!hasCodexHook(snapshot(join(config, "hooks.json"), "~/.codex/hooks.json").data.hooks));
       return;
     }
@@ -50,17 +56,30 @@ export async function configureCodex(action: Action, { binary = standalone() ? p
         typeof stage === "string" && ["adding", "writing", "ready", "removing"].includes(stage) &&
         empty.every(name => managed.includes(name)) && isDeepStrictEqual(saved,
           { version: 1, stage, binary: original, hooks, empty, ...(saved.managed !== undefined && { managed }) }));
-      prior = { place: hooks, binary: original, empty, managed } as const;
+      prior = { place: hooks, binary: original, empty, managed, adding: stage === "adding" } as const;
     }
-    requireSafe(binary && await check());
+    if (missing) {
+      const directory = stat(config);
+      if (!directory) return;
+      requireSafe(directory.isDirectory() && prior);
+      checkTeamAccess(directory, "~/.codex");
+      if (stat(join(config, "config.toml"))?.size) {
+        leave(serverStep);
+        if (prior.place === "toml") leave(tomlStep);
+      }
+      if (prior.place !== "json") return;
+      const remove = removeJsonHooks(join(config, "hooks.json"), binary, prior);
+      return remove && (async () => { guard(); remove(); });
+    }
+    requireSafe(binary && (!wire || await check()));
     const file = userFile(root, wire);
-    const contents = () => stat(userFile(root, wire)) ? readFileSync(file) : undefined;
-    const before = contents(), plan = await codexPlan(call, file, binary, wire, prior);
-    requireSafe(isDeepStrictEqual(before, contents()));
+    // Codex owns TOML. Its user layer version protects a write. Unrelated
+    // bytes may change during a read without invalidating our registration.
+    const plan = await codexPlan(call, file, binary, wire, prior);
+    userFile(root, wire);
     if (!plan.present && !wire) return;
-    // An ambiguous first add or removal cannot authorize a later deletion.
-    requireSafe(!plan.present || saved?.stage !== "adding" &&
-      (saved?.stage !== "removing" || plan.place === "json" && !plan.server));
+    if (plan.present && saved?.stage === "removing" && !(plan.place === "json" && !plan.server))
+      throw new Problem("An earlier Codex removal was not confirmed.", "Check the remaining routr entries and remove only verified ones before retrying.");
     const ready = { version: 1, binary, stage: "ready", empty: plan.empty, hooks: plan.place,
       ...(saved?.managed || !isDeepStrictEqual(events, originalEvents) ? { managed: events } : {}) };
     if (!plan.changed && isDeepStrictEqual(saved, ready)) return;
@@ -68,9 +87,11 @@ export async function configureCodex(action: Action, { binary = standalone() ? p
       empty: [...new Set([...(prior?.empty ?? []), ...plan.empty])] };
     return async () => {
       guard();
-      requireSafe(isDeepStrictEqual(before, contents()));
+      userFile(root, wire);
       if (plan.changed) {
-        save(!wire ? { ...saved, stage: "removing" } : prior ? writing : { ...ready, stage: "adding" });
+        if (!wire) save({ ...saved, stage: "removing" });
+        else if (!plan.server) save({ ...(prior ? writing : ready), stage: "adding" });
+        else save(writing);
         await plan.apply(() => { if (wire) save(writing); else guard(); });
         guard();
         userFile(root);
@@ -80,6 +101,6 @@ export async function configureCodex(action: Action, { binary = standalone() ? p
       }
       if (wire) save(ready);
     };
-  });
+  }, missing ? [serverStep, tomlStep, jsonStep] : undefined);
 }
 export const installer = { configure: configureCodex };

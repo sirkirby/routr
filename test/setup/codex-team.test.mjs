@@ -60,7 +60,12 @@ function scenario(title, body) {
 scenario("one versioned batch adds the Codex entries and leaves trust and the other harness alone", async f => {
   f.config.hooks.SessionEnd = [];
   f.original.hooks.SessionEnd = [];
-  expect((await f.run("wire")).ok).toBe(true);
+  const unrelated = async (method, params) => {
+    const result = await f.call(method, params);
+    if (method === "config/read") writeFileSync(f.layer.name.file, "model='fixture'\n# unrelated change " + f.updates.length);
+    return result;
+  };
+  expect((await f.run("wire", { call: unrelated })).ok).toBe(true);
   expect(f.on()).toBe(true);
   expect(automatic(undefined, "claude")).toBe(false);
   expect(f.config.mcp_servers.routr).toEqual({ command: f.binary, args: ["team", "codex-mcp"], env_vars: ["ROUTR_WORKER"] });
@@ -111,6 +116,14 @@ scenario("hooks join the person's own in hooks.json, so Codex reads one hook fil
   expect(read()).toEqual(theirs);
   delete f.config.hooks.Stop;
   expect(f.config).toEqual(f.original);
+  expect((await f.run("wire")).ok).toBe(true);
+  const missing = { missing: true, call: () => { throw new Error("no CLI"); } };
+  const dry = await f.run("inspect", missing);
+  expect(dry.manual).toEqual([expect.stringContaining("[mcp_servers.routr]")]);
+  expect(read().hooks.SessionStart).toHaveLength(4);
+  expect((await f.run("remove", missing)).manual).toEqual(dry.manual);
+  expect(read()).toEqual(theirs);
+  expect(f.config.mcp_servers.routr).toBeDefined();
 });
 
 scenario("an existing entry, conflicting hook or different config layer prevents registration", async f => {
@@ -135,7 +148,7 @@ scenario("an existing entry, conflicting hook or different config layer prevents
   await check();
 });
 
-scenario("a failed or ambiguous add never grants permission to delete settings", async f => {
+scenario("a lost batch reply resumes only with exact Codex entries", async f => {
   const attempt = await f.run("wire", { call: async (method, params) => {
     const result = await f.call(method, params);
     if (method === "config/batchWrite") throw new Error("private-value");
@@ -144,8 +157,15 @@ scenario("a failed or ambiguous add never grants permission to delete settings",
   expect(attempt.ok).toBe(false);
   expect(JSON.stringify(attempt)).not.toContain("private-value");
   expect(f.on()).toBe(false);
+  f.config.mcp_servers.routr.enabled = false;
+  expect((await f.run("wire")).ok).toBe(false);
   expect((await f.run("remove")).ok).toBe(false);
+  delete f.config.mcp_servers.routr.enabled;
+  expect((await f.run("wire")).ok).toBe(true);
+  expect(f.on()).toBe(true);
   expect(f.updates).toHaveLength(1);
+  expect((await f.run("remove")).ok).toBe(true);
+  expect(f.config).toEqual(f.original);
 });
 
 scenario("a stale version prevents publication and removal clears the empty attempt", async f => {

@@ -303,7 +303,7 @@ export async function update({ configPath, checkOnly = false, force = false, bas
     const settingsArgs = configPath === undefined ? [] : ["--config", configPath];
     const skill = skillOutcome(spawn(self, ["skill", "install", ...settingsArgs], { encoding: "utf8", timeout: SKILL_INSTALL_MS, killSignal: "SIGKILL" }));
     const s = skill.skill, said = s && (s.kept.length || s.failed.length) ? ` · skills: ${s.installed.length} installed, ${s.kept.length} kept, ${s.failed.length} failed${s.kept.length ? " (skill_repair says what to do)" : ""}` : "";
-    const attention = skill.wiring?.filter(row => row.state === "needs_you" || row.next).map(row => [row.harness, row.why, row.next].filter(Boolean).join(" · ")).join(" · ");
+    const attention = skill.wiring?.filter(row => row.state === "needs_you" || row.state !== "skipped" && row.next).map(row => [row.harness, row.why, row.next].filter(Boolean).join(" · ")).join(" · ");
     return { ...out, ok: true, updated: true, ...skill, note: `updated ${current} → ${out.now ?? out.latest}${on}${said}${attention ? " · " + attention : ""}` };
   } catch (e) {
     // Say what is true: after a failed swap the old binary was put back, unless that failed too; after a successful

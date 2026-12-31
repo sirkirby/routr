@@ -148,8 +148,15 @@ Use the installed `routr skill install` to retry without prompts. Check `wiring`
 A source checkout, `--config` or `ROUTR_HOME` skips hook and server changes.
 Keep `CLAUDE_CONFIG_DIR` unset and `CODEX_HOME` at its default.
 
-- Before moving the binary, run `routr uninstall` while signed in. Preview with `--dry-run`.
-  Uninstall removes verified entries and team messages even without `--purge`.
+- `skipped` can mean the harness is missing from PATH or you disabled hooks in the harness, including
+  Claude Code's `disableAllHooks`. If a command timed out or another run has the lock, the next run retries.
+- For `needs_you`, follow `next`. Check a missing default folder. Routr will not write through a link or
+  to a non-regular settings file because its entries name this machine's binary. Use a regular local file.
+  If your own server is named `routr`, rename it before retrying. Restore a changed hook or server or
+  remove only a leftover you can verify.
+- Before moving the binary, preview with `routr uninstall --dry-run`. Uninstall works signed out and
+  removes verified entries and team messages even without `--purge`. If a harness command is missing,
+  follow the `manual` steps for the entries left behind.
 - New Claude registrations require Claude Code 2.1.139 or later for separate hook arguments.
   If routr cannot confirm the version, check `claude --version`, update if needed and retry.
 - In Codex, review the four commands with `/hooks` and start a fresh session. If you continue without

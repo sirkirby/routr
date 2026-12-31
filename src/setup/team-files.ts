@@ -16,13 +16,40 @@ export function referencesHook(text: string, args: unknown, hook: "claude-hook" 
 }
 export const stat = (file: string) => lstatSync(file, { throwIfNoEntry: false });
 export const object = (x: unknown) => !!x && typeof x === "object" && !Array.isArray(x);
+// Only fixed classifications cross the settings and command boundaries.
+export class Problem extends Error {
+  constructor(why: string, readonly next: string, readonly skipped = false) { super(why); }
+}
+export const noAnswer = (command: string) => new Problem(command + " did not answer in time.", "The next wiring run tries again.", true);
+export const signInIssue = (state: "no answer" | "no") => state === "no answer" ? noAnswer("The sign-in check")
+  : new Problem("Signed out.", "Sign in to the default account and retry routr skill install.");
+export function regularFile(s: { isFile(): boolean; nlink: number }, name: string) {
+  if (!s.isFile() || s.nlink !== 1) throw new Problem(name + " is linked or not a regular file. Routr does not write through links.",
+    "Use a regular file local to this machine before retrying.");
+}
+export function settingsFolder(name: string): never {
+  throw new Problem(name + " is missing or not a regular folder.", "Check the default account folder and retry.");
+}
+export function hookConflict(): never {
+  throw new Problem("A routr hook was changed or is outside its receipt.", "Restore the original hook or remove only the verified routr group and retry.");
+}
 export function requireSafe(ok: unknown): asserts ok { if (!ok) throw new Error(); }
 
 // The harness can store per-tool approvals and other preferences alongside the launch command.
-export function matchesServer(entry: unknown, expected: { command: string; args: string[] }) {
+function matchesServer(entry: unknown, expected: { command: string; args: string[] }) {
   const { command, args } = fields(entry);
   return command === expected.command && Array.isArray(args) && args.length === expected.args.length &&
     expected.args.every((arg, i) => args[i] === arg);
+}
+
+// An interrupted add has no confirmed registration yet. Require every
+// field. Once confirmed, preferences saved on the server belong to the user.
+export function verifyServer(entry: unknown, expected: { command: string; args: string[] }, recorded: boolean, adding: boolean) {
+  if (entry === undefined) return;
+  if (!recorded) throw new Problem("A server named routr has no matching receipt.",
+    "Check the user MCP server named routr. Rename your own server or remove only a verified leftover and retry.");
+  if (adding ? !isDeepStrictEqual(entry, expected) : !matchesServer(entry, expected))
+    throw new Problem("The recorded routr MCP server was changed.", "Restore the original routr server or remove only the verified entry and retry.");
 }
 
 // A renamed or copied server is evidence of a reference, never ownership.
@@ -33,7 +60,8 @@ export function teamServer(servers: unknown, endpoint: string, binary: string, o
     const { command, args } = fields(entry);
     if (name === "routr" || typeof command !== "string" || !Array.isArray(args) ||
       args[0] !== "team" || args[1] !== endpoint) continue;
-    requireSafe(command !== original && (binary ? command !== binary : !/(?:^|[/\\])routr(?:\.exe)?$/i.test(command)));
+    if (command === original || (binary ? command === binary : /(?:^|[/\\])routr(?:\.exe)?$/i.test(command)))
+      throw new Problem("The routr MCP server was renamed or copied.", "Check renamed copies and restore the original server name before retrying.");
   }
   return fields(servers).routr;
 }
@@ -49,7 +77,8 @@ export function checkSettingsSize(value: unknown) {
 export function snapshot(path: string, name?: string): { raw: string | undefined; data: Record<string, unknown> } {
   const s = stat(path);
   if (!s) return { raw: undefined, data: {} };
-  requireSafe(s.isFile() && s.nlink === 1 && s.size <= maxFileBytes);
+  regularFile(s, name ?? "The registration receipt");
+  requireSafe(s.size <= maxFileBytes);
   checkTeamAccess(s, name ?? "the private registration receipt", !name);
   const raw = new TextDecoder("utf8", { fatal: true, ignoreBOM: true }).decode(readFileSync(path));
   const data: unknown = JSON.parse(raw);

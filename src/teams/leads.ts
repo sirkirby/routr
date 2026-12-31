@@ -25,7 +25,9 @@ export type Endpoints = {
   server(cwd: string, options: Options | undefined, opening: AbortSignal): Promise<{ connect(signal: AbortSignal): Promise<Connection | undefined> } | undefined>;
 };
 export type Installer = {
-  configure(action: "wire" | "inspect" | "remove", options?: { binary?: string }): Promise<{ ok: boolean; text: string; changed?: boolean }>;
+  configure(action: "wire" | "inspect" | "remove", options?: { binary?: string; missing?: boolean }): Promise<{
+    ok: boolean; text: string; changed?: boolean; skipped?: boolean; next?: string; manual?: string[];
+  }>;
 };
 type Lead = {
   proof: "held" | "call";

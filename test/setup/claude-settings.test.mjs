@@ -22,7 +22,7 @@ test("never adopt another registration, guess at an edited group or remove a ser
     const p = structuredClone(added);
     change(p);
     const before = structuredClone(p);
-    for (const enabled of [true, false]) expect(() => plan(p.settings, p.receipt, enabled, p.server)).toThrow(/^team settings unavailable$/);
+    for (const enabled of [true, false]) expect(() => plan(p.settings, p.receipt, enabled, p.server)).toThrow(/routr (hook|MCP server)/);
     expect(p).toEqual(before);
   }
   expect(() => plan({}, undefined, true, added.server)).toThrow();
@@ -32,7 +32,7 @@ test("never adopt another registration, guess at an edited group or remove a ser
 test("invalid settings, disabled hooks and executable substitutions are refused without echoing user input", () => {
   for (const malformed of [null, [], { hooks: [] }, { hooks: { Stop: {} } }, { hooks: { Stop: [{}] } },
     { disableAllHooks: true }, { hooks: { SessionStart: [{ hooks: [null] }] } }])
-    expect(() => plan(malformed)).toThrow(/^team settings unavailable$/);
+    expect(() => plan(malformed)).toThrow(/^(team settings unavailable|All hooks are turned off)/);
   for (const path of ["routr", binary + ".other", resolve("x\nprivate", "routr"), resolve("${CLAUDE_PROJECT_DIR}", "routr")])
     expect(() => teamSettings({ binary: path, settings: {}, enabled: true })).toThrow(/^team settings unavailable$/);
 });

@@ -474,7 +474,7 @@ Codex writes its own user settings in `~/.codex/config.toml`. Routr manages its 
 Separately, `uninstall` removes the `statusLine` entry an earlier routr's `setup` set in `~/.claude/settings.json`,
 after a backup, and only when it runs `routr statusline` or the script routr shipped before that command. It writes the file whole, where a link to it points.
 
-`uninstall` first checks and removes recorded hooks and user MCP entries. Then it removes the binary, routr's own skills (above), `~/.cache/routr` (including the default dash page) and `~/.local/state/routr` (sockets
+`uninstall` first checks and removes verified hooks and user MCP entries and lists [manual steps for missing harness commands](#local-team-connections). Then it removes the binary, routr's own skills (above), `~/.cache/routr` (including the default dash page) and `~/.local/state/routr` (sockets
 and locks, worker state, team messages and the OpenTelemetry launch index). It reports a running OpenTelemetry sender. A request already in flight can finish within its 10 s
 timeout, under the consent in force when it started. The sender checks the uninstall lock before each request and
 state write and cannot recreate removed queue folders. A removal race can report FAILED with ENOTEMPTY: a second
@@ -1072,17 +1072,24 @@ Routr checks each harness for renamed team servers before removing its registrat
 If the same team command appears under a different name, verify the entry and restore its original
 name or remove it yourself before retrying.
 
-Stop editing Claude settings during wiring or removal. Routr checks for changes after calling Claude
-and again before replacing the settings file. Another writer could still race the final check or the CLI.
+Avoid editing Claude settings during wiring or removal. Routr checks the complete `routr` server entry
+and looks for renamed copies, so unrelated changes to `~/.claude.json` can proceed. Routr checks
+`settings.json` again before replacing it. Another writer could still race the final check or the CLI.
 Claude settings and the registry must be ordinary unlinked JSON files if present. On Unix, you must own
 the harness settings files, their harness folders and the parents of the team store from `~/.local` down.
 Group writes are allowed. World writes are refused. Use a group you trust with those files and folders.
 The team folder and its state must remain private to you. Routr does not change permissions to gain access.
 Routr preserves other JSON entries when changing its hooks. A harness can reformat files it writes.
-If a receipt is lost or an add or removal cannot be confirmed, routr never claims a matching server
-on that evidence. Check the account and restore the original entries or manually remove only verified
-routr entries. Retry `routr skill install` or `routr uninstall` as appropriate. Keep the default accounts
-signed in for removal. A verified empty registration can be retired without a sign-in.
+If an add was interrupted, a receipt recording the add and an exact match in every field are enough
+to finish it or remove the entry. A server with extra preferences only qualifies after confirmation.
+A lost receipt or an unconfirmed removal cannot authorize deletion of a server found later. Check the
+account and restore the original entries or manually remove only verified routr entries. Retry
+`routr skill install` or `routr uninstall` as appropriate.
+
+Removal requires no sign-in. If a harness command is missing from PATH, routr can still remove
+verified hook groups from Claude Code's `settings.json` or Codex's `hooks.json`. It leaves the
+harness-managed server and any hooks in Codex's `config.toml` for you to check. Both the preview
+and uninstall list manual steps. Uninstall continues with the other harnesses and removes local state.
 
 For Codex, the app server writes the named server
 in the default user's `config.toml` with a version check. It can reformat the edited tables.
@@ -1092,7 +1099,7 @@ from `config.toml`, and otherwise in `config.toml`, written by the app server in
 Routr writes `hooks.json` itself only if it has not changed since the read. The receipt keeps the
 original location even if you add other hooks later. Avoid concurrent edits during wiring or removal.
 Routr never grants hook trust or tool permissions. Codex can retain trust records and empty tables
-after removal. Preview with `routr uninstall --dry-run` before moving the binary. A conflict stops
+after removal. Preview with `routr uninstall --dry-run` before moving the binary. With the harness command available, a conflict stops
 uninstall before it removes the binary or state. An interruption can leave some entries already removed.
 
 Codex project discovery skips marked workers and sessions with an explicit child identity. An unmarked session can appear as an extra lead.

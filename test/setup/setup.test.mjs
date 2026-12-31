@@ -515,7 +515,7 @@ test("one set up but signed out is never asked anything and is not turned on, an
   expect(x.asked.some((a) => a.startsWith("Kiro:") || a.startsWith("Codex:"))).toBe(false);
   expect(called.filter((n) => n !== "grok")).toEqual([]);
   expect(x.saved).toEqual(config);
-  expect(x.r.skipped).toEqual([x.r.wiring[0].why, "nothing changed"]); // both are set up: nothing was left out
+  expect(x.r.skipped).toEqual([x.r.wiring[0].why, x.r.wiring[1].why, "nothing changed"]);
   // "Subscriptions" on one signed out says what to run and opens nothing.
   const said = [];
   const one = await runSetup({ config, found: ["grok"], signedOut: ["kiro", "codex"], efforts, answers: ["", "1", "b", "7"], print: (t) => said.push(t) }); // Codex, told, back, Exit

@@ -2,12 +2,12 @@
 // The caller supplies only the named MCP entry and the saved Routr receipt.
 // Even identical entries without a receipt belong to the person.
 import { basename, isAbsolute, normalize } from "node:path";
-import { eventList, events, matchesServer, originalEvents, referencesHook } from "./team-files.ts";
+import { eventList, events, hookConflict, originalEvents, Problem, referencesHook, verifyServer } from "./team-files.ts";
 import { isDeepStrictEqual } from "node:util";
 
 type Data = Record<string, unknown>;
 type Receipt = { version: 2; binary: string; root: boolean; events: string[]; managed?: string[] };
-type Input = { binary: string; settings: unknown; server?: unknown; receipt?: unknown; enabled: boolean };
+type Input = { binary: string; settings: unknown; server?: unknown; receipt?: unknown; enabled: boolean; adding?: boolean };
 const object = (x: unknown): x is Data => !!x && typeof x === "object" && Object.getPrototypeOf(x) === Object.prototype;
 function refuse(): never { throw new Error("team settings unavailable"); }
 function group(binary: string, event: string) {
@@ -46,13 +46,13 @@ function proof(value: unknown, binary: string): Receipt {
   return receipt;
 }
 
-function serverPlan(input: Pick<Input, "binary" | "server" | "receipt">) {
+function serverPlan(input: Input) {
   const { binary } = input;
   if (!isAbsolute(binary) || normalize(binary) !== binary || /[\x00-\x1f\x7f]|\$\{/.test(binary) ||
     basename(binary) !== (process.platform === "win32" ? "routr.exe" : "routr")) refuse();
   const server = { type: "stdio", command: binary, args: ["team", "claude-mcp"], env: {} };
   const prior = input.receipt === undefined ? undefined : proof(input.receipt, binary);
-  if (input.server !== undefined && (!prior || !matchesServer(input.server, server))) refuse();
+  verifyServer(input.server, server, !!prior, !!input.adding);
 
   return { server, prior };
 }
@@ -60,8 +60,10 @@ function serverPlan(input: Pick<Input, "binary" | "server" | "receipt">) {
 export function teamSettings(input: Input) {
   const { binary, enabled } = input;
   if (typeof enabled !== "boolean") refuse();
-  const { server, prior } = serverPlan(input);
   const settings = structuredClone(input.settings);
+  if (enabled && object(settings) && settings.disableAllHooks === true)
+    throw new Problem("All hooks are turned off in Claude Code settings.", "Routr leaves that choice in place.", true);
+  const { server, prior } = serverPlan(input);
   if (!object(settings) || enabled && settings.disableAllHooks !== undefined && settings.disableAllHooks !== false) refuse();
   const root = !Object.hasOwn(settings, "hooks");
   const hooks = root ? {} : settings.hooks;
@@ -69,7 +71,7 @@ export function teamSettings(input: Input) {
   const managed = prior?.managed ?? originalEvents;
   const found = new Map<string, number>();
   for (const { name, index, item } of teamGroups(hooks)) {
-    if (!prior || !managed.includes(name) || found.has(name) || !isDeepStrictEqual(item, group(binary, name))) refuse();
+    if (!prior || !managed.includes(name) || found.has(name) || !isDeepStrictEqual(item, group(binary, name))) hookConflict();
     found.set(name, index);
   }
   const wanted = enabled ? events : [];

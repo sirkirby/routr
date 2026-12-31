@@ -176,7 +176,14 @@ Use `routr launch --isolated` to keep a worker out of team mail.
 Use the installed `routr skill install` to refresh skills and registrations without questions.
 First and full setup, including `routr doctor --fix`, run the same check. Read each `wiring` row even on
 exit 0. Follow `why` and `next` for a harness that needs attention. A turned-off subscription is skipped.
-Use the default home without `ROUTR_HOME` or `--config`. Keep each default account signed in.
+Use the default home without `ROUTR_HOME` or `--config`. Registration needs a signed-in default account.
+
+- `skipped` includes a missing command and hooks turned off in the harness, such as Claude Code's
+  `disableAllHooks`. Respect that choice. A timeout or a busy lock needs no action. The next run retries.
+- For `needs_you`, check the named default folder. Routr needs regular settings files local to this
+  machine because the entries include its binary path. Never replace a link for the person.
+- If another server is named `routr`, ask the person to rename theirs. For a changed hook or server,
+  restore the original or have the person remove only entries they verified, then retry.
 
 - Claude Code needs `CLAUDE_CONFIG_DIR` unset and a version with command hook arguments.
   Check `claude --version` against the minimum the wiring result names.
@@ -186,9 +193,9 @@ Use the default home without `ROUTR_HOME` or `--config`. Keep each default accou
   and SessionEnd groups. Only PreToolUse has the matcher `^mcp__routr__`. Never grant hook trust for the person.
 
 Before moving or removing the binary, preview with `routr uninstall --dry-run`. Uninstall removes verified
-entries, including preferences on the server, and local mail even without `--purge`. If a changed entry
-or renamed server blocks it, restore the original or have the person remove only entries they verified,
-then retry. Keep unrelated entries intact.
+entries, including preferences on the server, and local mail even without `--purge`. It works signed out.
+If a harness command is missing, show the person the `manual` steps for any entries left behind.
+Keep unrelated entries intact.
 
 The `routr team claude-hook`, `routr team claude-mcp`, `routr team codex-hook` and `routr team codex-mcp`
 commands are for the harness. They do not install hooks. Leave the person's hooks and MCP settings in place. Never paste a hook event or a tool
