@@ -156,23 +156,20 @@ async function working(project: Mailbox, lead: Member, id: string, start = start
     return await retryBusy(() => project.edit((s, at) => {
       const me = current(s, lead);
       if (!me || wakeable(s, me, id) !== "new") return next;
-      const hook = h.wake.turnEnd && me.turnEnd;
-      if (!canWatch(me, at)) return hook ? turn : next;
+      // A turn-end hook that has run in this session tells the lead itself. The watcher is for a lead
+      // without one: it can only go by the host's status, and herdr read Claude Code's question to the
+      // person as idle (herdr 0.9.5, its claude rules 2026.10.11.1, seen 2026-12-31).
+      if (h.wake.turnEnd && me.turnEnd) return turn;
+      if (!canWatch(me, at)) return next;
       if (watching(me, at)) return turn;
       // Publish the child's pid under this guard. Its first edit takes the same guard,
       // so it cannot race publication or follow an address after its claim was replaced.
       const key = newId(), pid = start(["team", "--watch-mail", project.project, lead.id, key], project.root);
-      if (!pid) return hook ? turn : failed;
+      if (!pid) return failed;
       me.watcher = { ...claim, pid, at, id: key };
       return turn;
     }));
-  } catch {
-    // A full store can refuse a watcher even though a hook can still run.
-    return project.read(s => {
-      const me = current(s, lead);
-      return h.wake.turnEnd && me?.turnEnd && wakeable(s, me, id) === "new" ? turn : failed;
-    });
-  }
+  } catch { return failed; }
 }
 
 export async function wake(project: Mailbox, id: string, lead: Member, run: string | undefined, now: number,
@@ -286,14 +283,18 @@ export async function watchMail(args: string[], clients: Clients = {}, clock = D
               : await waitPaneAgent(lead.place.id, slice, clients.herdr);
             if (!waited) throw new Error("wait failed");
             if (performance.now() - began >= delay) delay = 0;
-          } else if (word !== "unready") {
+          } else if (word === "unready") delay = slice;
+          else {
             const now = clock();
             if (recent(lead, now)) delay = Math.max(delay, Math.min(slice, lead.notified! - now));
             else {
               const result = await notify(project, lead, word, clients, { watcher: id });
               // Another sender may have found this watcher during the handoff.
               // Give up the registration only if the notice covered all new mail.
-              if (result.wake === "notice" && !await look()) return;
+              if (result.wake === "notice") { if (!await look()) return; }
+              // A question to the person or a refused notice can stand for hours:
+              // look as rarely as while the lead works.
+              else delay = slice;
             }
           }
           failingSince = undefined;

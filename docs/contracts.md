@@ -2196,7 +2196,9 @@ Worker recipients and subsequent status and cancel results omit it.
 | `next` | No new wake was confirmed. This includes a working lead with neither route, unknown terminal status, a suppressed notice and a recovered receipt. Allow until the next prompt, routr command or later mail. |
 
 After saving mail, routr can start a detached turn-end watcher for a working lead in a Herdr app
-tab or herdr pane, even on the first turn and even where a hook can run. The sender does not wait
+tab or herdr pane whose session has not run a turn-end hook: on a first turn, where the hook is
+not installed or not allowed, and on a harness without one. Once the hook has run in the session,
+the hook tells the lead and no watcher starts. The sender does not wait
 for the watcher. Senders share one watcher for that lead and terminal occupant. It waits through
 questions for the person and any quiet period. At idle it tries the same fixed notice as an idle
 send for all mail still new. If the terminal refuses, the watcher keeps watching. If the hook already
