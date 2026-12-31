@@ -161,7 +161,8 @@ function mailOptions(cmd: "inbox" | "message", args: string[]): Record<string, s
   // Every refusal of a worker's arguments ends with what a worker can type: the command is also a lead's, whose
   // forms a worker may have read in help.
   const forms = "workers use routr message --reply <id> or routr message --to <worker>, each with --task-file <file>";
-  if (args.some(a => a === "status" || a === "cancel" || /^--(project|team|request)(=|$)/.test(a))) throw new Error(forms);
+  // Only the first word is a lead's verb: a later one may be a flag's value (a file or a teammate named status).
+  if (verb === "status" || verb === "cancel" || args.some(a => /^--(project|team|request)(=|$)/.test(a))) throw new Error(forms);
   let o: Record<string, string>;
   try { o = parse(args, cmd, ["reply", "to", "task-file"]); } catch (e) { throw new Error(`${e instanceof Error ? e.message : "invalid arguments"}: ${forms}`); }
   if ((o.reply != null) === (o.to != null) || !o["task-file"])
