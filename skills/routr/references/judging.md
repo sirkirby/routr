@@ -17,7 +17,8 @@ result against the project's own standards, not just the brief.
   when you see it.
 - When all you can do is wait, run `routr wait --mail` in the background in your Git project. Add `--name <worker>`
   to narrow the workers. The listener picks up new turns and, without names, new launches too.
-  Check the worker rows even when unread mail ends the wait. Read each of the
+  Keep it running while you wait where completion starts a turn. If `where.listener` warns otherwise,
+  you may need a terminal notice or another prompt. Check the worker rows even when unread mail ends the wait. Read each of the
   `messages` with `routr inbox read <id>` before listening again, or the same unread mail will return at once.
 - Give a worker a message with `routr send --name <worker> --kind <fix|other> --task-file <file>`
   (to a pane worker, at most 30,000 bytes with the reminder routr adds; `state: "unknown"` means routr cannot

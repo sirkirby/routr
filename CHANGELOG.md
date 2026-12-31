@@ -5,6 +5,8 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
+- An idle lead is woken when mail arrives: with no listener that will start a turn, routr types one fixed line into its Herdr app tab or herdr pane, and every send says how each lead was reached (`wake`: `listener`, `notice` or `next`). A worker's waiting question keeps trying until the lead is idle. (#377)
+
 - Leads can listen for mail and worker news with `routr wait --mail`, see unread counts on command answers and wait without names for their own session's workers. (#376)
 
 - Lead a local team from any supported harness with `routr team`, `routr inbox` and `routr message`. Resume with your mail and answer workers even when they run in another project. (#374)

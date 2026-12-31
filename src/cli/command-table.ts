@@ -173,7 +173,7 @@ export const COMMANDS = {
     description: "wait for workers, wherever they run: headless ones, pane workers in herdr, and terminal workers; returns when one finishes a turn, fails, stops or is lost, when a pane or terminal worker waits at a question (needs input), when a watched worker asks you a question in its launch project (once for each, by its message id, never its text), or at the timeout with the ones still running; a headless turn has its report's path, while a pane turn says to read its pane with herdr and a terminal turn its tab with hc",
     flags: [
       { name: "--name", arg: "<name>", description: "a worker to wait on (repeatable)", required: false, default: "this session's workers still running or with news, by launch place for records without a session", repeatable: true },
-      { name: "--mail", description: "listen in this lead's Git project for unread mail as well as worker news, even with no workers. Lists messages without their text. Run in the background", required: false },
+      { name: "--mail", description: "listen in this lead's Git project for unread mail as well as worker news, even with no workers. Lists messages without their text. Keep it running in the background where completion starts a turn. Otherwise see where.listener", required: false },
       { name: "--timeout", arg: "<duration>", description: "how long to wait: a whole number with its unit, ms, s, m or h (90s, 50m); a number without a unit is refused, except 0, which looks once and returns; in a foreground call, keep it under your own shell tool's command limit (Claude Code's default is 2 minutes)", required: false, default: "90s, unlimited with --mail" },
     ],
     reach: "first", exit: "zero", trace: { state: true, lead: false, links: true }, autoUpdate: false, decisionModel: null, advice: false,
@@ -209,7 +209,7 @@ export const COMMANDS = {
   message: {
     name: "message",
     contract: { fields: ["message_id", "recipients", "reply_to"] },
-    description: "send team mail as this lead. Each send is new. Check delivery with routr message status <id>",
+    description: "send team mail as this lead. Each send is new. Each recipient lead has wake (listener, notice or next). Check delivery with routr message status <id>",
     args: [{ name: "status|cancel <id>", description: "check delivery and answer ids or withdraw unanswered deliveries", required: false }],
     flags: [
       { name: "--task-file", arg: "<file>", description: "message or answer text, at most 4096 bytes", required: "required to send or reply" },
@@ -224,8 +224,8 @@ export const COMMANDS = {
   },
   ask: {
     name: "ask",
-    contract: { fields: ["state", "question", "correspondence"] },
-    description: "for a worker a team lead launched: ask your lead a question and wait for its answer inside your turn. The answer is your lead's own text (correspondence), printed to you alone. With no answer in time it says so and gives the command that waits again. A worker with no team lead is told so and goes on",
+    contract: { fields: ["state", "question", "correspondence", "wake", "wake_error"] },
+    description: "for a worker a team lead launched: ask your lead a question and wait for its answer inside your turn. While the question is unread, routr retries the wake every ten seconds and reports wake (listener, notice or next). The answer is your lead's own text (correspondence), printed to you alone. With no answer in time it says so and gives the command that waits again. A worker with no team lead is told so and goes on",
     flags: [
       { name: "--question-file", arg: "<path>", description: "file with your question: text of at most 4096 bytes. The same question asked again the same day is the same question, never a second one", required: "required unless --question is given" },
       { name: "--question", arg: "<id>", description: "wait again for the answer to a question you asked, by the id ask gave it", required: false },
@@ -236,12 +236,12 @@ export const COMMANDS = {
   },
   mail: {
     name: "mail",
-    contract: { fields: ["state", "messages", "peers", "message", "correspondence"] },
+    contract: { fields: ["state", "messages", "peers", "message", "correspondence", "wake", "wake_error"] },
     description: "for a worker a team lead launched: your team mail. With no flag it lists what waits for you, from your lead or a worker your lead lets you write to, without its text, and names those workers. A message's text (correspondence) is printed only by --read, to you alone",
     flags: [
       { name: "--read", arg: "<id>", description: "read one message", required: false },
       { name: "--ack", arg: "<id>", description: "put a message away without reading it", required: false },
-      { name: "--answer", arg: "<id>", description: "answer a question your lead asked you, once you have read it (with --text-file)", required: false },
+      { name: "--answer", arg: "<id>", description: "answer a question your lead asked you, once you have read it (with --text-file). Reports wake (listener, notice or next)", required: false },
       { name: "--to", arg: "<worker>", description: "send a note to a worker your lead lets you write to, by its name; your lead can read it (with --text-file)", required: false },
       { name: "--text-file", arg: "<path>", description: "file with your answer or note: text of at most 4096 bytes", required: "required with --answer and --to" },
     ],
@@ -334,7 +334,7 @@ export const COMMANDS = {
   },
   team: {
     name: "team",
-    description: `list this lead, other project leads and your workers. Leads show as stale after 30 minutes away and leave the list after 24 hours. status, enable and disable control optional hooks and tool servers (${list(labels(leadHarnesses()), "and")}), or the one named after them (${leadHarnesses().join(", ")}). Enable registers the ones found installed and signed in; disable removes checked entries. Exclude and include apply to one Git project and its worktrees`,
+    description: `list this lead, other project leads and your workers. Each lead has place (pane, terminal or null) and listening when a listener is live. Leads show as stale after 30 minutes away and leave the list after 24 hours. status, enable and disable control optional hooks and tool servers (${list(labels(leadHarnesses()), "and")}), or the one named after them (${leadHarnesses().join(", ")}). Enable registers the ones found installed and signed in; disable removes checked entries. Exclude and include apply to one Git project and its worktrees`,
     contract: { fields: ["participant", "members", "described", "allowed"] },
     args: [{ name: teamUsage, description: "publish one line (200 bytes), pair two worker addresses, change a setting or serve a harness", required: false }],
     flags: [

@@ -1,7 +1,8 @@
 import { expect } from "bun:test";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { cliEnv, SCRIPT } from "../helpers.mjs";
+import { cliEnv, herdrError, SCRIPT } from "../helpers.mjs";
+import { fakeHc, herdrSim, LEAD } from "../terminals.mjs";
 import { fixture, test } from "./fixture.mjs";
 import { waitCommand } from "../../src/workers/workers.ts";
 import { leadCommand } from "../../src/teams/lead-command.ts";
@@ -107,7 +108,7 @@ test("a lead's listeners and its inbox all see the same unread mail across workt
   try {
     const to = await listening();
     const sent = await leadCommand("message", ["--to", to, "--task-file", file], other);
-    expect(sent.ok).toBe(true);
+    expect(sent.recipients).toMatchObject([{ participant: to, wake: "listener" }]);
     const list = () => leadCommand("inbox", [], { cwd, env: lead });
     const messages = (await list()).messages;
     expect(messages).toMatchObject([{ message_id: sent.message_id, sender: expect.any(String) }]);
@@ -121,6 +122,8 @@ test("a lead's listeners and its inbox all see the same unread mail across workt
     expect(await roster()).toBeUndefined();
     expect((await list()).messages).toEqual(messages);
     const once = env => JSON.parse(Bun.spawnSync([process.execPath, SCRIPT, "wait", "--mail", "--timeout", "0"], { cwd, env }).stdout);
+    for (const env of [{ CODEX_THREAD_ID: "other" }, { GROK_SESSION_ID: "other" }])
+      expect(once({ ...lead, KIRO_SESSION_ID: "", ...env })).toMatchObject({ ok: true, where: { listener: expect.stringContaining("may not start a turn") } });
     const worker = once({ ...lead, ROUTR_WORKER: "1" });
     expect(worker).toMatchObject({ ok: false, error: expect.stringContaining("worker shell") });
     expect(worker).not.toHaveProperty("unread");
@@ -135,24 +138,31 @@ test("a lead's listeners and its inbox all see the same unread mail across workt
   } finally { for (const child of children) if (child.exitCode === null) child.kill(); }
 });
 
-test("an idle listener stays listed past an ordinary wait's deadline without writing on every poll", async () => {
+const notice = "You have routr mail. Run routr inbox.";
+for (const harness of ["claude", "codex"]) test(harness + " listener stays listed past an ordinary wait and covers mail only where it starts a turn", async () => {
   const { cwd, clock, advance, file, shell } = fixture(), before = process.cwd();
-  const other = { cwd, clock, env: { KIRO_SESSION_ID: "sender" } };
+  const session = crypto.randomUUID();
+  const sim = herdrSim([{ pane_id: "w1:p2", terminal_id: "term_a", pid: 33, session, agent: { agent: harness, agent_status: "idle" } }]);
+  const other = { cwd, clock, env: { KIRO_SESSION_ID: "sender" }, herdr: sim.run };
   const body = shell({ name: "sender" }).text("Still waiting?");
-  let tick = 0, initial;
+  let tick = 0, initial, route;
   try {
     process.chdir(cwd);
-    const result = await waitCommand(["--mail"], { env: { KIRO_SESSION_ID: "reader" }, now: clock, pause: async () => {
+    const env = { [harness === "claude" ? "CLAUDE_CODE_SESSION_ID" : "CODEX_THREAD_ID"]: session, HERDR_ENV: "1", HERDR_PANE_ID: "w1:p2" };
+    const result = await waitCommand(["--mail"], { env, herdr: sim.run, now: clock, pause: async () => {
       if (!tick) initial = readFileSync(file, "utf8");
       if (tick === 1) expect(readFileSync(file, "utf8")).toBe(initial);
       if (tick === 5) {
         const reader = (await leadCommand("team", [], other)).members.find(m => m.listening);
-        expect(reader).toBeDefined();
-        expect((await leadCommand("message", ["--to", reader.participant, "--task-file", body], other)).ok).toBe(true);
+        expect(reader.place).toBe("pane");
+        const sent = await leadCommand("message", ["--to", reader.participant, "--task-file", body], other);
+        route = sent.recipients[0].wake;
       }
       advance(tick++ ? 31_000 : 2_000);
       if (tick > 6) throw Error("listener missed mail");
     } });
+    expect(route).toBe(harness === "claude" ? "listener" : "notice");
+    expect(sim.calls.filter(a => a[1] === "prompt")).toEqual(harness === "claude" ? [] : [["agent", "prompt", "w1:p2", notice]]);
     expect(result.messages).toHaveLength(1);
   } finally { process.chdir(before); }
 });
@@ -162,4 +172,101 @@ test("a killed listener disappears from the roster even with a fresh heartbeat",
   try { await listening(); }
   finally { child.kill("SIGKILL"); await child.exited; }
   expect(await roster()).toBeUndefined();
+});
+
+test("concurrent sends share one fixed notice until the lead runs a command or the notice ages out", async () => {
+  const { cwd, clock, shell, file, advance } = fixture(), session = crypto.randomUUID();
+  const tab = { ...LEAD, created_ms: 42, foreground: { name: "codex", pid: 33 }, reported: true, status: { app: "codex", state: "working" } };
+  const over = { send: { code: 0, out: '{"turn":1}' } };
+  const hc = fakeHc({ lead: tab, over });
+  const here = { cwd, clock, env: { CODEX_THREAD_ID: session, HC_TERMINAL_ID: tab.address }, hc: hc.run };
+  const to = (await leadCommand("team", [], here)).participant;
+  const other = { cwd, clock, env: { KIRO_SESSION_ID: "sender" }, hc: hc.run };
+  await leadCommand("team", ["describe", "private description"], other);
+  const task = shell({ name: "sender" }).text("private brief\nnot a command");
+  const send = () => leadCommand("message", ["--to", to, "--task-file", task], other);
+  const sends = () => hc.calls.filter(c => c.args[0] === "send").map(c => c.args);
+  for (const patch of [{ state: "working" }, { state: "blocked", kind: "question" }, { state: "idle", kind: "permission" }, { state: "unknown" }]) {
+    tab.status = { app: "codex", ...patch };
+    expect((await send()).recipients[0].wake).toBe("next");
+  }
+  tab.status = { app: "codex", state: "idle" };
+  tab.labels = { "routr.worker": "a".repeat(32) };
+  expect((await send()).recipients[0].wake).toBe("next");
+  tab.labels = LEAD.labels;
+  tab.foreground.pid++;
+  expect((await send()).recipients[0].wake).toBe("next");
+  expect(sends()).toEqual([]);
+  tab.foreground.pid--;
+  const pair = await Promise.all([send(), send()]);
+  expect(pair.map(r => r.recipients[0].wake).sort()).toEqual(["next", "notice"]);
+  expect((await send()).recipients[0].wake).toBe("next");
+  const line = ["send", "t3", notice, "--if", "idle", "--json"];
+  expect(sends()).toEqual([line]);
+  const status = () => leadCommand("message", ["status", pair[0].message_id], other);
+  expect((await status()).recipients[0]).toMatchObject({ read: false });
+  await leadCommand("inbox", ["read", pair[0].message_id], here);
+  expect((await status()).recipients[0]).toMatchObject({ read: true });
+  expect((await send()).recipients[0].wake).toBe("notice");
+  advance(60_000);
+  expect((await send()).recipients[0].wake).toBe("next");
+  advance(60_000);
+  over.send = { code: 1, out: "", err: '{"error":{"kind":"status_mismatch"}}' };
+  const refused = (await send()).recipients[0];
+  expect(refused.wake).toBe("next");
+  expect(refused).not.toHaveProperty("wake_error");
+  over.send = { code: 0, out: '{"turn":2}' };
+  expect((await send()).recipients[0].wake).toBe("notice");
+  expect(sends()).toEqual([line, line, line, line]);
+  expect(JSON.stringify(hc.calls)).not.toContain("private");
+  expect(readFileSync(file, "utf8")).not.toContain(session);
+  delete here.env.HC_TERMINAL_ID;
+  expect((await leadCommand("team", [], here)).members.find(m => m.participant === to).place).toBeNull();
+  expect((await send()).recipients[0].wake).toBe("next");
+  expect(sends()).toHaveLength(4);
+});
+
+test("an idle pane must keep its terminal, foreground process and any reported conversation", async () => {
+  const { cwd, clock, shell } = fixture(), session = crypto.randomUUID();
+  const pane = { pane_id: "w1:p2", terminal_id: "term_a", pid: 33, agent: { agent: "claude", agent_status: "blocked", state_change_seq: 10 } };
+  const sim = herdrSim([pane]);
+  const here = { cwd, clock, herdr: sim.run, env: { CLAUDE_CODE_SESSION_ID: session, HERDR_ENV: "1", HERDR_PANE_ID: pane.pane_id, HERDR_SOCKET_PATH: "/original.sock" } };
+  const sender = { cwd, clock, env: { KIRO_SESSION_ID: "sender" }, herdr: sim.run };
+  const to = (await leadCommand("team", [], here)).participant;
+  const task = shell({ name: "sender" }).text("private mail");
+  const send = () => leadCommand("message", ["--to", to, "--task-file", task], sender);
+  expect((await send()).recipients[0].wake).toBe("next");
+  sim.set("idle");
+  pane.session = crypto.randomUUID();
+  expect((await send()).recipients[0].wake).toBe("next");
+  delete pane.session;
+  pane.pid++;
+  expect((await send()).recipients[0].wake).toBe("next");
+  pane.pid--;
+  pane.terminal_id = "term_b";
+  expect((await send()).recipients[0].wake).toBe("next");
+  pane.terminal_id = "term_a";
+  const elsewhere = { ...sender, env: { ...sender.env, HERDR_ENV: "1", HERDR_PANE_ID: "w1:p1", HERDR_SOCKET_PATH: "/another.sock" } };
+  expect((await leadCommand("message", ["--to", to, "--task-file", task], elsewhere)).recipients[0].wake).toBe("next");
+  const first = await send();
+  expect(first.recipients[0].wake).toBe("notice");
+  pane.session = session;
+  // Listing does not let the next mail type again; reading does.
+  await leadCommand("inbox", [], here);
+  expect((await send()).recipients[0].wake).toBe("next");
+  await leadCommand("inbox", ["read", first.message_id], here);
+  sim.set("done");
+  sim.onPrompt = () => herdrError("agent_blocked");
+  const refused = (await send()).recipients[0];
+  expect(refused.wake).toBe("next");
+  expect(refused).not.toHaveProperty("wake_error");
+  sim.onPrompt = () => { throw Error("private refusal"); };
+  const failed = await send();
+  expect(failed).toMatchObject({ ok: true, recipients: [{ participant: to, wake: "next", wake_error: true }] });
+  expect(JSON.stringify(failed)).not.toContain("private");
+  expect((await send()).recipients[0].wake).toBe("next");
+  const line = ["agent", "prompt", "w1:p2", notice];
+  expect(sim.calls.filter(a => a[1] === "prompt")).toEqual([line, line, line]);
+  expect(JSON.stringify(sim.calls)).not.toContain("private");
+  expect((await leadCommand("inbox", ["read", failed.message_id], here)).correspondence).toBe("private mail");
 });

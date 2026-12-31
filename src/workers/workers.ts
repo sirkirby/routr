@@ -66,8 +66,8 @@ const seenOf = (w: Handle) => { const s = fields(readJsonFile(SEEN(w)).value); r
 // The questions the workers have open with the lead whose shell this is (teams' shell
 // entry): none where no team lead runs the wait. Ids only, and whether the team's mail could not be read this
 // time. One reader for a whole wait, which keeps what it found out about the project.
-async function askedOf(watched: Handle[], env: NodeJS.ProcessEnv, clock: () => number) {
-  try { return (await import("../teams/shell.ts")).workerQuestions(watched, { env, clock }); }
+async function askedOf(watched: Handle[], env: NodeJS.ProcessEnv, clock: () => number, watch: Parameters<typeof import("../teams/shell.ts").workerQuestions>[2]) {
+  try { return (await import("../teams/shell.ts")).workerQuestions(watched, { env, clock }, watch); }
   catch { return () => ({ questions: [], unread: true }); }
 }
 // needs_input: a terminal worker at a question, which returns for the lead to answer.
@@ -102,15 +102,26 @@ function failed<T extends Common>(out: T, e: unknown, cmd: string) {
 }
 
 async function waitCommandBody(args: string[], { now = () => Date.now(), pause = sleep, env = process.env, asked, ...opts }: Setup = {}) {
-  const out: Common & {state: string; workers: Waiting[]; messages?: Listener["first"]; questions: Asked[]; elsewhere: string[]; where: ReturnType<typeof whereOf>} = { ok: false, headline: "", unavailable: [], warnings: sandboxNote(env), next: [], state: "failed", workers: [], questions: [], elsewhere: [], where: whereOf(env) };
+  const out: Common & {state: string; workers: Waiting[]; messages?: Listener["first"]; questions: Asked[]; elsewhere: string[]; where: ReturnType<typeof whereOf> & { listener?: string }} = { ok: false, headline: "", unavailable: [], warnings: sandboxNote(env), next: [], state: "failed", workers: [], questions: [], elsewhere: [], where: whereOf(env) };
   let listener: Listener | undefined;
+  const close: (() => void)[] = [];
+  const stopWatching = () => { for (const remove of close.splice(0)) try { remove(); } catch { /* expires */ } };
   try {
     const o = parseNamed(args, "wait", ["name", "timeout"], ["mail"]);
     const timeout = o.timeout == null ? o.mail ? Infinity : 90000 : milliseconds(o.timeout, { zero: true });
     const shell = await import("../teams/shell.ts");
-    if (o.mail) listener = await shell.listen(env, now);
+    const origin = shell.leadShell(env);
+    const place = typeof origin === "string" ? undefined : await (await import("../teams/wake.ts")).location(env, origin, opts);
+    if (o.mail) {
+      listener = await shell.listen(env, now, place);
+      if (typeof origin !== "string" && HARNESSES[origin.harness].wake.background !== "yes")
+        out.where.listener = place?.pid && HARNESSES[origin.harness].wake.notice
+          ? "The listener may not start a turn. Senders can give notice in this terminal while you are idle."
+          : "The listener may not start a turn. Nothing will start one for mail here. Check with routr inbox.";
+    }
+    const watch = { place, close, listening: listener?.project };
     const ws = workersFor({ env, ...opts }), here = leadPlace(env);
-    const owner = shell.launchOwner(env), origin = shell.leadShell(env);
+    const owner = shell.launchOwner(env);
     let teamOwns = shell.teamOwnership(origin, now);
     // With no saved session keep the place rule, including records whose place is unknown.
     const own = (scope: Handle["scope"]) => {
@@ -147,7 +158,7 @@ async function waitCommandBody(args: string[], { now = () => Date.now(), pause =
     const scoped = !o.names.length, only = scoped ? own : undefined;
     const theirs = (w: Handle) => { try { const now = ws.one(w.name); return !own(now.scope); } catch { return false; } };
     const deadline = now() + timeout;
-    let poll = asked ?? await askedOf(watched, env, now);
+    let poll = asked ?? await askedOf(watched, env, now, watch);
     let views: Reading[] = [], lastCheck = -Infinity, relooked = false, lastAsked = -Infinity, unread = false, questions: (Asked & { w: Handle; seen: string[] })[] = [], open = new Map<string, Asked>();
     for (;;) {
       for (const w of watched) if (!w.record && !w.unreadable) throw new Error(`no worker named ${w.name}; routr workers lists them`);
@@ -193,8 +204,9 @@ async function waitCommandBody(args: string[], { now = () => Date.now(), pause =
         teamOwns = shell.teamOwnership(origin, now);
         const current = discover();
         if (current.length !== watched.length || current.some((w, i) => w.name !== watched[i]?.name || w.record?.id !== watched[i]?.record?.id)) {
+          stopWatching();
           watched = current;
-          poll = asked ?? await askedOf(watched, env, now);
+          poll = asked ?? await askedOf(watched, env, now, watch);
           lastAsked = lastCheck = -Infinity;
         }
       }
@@ -263,7 +275,7 @@ async function waitCommandBody(args: string[], { now = () => Date.now(), pause =
     }
     if (retry.length) out.next.push(runNext("Wait for the workers still running.", ["routr", "wait", ...(listener ? ["--mail"] : []), ...retry.flatMap((v) => ["--name", v.name])]));
   } catch (e) { return failed(out, e, "wait"); }
-  finally { await listener?.close().catch(() => {}); } // A stranded claim expires and a dead process never counts.
+  finally { stopWatching(); await listener?.close().catch(() => {}); } // A stranded claim expires and a dead process never counts.
   return answer(out);
 }
 

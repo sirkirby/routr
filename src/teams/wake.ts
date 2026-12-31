@@ -1,0 +1,157 @@
+// Delivery is the store edit. Only after it commits can a sender try a terminal,
+// and the only text it can give either client is this line.
+import { HARNESSES } from "../harnesses/harnesses.ts";
+import { leadPlace, samePlace } from "../launch/backends.ts";
+import { fields } from "../platform/fields.ts";
+import { client, foregroundHarness, sendToTerminal } from "../platform/hc.ts";
+import { runHerdr } from "../platform/herdr.ts";
+import { agentOf, callHerdr, processInfo, resultOf } from "../platform/process-boundary.ts";
+import { inbox, savedReply, sent, submit } from "./mail.ts";
+import { listening, reachable, sessionKey, validPlace, type Member, type Origin, type Place } from "./participants.ts";
+import { retryBusy, type Mailbox, type State } from "./store.ts";
+
+const notice = "You have routr mail. Run routr inbox.";
+const budget = 1000;
+export type Clients = { hc?: typeof client; herdr?: typeof runHerdr };
+export type Wake = { wake: "listener" | "notice" | "next"; wake_error?: true };
+const next: Wake = { wake: "next" };
+const failed: Wake = { ...next, wake_error: true };
+
+// `notified` is the time until which no further notice is typed. hc holds a draft for up to 60 s after the last
+// key: 90 s allows for that and for the harness to show working, even if the receipt was lost. A send still
+// running when routr stops waiting may be held for a person who types on, or only be waiting to see the harness
+// start: the two are not told apart, so it gets no longer. Reading or dismissing mail ends the mark (mail.ts
+// receive), and so does another process taking the lead's place (remember).
+const quiet = 90_000;
+const recent = (m: Member, now: number) => m.notified !== undefined && now < m.notified && m.notified - now <= quiet;
+
+// Both lookups share the command's one-second budget. Require the group
+// leader itself in the foreground list, never an arbitrary child or shell.
+async function paneIdentity(id: string, harness: string, session: string, herdr: typeof runHerdr) {
+  const [pane, info] = await Promise.all([
+    callHerdr(herdr, ["pane", "get", id], budget),
+    callHerdr(herdr, ["pane", "process-info", "--pane", id], budget),
+  ]);
+  if (!pane.ok || !info.ok) throw new Error("pane unavailable");
+  const p = fields(resultOf(pane.data).pane), conversation = fields(p.agent_session);
+  if (p.pane_id !== id || typeof p.terminal_id !== "string") return;
+  if (p.agent_session != null && (conversation.kind !== "id" || typeof conversation.value !== "string" ||
+    sessionKey({ harness, session: conversation.value }) !== session)) return;
+  const processes = processInfo(resultOf(info.data).process_info), pid = processes?.foreground_process_group_id;
+  if (pid && processes && processes.shell_pid > 0 && pid !== processes.shell_pid && processes.foreground_processes.some(row => row.pid === pid))
+    return { pid, terminal: p.terminal_id };
+}
+
+// The CLI's entry check and the command it runs share one pane lookup, even
+// when herdr times out. Never reuse that lookup for a sender's identity check.
+let entry: { session: string; place: Place } | undefined;
+export async function entryLocation(origin: Origin) {
+  const place = await location(process.env, origin);
+  if (place?.in === "pane") entry = { session: sessionKey(origin), place };
+  return place;
+}
+
+// The address alone is useful on the roster. Without matching evidence at send
+// time it never permits input. No screen, argv, socket path or title is kept.
+export async function location(env: NodeJS.ProcessEnv, origin: Origin, { hc = client, herdr = runHerdr }: Clients = {}): Promise<Place | undefined> {
+  const place = leadPlace(env);
+  if (!validPlace(place)) return;
+  try {
+    if (place.in === "pane") {
+      const session = sessionKey(origin);
+      if (env === process.env && entry?.session === session && samePlace(entry.place, place)) {
+        const saved = entry.place;
+        entry = undefined;
+        return saved;
+      }
+      return { ...place, ...await paneIdentity(place.id, origin.harness, session, herdr) };
+    }
+    const seen = await foregroundHarness(place.id, HARNESSES[origin.harness], hc, budget);
+    if (seen) return { ...place, pid: seen.pid, created: seen.created };
+  } catch { /* The lead can still receive mail. */ }
+  return place;
+}
+export const sameOccupant = (a?: Place, b?: Place) => samePlace(a, b) && a?.pid === b?.pid &&
+  a?.created === b?.created && a?.terminal === b?.terminal;
+
+export function remember(members: Member[], me: Member, place?: Place) {
+  if (!sameOccupant(me.place, place)) delete me.notified;
+  if (!place) { delete me.place; return; }
+  // A second session taking over this terminal displaces its old occupant.
+  for (const other of members) if (other !== me && samePlace(other.place, place)) delete other.place;
+  me.place = place;
+}
+
+// Recheck unread mail and claim the notice under the guard. Do all terminal
+// I/O outside it. Only a definite refusal can release this claim early.
+export async function wake(project: Mailbox, id: string, lead: Member, run: string | undefined, now: number,
+  { hc = client, herdr = runHerdr }: Clients, env: NodeJS.ProcessEnv): Promise<Wake> {
+  try {
+    if (!reachable(lead) || !lead.harness) return next;
+    const h = HARNESSES[lead.harness], place = lead.place;
+    const covered = (m: Member, at: number) => h.wake.background === "yes" && listening(m, at, { run });
+    if (covered(lead, now)) return { wake: "listener" };
+    if (!h.wake.notice || !place?.pid || recent(lead, now)) return next;
+    // A command inside a different server of the same kind must not
+    // interpret this address there. A headless caller has no socket hint.
+    const caller = leadPlace(env);
+    if (caller?.in === place.in && caller.session && place.session && caller.session !== place.session) return next;
+    const session = lead.cleared ?? lead.session;
+    if (place.in === "terminal") {
+      const seen = await foregroundHarness(place.id, h, hc, budget);
+      if (!seen?.idle || seen.pid !== place.pid || seen.created !== place.created) return next;
+    } else {
+      const seen = await paneIdentity(place.id, lead.harness, session, herdr);
+      if (seen?.pid !== place.pid || seen.terminal !== place.terminal) return next;
+      const got = await callHerdr(herdr, ["agent", "get", place.id], budget);
+      if (!got.ok) return failed;
+      const agent = agentOf(got.data);
+      if (!agent || agent.terminal_id !== place.terminal || agent.agent !== lead.harness || agent.interactive_ready === false ||
+        !["idle", "done"].includes(agent.agent_status)) return next;
+    }
+    const current = (s: State) => s.members.find(m => m.id === lead.id && (m.cleared ?? m.session) === session &&
+      sameOccupant(m.place, place));
+    const claim = await retryBusy(() => project.edit((s, at) => {
+      const me = current(s);
+      if (!me || !reachable(me) || recent(me, at) || !inbox(s, me, "unread", new Set([id])).length) return next;
+      if (covered(me, at)) return { wake: "listener" } as const;
+      return me.notified = at + quiet;
+    }));
+    if (typeof claim !== "number") return claim;
+    if (place.in === "terminal") {
+      const sent = await sendToTerminal(place.id, notice, hc, "idle", budget);
+      if (sent.code === "handed_to_harness" || sent.code === "held") return { wake: "notice" };
+      if (sent.code !== "refused") return failed;
+    } else {
+      const sent = await callHerdr(herdr, ["agent", "prompt", place.id, notice], budget);
+      if (sent.ok) return { wake: "notice" };
+      if (sent.data.error?.code !== "agent_blocked") return failed;
+    }
+    await retryBusy(() => project.edit(s => {
+      const me = current(s);
+      if (me?.notified === claim) delete me.notified;
+    }));
+    return next;
+  } catch { return failed; }
+}
+
+// Capture the live waits in the publication snapshot: a listener can have
+// returned and removed itself by the time the sender sees the receipt.
+export function sendMail(project: Mailbox, s: State, me: Member, now: number, action: Parameters<typeof submit>[3],
+  eligible: Parameters<typeof submit>[4], recheck: Parameters<typeof submit>[4] = () => true) {
+  const before = s.messages.length;
+  const prior = !me.worker && "reply_to" in action && savedReply(s, me, action.reply_to, action.text);
+  const saved = prior ? sent(s, me, now, prior.message_id, false, recheck)
+    : submit(s, me, now, action, eligible, recheck);
+  const fresh = s.messages.length > before;
+  const run = "request" in action && action.request ? me.worker?.run : undefined;
+  return async (clients: Clients = {}, env = process.env) => {
+    const recipients = await Promise.all(saved.recipients.map(async receipt => {
+      const lead = s.members.find(m => m.id === receipt.participant && !m.worker);
+      if (!lead) return receipt;
+      const route = fresh ? await wake(project, saved.message_id, lead, run, now, clients, env) : next;
+      return { ...receipt, ...route };
+    }));
+    return { message_id: saved.message_id, recipients, ...("reply_to" in action && { reply_to: action.reply_to }) };
+  };
+}

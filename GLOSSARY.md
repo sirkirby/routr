@@ -21,8 +21,15 @@ correspondence. The lead's shell names its session. Optional hooks and MCP tools
 A lead's running `routr wait --mail` command. It ends on unread mail in the current Git project or news
 from a watched worker. Listing mail leaves it unread.
 
+**Wake route**
+How routr draws a lead's attention to saved mail. A matching wait can return, a terminal can get a
+notice, or the lead can see the mail at its next prompt or command.
+
+**Terminal notice**
+The fixed line routr submits to a lead's idle terminal to tell it to run `routr inbox`. It contains no mail text.
+
 **Project announcement**
-A notice addressed to other leads in the local project. It requests no reply.
+A note addressed to other leads in the local project. It requests no reply.
 
 **Worker**:
 One harness session doing one piece of the lead's work under the name launch gave it, until `routr cleanup` finishes

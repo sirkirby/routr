@@ -16,9 +16,6 @@ export const NAME_RULE = "[a-z][a-z0-9_-]{0,31}", WORKER_NAME = new RegExp(`^${N
 // Only a literal name component may be used in a socket path, pipe name or ownership pattern.
 export const channelId = (id: unknown): id is string => typeof id === "string" && /^[A-Za-z0-9_-]+$/.test(id);
 export const FORMAT = 1;
-// Set at hc run with the record's id, and read back before routr ends a terminal: an address lasts on one core only, and
-// another core can have the same address under the same name. An id made for this worker cannot be another's.
-export const WORKER_LABEL = "routr.worker";
 // The backends a record is built for: every worker has a run folder, whatever runs it.
 export const RECORD_BACKENDS = ["headless", "terminal", "pane"];
 

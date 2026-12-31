@@ -7,6 +7,7 @@ import { messageKey } from "./mail.ts";
 import { body, MailInputError } from "./mail-input.ts";
 import { eligible, operation, perform } from "./operations.ts";
 import { findOrMake, identifier } from "./participants.ts";
+import { location, remember, type Clients } from "./wake.ts";
 import { leadShell } from "./shell.ts";
 import { projectIfAny, retryBusy, TeamError } from "./store.ts";
 
@@ -55,7 +56,7 @@ function request(cmd: Command, args: string[], now: number) {
   return operation("message", { to, request, text, key: messageKey(now) });
 }
 
-export async function leadCommand(cmd: Command, args: string[], { env = process.env, cwd = process.cwd(), clock = Date.now } = {}) {
+export async function leadCommand(cmd: Command, args: string[], { env = process.env, cwd = process.cwd(), clock = Date.now, ...clients }: Clients & { env?: NodeJS.ProcessEnv; cwd?: string; clock?: () => number } = {}) {
   const origin = leadShell(env);
   if (typeof origin === "string") return refusal(cmd, origin);
   const usage = () => refusal(cmd, "check the arguments" + (cmd === "message" ? " and message file" : "") + " with routr help " + cmd);
@@ -67,11 +68,14 @@ export async function leadCommand(cmd: Command, args: string[], { env = process.
   try {
     const project = projectIfAny(cwd, clock, "project");
     if (!project) return refusal(cmd, "no Git project here. Run this in your project's checkout");
-    const result = await retryBusy(() => project.edit((s, now) => {
+    const place = await location(env, origin, clients);
+    const saved = await retryBusy(() => project.edit((s, now) => {
       if (s.excluded) return "excluded";
       const me = findOrMake(s, origin, now);
+      if (me) remember(s.members, me, place);
       if (me && eligible(s, me, call)) return perform(project, s, me, now, call);
     }), "mail");
+    const result = typeof saved === "function" ? await saved(clients, env) : saved;
     if (result === "excluded") return refusal(cmd, "this project is excluded. Ask the person before using routr team include");
     if (!result) return refusal(cmd, call.name === "reply" ? "check --reply and read the open question with routr inbox read <id> before replying" :
       "key" in call && call.key ? "check the message id for this session" : "could not find this lead. Check routr team");

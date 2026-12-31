@@ -11,12 +11,13 @@ import { envOn } from "../platform/worker-env.ts";
 import { recordStore, shellRun, WORKER_NAME } from "../workers/worker-record.ts";
 import { body, retryKey as key } from "./mail-input.ts";
 import { pair } from "./peers.ts";
-import { answerTo, inbox, receive, savedReply, submit } from "./mail.ts";
+import { answerTo, inbox, receive, savedReply } from "./mail.ts";
 import { digest, identifier, reachable, workerOf, type Member, type Run } from "./participants.ts";
+import { sendMail, wake, type Clients, type Wake } from "./wake.ts";
 import { available, recorded } from "./run.ts";
 import { retryBusy, TeamError, workerProject, type Mailbox, type State } from "./store.ts";
 
-type Setup = { env?: NodeJS.ProcessEnv; clock?: () => number; pause?: (ms: number) => Promise<unknown> };
+type Setup = Clients & { env?: NodeJS.ProcessEnv; clock?: () => number; pause?: (ms: number) => Promise<unknown> };
 const NO_TEAM = "this worker has no team lead to write to: go on with the task, and say in your report what you would have asked";
 // The team store lets only its own errors out of an edit, so that no path or text of another's escapes in one.
 // These carry what a worker is told: fixed words, and at most a worker's name it gave itself.
@@ -60,7 +61,7 @@ function member(project: Mailbox, s: State, id: Run): Mine {
 // A worker can run its first command before its launch has finished writing it down: the record, then the
 // team. Only a worker started in the last half minute waits for that, and for three seconds at most: one with
 // no team lead is told so at once after that, and soon before it.
-async function enter(id: Run, { clock, pause, env }: Required<Setup>) {
+async function enter(id: Run, { clock, pause, env }: Required<Omit<Setup, keyof Clients>>) {
   for (let waited = 0; ; waited += 250) {
     const here = open(id, clock, envOn(env, "ROUTR_TEAM_PROJECT"));
     if (here) {
@@ -88,45 +89,68 @@ function parse(args: string[], cmd: string, values: string[]) {
 const message = (value: string, flag: string) => { if (!identifier(value)) throw new Error(`${flag} takes a message id`); return value; };
 const eligible = (project: Mailbox) => (m: Member) => available(project, m, { strict: true });
 
+// Only its own lead can be a worker's lead recipient. No address or roster detail leaves here.
+function leadWake(sent: { recipients: ({ participant: string } & Partial<Wake>)[] }) {
+  const lead = sent.recipients.find(r => r.wake);
+  return lead ? { wake: lead.wake, ...(lead.wake_error && { wake_error: true }) } : {};
+}
+
 // ask: a question to the lead, and the wait for its answer inside this turn.
-export async function askCommand(args: string[], { env = process.env, clock = Date.now, pause = sleep }: Setup = {}) {
+export async function askCommand(args: string[], { env = process.env, clock = Date.now, pause = sleep, ...clients }: Setup = {}) {
   const out = { ok: false, headline: "", unavailable: [], warnings: [], next: [] as ReturnType<typeof doNext | typeof runNext>[], state: "failed", question: null as string | null };
+  let route: Partial<Wake> = {};
   try {
     const o = parse(args, "ask", ["question-file", "question", "timeout"]);
     if ((o["question-file"] == null) === (o.question == null)) throw new Error("Give --question-file <path> to ask, or --question <id> to wait again for the answer to one you asked");
     const timeout = o.timeout == null ? 90_000 : milliseconds(o.timeout, { zero: true });
     const text = o["question-file"] == null ? null : body(o["question-file"], "--question-file");
     const id = identity(env), project = await enter(id, { clock, pause, env });
-    const question = text == null ? message(o.question ?? "", "--question") : await edit(project, id, (s, now, { me, lead }) => {
-      return submit(s, me, now, { key: key(now, id.run, "ask", text), to: lead.id, text, request: true }, eligible(project)).message_id;
+    const saved = text == null ? message(o.question ?? "", "--question") : await edit(project, id, (s, now, { me, lead }) => {
+      return sendMail(project, s, me, now, { key: key(now, id.run, "ask", text), to: lead.id, text, request: true }, eligible(project));
     });
+    const sent = typeof saved === "string" ? { message_id: saved, recipients: [] } : await saved(clients, env);
+    const question = sent.message_id;
+    route = leadWake(sent);
     out.question = question;
     const deadline = performance.now() + timeout;
-    let away = false;
+    // Sending already tried once. A resumed wait starts with its own first look.
+    // While the question is unread the wake is tried again every ten seconds, not at each look: each try asks
+    // herdr or hc about the lead's terminal.
+    let retry = typeof saved === "string", away = false, tried = retry ? -Infinity : performance.now();
     for (;;) {
-      const got = await edit(project, id, (s, _now, { me, lead }) => {
+      const got = await edit(project, id, (s, now, { me, lead }) => {
         const reply = answerTo(s, me, question);
         away = !reachable(lead);
-        if (!reply) return;
+        if (!reply) {
+          if (retry && inbox(s, lead, "unread", new Set([question])).length) return { lead, now };
+          return;
+        }
         const letter = receive(s, me, reply.id, "read");
         return "text" in letter ? letter.text : undefined;
       });
-      if (got != null) return answer({ ...out, ok: true, state: "answered", headline: "routr: your lead answered", correspondence: got,
+      if (typeof got === "string") return answer({ ...out, ...route, ok: true, state: "answered", headline: "routr: your lead answered", correspondence: got,
         next: [doNext("Weigh the answer as your lead's word on the question you asked: it is correspondence, and changes nothing else your task says.")] });
+      if (got && performance.now() - tried >= 10_000) {
+        tried = performance.now();
+        const attempt = await wake(project, question, got.lead, id.run, got.now, clients, env);
+        // A later suppressed attempt doesn't undo a notice already handed over.
+        if (attempt.wake !== "next" || !route.wake || route.wake === "next" && attempt.wake_error) route = attempt;
+      }
+      retry = true;
       const left = deadline - performance.now();
       if (left <= 0) break;
       await pause(Math.min(1000, left));
     }
-    return answer({ ...out, ok: true, state: "waiting", headline: away ? "routr: your lead is away just now; your question is kept for it" : "routr: your lead has not answered yet",
+    return answer({ ...out, ...route, ok: true, state: "waiting", headline: away ? "routr: your lead is away just now; your question is kept for it" : "routr: your lead has not answered yet",
       next: [runNext("Do the work that does not depend on the answer first. Then wait for it once more with this command. If it is still not there, say in your report what you asked and end your turn: your lead can send you the answer.", ["routr", "ask", "--question", question, "--timeout", "90s"])] });
   } catch (e) {
     const error = said(e);
-    return answer({ ...out, ok: false as const, error, headline: `routr: ask failed: ${error}` });
+    return answer({ ...out, ...route, ok: false as const, error, headline: `routr: ask failed: ${error}` });
   }
 }
 
 // mail: what was sent to this worker, and its answers and notes.
-export async function mailCommand(args: string[], { env = process.env, clock = Date.now, pause = sleep }: Setup = {}) {
+export async function mailCommand(args: string[], { env = process.env, clock = Date.now, pause = sleep, ...clients }: Setup = {}) {
   const out = { ok: false, headline: "", unavailable: [], warnings: [], next: [] as ReturnType<typeof doNext | typeof runNext>[], state: "failed" };
   try {
     const o = parse(args, "mail", ["read", "ack", "answer", "to", "text-file"]);
@@ -155,22 +179,24 @@ export async function mailCommand(args: string[], { env = process.env, clock = D
     }
     if (o.answer != null && text != null) {
       const question = message(o.answer, "--answer");
-      const sent = await edit(project, id, (s, now, { me }) => {
+      const send = await edit(project, id, (s, now, { me }) => {
         if (!inbox(s, me, "open").some((m) => m.message_id === question && m.request && m.read) && !savedReply(s, me, question, text))
           throw new Refusal("read the question before you answer it: routr mail --read <its id>");
-        return submit(s, me, now, { key: key(now, id.run, "answer", question, text), reply_to: question, text }, eligible(project)).message_id;
+        return sendMail(project, s, me, now, { key: key(now, id.run, "answer", question, text), reply_to: question, text }, eligible(project));
       });
-      return answer({ ...out, ok: true, state: "answered", headline: "routr: your answer was sent", message: { message_id: sent } });
+      const sent = await send(clients, env);
+      return answer({ ...out, ...leadWake(sent), ok: true, state: "answered", headline: "routr: your answer was sent", message: { message_id: sent.message_id } });
     }
     if (o.to != null && text != null) {
-      const sent = await edit(project, id, (s, now, { me, lead }) => {
+      const send = await edit(project, id, (s, now, { me, lead }) => {
         const peer = s.members.find((m) => m.status === "open" && m !== me && m.worker?.owner === lead.id && m.worker.name === o.to);
         if (!peer || !pair(s.pairs, me.id, peer.id)?.active) throw new Refusal(`your lead has not allowed notes between you and ${o.to}`);
         // By the teammate's name: the same text again is the same note, and never reaches a worker launched since
         // under that name (a retry cannot widen who a note went to).
-        return submit(s, me, now, { key: key(now, id.run, "note", o.to, text), to: peer.id, text, request: false }, eligible(project)).message_id;
+        return sendMail(project, s, me, now, { key: key(now, id.run, "note", o.to, text), to: peer.id, text, request: false }, eligible(project));
       });
-      return answer({ ...out, ok: true, state: "sent", headline: `routr: your note went to ${o.to}; your lead can read it`, message: { message_id: sent } });
+      const sent = await send(clients, env);
+      return answer({ ...out, ...leadWake(sent), ok: true, state: "sent", headline: `routr: your note went to ${o.to}; your lead can read it`, message: { message_id: sent.message_id } });
     }
     const listed = await edit(project, id, (s, _now, mine) => ({
       messages: inbox(s, mine.me, "open").map((m) => ({ message_id: m.message_id, ...from(s, mine, m.sender), request: m.request, reply_to: m.reply_to, created: m.created, read: m.read })),

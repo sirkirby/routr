@@ -2,6 +2,7 @@
 import { expect } from "bun:test";
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { Readable } from "node:stream";
+import { waitCommand } from "../../src/workers/workers.ts";
 import { recordStore } from "../../src/workers/worker-record.ts";
 import { leadCommand } from "../../src/teams/lead-command.ts";
 import { codexSession } from "../../src/teams/codex-session.ts";
@@ -31,7 +32,7 @@ test("a worker its lead launched asks a question and gets the answer inside its 
   const id = await launch(writer);
   expect((await use("roster")).members.find((m) => m.participant === id)).toMatchObject({ role: "worker", name: "writer", delivery: "inbox" });
   const w = shell(writer), first = await w.ask("Which branch do I build on?");
-  expect(first).toMatchObject({ ok: true, state: "waiting" });
+  expect(first).toMatchObject({ ok: true, state: "waiting", wake: "next" });
   expect(JSON.stringify(first)).not.toContain("branch");
   // The same question asked again is the same question: a lost answer sends no second.
   expect((await w.ask("Which branch do I build on?")).question).toBe(first.question);
@@ -114,12 +115,14 @@ test("a lead's question reaches its worker's mail, and two workers write to each
   expect((await l.mail("--answer", asked.message_id, "--text-file", l.text("Yes."))).ok).toBe(false);
   expect(await l.mail("--read", asked.message_id)).toMatchObject({ state: "read", correspondence: "Is the index built?", message: { from: "lead" } });
   const answer = await l.mail("--answer", asked.message_id, "--text-file", l.text("Yes."));
-  expect(answer.state).toBe("answered");
+  expect(answer).toMatchObject({ state: "answered", wake: "next" });
+  expect(asked.recipients[0]).not.toHaveProperty("wake");
   expect((await use("status", { message_id: asked.message_id })).recipients[0].answer).toBe(answer.message.message_id);
 
   expect((await l.mail("--to", "right", "--text-file", l.text("The schema is v3."))).ok).toBe(false);
   expect((await leadCommand("team", ["peers", left, right, "--allow"], { env, cwd, clock })).allowed).toBe(true);
   const note = await l.mail("--to", "right", "--text-file", l.text("The schema is v3."));
+  expect(note).not.toHaveProperty("wake");
   expect(note).toMatchObject({ ok: true, state: "sent" });
   const history = await leadCommand("inbox", ["--peer"], { env, cwd, clock });
   expect(history.messages).toMatchObject([{ sender: left, to: right, message_id: note.message.message_id }]);
@@ -182,4 +185,22 @@ test("team mail is only for the worker a team lead's launch recorded, for as lon
   expect(await joinTeam(peer, paned, { env: taker, clock })).toBeUndefined();
   expect((await shell(paned).mail()).error).toMatch(none);
   expect((await use("roster")).members.some((m) => m.participant === member)).toBe(false);
+});
+
+test("a named wait wakes for a question from its watched worker alone", async () => {
+  const { launch, shell, env, clock } = await team(), watched = spec("watched", "b"), other = spec("other", "c");
+  await launch(watched);
+  await launch(other);
+  const record = recordStore().read(watched.name).worker;
+  let question, unrelated;
+  const workers = { one: () => ({ name: watched.name, record, dir: recordStore().runDir(watched.name),
+    look: async () => {
+      unrelated = await shell(other).ask("Other question?");
+      question = await shell(watched).ask("My question?");
+      return null;
+    } }) };
+  const result = await waitCommand(["--name", watched.name, "--timeout", "0"], { workers, env, now: clock });
+  expect(result.questions).toEqual([{ name: watched.name, question: question.question }]);
+  expect([question.wake, unrelated.wake]).toEqual(["listener", "next"]);
+  expect((await shell(watched).ask("After the wait?")).wake).toBe("next");
 });
