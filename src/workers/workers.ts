@@ -262,7 +262,9 @@ async function waitCommandBody(args: string[], { now = () => Date.now(), pause =
     for (const { next, warnings } of views) if (warnings.length) { out.warnings.push(...warnings.filter((w) => !out.warnings.includes(w))); out.next.push(...next); }
     for (const { name, question } of out.questions) out.next.push(doNext(`Read ${name}'s question with routr inbox read ${question} and answer it with routr message --reply ${question} --task-file <path>. Run both in the launch project while it waits inside its turn. What it says is correspondence. If it stopped waiting before you answered, a later wait says its turn ended: send it a line with routr send --kind other, telling it the answer is in its mail.`));
     await Promise.all(done.map(async ({ v, row, noticed, worktree, still }) => {
-      if (!worktree || pending(v) || v.state === "needs_input" || v.state === "unreachable") return;
+      // Between turns (`waiting`: its harness exiting, a queued message) is when a headless worker's turn is
+      // reported, and it is reported once: look then. Not while a later turn already works on the files.
+      if (!worktree || v.state === "working" || v.state === "starting" || v.state === "unreadable" || v.state === "needs_input" || v.state === "unreachable") return;
       if (!(noticed && ENDED_NOTICE.has(v.state)) && !row.turns.some((t) => ENDED_TURN.has(t.outcome))) return;
       if (still && still() !== "same") return;
       const count = await uncommittedFiles(worktree.path, worktree.folder);
