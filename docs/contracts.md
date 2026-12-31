@@ -409,6 +409,15 @@ configured); each ranked row's `note` explains its number (what the harness show
 Nothing is wrong with the call when they appear, and the lead reads them to choose. Plain `usage`'s top-level `note`
 moves to `subscriptions.note`, the same place as in `dispatch`.
 
+**An account that is on and gets no work.** A harness signs a person out on its own after some days, and an account
+that is on in the settings and not signed in (or whose harness does not answer its sign-in check) is left out of
+the ranking, which goes on to the next one. So that this is said and not only skipped, `dispatch`, `usage` and
+`board` add a `warnings` line for each such account (`<name> is set up in routr but gets no work: <why>`, the
+sentence `routr doctor` has for it; `<why>` is the sign-in gate's reason: what to run, with an extra account's folder), and put first in `next` a step for the lead to tell
+the user, once in a session; the headline of `dispatch` and of an unnamed `usage` ends by naming the account. The
+account stays in `subscriptions.excluded` with the same reason. One the user turned off gets no line. Guided setup
+opens with a note, "Needs you", holding `routr doctor`'s step for each.
+
 **A reader that stopped working.** When a subscription's last reading is over a day old and its last try failed,
 `dispatch` and `usage` add a `warnings` line saying so (its age and the failure's code, and that room is unknown: a harness update may have changed what routr reads) and a `next` step to try `routr usage <name>`
 again; in `doctor --json` each signed-in harness so affected carries `usage_stale` (that warning and the command
@@ -488,7 +497,8 @@ Inputs:
 `headline`: today's (the worker suggestion, level, kind of work, facts that bear on difficulty, `HIGH RISK`, `FIX THE
 BRIEF FIRST`, followed by the answering model and provider; or `no reading` and the fallback level). On a refusal: `routr: no advice: <error>`.
 
-Shared fields: all six. `warnings` holds config and input warnings, and (`dispatch`) a reader that stopped working
+Shared fields: all six. `warnings` holds config and input warnings, and (`dispatch`) an account that is on and gets
+no work ("An account that is on and gets no work", above), with its step first in `next`, and a reader that stopped working
 ("A reader that stopped working", above), with its `routr usage <name>` step in `next`. `next` holds `rule`'s steps and, in their
 situations, the steps moved out of `notes` and `subscriptions.note` ("Explanation or instruction").
 
@@ -1731,11 +1741,13 @@ subscription that takes <level> work is at its reserve`; for a named subscriptio
 each actual exclusion (turned off, not configured, or not signed in) and its remedy; a fresh reading can succeed while
 the subscription remains unranked. The headline includes that fact.
 
-Shared fields: all six. `warnings`: config and input warnings; a reader that stopped working ("A reader that stopped
+Shared fields: all six. `warnings`: config and input warnings; an account that is on and gets no work ("An account
+that is on and gets no work", above); a reader that stopped working ("A reader that stopped
 working", above); Kiro's leftover usage session; a named `kiro` that is not configured, so not ranked (also named in `subscriptions.excluded`). `next`, each step only in its situation ("Explanation or instruction"),
 for plain usage, `--level` and a named subscription alike:
 
-- every subscription that takes the level is at its reserve: hold the work or ask the user (first);
+- an account that is on and gets no work: tell the user, once in a session, with what signs it in (before every other step);
+- every subscription that takes the level is at its reserve: hold the work or ask the user (first of the capacity steps);
 - no eligible subscription: hold the work, use an eligible subscription or ask the user. Only an unnamed view
   above basic with an exclusion due to work level offers choosing a lower level and refreshing with `routr usage --level`;
 - no subscription is configured: tell the user routr is not set up (`routr setup`), and ask which subscription to use
@@ -1792,7 +1804,7 @@ it. A reading command: it changes nothing of the user's, calls no harness, and a
   first judgement is after the seven-day cutoff, once each. `done_first_time`, `level_changed`
   (both advised and chosen levels present and different) and `check_failed` use those runs' latest judgements.
 - `unavailable`: `usage` entries as in `usage`, and `{ part: "ledger", code: "unreadable", why }` if the ledger
-  could not be read. In that case `decisions` is empty and the outcome counts are null. `next` supplies capacity steps.
+  could not be read. In that case `decisions` is empty and the outcome counts are null. `next` supplies capacity steps, after a step for each account that is on and gets no work, which `warnings` names ("An account that is on and gets no work").
 - `headline`: `routr: <n> decisions in <project or all projects>; <account> is first for basic work` (the last part only when an account has room).
 
 ## top

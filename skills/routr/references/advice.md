@@ -68,7 +68,9 @@ Ask about the exact text the worker will get, not a summary of it: for a launch,
   `<harness>-<name>` is an extra account of that harness: choose from that harness's models, and `launch --harness`
   takes it when the user's settings put it first. `excluded` lists subscriptions the
   user does not give work this hard, any the user turned off, and any whose harness is not signed in (its `why`
-  says what to run). The reserve is what the user keeps for themselves: when everything is at its reserve, hold the work or ask
+  says what to run). An account that is on and not signed in gets no work, and harnesses sign people out on their
+  own: `warnings` names it and the first step of `next` asks you to tell the user, with what signs it in. Tell
+  them once in a session and carry on with the accounts offered; only the user can sign in. The reserve is what the user keeps for themselves: when everything is at its reserve, hold the work or ask
   the user. `class` says how the account is paid for: `included` (a plan), `metered` (pay per use),
   or `unknown`. A limit is one more window; a metered seat with a window has a usable number after reserve.
   Without a usable reading, room is unknown (`usable: null`) and the account stays offered. `use` is the user's choice, independent of billing, and

@@ -96,6 +96,18 @@ export const skillsIncomplete = (r: Inspection) => [...mine(r).filter((k) => k.m
 export const otherSkillVersions = (r: Inspection) => mine(r).filter(k => baseVersion(k.version) !== baseVersion(ROUTR_VERSION));
 export const skillsStale = (r: Inspection) => r.from_source ? [] : otherSkillVersions(r);
 
+// Each subscription that is set up and on, and gets no work: one line each, the same in doctor's steps and in guided
+// setup's opening. A harness signs a person out on its own, and routr goes on with the other accounts.
+export function idleSteps(r: Inspection): string[] {
+  const steps: string[] = [];
+  // A subscription the user set up whose harness is signed out gets no work until they sign in again.
+  for (const n of r.config.subscriptions ?? []) if (!r.config.off?.includes(n) && r.harnesses[n]?.installed && !r.harnesses[n].signed_in) steps.push(`${HARNESSES[n].label} is set up in routr but gets no work: ${r.harnesses[n].sign_in}`);
+  // So does one whose command routr cannot start: gone from this machine, never here under the name routr now
+  // runs, or installed where PATH does not reach.
+  for (const n of r.config.subscriptions ?? []) if (!r.config.off?.includes(n) && r.harnesses[n] && !r.harnesses[n].installed) steps.push(`${HARNESSES[n].label} is set up in routr but gets no work: ${reportWhy(r, n)}`);
+  for (const [n, a] of Object.entries(r.accounts ?? {})) if (!r.config.off?.includes(n) && !a.signed_in) steps.push(`${n} is set up in routr but gets no work: ${a.sign_in}`);
+  return steps;
+}
 // What is left to do, most important first, each with the command that does it.
 // Pane workers use herdr's skill, so a lead in herdr needs it whatever else is installed. With herdr-core and not in
 // herdr, it is optional: the app shows workers without it.
@@ -124,12 +136,7 @@ export function nextSteps(r: Inspection): string[] {
   else if (r.config.problems?.length) steps.push(`Fix your settings: ${r.config.problems.join("; ")}`);
   else if (Object.entries(r.harnesses).some(([n, h]) => h.signed_in && !r.config.subscriptions.includes(n))) steps.push(`Add the harnesses found since the config was written (${Object.entries(r.harnesses).filter(([n, h]) => h.signed_in && !r.config.subscriptions.includes(n)).map(([n]) => n).join(", ")}): routr setup`);
   for (const n of r.config.subscriptions ?? []) if (!r.config.off?.includes(n) && (r.harnesses[n] ?? r.accounts?.[n])?.usage_stale) steps.push((r.harnesses[n] ?? r.accounts![n]).usage_stale!);
-  // A subscription the user set up whose harness is signed out gets no work until they sign in again.
-  for (const n of r.config.subscriptions ?? []) if (!r.config.off?.includes(n) && r.harnesses[n]?.installed && !r.harnesses[n].signed_in) steps.push(`${HARNESSES[n].label} is set up in routr but gets no work: ${r.harnesses[n].sign_in}`);
-  // So does one whose command routr cannot start: gone from this machine, never here under the name routr now
-  // runs, or installed where PATH does not reach.
-  for (const n of r.config.subscriptions ?? []) if (!r.config.off?.includes(n) && r.harnesses[n] && !r.harnesses[n].installed) steps.push(`${HARNESSES[n].label} is set up in routr but gets no work: ${reportWhy(r, n)}`);
-  for (const [n, a] of Object.entries(r.accounts ?? {})) if (!r.config.off?.includes(n) && !a.signed_in) steps.push(`${n} is set up in routr but gets no work: ${a.sign_in}`);
+  steps.push(...idleSteps(r));
   if (!Object.values(r.harnesses).some((h) => h.installed)) steps.push(`Install and log in to at least one harness: ${KINDS.slice(0, -1).map((n) => HARNESSES[n].installAs).join(", ")}, or ${HARNESSES[KINDS.at(-1)!].installAs}`);
   // A harness whose reader answered with no windows for a reason routr cannot tell (its `usage.unexplainedNoWindows`:
   // Claude's /usage, or its statusline after a prompt): a seat with no quota, or a plan routr has not seen send them.

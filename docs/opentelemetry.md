@@ -552,6 +552,7 @@ producer, including config and input notes forwarded into `warnings`.
 | `report_short` | Report is very short. |
 | `advice_unchecked` | Advice not checked against a task. |
 | `usage_stale` | Usage reader has stopped working. |
+| `account_idle` | Account is set up but gets no work. |
 | `kiro_session_left` | Kiro kept an empty usage session. |
 | `subscription_unconfigured` | Subscription is not configured. |
 | `model_required` | Plan needs a model. |

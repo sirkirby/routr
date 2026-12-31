@@ -195,7 +195,9 @@ metered seat, which has no reading to make, is not. That warning is for a source
 that fails is in `unavailable` of every `dispatch` and `usage`, with its code, from the first failure, and `doctor --verbose`
 says why on that harness's usage line. `board` and `top` call no harness themselves: they show the last reading with its age,
 and no failed try, and start the detached refresh above for a subscription that is due one. Metered accounts without known capacity are valid readings. Accounts
-left out by settings or sign-in status stay in `excluded`, outside the failed readings.
+left out by settings or sign-in status stay in `excluded`, outside the failed readings. One that is on and left
+out for its sign-in is also said in `warnings`, with a first step for the lead to tell the person: an account a
+harness signed out is never only skipped.
 
 Codex spend-control stops without a member limit or reset block capacity for five minutes only, including from
 session logs; older stops leave capacity unknown. Caps roll over only when the reset follows the reading's time;

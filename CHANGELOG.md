@@ -5,6 +5,7 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
+- An account that is on in your settings but signed out no longer drops out of use in silence: `routr dispatch`, `routr usage` and `routr board` name it in a warning with what signs it in, the lead is told to tell you, and `routr setup` opens with it. (#392)
 - routr's local MCP speaks the 2026-07-28 revision of the protocol, which Claude Code and Codex ask for first, and still answers a client on the revision before it. The team tools are unchanged. (#389)
 - Team tools in Claude Code follow a session you resume, with `/resume` or from the resume picker, without reconnecting routr, and are refused where routr cannot show a call is the current session's. `routr doctor --fix` adds the hook this needs. (#388)
 - `routr doctor` is short: what is ready, then the steps to take, with a problem said once where a step names it. `routr doctor --verbose` lists every check as before. `routr doctor --fix` now says `Fixed` with one line for each thing that changed, `Could not fix` for what it could not put right, or that nothing needed fixing, then what still needs you. If a script or guide of yours reads a line of doctor's text, add `--verbose`, or read `--json`, which keeps its fields: in `next_steps` a step two decision models share is now given once and names them, and `doctor --fix --json` gives doctor's steps after the repair. (#386)

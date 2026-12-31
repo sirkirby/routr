@@ -1,6 +1,7 @@
 // One capacity view wherever a command shows ranked subscriptions (dispatch, usage, board): the ranking, the usage that
 // could not be read, the readers that stopped working, and what to do next. Callers add what is only theirs.
 import { doNext, runNext } from "../cli/next.ts";
+import { warning } from "../cli/warnings.ts";
 import { levelExcludedWhy, rankSubscriptions, roomOf } from "./pick.ts";
 import { staleReaders, usageFailure, usageUnavailable } from "../usage/usage-failure.ts";
 import { accountOf, HARNESSES, withFolder } from "../harnesses/harnesses.ts";
@@ -23,8 +24,9 @@ export const emptyRanking = (note: string) => ({ advised: null, candidates: { fi
 // when `config` is narrowed to the named one. `unavailable`: entries only the caller knows (a named fresh read that
 // failed), merged before the steps are worked out, so their by-hand step is said too. Throws when ranking fails: each
 // command says that its own way, with capacityFailure.
-// Returns `subscriptions`, `unavailable`, `next` (the capacity steps, which go first in a command's `next`) and `stale`,
-// each reader that stopped working as `{ pool, warning, retry }`: its warning, and the step to try it again.
+// Returns `subscriptions`, `unavailable`, `next` (the capacity steps, which go first in a command's `next`), `stale`,
+// each reader that stopped working as `{ pool, warning, retry }`: its warning, and the step to try it again, and
+// `idle`, each account that is on in the settings and gets no work (below), in the words doctor's steps use.
 export function capacityView(level: string, usage: RankingRow[], config: Config, launches: Parameters<typeof rankSubscriptions>[3] = null, { named = null, configured = Object.keys(config.subscriptions).length > 0, unavailable: extra = [] }: Options = {}) {
   const ranking = rankSubscriptions(level, usage, config, launches);
   // Ranked alone, an account is first of nothing: which one the settings put first takes all of them.
@@ -32,8 +34,23 @@ export function capacityView(level: string, usage: RankingRow[], config: Config,
   const unavailable = usageUnavailable(usage).filter((u) => !subscriptions.excluded.some((e) => e.subscription === u.subscription));
   for (const u of extra) if (!unavailable.some((x) => x.subscription === u.subscription)) unavailable.push(u);
   const stale = staleReaders(usage, config).map((s) => ({ ...s, retry: runNext(`Try reading ${s.pool}'s usage again.`, ["routr", "usage", s.pool]) }));
-  return { subscriptions, unavailable, next: capacityNext(subscriptions, unavailable, level, configured, named, config), stale };
+  return { subscriptions, unavailable, next: capacityNext(subscriptions, unavailable, level, configured, named, config), stale, idle: idleAccounts(usage, config) };
 }
+
+// An account that is on in the settings and is not signed in (or whose harness does not answer) gets no work, and
+// the ranking goes on to the next one: without this nothing in an answer says the person's account has dropped out,
+// and a harness signs a person out on its own after some days. One entry each: `warning` for a command's
+// `warnings`, `tell` for the first of its steps, since only the lead can tell the person. The reason is the
+// sign-in gate's own (what to run, with an extra account's folder).
+function idleAccounts(usage: RankingRow[], config: Config) {
+  return usage.flatMap((p) => p.signedIn === false && config.subscriptions[p.pool] && config.subscriptions[p.pool]!.enabled !== false ? [{
+    subscription: p.pool,
+    warning: warning("account_idle", `${p.pool} is set up in routr but gets no work: ${p.note}`),
+    tell: doNext(`Tell the user, once in this session: ${p.pool} is set up in routr but gets no work (${p.note}). routr goes on with their other accounts until they sign in or turn it off`),
+  }] : []);
+}
+// The words a headline adds for them.
+export const idleHeadline = (idle: { subscription: string }[]) => (idle.length ? `; ${idle.map((i) => i.subscription).join(", ")} set up but getting no work (see warnings)` : "");
 
 // What a command says when ranking failed: its `unavailable` entry (with the command's own `why`, if it has one) and
 // the step to read capacity by hand.

@@ -196,6 +196,11 @@ test("CLI distinguishes failed reads, stale snapshots with age, valid metered un
   const lapsed = run("four_cases", true, false);
   expect(lapsed.unavailable).toEqual([]);
   expect(lapsed.subscriptions.excluded).toContainEqual({ subscription: "codex", why: expect.stringContaining("not signed in") });
+  // An account that is on and was signed out is said, not only skipped: a warning, the headline, and a first step for the person.
+  expect(lapsed.warnings).toContainEqual(expect.stringMatching(/^codex is set up in routr but gets no work: not signed in: /));
+  expect(lapsed.headline).toContain("codex set up but getting no work");
+  expect(lapsed.next[0]).toEqual({ kind: "do", why: expect.stringMatching(/^Tell the user, once in this session: codex is set up in routr but gets no work \(not signed in: /) });
+  expect(r.warnings.join()).not.toContain("gets no work"); expect(r.headline).not.toContain("getting no work");
   const failed = run("snapshot_failure", false);
   expect(failed.unavailable).toEqual([{ part: "usage", subscription: "kiro", source: "kiro /usage", ...usageFailure("invalid_response"), reading: "unknown" }]);
   const saved = readFileSync(snapshot, "utf8"); clean(saved);
