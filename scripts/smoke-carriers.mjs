@@ -38,7 +38,7 @@ import { tmpdir } from "node:os";
 import { basename, isAbsolute, join, posix, win32 } from "node:path";
 import { deadline, paneView, quote, runHerdr, SHELLS, splitArgs, waitForShell, worktreeArgs, worktreePane } from "../src/platform/herdr.ts";
 import { HARNESSES } from "../src/harnesses/harnesses.ts";
-import { worktreesFromGit } from "../src/workers/cleanup.ts";
+import { worktreesFromGit } from "../src/platform/worktree-status.ts";
 import { displayCommand } from "../src/cli/next.ts";
 import { processError } from "../src/platform/process-boundary.ts";
 import { CARRIERS, carriersFrom, workerMarker } from "../src/platform/worker-env.ts";

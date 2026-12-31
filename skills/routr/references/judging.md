@@ -9,6 +9,8 @@ result against the project's own standards, not just the brief.
 - Wait with `routr wait --name <worker>`. It returns on new outcomes, input, a team worker's question, malformed records, or timeout.
   When its `unavailable` names `team`, it could not read your team's mail (a sandbox around the command can cause it): check `routr inbox --open` for a worker's question.
   Read the worker's row and `next` for the screen, report or recovery step. Wait by name only on workers you launched.
+  If the row has `uncommitted`, follow the Git status step before judging or sending the worker back.
+  Its turn may have ended before it committed, or it may have written files for you to read.
   An unnamed wait follows your team workers across a clear when you keep your address. For workers
   outside the team it checks the launch session. After a clear, follow your isolated workers by name.
   Other workers appear in `elsewhere`. With neither team nor session it uses your pane or tab, including

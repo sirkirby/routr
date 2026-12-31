@@ -14,7 +14,8 @@
 // panes are read again, last: a commit made after that comparison, or a worker started after that read, is the
 // limit this narrows and does not close.
 import { isDeepStrictEqual } from "node:util";
-import { dropCopy, sameFile } from "../platform/worktree-copy.ts";
+import { dropCopy } from "../platform/worktree-copy.ts";
+import { newUntrackedFiles, readWorktreeStatus, worktreesFromGit } from "../platform/worktree-status.ts";
 import { warning } from "../cli/warnings.ts";
 import { commandTrace, cleanupLink } from "../observability/traces.ts";
 import { configOf, oneReading } from "../setup/config.ts";
@@ -122,17 +123,6 @@ export function parseCleanupArgs(args: string[]) {
   return o;
 }
 
-// `git status` with -z: "XY path", and a rename or copy carries its old path as one more entry.
-export function parseStatus(text: string) {
-  const parts = String(text ?? "").split("\0").filter(Boolean), changed = [], untracked = [];
-  for (let i = 0; i < parts.length; i++) {
-    const xy = parts[i].slice(0, 2), path = parts[i].slice(3);
-    if (xy === "??") untracked.push(path); else changed.push(path);
-    if (/[RC]/.test(xy)) i++;
-  }
-  return { changed, untracked };
-}
-
 // A linked worktree's folder holds a `.git` file pointing into the repository's worktrees; the main checkout holds the
 // `.git` folder itself.
 export function linkedWorktree(rootReal: string, source: string) {
@@ -141,16 +131,6 @@ export function linkedWorktree(rootReal: string, source: string) {
     const git = join(rootReal, ".git");
     return lstatSync(git).isFile() && /^gitdir:.*[\\/]worktrees[\\/][^\\/]+\s*$/m.test(readFileSync(git, "utf8"));
   } catch { return false; }
-}
-
-// `git worktree list --porcelain` as herdr's `worktree list` gives it, for cleanup outside herdr: the first block is the
-// main checkout; each other one a linked worktree, with its branch (or detached), and prunable when its folder is gone.
-// No workspace is open for any of them.
-export function worktreesFromGit(text: string) {
-  const blocks = String(text ?? "").trim().split(/\r?\n\r?\n/).filter(Boolean);
-  const all = blocks.map((b, i) => ({ path: b.match(/^worktree (.+)$/m)?.[1], branch: b.match(/^branch refs\/heads\/(.+)$/m)?.[1] ?? null,
-    is_detached: /^detached$/m.test(b), is_prunable: /^prunable\b/m.test(b), is_linked_worktree: i > 0, open_workspace_id: null })).filter((w): w is typeof w & {path: string} => !!w.path);
-  return { source: { source_checkout_path: all[0]?.path }, worktrees: all };
 }
 
 // `git worktree list --porcelain`: each worktree's path and the commit git recorded for it.
@@ -424,18 +404,18 @@ async function cleanupBody(args: string[], { run = runHerdr, git = gitIn, env = 
     }
     const head = await headOf(w.path);
     if (!head) { missing("worktree", w.path); return { why: `git could not read the commit ${w.path} is on`, next: inspect("Read the worktree’s state.", ["git", "-C", w.path, "status"]) }; }
-    const st = await gitRun(w.path, ["status", "--porcelain=v1", "-z", "--untracked-files=all"]);
-    if (!st.ok) { missing("worktree", w.path); return { why: `git could not read the state of ${w.path}`, next: inspect("Read the worktree’s state.", ["git", "-C", w.path, "status"]) }; }
+    const status = await readWorktreeStatus(gitRun, w.path);
+    if (!status) { missing("worktree", w.path); return { why: `git could not read the state of ${w.path}`, next: inspect("Read the worktree’s state.", ["git", "-C", w.path, "status"]) }; }
     // A file marked skip-worktree or assume-unchanged can hold an edit that status does not show.
     const ls = await gitRun(w.path, ["ls-files", "-v", "-z"]);
     if (!ls.ok) { missing("worktree", w.path); return { why: `git could not list the files of ${w.path}`, next: inspect("Read the worktree’s file flags.", ["git", "-C", w.path, "ls-files", "-v"]) }; }
     const unchecked = ls.out.split("\0").filter((l) => /^(?:[a-z]|S) /.test(l)).map((l) => l.slice(2));
     if (unchecked.length) return { why: `${unchecked.length} file${unchecked.length > 1 ? "s" : ""} in ${w.path} git is told not to check (skip-worktree or assume-unchanged), so a change to ${unchecked.length > 1 ? "them" : "it"} would not show`,
       next: [runNext("Read the files git is told not to check.", ["git", "-C", w.path, "ls-files", "-v"]), doNext("Ask the user how to handle these unchecked files.")] };
-    const { changed, untracked } = parseStatus(st.out);
+    const { changed, untracked } = status;
     if (changed.length) return { why: `${changed.length} uncommitted change${changed.length > 1 ? "s" : ""} in ${w.path}`,
       next: [runNext("Inspect the uncommitted files.", ["git", "-C", w.path, "status"]), doNext("Have the worker commit what should be kept on its branch, or ask the user; never discard a worker's changes yourself")] };
-    const made = untracked.filter((rel) => !sameFile(join(w.path, rel), join(source, rel)));
+    const made = await newUntrackedFiles(w.path, source, untracked);
     if (made.length) return { why: `${made.length} untracked file${made.length > 1 ? "s" : ""} in ${w.path} that the main checkout does not hold as they are`,
       next: [runNext("Inspect the untracked files.", ["git", "-C", w.path, "status"]), doNext("Have the worker commit them if they are part of the work, or ask the user; files copied in with launch --copy and left unchanged are removed by cleanup itself")] };
     const refs = await held(w.path, head);

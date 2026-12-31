@@ -165,6 +165,32 @@ test("wait on a pane worker returns when herdr reads its turn ended, and reports
   expect([again.state, again.headline]).toEqual(["idle", "routr: nothing running: w1 idle"]);
 });
 
+test("wait gives one inspection step after a turn that leaves uncommitted files in its worktree", async () => {
+  const repo = scratch("wait-repo"), trees = scratch("wait-trees"), dirty = join(trees, "dirty tree"), clean = join(trees, "clean");
+  git(repo, "init", "-q", "-b", "main");
+  writeFileSync(join(repo, "tracked.txt"), "original");
+  git(repo, "add", "tracked.txt"); git(repo, "commit", "-qm", "initial");
+  git(repo, "worktree", "add", "-qb", "dirty", dirty); git(repo, "worktree", "add", "-qb", "clean", clean);
+  writeFileSync(join(dirty, "tracked.txt"), "changed");
+  writeFileSync(join(dirty, "new.txt"), "created");
+  writeFileSync(join(repo, "copy.txt"), "identical"); writeFileSync(join(dirty, "copy.txt"), "identical");
+  const herdr = herdrSim();
+  herdr.panes.push({ pane_id: "w2:p2", terminal_id: "term_b", agent: { ...herdr.agent() } });
+  herdr.set("idle"); herdr.set("idle", "w2:p2");
+  paneWorker({ cwd: dirty, worktree: { branch: "dirty", path: dirty, source: clean, folder: folderId(dirty) } });
+  paneWorker({ name: "w2", pane: "w2:p2", terminal: "term_b", cwd: clean, worktree: { branch: "clean", path: clean, source: repo, folder: folderId(clean) } });
+  const waited = await waitCommand(["--name", "w1", "--name", "w2", "--timeout", "0"], opts(herdr));
+  expect([waited.state, waited.headline]).toEqual(["finished", "routr: w1 finished a turn; w2 finished a turn"]);
+  expect(waited.workers[0]).toMatchObject({ name: "w1", uncommitted: 2 });
+  expect(waited.workers[1]).toHaveProperty("name", "w2");
+  expect(waited.workers[1]).not.toHaveProperty("uncommitted");
+  expect(waited.next.map((step) => step.argv)).toEqual([
+    ["herdr", "agent", "read", "w1:p2"],
+    ["git", "-C", dirty, "status", "--short", "--untracked-files=all"],
+    ["herdr", "agent", "read", "w2:p2"],
+  ]);
+});
+
 test("a pane worker at a question returns the wait at once, with how to read and answer it, each time it is waited on", async () => {
   paneWorker();
   const herdr = herdrSim(); herdr.set("blocked");

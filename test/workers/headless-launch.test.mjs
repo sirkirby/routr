@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { unmakeWorktree } from "../../src/platform/worktree.ts";
-import { worktreesFromGit } from "../../src/workers/cleanup.ts";
+import { worktreesFromGit } from "../../src/platform/worktree-status.ts";
 import { callGit } from "../../src/platform/process-boundary.ts";
 import { read as ledgerRows, runOfLaunch } from "../../src/ledger/ledger.ts";
 import { launch } from "../../src/launch/launch.ts";
@@ -44,7 +44,7 @@ test("the brief and messages reach the harness on stdin only: never an answer, a
 }, 60000);
 
 test("outside herdr, a worker gets its own worktree, and cleanup --worker removes it only once nothing of the work would be lost", async () => {
-  const w = world(), g = repo(w);
+  const w = world({ FAKE_HOLD_EXIT: "1" }), g = repo(w); // its harness is slow to exit: the turn is reported between turns
   const l = w.launch("t1", w.task(BRIEF), ["--worktree", "work/t1", "--copy", ".env.local"]);
   expect([l.ok, l.state]).toEqual([true, "prompted"]);
   const path = l.worktree.path;
@@ -53,10 +53,17 @@ test("outside herdr, a worker gets its own worktree, and cleanup --worker remove
   expect([l.cwd, existsSync(join(path, "x.js")), readFileSync(join(path, ".env.local"), "utf8")]).toEqual([path, true, "LOCAL=1\n"]);
   expect(g("branch", "--list", "work/t1")).toContain("work/t1");
   expect(w.run(["workers", "--name", "t1"]).workers[0].cwd).toBe(path);
-  w.run(["wait", "--name", "t1", "--timeout", "20000ms"]);
-  await w.settled("t1");
-  // A file the worker made keeps the worktree, and the worker's run folder with it.
+  // A file left uncommitted when the turn ends is said with the turn, after its report, and once: the copy it was
+  // given does not count.
   writeFileSync(join(path, "new.txt"), "work\n");
+  const gitStep = (r) => r.next.findIndex((s) => s.argv?.join(" ") === `git -C ${path} status --short --untracked-files=all`);
+  const first = w.run(["wait", "--name", "t1", "--timeout", "20000ms"]);
+  expect([first.workers[0].state, first.workers[0].uncommitted, gitStep(first) > first.next.findIndex((s) => s.template?.startsWith("routr check "))]).toEqual(["waiting", 1, true]);
+  w.release();
+  await w.settled("t1");
+  const again = w.run(["wait", "--name", "t1", "--timeout", "0"]);
+  expect([again.workers[0]?.uncommitted, gitStep(again)]).toEqual([undefined, -1]);
+  // A file the worker made keeps the worktree, and the worker's run folder with it.
   const kept = w.run(["cleanup", "--worker", "t1"]);
   expect([kept.ok, kept.state]).toEqual([false, "refused"]);
   expect(kept.headline).toMatch(/^routr: kept t1: 1 untracked file in .+ that the main checkout does not hold as they are$/); // git's form of the path

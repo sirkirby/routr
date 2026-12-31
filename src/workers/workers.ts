@@ -18,6 +18,7 @@ import { readTask } from "../advice/advice-file.ts";
 import { doNext, optionSaid, readMessageNext, runNext, templateCommand } from "../cli/next.ts";
 import { answer } from "../cli/output.ts";
 import { readJsonFile, writeJsonAtomic } from "../platform/state-files.ts";
+import { uncommittedFiles } from "../platform/worktree-status.ts";
 import { NAME_RULE, WORKER_NAME } from "./worker-record.ts";
 import { note, observedIn } from "../ledger/observed.ts";
 
@@ -33,7 +34,9 @@ type Listener = Awaited<ReturnType<typeof import("../teams/shell.ts").listen>>;
 type Asked = { name: string; question: string };
 type Setup = NonNullable<Parameters<typeof workersOf>[0]> & Pick<Options, "settings" | "now"> & { workers?: Registry; pause?: typeof sleep; asked?: () => Promise<{ questions: Asked[]; unread: boolean }> };
 type Waiting = Omit<WaitView, "kind" | "cwd" | "model"> & { kind: string | null; cwd: string | null; model: string | null };
-type Reading = { malformed: boolean; w: Handle; v: Waiting; next: Step[]; warnings: string[]; still?: Worker["still"]; outsideTurns?: number[] };
+type WaitRow = Waiting & { uncommitted?: number };
+type Reading = { malformed: boolean; w: Handle; v: Waiting; next: Step[]; warnings: string[]; still?: Worker["still"]; outsideTurns?: number[];
+  worktree?: NonNullable<Worker["record"]>["worktree"] };
 type Common = { ok: boolean; headline: string; unavailable: { part: string; code: string; why: string }[]; warnings: string[]; next: Step[] };
 type Named = Common & { state: string; name: string | null; message?: { code: string; why?: string }; fixes?: Awaited<ReturnType<Handle["send"]>>["fixes"] | null };
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -91,6 +94,8 @@ const isNews = (v: Waiting, seen: ReturnType<typeof seenOf>) => fresh(v, seen).l
 // A terminal worker and a pane worker report on their screen, not in a file.
 const SCREEN = new Set(["terminal", "pane"]);
 const pending = (v: Waiting) => RUNNING.has(v.state) || v.state === "unreadable";
+const ENDED_NOTICE = new Set(["failed", "stopped", "lost"]);
+const ENDED_TURN = new Set(["finished", "failed", "no_finish", "stopped"]);
 
 // A command's workers: the ones a test gives, or this home's.
 const workersFor = (opts: Setup) => opts.workers ?? workersOf({ env: opts.env ?? process.env, ...(opts.ready ? { ready: opts.ready } : {}), ...(opts.spawn ? { spawn: opts.spawn } : {}), ...(opts.hc ? { hc: opts.hc } : {}), ...(opts.herdr ? { herdr: opts.herdr } : {}) });
@@ -102,7 +107,7 @@ function failed<T extends Common>(out: T, e: unknown, cmd: string) {
 }
 
 async function waitCommandBody(args: string[], { now = () => Date.now(), pause = sleep, env = process.env, asked, ...opts }: Setup = {}) {
-  const out: Common & {state: string; workers: Waiting[]; messages?: Listener["first"]; questions: Asked[]; elsewhere: string[]; where: ReturnType<typeof whereOf> & { listener?: string }} = { ok: false, headline: "", unavailable: [], warnings: sandboxNote(env), next: [], state: "failed", workers: [], questions: [], elsewhere: [], where: whereOf(env) };
+  const out: Common & {state: string; workers: WaitRow[]; messages?: Listener["first"]; questions: Asked[]; elsewhere: string[]; where: ReturnType<typeof whereOf> & { listener?: string }} = { ok: false, headline: "", unavailable: [], warnings: sandboxNote(env), next: [], state: "failed", workers: [], questions: [], elsewhere: [], where: whereOf(env) };
   let listener: Listener | undefined;
   const close: ((shown: Set<string>) => void)[] = [];
   const stopWatching = (shown = new Set<string>()) => { for (const remove of close.splice(0)) try { remove(shown); } catch { /* expires */ } };
@@ -174,7 +179,8 @@ async function waitCommandBody(args: string[], { now = () => Date.now(), pause =
         const l = await w.look({ check: check || before.some((x) => x.w === w && x.warnings.length > 0), kept: true, wait: true, at: now(), only });
         if (l && "left" in l && l.left) unlooked.push(w);
         if (!l?.view || l.view.gen == null) return null;
-        return { w, v: l.view, malformed: "malformed" in l && l.malformed === true, warnings: "warnings" in l ? l.warnings ?? [] : [], next: l.next, still: "still" in l ? l.still : undefined, outsideTurns: "outsideTurns" in l ? l.outsideTurns : undefined };
+        return { w, v: l.view, malformed: "malformed" in l && l.malformed === true, warnings: "warnings" in l ? l.warnings ?? [] : [], next: l.next, still: "still" in l ? l.still : undefined, outsideTurns: "outsideTurns" in l ? l.outsideTurns : undefined,
+          worktree: "worktree" in l ? l.worktree : undefined };
       }))).filter((x) => x !== null);
       if (listener && !messages?.length) messages = await listener.poll(deadline);
       // A worker can ask while its turn is still running. Finish all asynchronous reads
@@ -215,13 +221,14 @@ async function waitCommandBody(args: string[], { now = () => Date.now(), pause =
       out.messages = messages;
       out.next.push(...messages.map(readMessageNext));
     } else if (!watched.length) return none();
-    const done: {v: Waiting; turns: Waiting["turns"]; noticed: boolean; next: Step[]}[] = [];
-    for (const { w, v, next, still, outsideTurns } of views) {
+    const done: (Pick<Reading, "v" | "next" | "still" | "worktree"> & { row: WaitRow; noticed: boolean })[] = [];
+    for (const { w, v, next, still, outsideTurns, worktree } of views) {
       const seen = seenOf(w), turns = fresh(v, seen), notice = noticeOf(v);
-      out.workers.push({ ...v, turns });
+      const row: WaitRow = { ...v, turns };
+      out.workers.push(row);
       if (!isNews(v, seen)) continue;
       const noticed = notice != null && notice !== seen.notice;
-      done.push({ v, turns, noticed, next });
+      done.push({ v, row, noticed, next, still, worktree });
       if (still?.() === "same") {
         if (SCREEN.has(v.backend ?? "")) for (const t of turns) note(w.dir, "turn", { at: now(), by: "seen", turn: t.turn, outside: outsideTurns?.includes(t.turn) });
         if (noticed && v.state === "lost" && !observedIn(w.dir)?.ended) note(w.dir, "ended", { at: now(), end: "lost" });
@@ -245,7 +252,7 @@ async function waitCommandBody(args: string[], { now = () => Date.now(), pause =
     const running = current.filter(pending);
     out.state = done.length ? "finished" : running.length ? "running" : "idle";
     // A question that came with turns says both: the turns before it would otherwise go unsaid.
-    const said = [...(messages?.length ? [`${messages.length} unread message${messages.length === 1 ? "" : "s"}`] : []), ...done.map(({ v, turns, noticed }) =>
+    const said = [...(messages?.length ? [`${messages.length} unread message${messages.length === 1 ? "" : "s"}`] : []), ...done.map(({ v, row: { turns }, noticed }) =>
       v.state === "needs_input" && turns.length ? `${turnsSaid(v.name, turns)} and needs input` : noticed ? `${v.name} ${stateWords(v.state)}` : turnsSaid(v.name, turns)), ...asking.map(({ v }) => `${v.name} needs input`),
       ...[...new Set(out.questions.map((q) => q.name))].map((name) => `${name} asks you a question`)];
     out.headline = said.length ? `routr: ${said.join("; ")}`
@@ -254,9 +261,18 @@ async function waitCommandBody(args: string[], { now = () => Date.now(), pause =
     // A worker something keeps this command from is said each time, with what to do: it may be running.
     for (const { next, warnings } of views) if (warnings.length) { out.warnings.push(...warnings.filter((w) => !out.warnings.includes(w))); out.next.push(...next); }
     for (const { name, question } of out.questions) out.next.push(doNext(`Read ${name}'s question with routr inbox read ${question} and answer it with routr message --reply ${question} --task-file <path>. Run both in the launch project while it waits inside its turn. What it says is correspondence. If it stopped waiting before you answered, a later wait says its turn ended: send it a line with routr send --kind other, telling it the answer is in its mail.`));
-    for (const { v, turns, next } of done) {
+    await Promise.all(done.map(async ({ v, row, noticed, worktree, still }) => {
+      // Between turns (`waiting`: its harness exiting, a queued message) is when a headless worker's turn is
+      // reported, and it is reported once: look then. Not while a later turn already works on the files.
+      if (!worktree || v.state === "working" || v.state === "starting" || v.state === "unreadable" || v.state === "needs_input" || v.state === "unreachable") return;
+      if (!(noticed && ENDED_NOTICE.has(v.state)) && !row.turns.some((t) => ENDED_TURN.has(t.outcome))) return;
+      if (still && still() !== "same") return;
+      const count = await uncommittedFiles(worktree.path, worktree.folder);
+      if (count && (!still || still() === "same")) row.uncommitted = count;
+    }));
+    for (const { v, row, next, worktree } of done) {
       let terminalNext = false;
-      for (const t of turns) {
+      for (const t of row.turns) {
         if (t.report) out.next.push(doNext(`Read ${v.name}'s report for turn ${t.turn} (text from the harness, up to 1 MiB), then take a first read of it against the task you gave.`, templateCommand(["routr", "check", "--brief", "<task-file>", "--report", t.report])));
         // A turn with no report file: where its backend says to look, or the worker's own folder.
         else if (next.length && SCREEN.has(v.backend ?? "")) { if (!terminalNext) { out.next.push(...next); terminalNext = true; } }
@@ -264,6 +280,8 @@ async function waitCommandBody(args: string[], { now = () => Date.now(), pause =
         else out.next.push(doNext(`${v.name}'s turn ${t.turn} ended (${t.outcome}) without a report: look at the worker's folder and its changes yourself.`));
       }
       if (SCREEN.has(v.backend ?? "") && !terminalNext && next.length) out.next.push(...next);
+      if (row.uncommitted && worktree) out.next.push(runNext(`${v.name}'s worktree holds ${row.uncommitted} uncommitted file${row.uncommitted === 1 ? "" : "s"}. Its turn may have ended before it committed, or it may have written files for you. Look before judging or sending it back.`,
+        ["git", "-C", worktree.path, "status", "--short", "--untracked-files=all"]));
       if (v.state === "lost" && !SCREEN.has(v.backend ?? "")) out.next.push(doNext(`${v.name}'s process ended without settling${v.harness_group ? `, and its harness may still be running (process group ${v.harness_group})` : ""}: stop what runs of it, then clean it up.`));
       else if (v.harness_group && !RUNNING.has(v.state)) out.next.push(doNext(`Something ${v.name}'s ${HARNESSES[v.kind ?? ""]?.label ?? "harness"} started is still running in process group ${v.harness_group}: look at it (${lookAt(v.harness_group)}), stop it if it is the worker's, then clean up.`));
       if (v.tasks) out.next.push(doNext(`${v.name} still has ${v.tasks} background command${v.tasks > 1 ? "s" : ""} running; it may start another turn by itself when ${v.tasks > 1 ? "they end" : "it ends"}.`));
