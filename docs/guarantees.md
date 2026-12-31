@@ -7,7 +7,7 @@ tests in the same pull request.
 ## Commands that advise, and commands that act
 
 The advice commands (`subagent`, `dispatch`, `check`, `doctor`, `assess`, and `usage` but for `usage kiro`) change nothing of
-yours (`doctor --fix` is `setup` under another name). What they do besides answering:
+yours (`doctor --fix` is `setup` without its questions). What they do besides answering:
 
 - except for doctor, refresh an existing lead's wake state after a move or a change of pane process, as described below.
 - read your harnesses in the foreground, through each harness's own CLI (its status command, Claude's `/usage`);
@@ -131,6 +131,12 @@ keeps its binary. Harness checks run in parallel with bounded process calls insi
 limit. The background job records the wiring result in `~/.cache/routr/update.log`. It follows your `update_channel` (stable, or beta: also `-beta.N` and
 `-rc.N`, never alpha) and never downgrades by itself. `"auto_update": false` turns it off. It never runs from a source
 checkout or from `statusline`.
+
+A development build, a binary someone compiled from a checkout, is never replaced by a release: not by the daily
+update, whatever settings a run reads, and not by `routr update`, forced or not. Its hooks in a harness name commands
+a release may not have. Build it again from its checkout. One exception in `routr update`: with `ROUTR_DOWNLOAD_BASE`,
+a testing aid that names where it downloads from, it still replaces one. The installer puts the release at its
+path whatever is there, as you asked it to.
 
 ## A harness whose name in routr changed
 
@@ -1033,6 +1039,11 @@ A lead's `routr team`, `routr inbox`, `routr message`, `routr wait --mail` and t
 current folder. A wait checks each watched worker's launch project for questions, even from outside Git.
 Subfolders and linked worktrees share one project.
 Separate clones have separate mail.
+
+A hook routr placed in a harness never stops your prompt, a tool call or the end of a turn by failing. A harness
+reads a hook's exit code 2 as "block", so a hook call always ends with 0 and prints nothing it was not asked for:
+with a store it cannot read, an error of its own, a `ROUTR_HOME` it cannot use, or a hook this routr does not know,
+which a newer routr can leave in a harness's settings.
 
 On one person's machine routr trusts the [session name in the shell](harnesses.md#lead-commands).
 Anything running as you that supplies the same harness and session name can act as that lead and read

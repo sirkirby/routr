@@ -235,6 +235,12 @@ teamSetup("first and full setup and doctor repair wire signed-in defaults even w
 // The guided flow, answered line by line (the tui's accessible mode takes the same answers a screen reader user types).
 const q = (asked, start) => asked.filter((x) => x.startsWith(start)).length;
 
+test("doctor --fix repairs in a terminal without asking anything and keeps the settings", async () => {
+  const config = { subscriptions: { grok: { hardest_work: "standard", reserve: 0.1 } } };
+  const x = await runSetup({ config, found: ["grok"], args: ["--fix"] });
+  expect([x.r.ok, x.asked, x.saved]).toEqual([true, [], config]);
+});
+
 test("setup, new install: which subscriptions, then each one's settings, telemetry off by default, then save and exit", async () => {
   // grok then agy (the registry's order): model (Enter: leave it to the lead), hardest work, reserve; then telemetry; then Save and exit.
   const x = await runSetup({ answers: ["", "", "", "3", "4", "", "", "", "", "", "n", ""] });

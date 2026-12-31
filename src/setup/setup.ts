@@ -25,7 +25,7 @@ import { asRead, rebuildChanges, takesSettings } from "./settings-review.ts";
 import { decisionTarget, decisionTargets, decisionSettings, PROVIDER_NAMES, PROVIDERS } from "../advice/providers.ts";
 import { secretsFor } from "../advice/systemone.ts";
 import { CANCEL, createUI } from "../cli/tui.ts";
-import { baseVersion, ROUTR_VERSION } from "../platform/version.ts";
+import { baseVersion, ROUTR_VERSION, unreleased } from "../platform/version.ts";
 import { newOtelConsent, otelEndpoint, otelStatus, otelSwitch, prepareOtel, startOtelSender } from "../observability/otel.ts";
 
 type Row = Record<string, unknown>;
@@ -148,6 +148,8 @@ export function parseDecision(args: string[], warnings: string[] = []) {
 // answer (update.ts, the one doctor shows too), null when they are on. Reading only the config said "the daily update
 // does it" under ROUTR_NO_UPDATE and from a source checkout, where no daily update runs.
 export function channelNote(channel: string, running = ROUTR_VERSION, isStandalone = standalone(), off: string | null = null) {
+  // A build no release made is replaced by none, so no command moves it: the note promises no update.
+  if (unreleased(running)) return `update channel: ${channel}. This routr is ${isStandalone ? "a development build" : "a source checkout"}, which no release replaces`;
   const auto = !off, later = auto ? "; otherwise the daily update does it" : ` (automatic updates are off: ${off})`;
   if (channel === "beta") return `update channel: beta. \`routr update\` installs the newest beta, rc or stable release now${later}`;
   const pre = isStandalone && running.includes("-");
@@ -234,7 +236,9 @@ export async function setup(args: string[], { installer, inspect: look = inspect
   }
   const flag = (n: string) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : undefined; };
   const path = flag("--config") ?? CONFIG_PATH();
-  const interactive = tty && !args.includes("--yes");
+  // `doctor --fix` is a repair someone asked for by name: it asks nothing, in a terminal too. It opened the guided
+  // screen there, and leaving that screen with Escape repaired nothing.
+  const fix = args.includes("--fix"), interactive = tty && !args.includes("--yes") && !fix;
   const say = (s: string) => { if (!args.includes("--json")) print(s); };
   const did: string[] = [], skipped: string[] = [];
   const repairQueue = (config: unknown) => {
@@ -642,7 +646,7 @@ export async function setup(args: string[], { installer, inspect: look = inspect
     if (choices?.telemetry !== undefined) {
       shareOn(choices.telemetry, path);
       (choices.telemetry ? did : skipped).push(choices.telemetry ? "telemetry on: anonymous outcomes, once a day (routr telemetry off to stop)" : "telemetry off (routr telemetry on, any time, to help tune routr)");
-    } else skipped.push(choices ? "telemetry is off: routr telemetry on shares anonymous outcomes (docs/telemetry.md)" : "telemetry is off. Ask the user whether to share anonymous outcomes (docs/telemetry.md); if they say yes: routr telemetry on");
+    } else skipped.push(choices || (fix && tty) ? "telemetry is off: routr telemetry on shares anonymous outcomes (docs/telemetry.md)" : "telemetry is off. Ask the user whether to share anonymous outcomes (docs/telemetry.md); if they say yes: routr telemetry on");
   }
 
   // Looked at again, not reused: this second look is what starts the first background usage reading (Kiro)
@@ -660,7 +664,7 @@ export async function setup(args: string[], { installer, inspect: look = inspect
   }
   if (args.includes("--json")) return result;
   say(`\n${did.map((d) => `${paint(32, "done")} ${d}`).concat(skipped.map((x) => `${paint(33, "note")} ${x}`)).join("\n")}\n\n${render(after)}`);
-  if (!interactive && !args.includes("--yes") && !flagged) say("\nNot a terminal, so nothing was asked: suggestions were used. An agent changes a setting with a flag: routr setup --help lists them.");
+  if (!interactive && !args.includes("--yes") && !fix && !flagged) say("\nNot a terminal, so nothing was asked: suggestions were used. An agent changes a setting with a flag: routr setup --help lists them.");
   if (found.length && did.some((d) => d.startsWith("wrote"))) say(`\nYour settings are plain JSON at ${path}: ${Object.entries(config.subscriptions).filter(([n]) => Object.hasOwn(HARNESSES, n)).map(([n, x]) => settingSummary(n, asRead(x))).join("; ")}. Change one any time: routr setup --yes --model <name>=<id> (or --effort, --hardest, --reserve, --use, --share, --disable, --channel, --decision), or ask your agent.`);
   return result;
 }

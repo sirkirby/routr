@@ -2222,6 +2222,7 @@ even if typing fails. Routr never resends a lead's message. No route proves a re
 The installers and every updater run `routr skill install` on the new binary. It installs both skills
 and checks hooks and the local user MCP server for each supported harness independently. First setup
 (even with flags), full setup (guided or `--yes`) and `routr doctor --fix` run the same wiring step.
+`routr doctor --fix` is setup without its questions, in a terminal too: it repairs and prints what it did.
 A settings flag on an existing config skips registration. So do `--config`, `ROUTR_HOME`, a source
 checkout and `skill install --dry-run`. Skills still follow the usual folder rules.
 
@@ -2307,7 +2308,8 @@ A continuation leaves mail unread. It rules out a turn-end watcher notice for th
 no quiet period. The next prompt note, a typed notice for later mail and a waiting worker's retries
 all stay available.
 In every other case, including an absent or invalid flag, a worker, an unknown session and a busy
-or unreadable store, the hook prints nothing and exits 0.
+or unreadable store, the hook prints nothing and exits 0. So does every hook call, `routr team <name>-hook`,
+whatever it meets: an error of its own, or a name this routr does not know.
 
 ## Codex team endpoints
 
@@ -2375,16 +2377,18 @@ Bad arguments exit 2 with fixed usage on standard error. A hook event or MCP lin
   On connection it finds or creates the lead from `CLAUDE_CODE_SESSION_ID` in its environment.
   For the same session name in a project, the shell, server and start hook reach the same
   address in any order. The server can join without a hook.
-  The server has only the name Claude Code started it with. Where Claude Code changes the session
-  and keeps the server, or starts the server under another name than the shell has (`/resume`
-  inside a session, a session chosen late in the resume picker), the tools hold another address
-  than the shell, or none, until routr is reconnected with `/mcp` or Claude Code restarts.
+  The server has only the name Claude Code started it with. After `/resume` inside a session, or
+  when a session is chosen in the resume picker after Claude Code has started the server, the
+  tools can hold another address than the shell, or none, until routr is reconnected with `/mcp`
+  or Claude Code restarts. A matched `/clear` is not such a case: it keeps one address for both.
   Calls on this connection act as the lead, including calls from its subagents.
   After initialization, `tools/list` advertises tools only while the connection holds the address.
   A new connection takes the address without waiting for the old one to close. The old server
   can no longer use the tools or disconnect its replacement. A session opened in a second Claude
-  Code process while the first still runs is the same lead: the newer process takes the address,
-  and when it ends the lead is retired until a command in the older one restores it.
+  Code process while the first still runs is the same lead: the newer process takes the address.
+  When it ends, the lead is retired where its end hook runs and disconnected where none does, until
+  a command, a prompt or a `/mcp` reconnect in the older one restores it; the older one's tools
+  come back only with that reconnect.
   The harness's own permission rules still apply. Routr never adds any.
   A refused operation returns a tool error without the rejected text. A refused `reply` suggests
   checking open questions and reading the question before answering. Tool results contain JSON

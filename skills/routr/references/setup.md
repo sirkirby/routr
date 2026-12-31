@@ -47,7 +47,7 @@ of what to do next, or says everything is in place.
   do, and the choice is theirs (switching changes their Cursor CLI).
 - **`routr setup` does the writing** (step 3). You run it with `--yes` and the choices you settled with the user.
   It is safe to run again: it fills in what is missing. Afterwards run `routr setup --show` and tell the user what
-  is set. `routr doctor --fix` is the same command. When it refuses over the file or an entry in it, or the user wants the
+  is set. `routr doctor --fix` is the same command and asks nothing, in a terminal too. When it refuses over the file or an entry in it, or the user wants the
   file rebuilt, read "When the file itself needs correcting" in `settings.md`: `routr setup --force` rebuilds
   the file and puts most settings back to the suggestions, keeping those that guide names, and none from a file that
   is not valid JSON.

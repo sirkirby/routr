@@ -36,7 +36,7 @@ chosen), `setup --yes` notes each one it did not add ("<name> left out: …"), d
 starts a sign-in itself (the guided screen offers one only for an extra account you are adding, or one in its list that is not signed in). Lines marked `!!` need fixing, and it ends with a numbered list of what to
 do next. `routr setup` does the writing (step 3): alone in a terminal it asks its questions, and with `--yes` and flags it
 asks nothing, which is how an agent runs it. `routr doctor --fix` is the same
-command. It is safe to run again: it fills in what is missing (a skill left behind by an older routr, a harness
+command and asks nothing either, in a terminal too. It is safe to run again: it fills in what is missing (a skill left behind by an older routr, a harness
 installed since) and leaves the rest alone.
 
 Doctor also checks both skills and, for eligible default accounts, the hooks and local MCP entry.
