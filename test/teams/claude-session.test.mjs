@@ -1,6 +1,6 @@
 import { expect } from "bun:test";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { claudeSession } from "../../src/teams/claude-session.ts";
 import { messageKey } from "../../src/teams/mail.ts";
 import { alpha, test } from "./fixture.mjs";
@@ -9,6 +9,102 @@ import { setup } from "./session-fixture.mjs";
 import { launchOwner, launchTeam } from "../../src/teams/shell.ts";
 import { newRecord, recordStore } from "../../src/workers/worker-record.ts";
 import { waitCommand } from "../../src/workers/workers.ts";
+import { projectStore } from "../../src/teams/store.ts";
+import { Readable } from "node:stream";
+import { teamHook } from "../../src/teams/stdio.ts";
+import { loadLead } from "../../src/teams/leads.ts";
+
+// The server process outlives the session name it started with: a resume picker left open, /resume inside a
+// session. A hook on routr's own tool calls says which session calls, and the server serves that lead or refuses.
+test("team tools follow a resumed session in one Claude Code process and never answer for another session", async () => {
+  const { open, start, end, env, api, cwd, clock, advance, home, file } = await setup();
+  const as = session => ({ ...env, CLAUDE_CODE_SESSION_ID: session });
+  const child = session => open({ env: as(session) });
+  const lead = async session => (await leadCommand("team", [], { env: as(session), cwd, clock })).participant;
+  // The hook of a tool call, through the entry the harness runs.
+  const claude = await loadLead("claude");
+  // Claude Code names the folder it started in to each hook, wherever the agent has moved to since.
+  const called = (session, id, extra, at = cwd) => teamHook(claude, at, Readable.from([Buffer.from(JSON.stringify(
+    { cwd: at, session_id: session, hook_event_name: "PreToolUse", tool_name: "mcp__routr__roster", tool_use_id: id, ...extra }))]), async () => {},
+  { env: { ...as(session), CLAUDE_PROJECT_DIR: cwd }, clock });
+  const use = (server, id, name = "roster", args = {}) => server.invoke(name, args, id && { "claudecode/toolUseId": id });
+  const listed = () => api.roster(alpha).map(m => m.participant);
+  const mail = to => ({ message_id: api.message(alpha, { key: messageKey(clock()), to, request: true, text: "kept" }).message_id });
+  const took = (id, session) => projectStore(cwd, clock).edit(s => Object.assign(s.members.find(m => m.id === id), { route: "f".repeat(64), instance: null }));
+
+  // A picker left open: the server joined under a name no session ever has.
+  const server = await (await open()).connect(), startup = server.joined.participant;
+  const second = crypto.randomUUID(), third = crypto.randomUUID(), b = await child(second), c = await child(third);
+  await b.hook({ ...start, source: "resume", session_id: second });
+  const resumed = await lead(second);
+  // Where no hook has run, the server has only its own name, as before.
+  expect((await use(server, "toolu_unmarked")).participant).toBe(startup);
+  // A subagent's call is its session's.
+  await called(second, "toolu_1", { agent_id: "native", agent_type: "general-purpose" });
+  expect((await use(server, "toolu_1")).participant).toBe(resumed);
+  expect(listed()).not.toContain(startup);
+  const kept = mail(resumed);
+  expect((await use(server, "toolu_unmarked", "read", kept))).toBeUndefined(); // hooks run here: no mark, no answer
+  await called(second, "toolu_2");
+  expect((await use(server, "toolu_2", "read", kept)).correspondence).toBe("kept");
+  expect(await use(server, "toolu_2", "read", kept)).toBeUndefined(); // a mark is taken once
+  // The agent changed into a folder outside the project: its calls are still its session's.
+  await called(second, "toolu_away", {}, home);
+  expect((await use(server, "toolu_away")).participant).toBe(resumed);
+  // A file of the person's beside the marks, however old, is not routr's to remove.
+  const theirs = join(dirname(file), "call-personal");
+  writeFileSync(theirs, "theirs");
+  utimesSync(theirs, 0, 0);
+
+  // /resume inside the session, forth and back with no call between: one name ends, the next starts, the server stays.
+  await b.hook({ ...end, session_id: second, reason: "resume" });
+  await c.hook({ ...start, source: "resume", session_id: third });
+  await called(third, "toolu_3");
+  expect((await use(server, "toolu_3")).participant).toBe(await lead(third));
+  await c.hook({ ...end, session_id: third, reason: "resume" });
+  // /branch: a new name starts in the same process, as a fork.
+  const fork = crypto.randomUUID(), fourth = crypto.randomUUID();
+  await (await child(fork)).hook({ ...start, source: "fork", session_id: fork });
+  await called(fork, "toolu_fork");
+  expect((await use(server, "toolu_fork")).participant).toBe(await lead(fork));
+  // A session whose start hook never ran has a lead once a command made one, and no process has it: the
+  // server takes it up, as after a clear whose end hook was missed.
+  const made = await lead(fourth);
+  await called(fourth, "toolu_made");
+  expect((await use(server, "toolu_made")).participant).toBe(made);
+  expect(existsSync(theirs)).toBe(true);
+  await b.hook({ ...start, source: "resume", session_id: second });
+  await c.hook({ ...start, source: "resume", session_id: third });
+  await b.hook({ ...start, source: "resume", session_id: second });
+  await called(second, "toolu_4");
+  expect((await use(server, "toolu_4", "read", kept)).correspondence).toBe("kept");
+
+  // A call the person refused leaves its mark. A server that joined later is not moved by it, and nothing ends.
+  await called(second, "toolu_refused");
+  advance(1000);
+  await b.hook({ ...end, session_id: second, reason: "resume" });
+  await c.hook({ ...start, source: "resume", session_id: third });
+  await b.hook({ ...start, source: "resume", session_id: second }); // its end hook never ran: still open
+  await c.hook({ ...start, source: "resume", session_id: third });
+  const later = await (await child(third)).connect(), current = later.joined.participant;
+  expect(await use(later, "toolu_refused", "read", kept)).toBeUndefined();
+  expect(listed()).toEqual(expect.arrayContaining([resumed, current]));
+  // The server it replaced stays replaced through a resume.
+  await called(second, "toolu_5");
+  expect(await use(server, "toolu_5")).toBeUndefined();
+
+  // Another process took the session before this one's server served it: its call is refused, never answered
+  // as the lead the server holds, whose mail it could then read.
+  const fresh = await (await open()).connect(), held = fresh.joined.participant;
+  expect(held).toBe(startup);
+  const mine = mail(held);
+  took(resumed);
+  await called(second, "toolu_6");
+  expect(await use(fresh, "toolu_6")).toBeUndefined();
+  await called(second, "toolu_7");
+  expect(await use(fresh, "toolu_7", "read", mine)).toBeUndefined();
+  expect(listed()).toContain(held);
+});
 
 test("a hook joins once and a new server takes over even if the old one has not disconnected", async () => {
   const { open, hook, start, end, env, api, peer, file, session } = await setup();

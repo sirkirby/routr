@@ -17,9 +17,11 @@ const worker = (options?: Options) => envOn(options?.env ?? process.env, "ROUTR_
 // One hook event of a lead harness, on standard input: `lead` is its entry of the lead table, loaded.
 export async function teamHook(lead: Loaded, cwd: string, input: Readable, write: Write, options?: Options) {
   return readHook(input, write, async (event, deliver) => {
-    // Ignore events from older registrations before opening a project or touching the store.
+    // Ignore events from older registrations before opening a project or touching the store. A tool call's
+    // event is for a harness whose server is held by one session: its calls name no session (the lead table).
     const name = fields(event).hook_event_name;
-    if (worker(options) || name !== "SessionStart" && name !== "UserPromptSubmit" && name !== "SessionEnd" && name !== "Stop") return;
+    if (worker(options) || name !== "SessionStart" && name !== "UserPromptSubmit" && name !== "SessionEnd" && name !== "Stop" &&
+      !(name === "PreToolUse" && !lead.shared)) return;
     return lead.endpoints.hook(cwd, event, deliver, options);
   });
 }

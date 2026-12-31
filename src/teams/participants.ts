@@ -236,6 +236,28 @@ export function connectionMember(members: Member[], participant: string, who: Ca
   if (now < m.seen) throw new Error("clock changed");
   return m;
 }
+// A harness whose server is held by one session keeps that server through a resume, under the name it started
+// with, and its calls name no session. A hook of the same process marked this call with the session that makes
+// it and the route that session has in this process. The answer is whose call it is, for this server:
+//   held     the lead this server holds
+//   a lead   another lead, by its id, which the server holds from now on: one this process started last, or
+//            one no process has (made by a command or a prompt, with no route yet), which gets this route.
+//            The one the server held, if still open and its own, ends as its session's end would have
+//   refused  not this server's to serve: no such lead, one another process took, one another server joined,
+//            or a mark older than this server's last move (`fresh` false), which proves no current session
+export function callerLead(members: Member[], from: string, session: string, route: string, who: Caller, connection: string, fresh: boolean) {
+  const held = members.find(m => m.id === from), own = instance(who.instance);
+  const lead = (m: Member) => !m.worker && m.harness === who.harness;
+  const next = members.find(m => lead(m) && m.cleared === session) ?? members.find(m => lead(m) && m.session === session && !m.cleared);
+  const theirs = next && hookRoute(next);
+  if (!next || next.status !== "open" || next.pause || theirs !== undefined && theirs !== route) return "refused" as const;
+  if (next.instance) return next === held && next.instance === own ? "held" as const : "refused" as const;
+  if (!fresh) return "refused" as const;
+  if (held && held !== next && held.status === "open" && held.instance === own) end(members, held);
+  if (theirs === undefined) next.route = route;
+  next.instance = instance(connection);
+  return { moved: next.id };
+}
 export function describe(me: Member, value: string) {
   if (!description(value)) throw new Error("invalid description");
   me.description = value;

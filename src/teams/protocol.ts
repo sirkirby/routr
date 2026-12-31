@@ -52,6 +52,8 @@ const object = (v: unknown) => !!v && typeof v === "object" && !Array.isArray(v)
 function refused(shared: boolean, reply: boolean) {
   // Never reveal whether a question exists or who owns it.
   let text = "Local request unavailable.";
+  // A server held by one session: these tools may have lost that session's address. The shell has it.
+  if (!shared) text += " If this repeats, use routr team, routr inbox and routr message in the shell, in the project where this session started, and tell your person they can reconnect routr with /mcp.";
   if (shared) text += " If this session is in the Git project where this server started, run routr team once in its shell and retry." +
     " This server only works there, so use routr's shell commands in other projects.";
   if (reply) text += " Check requests, read the question and use its message ID as reply_to.";

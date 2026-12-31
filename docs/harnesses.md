@@ -1473,6 +1473,57 @@ reported both as outdated in `routr doctor`, then left four in each, removed its
 every other hook. A second run changed no file. Not run: these flows with a signed-in session on Linux or
 Windows, a clear whose session-end hook does not finish, and Claude Code's teammate processes.
 
+### Claude Code lead: tools follow a resumed session
+
+On 2026-12-31 on macOS arm64 with Claude Code 2.1.358 in tabs of the Herdr app, with a temporary routr state
+folder, a scratch Git project, and the hooks and server given to each session on its command line. Each line is
+one run.
+
+- **What a tool call carries.** A throwaway server logged its requests and hooks before and after its tool
+  logged their input. The server's `tools/call` had Claude Code's id for the tool use in `_meta`
+  (`claudecode/toolUseId`) and no session. Both hooks had the same id as `tool_use_id`, with `session_id`, and
+  the hook before the tool ran before the server got the call. Claude Code's first request to the server was
+  `server/discover` with protocol `2026-07-28`, then `initialize` with `2025-11-25`.
+- **A subagent's tool call.** The same throwaway server and hooks, with the tool called once by the session
+  and once by a general-purpose subagent it started: the subagent's hook events had the session's own
+  `session_id`, with `agent_id` and `agent_type` beside it, and the `tool_use_id` the server got. The hook's
+  environment named the same session.
+- **`/resume` inside a session.** With a local build of the change that added the hook on routr's tool calls
+  (#388): a second session's `roster` tool gave its own address; after `/resume` to the first session the tool
+  gave the first session's address, after `/resume` back the second's, and back again the first's. No reconnect.
+  After the second of those, a subagent's `roster` call gave the address of the session it ran in.
+- **One session in two processes.** With the first session still open in its own process, `/resume` to it in a
+  second process: the tool in the second (newer) process gave the session's address; the tool in the first was
+  refused and no mark was left. With a build whose hook ignored the event, the tool in the second process was
+  refused too.
+- **Picker left open.** `claude --resume` with the picker open for about 22 seconds: the server had joined as
+  a lead under the startup name. After a session was chosen, its first `roster` call gave the chosen session's
+  address and the startup-name lead was ended.
+
+- **A hook after the agent changed folder.** A logging hook beside routr's, in a session started in one Git
+  project with a second project and a plain folder added to it: after the agent's shell changed into either,
+  the hooks ran in that folder and their events named it as `cwd`, while `CLAUDE_PROJECT_DIR` in their
+  environment still named the folder Claude Code had started in. With a build that took the project from the
+  hook's own folder, the `roster` tool was refused from both and answered again after changing back; with the
+  build that takes it from `CLAUDE_PROJECT_DIR`, the tool gave the session's address from all three.
+- **`/branch`.** Claude Code said it was in a new session and how to return to the original. The hooks got
+  `SessionEnd` with reason `resume` under the old name, then `SessionStart` with source `fork` under the new
+  one, with no field naming a parent session; hooks after that had the new name in their event and
+  environment. With a build that did not handle `fork`, the tool was refused after it; with the build that
+  does, the tool gave a new address, the old one was ended, and after a `/clear` the tool gave that same
+  address.
+
+- **A subagent running across `/branch`.** A background subagent started before `/branch` and still running
+  after it: its later hook events, their environment and its shell's `CLAUDE_CODE_SESSION_ID` had the new
+  session's name, and its `roster` call gave the new session's address. Not run with `/resume` to another
+  session.
+
+The resume, two-process and picker flows were run with the first commit of the change and again with its
+rewrite, with the same results; the folder and `/branch` flows with the rewrite and its fixes. Not run: these
+flows on Linux or Windows, a tool call the person refuses at Claude Code's permission prompt, a `/clear` whose
+end hook is missed, a server replaced by `/mcp` reconnect during a resume, and Codex, whose calls name their
+session.
+
 ### Team workers in a pane, a tab and headless
 
 On 2026-12-28 on macOS arm64, a local build in which every worker a lead launches joins its team ran with a

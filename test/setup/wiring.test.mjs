@@ -14,6 +14,8 @@ const snapshot = root => readdirSync(root, { recursive: true }).sort().map(name 
   return [name, st.mtimeMs, st.ino, st.isFile() && !name.endsWith(".exe") ? read(path) : null];
 });
 const events = ["SessionStart", "UserPromptSubmit", "SessionEnd", "Stop"];
+// Claude Code also has a group on routr's own tool calls.
+const claudeEvents = [...events, "PreToolUse"], managed = file => file.includes(".claude") ? claudeEvents : events;
 function fixture(title, body) {
   test(title, async () => {
     const root = scratch("wiring"), binary = join(root, "bin space", process.platform === "win32" ? "routr.exe" : "routr");
@@ -89,18 +91,20 @@ fixture("install both, leave receipts, hooks and skills byte-identical on repeat
   expect(first.wiring[1].hook_trust).toBe("unknown");
   expect(existsSync(marker)).toBe(false);
   expect(read(claude)).toContain(String.raw`"label": "private\u0020setting"`);
-  expect(json(join(teams, "claude-install.json"))).toEqual({ stage: "ready", plan: { version: 2, binary, root: false, events: events.slice(1), managed: events } });
+  expect(json(join(teams, "claude-install.json"))).toEqual({ stage: "ready", plan: { version: 2, binary, root: false, events: claudeEvents.slice(1), managed: claudeEvents } });
   expect(json(join(teams, "codex-install.json"))).toEqual({ stage: "ready", version: 1, binary, empty: ["SessionEnd"], hooks: "toml", managed: events });
   // Freeze the full groups, including positions and shell spelling.
   const win = process.platform === "win32";
   const command = (win ? "& '" + binary.replaceAll("'", "''") : "'" + binary.replaceAll("'", "'\\''")) + "' team codex-hook";
   expect(json(registry).mcpServers.routr).toEqual({ type: "stdio", command: binary, args: ["team", "claude-mcp"], env: {} });
   expect(json(codex).mcp_servers.routr).toEqual({ command: binary, args: ["team", "codex-mcp"], env_vars: ["ROUTR_WORKER"] });
-  expect(Object.keys(json(claude).hooks)).toEqual(events);
-  for (const name of events) {
+  expect(Object.keys(json(claude).hooks)).toEqual(claudeEvents);
+  expect(Object.keys(json(codex).hooks)).toEqual(expect.arrayContaining(events));
+  expect(json(codex).hooks.PreToolUse).toBeUndefined();
+  for (const name of claudeEvents) {
     expect(json(claude).hooks[name]).toEqual([...(name === "SessionStart" ? [{ hooks: [] }] : []),
-      { hooks: [{ type: "command", command: binary, args: ["team", "claude-hook"], timeout: 5 }] }]);
-    expect(json(codex).hooks[name]).toEqual([{ hooks: [{ type: "command", command, timeout: name === "SessionEnd" ? 3 : 5 }] }]);
+      { ...(name === "PreToolUse" ? { matcher: "^mcp__routr__" } : {}), hooks: [{ type: "command", command: binary, args: ["team", "claude-hook"], timeout: 5 }] }]);
+    if (name !== "PreToolUse") expect(json(codex).hooks[name]).toEqual([{ hooks: [{ type: "command", command, timeout: name === "SessionEnd" ? 3 : 5 }] }]);
   }
   const before = snapshot(root);
   const again = await run();
@@ -138,8 +142,9 @@ fixture("wiring retires only routr's old group, resumes an interrupted write and
   earlier(false);
   const found = { installed: true, signed_in: true };
   const report = await wire({ subscriptions: {} }, { args: [], binary, diagnose: true, found: { claude: found, codex: found } });
-  for (const row of report.wiring.slice(0, 2))
-    expect(row).toMatchObject({ hooks: "outdated", next: expect.stringContaining("routr doctor --fix") });
+  // Those five are Claude Code's groups again; for Codex the one on tool calls is retired.
+  expect(report.wiring[0].hooks).toBe("current");
+  expect(report.wiring[1]).toMatchObject({ hooks: "outdated", next: expect.stringContaining("routr doctor --fix") });
   for (const step of ["upgrade", "resume"]) {
     if (step === "resume") for (const [proof, file] of files) {
       const record = json(proof), doc = json(file);
@@ -152,9 +157,10 @@ fixture("wiring retires only routr's old group, resumes an interrupted write and
     for (const [proof, file] of files) {
       const after = json(proof), hooks = json(file).hooks;
       expect(after.stage).toBe("ready");
-      expect((after.plan ?? after).managed).toEqual(events);
+      expect((after.plan ?? after).managed).toEqual(managed(file));
       for (const name of events) expect(hooks[name]).toHaveLength(file === claude && name === "SessionStart" ? 2 : 1);
-      expect(hooks.PreToolUse).toEqual([other]);
+      // Codex's old group on tool calls is retired; Claude Code's is in use again and kept as it stands.
+      expect(hooks.PreToolUse).toEqual(file === claude ? [{ matcher: "^mcp__routr__", hooks: hooks.UserPromptSubmit[0].hooks }, other] : [other]);
     }
   }
   earlier(true);

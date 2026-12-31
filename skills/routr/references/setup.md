@@ -180,7 +180,9 @@ Run doctor again, then one real call, and show the user the result:
 ## Local teams
 
 Any supported session can use `routr team`, `routr inbox` and `routr message` in its Git project.
-Local MCP tools use the same address without waiting for hooks. Claude Code joins on connection.
+Local MCP tools use the same address without waiting for hooks. Claude Code joins on connection, and
+after a resume its tools follow the session where routr's hooks run; without them, the person reconnects
+routr with `/mcp`.
 In Codex, run `routr team` once in the session's shell in this project if the session has yet to join.
 Tell the person that routr can type a notice into an idle lead's terminal. For a working Claude Code or
 Codex lead, the Stop hook can continue a turn once for new mail. Neither notice includes mail text.
@@ -211,7 +213,8 @@ Use the default home without `ROUTR_HOME` or `--config`. Registration needs a si
   them check `/hooks` once the hooks are in place. Follow a retry step if the check failed.
   The automatic update line reports the last update. Use today's hook trust line for current advice.
 - Both register a user MCP server named `routr` and separate SessionStart, UserPromptSubmit,
-  SessionEnd and Stop groups. Never grant hook trust for the person.
+  SessionEnd and Stop groups. Claude Code gets one more, on routr's own tool calls, so its tools follow
+  a resumed session. Never grant hook trust for the person.
 
 Before moving or removing the binary, preview with `routr uninstall --dry-run`. Uninstall removes verified
 entries, including preferences on the server, and local mail even without `--purge`. It works signed out.

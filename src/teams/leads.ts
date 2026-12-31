@@ -1,6 +1,7 @@
 // Optional hook and MCP integrations. Every harness with a shell session can lead by command.
 //   server: a session can hold a connection across a clear, or several sessions can share one server
-//     which looks up the lead on each call and answers without holding a wait open.
+//     which looks up the lead on each call and answers without holding a wait open. A call to a held server
+//     names no session, so that harness also has a hook on routr's tool calls, which says whose call it is.
 //   spell(session): the one spelling of a session id the harness writes in more than one (Codex: letter case).
 //   review: what the person still does in the harness before a registration works there, for guided setup to
 //     say beside it. None where registering is enough.

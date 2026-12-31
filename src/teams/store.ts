@@ -1,7 +1,7 @@
 // One bounded project snapshot. Publishing a delivery, a receipt or a membership change is
 // one rename. A crash leaves either version usable. Never wait for a harness under this guard.
 import { createHash } from "node:crypto";
-import { lstatSync, mkdirSync, readFileSync } from "node:fs";
+import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fields } from "../platform/fields.ts";
@@ -157,6 +157,12 @@ export function watcherMailbox(project: string, clock = Date.now) {
   return mailbox(project, clock, undefined, false);
 }
 export type Mailbox = ReturnType<typeof mailbox>;
+// A call's mark: the session and the route its hook saw, as digests, and when, in milliseconds. A server's
+// line: a digest of its own random id.
+const notes = {
+  call: { name: /^call-[a-f0-9]{64}$/, text: /^[a-f0-9]{128}[0-9]{16}$/, size: 144, age: 60 * 60_000 },
+  server: { name: /^server-[a-f0-9]{64}$/, text: /^[a-f0-9]{64}$/, size: 64, age: 7 * 24 * 60 * 60_000 },
+};
 function mailbox(project: string, clock: () => number, path?: string, create = true) {
   const home = ownRoot(), root = STATE_DIR(), dir = directory(home, root, create), identity = folderId(dir, { link: true }), file = join(dir, project + ".json");
   function verify() {
@@ -243,7 +249,60 @@ function mailbox(project: string, clock: () => number, path?: string, create = t
     return result;
   }
   const read = <T>(fn: (state: State, now: number) => T) => edit((s, now) => fn(s, now), undefined, true);
-  return { edit, read, root, project };
+  // Two kinds of small file beside the snapshots, so that no snapshot's shape changes for them and a server
+  // started by an earlier routr reads the same snapshot as before:
+  //   call-<digest>    what a hook saw of one tool call, for the server that gets the call; taken once
+  //   server-<digest>  which server of one harness process connected last
+  // Only a file routr itself could have written is read or removed: its exact name, a regular private file of
+  // the exact size, never through a link. Anything else in the folder is left alone.
+  const note = (kind: keyof typeof notes, key: string) => {
+    if (!digest(key)) throw new TeamError("unavailable");
+    verify();
+    return join(dir, kind + "-" + key);
+  };
+  // The note's text; nothing where there is none; false where something is there that routr did not write.
+  function readNote(kind: keyof typeof notes, file: string) {
+    const { size, text } = notes[kind];
+    let fd: number | undefined;
+    try {
+      // A link is turned away by the look before the open, and where the system can, by the open itself.
+      // The other checks are of the entry that is read.
+      const seen = stat(file);
+      if (!seen) return;
+      if (!seen.isFile()) return false;
+      fd = openSync(file, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
+      const s = fstatSync(fd);
+      if (!s.isFile() || s.nlink !== 1 || s.size !== size) return false;
+      checkTeamAccess(s, "the private team file", true);
+      const bytes = Buffer.alloc(size);
+      if (readSync(fd, bytes, 0, size, 0) !== size) return false;
+      const value = bytes.toString("latin1");
+      return text.test(value) && value;
+    } catch { return false; } finally { if (fd !== undefined) closeSync(fd); }
+  }
+  function writeNote(kind: keyof typeof notes, key: string, value: string) {
+    if (!notes[kind].text.test(value)) throw new TeamError("unavailable");
+    const file = note(kind, key), now = Date.now();
+    // A call the person refused never reaches a server, and a harness process that ended left its line: each
+    // goes, once old, when a later one is written.
+    for (const name of readdirSync(dir)) {
+      const of = (Object.keys(notes) as (keyof typeof notes)[]).find(k => notes[k].name.test(name));
+      if (!of) continue;
+      try { const s = stat(join(dir, name)); if (s?.isFile() && s.mtimeMs < now - notes[of].age) unlinkSync(join(dir, name)); } catch { /* another process removed it */ }
+    }
+    // Written again, the later word stands.
+    if (stat(file)) unlinkSync(file);
+    writeFileSync(file, value, { mode: 0o600, flag: "wx" });
+  }
+  const mark = (key: string, value: string) => writeNote("call", key, value);
+  function take(key: string) {
+    const file = note("call", key), value = readNote("call", file);
+    if (value) try { unlinkSync(file); } catch { return false as const; }
+    return value;
+  }
+  const claim = (key: string, value: string) => writeNote("server", key, value);
+  const claimed = (key: string) => readNote("server", note("server", key));
+  return { edit, read, mark, take, claim, claimed, root, project };
 }
 
 // A worker's command and its lead's tool can meet at the guard. Retry only a
