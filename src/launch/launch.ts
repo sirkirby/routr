@@ -11,7 +11,7 @@ import { isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ACCOUNT_USE, configOf, loadConfig, oneReading } from "../setup/config.ts";
 import { plan, MODEL_REQUIRED } from "../harnesses/start-plan.ts";
-import { accountName, accountsPrint, HARNESSES, launchAccount, KINDS, kindError, notReady, sameLogin } from "../harnesses/harnesses.ts";
+import { accountName, accountsPrint, effortInModel, HARNESSES, launchAccount, KINDS, kindError, notReady, sameLogin } from "../harnesses/harnesses.ts";
 import { dispatchAdvice, matchAccount, matchAdvice, readAdvice, readTask, savedDecisionFailures } from "../advice/advice-file.ts";
 import { doNext, launchNext, optionSaid, runNext, templateCommand } from "../cli/next.ts";
 import { CLOSING } from "../cli/wording.ts";
@@ -241,6 +241,13 @@ async function launchBody(args: string[], { team, run = runHerdr, sleep = delay,
     });
     // Every command made from these arguments (a pane's rerun) names the account that was chosen.
     if (o.harness != null) args = args.map((arg, i) => (arg === "--harness" ? "--subscription" : args[i - 1] === "--harness" ? o.subscription : arg));
+    // An effort that repeats the one the model id ends in says nothing new: launch goes on as if it were left off, in
+    // its answer, the start, the worker's record, a pane's rerun and the run's row (leads passed it from habit and had
+    // to launch again). One that differs is still refused where the start is planned.
+    if (o.effort != null && o.effort === effortInModel(o.kind ?? null, o.model)) {
+      o.effort = undefined;
+      args = args.filter((arg, i) => arg !== "--effort" && args[i - 1] !== "--effort");
+    }
     ledger = o.ledger ? resolve(o.ledger) : null;
     out.warnings.push(...(o.leadWarnings ?? []));
     subscription = o.subscription;
