@@ -1297,9 +1297,12 @@ in an app tab never reported idle in its run: a stop hook of another tool, which
 Claude Code's plugin settings, held the turn open for over 14 minutes with the terminal reporting
 working, and the watcher typed nothing; it ended within five seconds of the tab closing.
 
-Seen in the same pane session: herdr reported Claude Code 2.1.358's multiple-choice question to the
-person as `idle` (`herdr agent explain` on that screen: its claude rules 2026.10.11.1 matched no rule and
-fell back to idle), and a notice sent at that moment was typed into the question and answered it. In
+Seen in the same pane session, in a pane about 44 columns wide: herdr reported Claude Code 2.1.358's
+multiple-choice question to the person as `idle`, and a notice sent at that moment was typed into the
+question and answered it. At that width the question's footer read only `enter to select · esc to cancel`.
+`herdr agent explain` on that screen: its claude rules 2026.10.11.1 matched no rule and fell back to idle.
+The same screen with the footer a wider terminal shows (`↑/↓ to navigate · enter to select · esc to cancel`)
+was read as `blocked` by the rule `live_blocked_form`. In
 the app tab, text put in a Claude Code lead's input box with `hc keys` was not held: the notice was appended to
 it and both were submitted. A person's own typing, the case the app's help describes, was not tested.
 

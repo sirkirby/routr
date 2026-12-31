@@ -151,7 +151,7 @@ function startWatcher(args: string[], cwd: string) {
 const ownsWatcher = (me: Member, id: string) => me.watcher?.id === id && me.watcher.pid === process.pid;
 // A turn-end hook that has run in this session tells the lead itself. The watcher is for a lead
 // without one: it can only go by the host's status, and herdr read Claude Code's question to the
-// person as idle (herdr 0.9.5, its claude rules 2026.10.11.1, seen 2026-12-31).
+// person as idle in a narrow pane (herdr 0.9.5, its claude rules 2026.10.11.1, seen 2026-12-31).
 const hooked = (me: Member) => !!me.harness && HARNESSES[me.harness].wake.turnEnd && !!me.turnEnd;
 const canWatch = (me: Member, at: number) => listed(me, at) && me.seen <= at && reachable(me) &&
   !!me.harness && HARNESSES[me.harness].wake.notice && !hooked(me);

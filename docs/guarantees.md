@@ -1235,8 +1235,8 @@ types nothing. It reads no screen to make this decision.
   foreground process group leader as at the lead's command. A conversation ID, if reported, must also
   match. `herdr agent get` must match the terminal ID and harness and report idle or done with no
   negative readiness signal. Routr uses `agent prompt`, which refuses a blocked agent. herdr decides
-  that from its own rules for each harness's screen. Where they miss a question to the person,
-  herdr reports idle and routr's line is typed into the question.
+  that from its own rules for each harness's screen. Where they miss a question to the person, as
+  seen for Claude Code in a narrow pane, herdr reports idle and routr's line is typed into the question.
 - In the app, `hc get` must show the same live address, creation time and foreground process group
   leader as at the lead's command. The program must report its own app and idle or done status with no
   dialog kind. Routr uses `hc send`, with `--if idle` where the status is idle; the app's `--if` has no
