@@ -1,7 +1,7 @@
 // A lead's shell names a single session. Hook integrations can normalize
 // alternate spellings, but a command needs neither hooks nor a server.
 import { leadPlace, samePlace } from "../launch/backends.ts";
-import { location, remember, type Clients } from "./wake.ts";
+import { entryLocation, location, remember, sameOccupant, type Clients } from "./wake.ts";
 import { processClaim } from "../platform/process-claim.ts";
 import { envOn, shellHarnesses, shellSession } from "../platform/worker-env.ts";
 import { shellRun, type Stored } from "../workers/worker-record.ts";
@@ -62,8 +62,9 @@ export async function refreshHere() {
     if (!s.excluded && me && !me.pause && me.status !== "ended") return me;
   };
   const me = project.read(current), here = leadPlace(process.env);
-  if (!me || !me.notified && (here ? samePlace(me.place, here) : !me.place)) return;
-  const place = await location(process.env, origin.harness);
+  if (!me || me.notified === undefined && (here ? here.in !== "pane" && samePlace(me.place, here) : !me.place)) return;
+  const place = await entryLocation(origin);
+  if (me.notified === undefined && sameOccupant(me.place, place)) return;
   project.edit(s => {
     const live = current(s);
     if (live?.id === me.id && live.seen === me.seen && live.notified === me.notified) remember(s.members, live, place);
@@ -83,7 +84,7 @@ export function unreadHere() {
 
 // Resolve the project once before launch prepares any worker environment.
 // The store rechecks that checkout inside each guarded edit, even after a slow start.
-export function launchTeam(cwd: string, { env = process.env, clock = Date.now, hc }: Clients & { env?: NodeJS.ProcessEnv; clock?: () => number } = {}) {
+export function launchTeam(cwd: string, { env = process.env, clock = Date.now, ...clients }: Clients & { env?: NodeJS.ProcessEnv; clock?: () => number } = {}) {
   const origin = leadShell(env);
   if (typeof origin === "string") return;
   const project = projectIfAny(cwd, clock, "project");
@@ -92,7 +93,7 @@ export function launchTeam(cwd: string, { env = process.env, clock = Date.now, h
     project: project.project,
     // Membership starts once launch has left a record.
     joinTeam: async (worker: Run) => {
-      const place = await location(env, origin.harness, hc);
+      const place = await location(env, origin, clients);
       return retryBusy(() => project.edit((s, now, archived) => {
         const me = findOrMake(s, origin, now);
         if (!me) return;

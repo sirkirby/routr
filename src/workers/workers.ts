@@ -111,11 +111,13 @@ async function waitCommandBody(args: string[], { now = () => Date.now(), pause =
     const timeout = o.timeout == null ? o.mail ? Infinity : 90000 : milliseconds(o.timeout, { zero: true });
     const shell = await import("../teams/shell.ts");
     const origin = shell.leadShell(env);
-    const place = typeof origin === "string" ? undefined : await (await import("../teams/wake.ts")).location(env, origin.harness, opts.hc);
+    const place = typeof origin === "string" ? undefined : await (await import("../teams/wake.ts")).location(env, origin, opts);
     if (o.mail) {
       listener = await shell.listen(env, now, place);
       if (typeof origin !== "string" && HARNESSES[origin.harness].wake.background !== "yes")
-        out.where.listener = "On this harness the listener ends but may not start a turn, though a notice in your terminal will.";
+        out.where.listener = place
+          ? "The listener may not start a turn. Senders can give notice in this terminal while you are idle."
+          : "The listener may not start a turn. Nothing will start one for mail here. Check with routr inbox.";
     }
     const watch = { place, close, listening: listener?.project };
     const ws = workersFor({ env, ...opts }), here = leadPlace(env);

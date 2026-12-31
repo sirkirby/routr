@@ -7,15 +7,23 @@ import { WORKER_LABEL } from "./herdr-ids.ts";
 import { fields } from "./fields.ts";
 import { start, stop } from "./processes.ts";
 
-// routr's own calls keep the environment, as a herdr client's do: hc finds its core and its caller there. Resolves
-// `{ out, err, code }`, or null when it could not start or did not answer in time; never throws.
-type Reply = { out: string; err: string; code: number | null };
-type Client = (cmd: string, args: string[], ms: number) => Promise<Reply | null>;
-export const client: Client = (cmd, args, ms) => new Promise((done) => {
+// routr's own calls keep the environment, as a herdr client's do: hc finds its core and its caller there.
+// A notice still in flight at its deadline is handed off. Other timeouts and failures to start give null.
+type Reply = { out: string; err: string; code: number | null; held?: true };
+type Client = (cmd: string, args: string[], ms: number, handoff?: boolean) => Promise<Reply | null>;
+export const client: Client = (cmd, args, ms, handoff = false) => new Promise((done) => {
   let child: ReturnType<typeof start>, out = "", err = "", finished = false, exited = false;
-  const finish = (v: Reply | null) => { if (finished) return; finished = true; clearTimeout(timer); if (!exited && child) stop(child); done(v); };
-  const timer = setTimeout(() => finish(null), ms);
-  try { child = start(cmd, args, { stdio: ["ignore", "pipe", "pipe"] }); } catch { return finish(null); }
+  const finish = (v: Reply | null) => { if (finished) return; finished = true; clearTimeout(timer); if (!exited && child && !v?.held) stop(child); done(v); };
+  // hc can hold a notice until the person finishes typing. Its schema gives no
+  // assurance that a send survives killing the client. Leave that client running.
+  const timer = setTimeout(() => {
+    if (!handoff || !child?.pid || exited) return finish(null);
+    child.unref();
+    child.stdout!.destroy();
+    child.stderr!.destroy();
+    finish({ held: true, out: "", err: "", code: null });
+  }, ms);
+  try { child = start(cmd, args, { detached: handoff, stdio: ["ignore", "pipe", "pipe"] }); } catch { return finish(null); }
   child.on("error", () => finish(null));
   child.on("exit", () => { exited = true; });
   child.stdout!.on("data", (d) => { out += d; });
@@ -57,8 +65,9 @@ export const renameTab = async (tab: string, name: string, run: Client) => (awai
 const REFUSED_KINDS = new Set(["blocked", "unavailable"]);
 // `seen`: the status routr just read. hc's `--if` takes only idle or working, and types nothing when the status has
 // moved on since (a question that came up between the look and the send).
-export async function sendToTerminal(target: string, pointer: string, hc: typeof client, seen: unknown, ms = 15000) {
-  const r = await hc("hc", ["send", target, pointer, ...(seen === "idle" || seen === "working" ? ["--if", seen] : []), "--json"], ms);
+export async function sendToTerminal(target: string, pointer: string, hc: typeof client, seen: unknown, handoffMs?: number) {
+  const r = await hc("hc", ["send", target, pointer, ...(seen === "idle" || seen === "working" ? ["--if", seen] : []), "--json"], handoffMs ?? 15000, handoffMs !== undefined);
+  if (r?.held) return { code: "held" };
   if (r == null) return { code: "unknown" };
   const parsed = (text: string) => { try { const v: unknown = JSON.parse(text); return v && typeof v === "object" ? fields(v) : null; } catch { return null; } };
   const body = parsed(r.out) ?? (r.code !== 0 ? parsed(r.err ?? "") : null);
@@ -66,18 +75,17 @@ export async function sendToTerminal(target: string, pointer: string, hc: typeof
   // not submitted: its turn is not kept, so a wait does not hold out for a turn that may never come.
   if (r.code === 0 && typeof body?.turn === "number" && Number.isSafeInteger(body.turn) && body.turn >= 0) return { code: "handed_to_harness", turn: body.started === false ? null : body.turn };
   const kind = fields(body?.error).kind;
-  if (r.code !== 0 && typeof kind === "string" && REFUSED_KINDS.has(kind)) return { code: "refused", why: "refused" };
+  if (r.code !== 0 && typeof kind === "string" && (REFUSED_KINDS.has(kind) || handoffMs !== undefined && kind === "status_mismatch")) return { code: "refused", why: "refused" };
   return { code: "unknown" };
 }
 
 // hc 0.1.23 has no conversation id. Bind the lead's own command to one creation of
-// the terminal and its foreground harness, never to an alias, a shell or a multiplexer.
-export async function foregroundHarness(address: string, h: { app: string; executable: string }, run: Client, ms: number) {
+// the terminal and its foreground process. The app report identifies a harness even under a wrapper.
+export async function foregroundHarness(address: string, h: { app: string }, run: Client, ms: number) {
   const got = await getTerminal(address, run, ms);
   if (!got.ok) throw new Error("terminal unavailable");
   const t = fields(got.data), status = fields(t.status), fg = fields(t.foreground);
   if (t.address !== address || t.state !== "live" || fields(t.labels)[WORKER_LABEL] != null || t.reported !== true || status.app !== h.app ||
-    typeof fg.name !== "string" || fg.name.replace(/\.exe$/i, "") !== h.executable ||
     typeof fg.pid !== "number" || !Number.isSafeInteger(fg.pid) || fg.pid <= 1 ||
     typeof t.created_ms !== "number" || !Number.isSafeInteger(t.created_ms) || t.created_ms <= 0) return;
   return { pid: fg.pid, created: t.created_ms, idle: statusWord(t) === "idle" && status.kind == null };

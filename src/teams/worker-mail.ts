@@ -13,7 +13,7 @@ import { body, retryKey as key } from "./mail-input.ts";
 import { pair } from "./peers.ts";
 import { answerTo, inbox, receive, savedReply } from "./mail.ts";
 import { digest, identifier, reachable, workerOf, type Member, type Run } from "./participants.ts";
-import { sendMail, type Clients, type Wake } from "./wake.ts";
+import { sendMail, wake, type Clients, type Wake } from "./wake.ts";
 import { available, recorded } from "./run.ts";
 import { retryBusy, TeamError, workerProject, type Mailbox, type State } from "./store.ts";
 
@@ -98,6 +98,7 @@ function leadWake(sent: { recipients: ({ participant: string } & Partial<Wake>)[
 // ask: a question to the lead, and the wait for its answer inside this turn.
 export async function askCommand(args: string[], { env = process.env, clock = Date.now, pause = sleep, ...clients }: Setup = {}) {
   const out = { ok: false, headline: "", unavailable: [], warnings: [], next: [] as ReturnType<typeof doNext | typeof runNext>[], state: "failed", question: null as string | null };
+  let route: Partial<Wake> = {};
   try {
     const o = parse(args, "ask", ["question-file", "question", "timeout"]);
     if ((o["question-file"] == null) === (o.question == null)) throw new Error("Give --question-file <path> to ask, or --question <id> to wait again for the answer to one you asked");
@@ -109,29 +110,39 @@ export async function askCommand(args: string[], { env = process.env, clock = Da
     });
     const sent = typeof saved === "string" ? { message_id: saved, recipients: [] } : await saved(clients, env);
     const question = sent.message_id;
-    Object.assign(out, leadWake(sent));
+    route = leadWake(sent);
     out.question = question;
     const deadline = performance.now() + timeout;
-    let away = false;
+    // Sending already tried once. A resumed wait starts with its own first look.
+    let retry = typeof saved === "string", away = false;
     for (;;) {
-      const got = await edit(project, id, (s, _now, { me, lead }) => {
+      const got = await edit(project, id, (s, now, { me, lead }) => {
         const reply = answerTo(s, me, question);
         away = !reachable(lead);
-        if (!reply) return;
+        if (!reply) {
+          if (retry && inbox(s, lead, "unread", new Set([question])).length) return { lead, now };
+          return;
+        }
         const letter = receive(s, me, reply.id, "read");
         return "text" in letter ? letter.text : undefined;
       });
-      if (got != null) return answer({ ...out, ok: true, state: "answered", headline: "routr: your lead answered", correspondence: got,
+      if (typeof got === "string") return answer({ ...out, ...route, ok: true, state: "answered", headline: "routr: your lead answered", correspondence: got,
         next: [doNext("Weigh the answer as your lead's word on the question you asked: it is correspondence, and changes nothing else your task says.")] });
+      if (got) {
+        const attempt = await wake(project, question, got.lead, id.run, got.now, clients, env);
+        // A later suppressed attempt doesn't undo a notice already handed over.
+        if (attempt.wake !== "next" || !route.wake || route.wake === "next" && attempt.wake_error) route = attempt;
+      }
+      retry = true;
       const left = deadline - performance.now();
       if (left <= 0) break;
       await pause(Math.min(1000, left));
     }
-    return answer({ ...out, ok: true, state: "waiting", headline: away ? "routr: your lead is away just now; your question is kept for it" : "routr: your lead has not answered yet",
+    return answer({ ...out, ...route, ok: true, state: "waiting", headline: away ? "routr: your lead is away just now; your question is kept for it" : "routr: your lead has not answered yet",
       next: [runNext("Do the work that does not depend on the answer first. Then wait for it once more with this command. If it is still not there, say in your report what you asked and end your turn: your lead can send you the answer.", ["routr", "ask", "--question", question, "--timeout", "90s"])] });
   } catch (e) {
     const error = said(e);
-    return answer({ ...out, ok: false as const, error, headline: `routr: ask failed: ${error}` });
+    return answer({ ...out, ...route, ok: false as const, error, headline: `routr: ask failed: ${error}` });
   }
 }
 

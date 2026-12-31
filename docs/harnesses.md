@@ -1229,6 +1229,13 @@ Typing into other idle lead terminals was not measured. The `hc` 0.1.23 schema i
 that day gives the terminal creation time, foreground process group leader and program status, with
 no conversation ID. Its `send --if idle` checks the exact status. See the pane session observations above.
 
+On 2026-12-30, offline `hc send --help` and the `terminal.send` entry of `hc schema` (0.1.23)
+described pasting and pressing Enter after about three seconds of quiet. For a draft the app waits
+for the person to send or clear it, up to 60 seconds since the last key. That limit means a draft
+left longer can go with the notice. Neither source says whether a send survives client exit.
+The offline `herdr agent prompt --help` (0.9.5) says `agent_blocked` refuses before input and gives
+no draft rule. Draft handling was not tested live.
+
 ## Local team registration in Claude Code
 
 The [Claude Code changelog](https://code.claude.com/docs/en/changelog) records the addition of

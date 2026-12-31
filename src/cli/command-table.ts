@@ -225,7 +225,7 @@ export const COMMANDS = {
   ask: {
     name: "ask",
     contract: { fields: ["state", "question", "correspondence", "wake", "wake_error"] },
-    description: "for a worker a team lead launched: ask your lead a question and wait for its answer inside your turn. A send reports wake (listener, notice or next). The answer is your lead's own text (correspondence), printed to you alone. With no answer in time it says so and gives the command that waits again. A worker with no team lead is told so and goes on",
+    description: "for a worker a team lead launched: ask your lead a question and wait for its answer inside your turn. While the question is unread, routr retries the wake at each look and reports wake (listener, notice or next). The answer is your lead's own text (correspondence), printed to you alone. With no answer in time it says so and gives the command that waits again. A worker with no team lead is told so and goes on",
     flags: [
       { name: "--question-file", arg: "<path>", description: "file with your question: text of at most 4096 bytes. The same question asked again the same day is the same question, never a second one", required: "required unless --question is given" },
       { name: "--question", arg: "<id>", description: "wait again for the answer to a question you asked, by the id ask gave it", required: false },

@@ -30,7 +30,7 @@ export function processFailure(tool: "git" | "herdr", args: string[], code: stri
 export const processError = (r: { why: string; code: string; data?: unknown }) => Object.assign(new Error(r.why), { code: r.code, timedOut: fields(fields(r.data).error).code === "timeout" });
 // A pane's raw process list is also read through injected clients. Check both at this boundary.
 export function processInfo(value: unknown) {
-  const { shell_pid, foreground_processes: rows } = fields(value);
+  const { shell_pid, foreground_process_group_id: group, foreground_processes: rows } = fields(value);
   if (typeof shell_pid !== "number" || !Number.isInteger(shell_pid) || !Array.isArray(rows)) return null;
   const foreground_processes = [];
   for (const row of rows) {
@@ -40,7 +40,8 @@ export function processInfo(value: unknown) {
     const shell = typeof name === "string" && /^(?:bash|zsh|fish|sh|nu|pwsh|powershell|cmd)(?:\.exe)?$/i.test(name);
     foreground_processes.push({ pid, name: shell ? name : "shell", ...(folder(cwd) ? { cwd } : {}) });
   }
-  return { shell_pid, foreground_processes };
+  return { shell_pid, foreground_processes,
+    ...(typeof group === "number" && Number.isSafeInteger(group) && group > 1 ? { foreground_process_group_id: group } : {}) };
 }
 
 type HerdrResponse = { ok?: boolean; data?: unknown; code?: string; missing?: boolean };
@@ -66,7 +67,7 @@ export function herdrResult(args: string[], r: HerdrResponse | null): HerdrResul
     const session = fields(p.agent_session), sid = session.kind === "id" ? sessionId(session.value) : null;
     data = { result: { pane: { pane_id: p.pane_id,
       ...(terminalId(p.terminal_id) ? { terminal_id: p.terminal_id } : {}),
-      ...(sid ? { agent_session: { kind: "id", value: sid } } : {}) } } };
+      ...(sid ? { agent_session: { kind: "id", value: sid } } : p.agent_session == null ? {} : { agent_session: { kind: "unknown" } }) } } };
   } else if (key === "agent get") {
     if (!result || typeof result !== "object") return invalid();
     const g = v.agent == null ? null : fields(v.agent);

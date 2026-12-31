@@ -1312,8 +1312,9 @@ deadline, whichever comes first. One that lasts longer ends the listener with `o
 says the team's mail could not be read and to check `routr team`, then listen again. Ending or clearing the session revokes the registration.
 
 When background completion is known not to start a turn or its effect is unknown,
-`where.listener` says "On this harness the listener ends but may not start a turn, though a notice in your terminal will."
-The wait still runs.
+`where.listener` warns that the listener may not start a turn. With a known place, senders can
+give notice in that terminal. Without one, nothing starts a turn here for mail and the warning
+directs the lead to `routr inbox`. The wait still runs.
 
 On mail, `messages` contains the same entries as `routr inbox`, without text. The headline gives the number
 of unread messages and `next` includes `routr inbox read <id>` for each one. Two listeners can return the
@@ -2172,11 +2173,12 @@ Worker recipients and subsequent status and cancel results omit it.
 | `wake` | What the sender can expect |
 |---|---|
 | `listener` | A live listener or wait covers this mail on a harness where completion starts a turn. Expect attention soon. |
-| `notice` | The terminal client accepted the fixed notice for the idle lead. A turn can start now. |
-| `next` | No new wake was confirmed. Allow until the next prompt or command. This includes a working lead, a notice already sent and a recovered receipt. |
+| `notice` | Routr handed the fixed notice to the idle lead's terminal client. The app may still be waiting for quiet. |
+| `next` | No new wake was confirmed. This includes a working lead, a recent notice and a recovered receipt. A lead's message has no retry. Without a wake already in progress, nothing wakes that lead for mail until its next prompt, its next routr command or later mail. |
 
-A failed terminal lookup or send adds `wake_error: true` alongside `wake: "next"`. The mail remains saved.
-A timeout can leave typing uncertain. No route proves a read or an answer. Use `routr message status <id>`.
+A refusal confirming no input gives `next`. An unclassified lookup or send failure adds `wake_error: true`.
+An app send still running after a second gives `notice` and continues detached. The mail remains saved
+even if typing fails. No route proves a read or an answer. Use `routr message status <id>`.
 
 ## Local team settings
 
@@ -2400,8 +2402,10 @@ launch to finish adding it. Text files hold nonblank text of at most 4096 UTF-8 
   a question already asked).
 - Used when given: `--timeout <duration>` (default `90s`; `0` looks once).
 - Own fields: `state`, `question` (the message id, null when none was sent), `correspondence` (the answer's
-  text, when `answered`). A send with `--question-file` adds `wake` and, on error, `wake_error` for its
-  own lead only, as on a recipient of `routr message`. Waiting again sends nothing.
+  text, when `answered`). Sending or trying to wake the lead adds `wake` and, on an uncertain failure,
+  `wake_error` for its own lead only, as on a recipient of `routr message`. Each look while waiting retries
+  the wake for an unread question under the same rules, including suppression of recent notices.
+  Waiting again sends no second question.
 - `state`: `answered` (the answer is marked read); `waiting` (no answer within the timeout: `next` has the
   command that waits again); `failed` (`error`: no team lead, an
   unreadable or oversized file, a busy team store).

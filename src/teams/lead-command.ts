@@ -68,7 +68,7 @@ export async function leadCommand(cmd: Command, args: string[], { env = process.
   try {
     const project = projectIfAny(cwd, clock, "project");
     if (!project) return refusal(cmd, "no Git project here. Run this in your project's checkout");
-    const place = await location(env, origin.harness, clients.hc);
+    const place = await location(env, origin, clients);
     const saved = await retryBusy(() => project.edit((s, now) => {
       if (s.excluded) return "excluded";
       const me = findOrMake(s, origin, now);

@@ -23,7 +23,8 @@ export function herdrSim(panes = [{ pane_id: "w1:p2", terminal_id: "term_a", age
     if (key === "agent prompt") { const r = sim.onPrompt?.(a); if (r) return r; sim.set("working", a[2]); return herdrOK({ state: "working" }); }
     if (key === "pane close") { sim.panes = sim.panes.filter((x) => x.pane_id !== a[2]); return herdrOK({}); }
     if (key === "workspace list") return herdrOK({ workspaces: sim.workspaces ?? [{ workspace_id: "w1" }] });
-    if (key === "pane process-info") return herdrOK({ process_info: { shell_pid: 1, foreground_processes: sim.commands?.[a[3]] ?? [{ pid: 1 }] } });
+    if (key === "pane process-info") return herdrOK({ process_info: { shell_pid: 1, foreground_process_group_id: at(a[3])?.pid,
+      foreground_processes: sim.commands?.[a[3]] ?? [{ pid: at(a[3])?.pid ?? 1 }] } });
     if (key === "worktree list") return herdrOK(sim.worktrees);
     if (key === "worktree remove") { sim.onRemove(a); sim.panes = sim.panes.filter((x) => x.workspace_id !== a[3]); return herdrOK({}); }
     throw new Error(`unexpected herdr call: ${a.join(" ")}`);

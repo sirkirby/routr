@@ -9,7 +9,7 @@ tests in the same pull request.
 The advice commands (`subagent`, `dispatch`, `check`, `doctor`, `assess`, and `usage` but for `usage kiro`) change nothing of
 yours (`doctor --fix` is `setup` under another name). What they do besides answering:
 
-- refresh an existing lead's wake state after a move or terminal notice, as described below.
+- refresh an existing lead's wake state after a move, a change of pane process or a terminal notice, as described below.
 - read your harnesses in the foreground, through each harness's own CLI (its status command, Claude's `/usage`);
 - keep routr's own bookkeeping under `~/.cache/routr` (which harnesses are signed in, and in `usage/`, one file per
   subscription, its last good usage reading and its last try: windows, class and note, as the harness reported them,
@@ -1163,16 +1163,26 @@ end or clear removes the place. The roster gives only the kind of place or null.
 confirmation of identity and readiness, including working, blocked, unreported or unknown status, routr
 types nothing. It reads no screen to make this decision.
 
-- In a pane, `herdr pane get` must give the lead's conversation ID. `herdr agent get` must match the
-  terminal ID and harness and report idle or done with no negative readiness signal. Routr uses
-  `agent prompt`, which refuses a blocked agent. State can change between checking and prompting.
-- In the app, `hc get` must show the same live address, creation time, foreground harness name and
-  process group leader as at the lead's command. The program must report its own app and idle status
-  with no dialog kind. Routr uses `hc send --if idle`. Core cannot distinguish conversations switched
-  inside one process. A different lead claiming the same place in this project displaces the prior lead.
+- In a pane, `herdr pane get` and `herdr pane process-info` must show the same terminal ID and
+  foreground process group leader as at the lead's command. A conversation ID, if reported, must also
+  match. `herdr agent get` must match the terminal ID and harness and report idle or done with no
+  negative readiness signal. Routr uses `agent prompt`, which refuses a blocked agent.
+- In the app, `hc get` must show the same live address, creation time and foreground process group
+  leader as at the lead's command. The program must report its own app and idle status with no
+  dialog kind. Routr uses `hc send --if idle`. Core cannot distinguish conversations switched inside
+  one process. A different lead claiming the same place in this project displaces the prior lead.
 
-Concurrent senders claim one notice under the project guard. Even a lost input receipt prevents another
-attempt until the lead runs a command. The next prompt hook where available and the unread count still apply.
+State can change between checking and prompting. Routr hands the line to the Herdr app's or herdr's
+own prompt submission mechanism. Routr cannot see drafts. The app holds the line while a person types,
+up to its own limit. Text left in the input box longer is submitted with the notice. What herdr does
+with text left in a pane's input box is unknown.
+
+Concurrent senders claim one notice under the project guard. The claim lasts 90 seconds or until the
+lead runs a routr command in this project. A refusal confirming nothing was typed releases it early.
+An uncertain result keeps the claim. If `hc send` is still running after a second, routr leaves it
+running detached. A later refusal can go unseen. While a worker waits in `routr ask`, it checks again
+at each look until the lead reads the question. A lead's message has no such retry. The next prompt
+hook where available and the unread count still apply.
 
 A listener (`routr wait --mail`) ends on unread mail or worker news. The harness decides whether a
 background command ending starts another turn. A listener uses the lead's own session in this project,
@@ -1189,7 +1199,7 @@ Each command's JSON answer can show `unread`. Other commands point to `routr inb
 listing points to the command that reads each message. This optional count checks only
 the current project's bounded snapshot, without starting Git, taking a lock, creating folders, joining or
 updating presence. Separately, even a read-only command can refresh routr's internal wake state for an
-existing lead after a move or a notice. That update tries the guard once. Unavailable mail leaves the answer alone. The count and the step are added after tracing
+existing lead after a move, a change of pane process or a notice. That update tries the guard once. Unavailable mail leaves the answer alone. The count and the step are added after tracing
 and go to neither the ledger nor telemetry.
 
 ### Worker participation

@@ -171,6 +171,7 @@ Run doctor again, then one real call, and show the user the result:
 
 These settings control automatic hooks and MCP tools. Any supported session can use `routr team`,
 `routr inbox` and `routr message` in its Git project without registration.
+Tell the person that when mail arrives, routr may type a notice into an idle lead's terminal.
 
 With an existing config, have the person run `routr setup` and choose **Local teams** to see which
 signed-in default accounts are on, off or not registered yet. They can turn each on or off, review
