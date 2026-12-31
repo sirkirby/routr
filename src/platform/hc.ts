@@ -88,5 +88,7 @@ export async function foregroundHarness(address: string, h: { app: string }, run
   if (t.address !== address || t.state !== "live" || fields(t.labels)[WORKER_LABEL] != null || t.reported !== true || status.app !== h.app ||
     typeof fg.pid !== "number" || !Number.isSafeInteger(fg.pid) || fg.pid <= 1 ||
     typeof t.created_ms !== "number" || !Number.isSafeInteger(t.created_ms) || t.created_ms <= 0) return;
-  return { pid: fg.pid, created: t.created_ms, idle: statusWord(t) === "idle" && status.kind == null };
+  // A harness between turns reports idle or done: Codex idle, Claude Code done once a turn has ended (2026-12-30).
+  const word = statusWord(t);
+  return { pid: fg.pid, created: t.created_ms, word, idle: (word === "idle" || word === "done") && status.kind == null };
 }

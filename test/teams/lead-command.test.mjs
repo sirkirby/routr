@@ -218,12 +218,17 @@ test("concurrent sends share one fixed notice until the lead runs a command or t
   over.send = { code: 0, out: '{"turn":2}' };
   expect((await send()).recipients[0].wake).toBe("notice");
   expect(sends()).toEqual([line, line, line, line]);
+  // A harness that reports done once its turn has ended is idle too; hc's --if has no such word.
+  advance(120_000);
+  tab.status = { app: "codex", state: "done" };
+  expect((await send()).recipients[0].wake).toBe("notice");
+  expect(sends().at(-1)).toEqual(["send", "t3", notice, "--json"]);
   expect(JSON.stringify(hc.calls)).not.toContain("private");
   expect(readFileSync(file, "utf8")).not.toContain(session);
   delete here.env.HC_TERMINAL_ID;
   expect((await leadCommand("team", [], here)).members.find(m => m.participant === to).place).toBeNull();
   expect((await send()).recipients[0].wake).toBe("next");
-  expect(sends()).toHaveLength(4);
+  expect(sends()).toHaveLength(5);
 });
 
 test("an idle pane must keep its terminal, foreground process and any reported conversation", async () => {

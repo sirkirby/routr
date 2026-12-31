@@ -1170,8 +1170,9 @@ types nothing. It reads no screen to make this decision.
   match. `herdr agent get` must match the terminal ID and harness and report idle or done with no
   negative readiness signal. Routr uses `agent prompt`, which refuses a blocked agent.
 - In the app, `hc get` must show the same live address, creation time and foreground process group
-  leader as at the lead's command. The program must report its own app and idle status with no
-  dialog kind. Routr uses `hc send --if idle`. Core cannot distinguish conversations switched inside
+  leader as at the lead's command. The program must report its own app and idle or done status with no
+  dialog kind. Routr uses `hc send`, with `--if idle` where the status is idle; the app's `--if` has no
+  word for done. Core cannot distinguish conversations switched inside
   one process. A different lead claiming the same place in this project displaces the prior lead.
 
 State can change between checking and prompting. Routr hands the line to the Herdr app's or herdr's
