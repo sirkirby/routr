@@ -1550,25 +1550,33 @@ output were copied to files by a pipe around it.
 On 2026-12-31 on macOS arm64 with Claude Code 2.1.358 in a tab of the Herdr app, started with
 `CLAUDE_CODE_EXPERIMENTAL_MCP_EVENTS=1` and `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=0` in its environment, with
 scratch settings and a throwaway stdio server on revision `2026-07-28` that declared the events extension
-(`io.modelcontextprotocol/events`) and offered one event type. One run. routr's own server offers no events.
+(`io.modelcontextprotocol/events`) and offered one event type. One run. The server logged what it received and
+sent; what the session showed and did is from its screen and from a hook that logged each event it was given.
+routr's own server offers no events.
 
-- **Subscribing.** The session had a tool of its own to list a server's events and subscribe to one. Asked to
-  list, Claude Code sent the server `events/list`. Asked to subscribe, it showed the person a question naming
-  the event and its description, to allow or refuse. Once allowed, it sent `events/stream` with a null
-  cursor, and that request's client capabilities named the events extension, which its earlier requests did
-  not. The server answered with `notifications/events/active`.
-- **An event gave an idle session a turn.** The server sent `notifications/events/event` 40 seconds after the
-  session's last turn ended: the session's prompt hook ran with a notice that one event waited, the session
-  read it with a tool of its own and answered. Two more events two seconds apart both arrived.
-- **A notice that events may have been missed** reached the session twice. The server's heartbeats carried a
-  null cursor after events that carried one, which may be why. Not looked into.
-- **`/clear` ended the subscription.** The server got `notifications/cancelled` naming the stream's request,
-  and an event sent after it reached no session.
+- **Requests.** `server/discover`, `tools/list` and one `tools/call`, then `events/list` twice (when the
+  session was asked to list the server's events, and again just before subscribing) and `events/stream`; no
+  `initialize` and no `events/poll`. The client capabilities named the events extension in the `events/list`
+  and `events/stream` requests, and not in the ones before them.
+- **Subscribing.** The session listed and subscribed with a tool of its own, not one of the server's. Before
+  subscribing, Claude Code showed the person a question naming the event and its description, to allow or
+  refuse. Once allowed, it sent `events/stream` with a null cursor, and the server answered with
+  `notifications/events/active`.
+- **An event while the session was idle.** The server sent `notifications/events/event` 60 seconds after the
+  stream opened, at least 40 seconds after the session's last turn had ended on screen. The session then took
+  a turn by itself: its prompt hook ran with a notice that one event waited, and it read the event with a tool
+  of its own and answered. The server sent two more events two seconds apart, and the session read both.
+- **A notice that events may have been missed** was given to the session twice, once before any event was
+  sent and once after the third. Every heartbeat the server sent carried a null cursor, also after events
+  that carried one; whether that is why was not looked into.
+- **`/clear`.** After `/clear` the server got `notifications/cancelled` naming the stream's request. The
+  throwaway server sends events only to streams it still holds, so one triggered afterwards was not sent, and
+  the session showed none.
 - Not tried: a permission mode in which Claude Code asks nothing, where its documentation says a session
   cannot subscribe; its documented stop after 20 answers with no message from the person; `/resume`; an
   event while the session works; Linux and Windows.
-- Codex CLI 0.180.0, in the run recorded above, did not name the events extension among its client's
-  abilities.
+- Codex CLI 0.180.0, in the run recorded in the section above, named no events extension in the client
+  capabilities of any request.
 
 ### Team workers in a pane, a tab and headless
 
