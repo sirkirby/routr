@@ -18,8 +18,7 @@ function related(h: Data) {
   return h.type === "command" && typeof h.command === "string" && (referencesHook(h.command, h.args, "claude-hook") ||
     Array.isArray(h.args) && h.args[0] === "team" && h.args[1] === "claude-hook");
 }
-// Used after a receipt was lost. A reference is enough to stop
-// uninstall but never enough to claim ownership or remove anything.
+// A reference can identify an outdated registration but never proves ownership.
 export function referencesTeam(settings: unknown, server: unknown) {
   if (object(server) && Array.isArray(server.args) && server.args[0] === "team" && server.args[1] === "claude-mcp") return true;
   if (!object(settings)) refuse();

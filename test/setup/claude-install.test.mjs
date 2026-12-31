@@ -1,10 +1,8 @@
 import { expect, test } from "bun:test";
 import { chmodSync, statSync, existsSync, linkSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { scratch } from "../helpers.mjs";
 import { configureClaude } from "../../src/setup/claude-install.ts";
-import { uninstall } from "../../src/setup/uninstall.ts";
-import { automatic } from "../../src/teams/store.ts";
 import { STATE_DIR } from "../../src/platform/state-files.ts";
 
 const original = { private: "personal-setting", hooks: { SessionStart: [{ hooks: [{ type: "command", command: "another" }] }] } };
@@ -29,7 +27,6 @@ function scenario(title, body) {
       write(registry, { mcpServers: neighbor });
       const calls = [], mcp = async args => {
         calls.push(args);
-        expect(automatic(undefined, "claude")).toBe(false);
         const doc = read(registry);
         if (args[0] === "add") {
           expect(args).toEqual(["add", "--scope", "user", "--transport", "stdio", "routr", "--", binary, "team", "claude-mcp"]);
@@ -53,15 +50,15 @@ function scenario(title, body) {
   });
 }
 
-scenario("wire twice, preserve neighbors added later, remove twice and remove safely", async ({ act, binary, settings, registry, proof, calls }) => {
+scenario("wire twice, preserve neighbors added later, remove twice and remove safely", async ({ act, binary, settings, registry, proof, calls, mcp }) => {
   expect(existsSync(STATE_DIR())).toBe(false);
   expect(await act("wire")).toBe(true);
   const first = read(settings);
   expect(first.hooks.SessionStart).toHaveLength(2);
-  for (const event of ["SessionStart", "PreToolUse", "SessionEnd"]) {
+  for (const event of ["SessionStart", "UserPromptSubmit", "SessionEnd", "Stop"]) {
     const group = first.hooks[event].at(-1);
     expect(group.hooks).toEqual([{ type: "command", command: binary, args: ["team", "claude-hook"], timeout: 5 }]);
-    expect(group.matcher).toBe(event === "PreToolUse" ? "^mcp__routr__" : undefined);
+    expect(group.matcher).toBeUndefined();
   }
   expect(read(registry).mcpServers).toEqual({ ...neighbor, routr: { type: "stdio", command: binary, args: ["team", "claude-mcp"], env: {} } });
   const updated = read(registry);
@@ -71,19 +68,18 @@ scenario("wire twice, preserve neighbors added later, remove twice and remove sa
   expect(await act("wire")).toBe(true);
   expect(read(settings)).toEqual(first);
   expect(read(registry)).toEqual(updated);
-  expect(automatic(undefined, "claude")).toBe(true);
   first.hooks.SessionEnd.push({ hooks: [{ type: "prompt", prompt: "new" }] });
   write(settings, first);
   // Claude can publish unrelated session state between planning and removal.
-  const removing = act("remove");
-  queueMicrotask(() => write(registry, { ...updated, session: "private" }));
-  expect(await removing).toBe(true);
+  expect(await act("remove", { mcp: args => {
+    write(registry, { ...read(registry), session: "private" });
+    return mcp(args);
+  } })).toBe(true);
   expect(read(registry).session).toBe("private");
   expect(await act("remove")).toBe(true);
   expect(read(settings)).toEqual({ ...original, hooks: { ...original.hooks, SessionEnd: [first.hooks.SessionEnd[1]] } });
   expect(read(registry).mcpServers).toEqual(neighbor);
   expect(existsSync(proof)).toBe(false);
-  expect(automatic(undefined, "claude")).toBe(false);
   expect(calls).toHaveLength(2);
   expect(read(settings).private).toBe("personal-setting");
 });
@@ -103,10 +99,9 @@ scenario("foreign, malformed, duplicate, linked and lossy input or no sign-in ca
   write(registry, { mcpServers: { routr: neighbor.other } });
   expect(await act("wire")).toBe(false);
   expect(calls).toHaveLength(0);
-  expect(automatic(undefined, "claude")).toBe(false);
 });
 
-scenario("an edited hook stops removal until repaired, without withdrawing the lead", async ({ act, settings, calls }) => {
+scenario("an edited hook stops removal until repaired", async ({ act, settings, calls }) => {
   expect(await act("wire")).toBe(true);
   const doc = read(settings);
   const edited = structuredClone(doc);
@@ -115,7 +110,6 @@ scenario("an edited hook stops removal until repaired, without withdrawing the l
   expect(await act("wire")).toBe(false);
   expect(await act("remove")).toBe(false);
   expect(read(settings)).toEqual(edited);
-  expect(automatic(undefined, "claude")).toBe(true);
   expect(calls).toHaveLength(1);
   write(settings, doc);
   expect(await act("remove")).toBe(true);
@@ -128,7 +122,6 @@ scenario("a concurrent edit after registration survives interruption and retry",
     write(settings, { ...original, changed: true });
     return mcp(args);
   } })).toBe(false);
-  expect(automatic(undefined, "claude")).toBe(false);
   expect(await act("remove", { mcp: async () => false })).toBe(false);
   expect(await act("remove")).toBe(true);
   expect(read(settings)).toEqual({ ...original, changed: true });
@@ -166,31 +159,12 @@ scenario("uninstall after manual removal or sign-out can retire an empty receipt
   expect(await act("remove", { check: async () => false })).toBe(true);
   expect(calls).toHaveLength(1);
   expect(existsSync(proof)).toBe(false);
-  expect(automatic(undefined, "claude")).toBe(false);
 });
 
 scenario("an empty Claude account override cannot direct registration into the wrong folder", async ({ act, calls }) => {
   process.env.CLAUDE_CONFIG_DIR = "";
   expect(await act("wire")).toBe(false);
   expect(calls).toHaveLength(0);
-});
-
-scenario("a lost receipt cannot leave a false clean removal or let uninstall strand hooks", async ({ act, proof, settings, registry, root, calls }) => {
-  const dry = () => uninstall(["--dry-run", "--json"], { home: root, accounts: [], senderStatus: () => false });
-  expect(await act("wire")).toBe(true);
-  unlinkSync(proof);
-  expect(await act("remove")).toBe(false);
-  expect(automatic(undefined, "claude")).toBe(true);
-  expect((await dry()).ok).toBe(false);
-  write(settings, original);
-  expect((await dry()).ok).toBe(false);
-  expect(await act("remove")).toBe(false);
-  expect(calls).toHaveLength(1);
-  write(registry, { mcpServers: neighbor });
-  expect(await act("remove")).toBe(true);
-  expect((await dry()).ok).toBe(true);
-  write(join(dirname(proof), "claude-automatic.json"), { generation: null, unknown: true });
-  expect((await dry()).ok).toBe(false);
 });
 
 scenario("a Claude removal that stopped after removing hooks can be rewired or finished", async ({ act, mcp, calls, registry, settings, proof }) => {
@@ -229,7 +203,7 @@ scenario("quoted team commands remain protected after an edit", async ({ act, ca
   expect(calls).toHaveLength(1);
 });
 
-scenario("a renamed Claude server blocks removal even after hooks and receipt disappear", async f => {
+scenario("a renamed Claude server blocks removal even after hooks disappear", async f => {
   expect(await f.act("wire")).toBe(true);
   const server = read(f.registry).mcpServers.routr;
   const unrelated = { other: { ...server, command: "another" }, different: { ...server, args: ["team", "status"] } };
@@ -237,10 +211,9 @@ scenario("a renamed Claude server blocks removal even after hooks and receipt di
   write(f.registry, renamed);
   write(f.settings, original);
   expect(await f.act("remove")).toBe(false);
-  expect(automatic(undefined, "claude")).toBe(true);
   expect(existsSync(f.proof)).toBe(true);
   unlinkSync(f.proof);
-  expect(await f.act("remove")).toBe(false);
+  expect(await f.act("wire")).toBe(false);
   expect(f.calls).toHaveLength(1);
   expect(read(f.registry)).toEqual(renamed);
   write(f.registry, { mcpServers: unrelated });

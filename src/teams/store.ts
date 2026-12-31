@@ -1,16 +1,15 @@
 // One bounded project snapshot. Publishing a delivery, a receipt or a membership change is
 // one rename. A crash leaves either version usable. Never wait for a harness under this guard.
 import { createHash } from "node:crypto";
-import { lstatSync, mkdirSync, readFileSync, unlinkSync } from "node:fs";
+import { lstatSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fields } from "../platform/fields.ts";
 import { localCheckout, outsideGit, projectOnDisk, stillInProject } from "../platform/git-checkout.ts";
 import { folderId, ownRoot, readJsonFile, realPath, STATE_DIR, underGuard, writeJsonAtomic } from "../platform/state-files.ts";
-import { leadHarness } from "./leads.ts";
 import { validPairs, type Pair } from "./peers.ts";
 import { expire, mailReserve, validMail, type Message } from "./mail.ts";
-import { digest, exact, expirePaused, identifier, newId, memberReserve, takeRetired, timestamp, validMembers, type Archived, type Member } from "./participants.ts";
+import { digest, exact, expirePaused, memberReserve, takeRetired, timestamp, validMembers, type Archived, type Member } from "./participants.ts";
 
 export type State = { format: 1; archive?: string; prunedThrough?: number; project: string; members: Member[]; messages: Message[]; pairs: Pair[] };
 const limit = 8 * 1024 * 1024;
@@ -97,61 +96,11 @@ function compact(s: State, minimum = 256) {
   return batch;
 }
 
-function installation(file: string) {
-  if (!stat(file)) return null;
-  check(file, false);
-  const data = fields(readJsonFile(file).value);
-  if (!exact(data, ["generation"]) || data.generation !== null && !identifier(data.generation)) throw new Error();
-  return data.generation;
-}
-
-// Global installation changes never enumerate projects. The only shared
-// critical section with mail is the final check and atomic publication.
 export const teamDirectory = (create = true) => directory(ownRoot(), STATE_DIR(), create);
-// Changes to a harness installation and every publication that depends on it take the same guard.
-function setting(dir: string, harness: string) {
-  if (!leadHarness(harness)) throw new Error("no lead harness");
-  return join(dir, harness + "-automatic.json");
-}
-const switches = (dir: string) => join(dir, "automatic");
-// A read-only installation check, including for uninstall before it
-// creates a state folder. Use the same validation as delivery.
-export function installationStatus(root: string, harness: string) {
-  const dir = join(STATE_DIR(root), "teams"), file = setting(dir, harness);
-  if (!stat(dir)) return { dir, recorded: false, enabled: false };
-  const checked = directory(root, STATE_DIR(root));
-  return { dir: checked, recorded: !!stat(file), enabled: !!installation(file) };
-}
-export function automatic(enable: boolean | undefined, harness: string) {
-  try {
-    if (enable === undefined) return installationStatus(ownRoot(), harness).enabled;
-    const dir = teamDirectory(), file = setting(dir, harness);
-    let generation: string | null = null;
-    if (typeof enable !== "boolean") throw new Error();
-    if (!underGuard(switches(dir), () => {
-      generation = installation(file);
-      if (!!generation === enable) return true;
-      generation = enable ? newId() : null;
-      if (stat(file + ".tmp." + process.pid)) throw new Error();
-      writeJsonAtomic(file, { generation }, { mkdir: false, preserveOnError: true, mode: 0o600 });
-      return true;
-    })) throw new TeamError("busy");
-    return !!generation;
-  } catch (error) {
-    if (error instanceof TeamError) throw error;
-    throw new TeamError("unavailable");
-  }
-}
-
-// Keep a disabled switch as evidence of an unfinished removal until the
-// installer has confirmed that the harness no longer refers to this binary.
-export function finishTeamRemoval(harness: string) {
-  const dir = teamDirectory(), file = setting(dir, harness);
-  if (!underGuard(switches(dir), () => {
-    if (installation(file)) throw new TeamError("unavailable");
-    if (stat(file)) unlinkSync(file);
-    return true;
-  })) throw new TeamError("busy");
+// Inspect receipts without creating routr's folders during doctor or uninstall preview.
+export function registrationDirectory(root: string) {
+  const dir = join(STATE_DIR(root), "teams");
+  return stat(dir) ? directory(root, STATE_DIR(root), false) : dir;
 }
 
 export type Project = ReturnType<typeof projectStore>;

@@ -208,7 +208,7 @@ export async function codexPlan(call: CodexCall, file: string, binary: string, w
     async trust(): Promise<HookReview> {
       if (changeHooks || !prior) return { trust: "unknown", waiting: [], unknown: events };
       if (list === null) throw noAnswer("The Codex hook list");
-      return hookTrust(list ?? await listedHooks(call), where === "json" ? separate : file, groups);
+      return hookTrust(list ?? await listedHooks(call), where === "json" ? separate : file, groups.filter(({ name }) => events.includes(name)));
     },
     async apply(confirmed: () => void) {
       unchanged();

@@ -36,7 +36,7 @@ export function hookConflict(): never {
 }
 export function requireSafe(ok: unknown): asserts ok { if (!ok) throw new Error(); }
 
-// The harness can store per-tool approvals and other preferences alongside the launch command.
+// The harness can store per-tool permissions and other preferences alongside the launch command.
 export function matchesServer(entry: unknown, expected: { command: string; args: string[] }) {
   const { command, args } = fields(entry);
   return command === expected.command && Array.isArray(args) && args.length === expected.args.length &&
@@ -93,7 +93,7 @@ export function snapshot(path: string, name?: string): { raw: string | undefined
 // Claude events are newly created lists, Codex empty lists existed before us.
 // Freeze the implicit set so changing the shipped set never changes an old receipt.
 export const originalEvents = ["SessionStart", "UserPromptSubmit", "PreToolUse", "SessionEnd"];
-export const events = [...originalEvents, "Stop"];
+export const events = ["SessionStart", "UserPromptSubmit", "SessionEnd", "Stop"];
 export function eventList(value: unknown): string[] {
   requireSafe(Array.isArray(value) && value.length <= 64 && value.every(n => typeof n === "string" && /^[A-Z][A-Za-z0-9]{0,63}$/.test(n))
     && new Set(value).size === value.length);

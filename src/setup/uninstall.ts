@@ -17,7 +17,7 @@ import { isOurStatusline } from "../views/statusline.ts";
 import { accountSkillFolders, HARNESSES } from "../harnesses/harnesses.ts";
 import { CONFIG_PATH, loadConfig } from "./config.ts";
 import { leadHarness, leadHarnesses } from "../teams/leads.ts";
-import { installationStatus } from "../teams/store.ts";
+import { registrationDirectory } from "../teams/store.ts";
 import { stat } from "./team-files.ts";
 import { otelSenderRunning } from "../observability/otel.ts";
 
@@ -97,8 +97,8 @@ async function registrations(home: string, binary: string | null, dry: boolean) 
   const entries: string[] = [], manual: string[] = [];
   for (const name of leadHarnesses()) {
     try {
-      const { dir, recorded } = installationStatus(home, name);
-      if (!recorded && !stat(join(dir, name + "-install.json")) && !stat(join(dir, name + "-install.lock"))) continue;
+      const dir = registrationDirectory(home);
+      if (!stat(join(dir, name + "-install.json")) && !stat(join(dir, name + "-install.lock"))) continue;
       if (home !== userHome()) throw new Error();
       const missing = !!binary && !(await import("./doctor.ts")).which(HARNESSES[name]!.executable);
       const result = await (await leadHarness(name)!.installer()).configure(dry ? "inspect" : "remove", { binary: binary ?? "", missing });
