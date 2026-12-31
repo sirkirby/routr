@@ -6,7 +6,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { fields } from "../platform/fields.ts";
 import { envOn } from "../platform/worker-env.ts";
 import type { Endpoints } from "./leads.ts";
-import { connectionMember, hookRoute, clearGrace, end, endRoute, bind, findOrMake, keepClearedName, newId, projectLeads, reachable, retiredSession, sameSession, sessionKey, type Caller } from "./participants.ts";
+import { connectionMember, endedUnder, hookRoute, clearGrace, end, endRoute, bind, findOrMake, keepClearedName, known, nameProcess, newId, processLead, projectLeads, reachable, reopen, retiredSession, sameSession, sessionKey, type Caller } from "./participants.ts";
 import { noticed, promptNotice } from "./mail.ts";
 import { invokeTool } from "./operations.ts";
 import { continuation, turnEnd } from "./wake.ts";
@@ -14,6 +14,8 @@ import { directSession, teamGuidance } from "./session-event.ts";
 import { projectStore, retryBusy, type State } from "./store.ts";
 
 const harness = "claude";
+// How long before a server's own start its process's start hook may have run and still name that server's lead.
+const startGrace = 60_000;
 const interactive = (env: NodeJS.ProcessEnv) => env.CLAUDE_CODE_ENTRYPOINT === "cli" && envOn(env, "ROUTR_WORKER") !== "1";
 
 export async function claudeSession(cwd: string, { env = process.env, clock = Date.now } = {}) {
@@ -92,6 +94,7 @@ export async function claudeSession(cwd: string, { env = process.env, clock = Da
             delete me.pause;
             me.status = "open";
             me.seen = now;
+            nameProcess(s.members, me, terminal, now);
             return "startup" as const;
           }), "mail", () => ready(opened + 3000));
           return result ?? "outside" as const;
@@ -103,7 +106,10 @@ export async function claudeSession(cwd: string, { env = process.env, clock = Da
             if (!me) return;
             // A new process resuming after a clear needs its own server route.
             if (me.cleared && (me.hook !== route || !me.instance)) keepClearedName(s.members, me);
-            if (!me.cleared) bind(me, route);
+            // A server started under another name keeps its own route beside this one.
+            if (!me.cleared && hookRoute(me) !== route) bind(me, route);
+            else if (!me.cleared) me.status = "open";
+            nameProcess(s.members, me, terminal, now);
             me.roster = projectLeads(s.members, me, now).roster_key;
             return "startup" as const;
           }), "mail", () => ready(opened + 3000));
@@ -127,41 +133,62 @@ export async function claudeSession(cwd: string, { env = process.env, clock = Da
         if (!server()) return;
         const who: Caller = { ...origin, role: "lead", instance: newId() };
         const connected = async () => !signal?.aborted && server() && bound();
-        const joined = await retryBusy(() => project.edit((s, now) => {
-          if (signal?.aborted || !server() || !bound()) return;
-          const me = findOrMake(s, origin, now);
-          if (!me || me.seen > now) return;
-          // Reconnect can arrive without a disconnect. Replacing the instance retires the old server.
-          if (me.cleared) keepClearedName(s.members, me);
-          bind(me, route, who.instance);
-          const leads = projectLeads(s.members, me, now);
-          // Only a later roster change is news at a prompt.
-          me.roster ??= leads.roster_key;
-          return { participant: me.id, ...leads };
-        }), "mail", connected, signal);
-        if (!joined) return;
-        const { participant } = joined;
-        let closed = false;
+        let participant: string | undefined, served = false, closed = false;
+        const since = clock() - startGrace;
+        // Claude Code can start a server under a name its hooks and shell do not use: after a session was chosen
+        // in its resume picker the server had the name the process started with (2.1.358, 2026-12-31). So the
+        // server serves the lead its own process's start hook named, and only without one the lead of the name
+        // it was given. It makes that lead at its first call, when a prompt's hooks have run, never on connecting.
+        // Claude Code keeps the server when /resume changes the session in place (same record): once the lead it
+        // served has ended, it follows its process to the lead resumed there, and never back to its own name.
+        async function take(make: boolean) {
+          if (participant) return;
+          // Kept only once the change is published.
+          participant = await retryBusy(() => project.edit((s, now) => {
+            if (closed || signal?.aborted || !server() || !bound()) return;
+            const named = processLead(s.members, harness, terminal, since, now);
+            // A clear is settling: no address until its next session starts.
+            if (named?.pause) return;
+            const me = named ? reopen(named, harness, now) : !served && (make || known(s.members, origin)) ? findOrMake(s, origin, now) : undefined;
+            if (!me || me.seen > now) return;
+            const hooks = named && hookRoute(named);
+            // Reconnect can arrive without a disconnect. Replacing the instance retires the old server.
+            if (me.cleared) keepClearedName(s.members, me);
+            bind(me, route, who.instance);
+            if (hooks && hooks !== route) me.hook = hooks;
+            // Only a later roster change is news at a prompt.
+            me.roster ??= projectLeads(s.members, me, now).roster_key;
+            return me.id;
+          }), "mail", connected, signal);
+          served ||= !!participant;
+        }
         function current(s: State, now: number) {
-          if (closed || signal?.aborted || !server() || !bound()) return;
-          return connectionMember(s.members, participant, who, now);
+          if (closed || signal?.aborted || !server() || !bound() || !participant) return;
+          if (endedUnder(s.members, participant, who)) participant = undefined;
+          else return connectionMember(s.members, participant, who, now);
         }
         function member(s: State, now: number) {
           const me = current(s, now);
           if (me?.status === "open") return me;
         }
+        // A busy project at startup leaves the address to the first call.
+        await take(false).catch(() => {});
         return {
-          joined,
           async available() {
             try {
               // A tools/list can race the new SessionStart. Never advertise
               // access while paused or hold the project guard waiting for it.
               const until = performance.now() + 3000;
               while (!closed) {
+                await take(false);
+                // Without an address yet, the first call takes one. One that ended has none to give.
+                if (!participant) return !served && await connected();
                 const result = await retryBusy(() => project.edit((s, now) => {
                   const me = current(s, now);
                   return me?.pause === terminal ? "waiting" : me?.status === "open";
                 }), "mail", () => ready(until), signal);
+                // Its lead ended under it: take the one its process resumed, or none.
+                if (!participant) continue;
                 if (result !== "waiting") return result;
                 if (performance.now() >= until) return false;
                 await sleep(50, undefined, { signal });
@@ -174,7 +201,7 @@ export async function claudeSession(cwd: string, { env = process.env, clock = Da
             closed = true;
             try {
               await retryBusy(() => project.edit((s, now) => {
-                if (!bound()) return;
+                if (!bound() || !participant) return;
                 // A server that closes during a clear has quit: no session follows.
                 const me = connectionMember(s.members, participant, who, now);
                 if (me.pause === terminal) end(s.members, me);
@@ -185,7 +212,12 @@ export async function claudeSession(cwd: string, { env = process.env, clock = Da
           async invoke(name: unknown, input: unknown) {
             try {
               if (closed) return;
-              return await invokeTool(project, member, connected, name, input, signal);
+              await take(true);
+              const result = await invokeTool(project, member, connected, name, input, signal);
+              if (result !== undefined || participant) return result;
+              // Its lead ended under it: serve the one its process resumed, if any.
+              await take(true);
+              return participant && await invokeTool(project, member, connected, name, input, signal);
             } catch { return; }
           },
         };

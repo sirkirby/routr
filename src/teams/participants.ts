@@ -51,7 +51,9 @@ export function validPlace(value: unknown): value is Place {
 // A lead holding its own tool server can keep its address through a /clear.
 // Until the names are settled, cleared names the successor and hook is its current route.
 // A worker has no session of its own here, and no harness: its key is its run.
-export type Member = { watcher?: Watcher; place?: Place; notified?: number; turnEnd?: true; listeners?: Listener[]; id: string; route?: string; hook?: string; pause?: string; harness?: string; roster?: string; cleared?: string; session: string; instance: string | null; retired: string[]; seen: number;
+// `named` is the harness process whose start hook last named this lead, and when. A server is started under a
+// session name its hooks and shell may not share, so it finds its lead by their common process.
+export type Member = { named?: { process: string; at: number }; watcher?: Watcher; place?: Place; notified?: number; turnEnd?: true; listeners?: Listener[]; id: string; route?: string; hook?: string; pause?: string; harness?: string; roster?: string; cleared?: string; session: string; instance: string | null; retired: string[]; seen: number;
   description: string; status: "open" | "detached" | "conflict" | "ended"; worker: Worker | null };
 export const identifier = (v: unknown): v is string => typeof v === "string" && /^[a-f0-9]{32}$/.test(v);
 export const newId = () => randomUUID().replaceAll("-", "");
@@ -86,6 +88,8 @@ function validMember(value: unknown): value is Member {
   if (Object.hasOwn(m, "hook") && (!lead || !digest(m.hook) || m.hook === m.route)) return false;
   if (Object.hasOwn(m, "cleared") && (!m.hook || !digest(m.cleared) || m.cleared === m.session)) return false;
   if (Object.hasOwn(m, "pause") && (!lead || m.status !== "detached" || !digest(m.pause))) return false;
+  const named = fields(m.named);
+  if (Object.hasOwn(m, "named") && (!lead || !exact(named, ["process", "at"]) || !digest(named.process) || !timestamp(named.at))) return false;
   if (Object.hasOwn(m, "roster") && !digest(m.roster)) return false;
   if (Object.hasOwn(m, "place") && (!validPlace(m.place) || m.status === "ended" || m.pause)) return false;
   if (Object.hasOwn(m, "watcher") && (!fields(m.place).pid || !validListener(m.watcher) || m.watcher.runs || m.watcher.tool)) return false;
@@ -97,7 +101,7 @@ function validMember(value: unknown): value is Member {
   // Commands and start hooks can arrive before any tool server.
   const unbound = m.instance === null && (m.status === "open" || m.status === "ended" || lead);
   if (!leadHarness(m.harness) && !unbound) return false;
-  return exact(m, ["id", "harness", ...(m.place ? ["place"] : []), ...(m.watcher ? ["watcher"] : []), ...(m.turnEnd ? ["turnEnd"] : []), ...(m.notified !== undefined ? ["notified"] : []), ...(m.listeners ? ["listeners"] : []), ...(m.hook ? ["hook"] : []), ...(m.cleared ? ["cleared"] : []), ...(m.pause ? ["pause"] : []), ...(m.route ? ["route"] : []), ...(m.roster ? ["roster"] : []), "session", "instance", "retired", "seen", "description", "status", "worker"]) &&
+  return exact(m, ["id", "harness", ...(m.named ? ["named"] : []), ...(m.place ? ["place"] : []), ...(m.watcher ? ["watcher"] : []), ...(m.turnEnd ? ["turnEnd"] : []), ...(m.notified !== undefined ? ["notified"] : []), ...(m.listeners ? ["listeners"] : []), ...(m.hook ? ["hook"] : []), ...(m.cleared ? ["cleared"] : []), ...(m.pause ? ["pause"] : []), ...(m.route ? ["route"] : []), ...(m.roster ? ["roster"] : []), "session", "instance", "retired", "seen", "description", "status", "worker"]) &&
     identifier(m.id) && digest(m.session) && (unbound || digest(m.instance)) &&
     Array.isArray(m.retired) && m.retired.every(digest) && unique(m.retired) && (!digest(m.instance) || !m.retired.includes(m.instance)) &&
     timestamp(m.seen) && description(m.description) && (m.status === "open" || m.status === "detached" && digest(m.route) || m.status === "conflict" || m.status === "ended");
@@ -123,6 +127,7 @@ export function memberReserve(members: Member[], archive?: string, { clear = tru
     bytes += "conflict".length - m.status.length + digits - String(m.seen).length;
     if (m.place) bytes += digits + (m.notified === undefined ? ',"notified":'.length : -String(m.notified).length);
     if (m.watcher) bytes += digits - String(m.watcher.at).length;
+    if (m.named) bytes += digits - String(m.named.at).length;
     for (const l of m.listeners ?? []) bytes += digits - String(l.at).length;
     if (clear && m.route && !m.worker && held(m)) {
       if (!m.hook) bytes += ',"hook":""'.length + 64;
@@ -202,7 +207,10 @@ export function findOrMake(s: { members: Member[] }, origin: Origin, now: number
     me = fresh(key, null, origin.harness);
     s.members.push(me);
   }
-  if (me.worker || me.harness !== origin.harness || me.pause) return;
+  return reopen(me, origin.harness, now);
+}
+export function reopen(me: Member, harness: string, now: number) {
+  if (me.worker || me.harness !== harness || me.pause) return;
   if (me.status !== "open") {
     me.instance = null;
     // Keep the detached route for a reconnect. A null instance means the
@@ -212,6 +220,21 @@ export function findOrMake(s: { members: Member[] }, origin: Origin, now: number
   if (now >= me.seen) me.seen = now;
   return me;
 }
+// Whether a name is already a lead's, without making one.
+export const known = (members: Member[], origin: Origin) => {
+  const key = sessionKey(origin);
+  return members.some(m => !m.worker && m.harness === origin.harness && (m.session === key || m.cleared === key));
+};
+
+// A start hook carries its session's own name. One lead per process: naming one takes the mark from any other.
+export function nameProcess(members: Member[], me: Member, process: string, now: number) {
+  for (const m of members) if (m !== me && m.named?.process === process) delete m.named;
+  me.named = { process, at: now };
+}
+// The lead a process's start hook named at or after `since`. An older mark may be a process that died without a
+// session end, and process ids come round: a server trusts only a mark from around its own start or later.
+export const processLead = (members: Member[], harness: string, process: string, since: number, now: number) =>
+  members.find(m => !m.worker && m.harness === harness && m.named?.process === process && m.named.at >= since && m.named.at <= now);
 
 // A new connection gets a fresh instance, even on the same route after a resume.
 // The hook can bind a route before its server arrives.
@@ -236,6 +259,9 @@ export function connectionMember(members: Member[], participant: string, who: Ca
   if (now < m.seen) throw new Error("clock changed");
   return m;
 }
+// A lead that ended while this connection still held it: its session ended in a process that lives on.
+export const endedUnder = (members: Member[], participant: string, who: Caller) =>
+  members.some(m => m.id === participant && m.status === "ended" && m.instance === instance(who.instance));
 export function describe(me: Member, value: string) {
   if (!description(value)) throw new Error("invalid description");
   me.description = value;
@@ -259,6 +285,7 @@ export function keepClearedName(members: Member[], me: Member) {
 // and open questions, so a resume needs no guess about which runs to enrol.
 export function end(members: Member[], me: Member) {
   delete me.route;
+  delete me.named;
   keepClearedName(members, me);
   delete me.pause;
   delete me.roster;

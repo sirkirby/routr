@@ -142,7 +142,7 @@ The agents working in one Git project on your machine can write to each other.
   questions for the person until the terminal is idle and any quiet period has ended. Senders see
   the expected route in `wake`.
   [Harness notes](docs/harnesses.md#lead-commands) cover the prototype trials and their limits.
-- **Local MCP tools share the lead's mailbox.** Claude Code can join on connection. In Codex, run
+- **Local MCP tools share the lead's mailbox.** In Claude Code they need nothing first. In Codex, run
   `routr team` once in the session's shell if the session has not joined the project yet. Neither needs
   a hook to use the tools.
 - **A message grants no authority.** Each lead still follows its own person. There is no mail service: routr keeps the

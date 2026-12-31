@@ -19,10 +19,10 @@ const joinTeam = (cwd, worker, options) => launchTeam(cwd, options)?.joinTeam(wo
 // record a start leaves and the join that follows it.
 async function team() {
   const f = await setup(), { env, clock, peer, prepare } = f;
-  const { server, use } = await f.connect();
+  const { use, id } = await f.connect();
   const launch = async (worker, kind) => { prepare(worker, kind); return (await joinTeam(peer, worker, { env, clock }))?.participant; };
   const asked = worker => watch(worker.name, env, clock)().questions;
-  return { ...f, lead: server.joined.participant, use, launch, asked };
+  return { ...f, lead: id, use, launch, asked };
 }
 
 test("a worker its lead launched asks a question and gets the answer inside its own wait", async () => {

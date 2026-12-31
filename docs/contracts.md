@@ -2360,8 +2360,10 @@ Bad arguments exit 2 with fixed usage on standard error. A hook event or MCP lin
   address, inbox and workers.
   An unmatched clear start returns guidance in `hookSpecificOutput.additionalContext` without
   transferring the old address to the new session. If hooks were off or missed `SessionEnd`,
-  the surviving server still uses the earlier address while shell commands use a new one.
-  Reconnect routr with `/mcp` or restart Claude Code to bring the tools to the shell's address.
+  the surviving server still uses the earlier address while shell commands use a new one. The
+  earlier address keeps its workers and its mail, so open questions are read and answered through
+  the tools first. Reconnecting routr with `/mcp`, or restarting Claude Code, then brings the tools
+  to the shell's address.
   While waiting for a clear, delivery is `unavailable` and presence is `unknown`. The next edit after ten seconds retires the lead if no matching start arrived. A `SessionEnd`
   for any other reason retires the lead at once. Its workers keep their places and their team
   commands, and what they send is kept for the lead's return. A session that ends without one (a
@@ -2369,14 +2371,25 @@ Bad arguments exit 2 with fixed usage on standard error. A hook event or MCP lin
   until a command, hook or server reconnects it.
   A snapshot without space to record the pause retires the lead immediately too.
 - `routr team claude-mcp` negotiates MCP `2025-11-25` over newline-delimited JSON-RPC.
-  On connection it finds or creates the lead from `CLAUDE_CODE_SESSION_ID` in its environment.
   It needs an interactive Claude Code session in a Git checkout with no worker or child marker.
-  For the same session name in a project, the shell, server and start hook reach the same
-  address in any order. The server can join without a hook.
+  Claude Code can start the server under a session name its hooks and shell do not use, so the
+  connection serves the lead that a direct `SessionStart` of its own Claude Code process named,
+  when that hook ran no more than a minute before the connection began or at any time after it.
+  Without one it serves the lead of `CLAUDE_CODE_SESSION_ID` in its environment: on connecting
+  when that lead exists, otherwise by finding or creating it at the first tool call. With routr's
+  hooks the shell, server and start hook therefore reach the same address in any order, also
+  after a session is chosen in the resume picker. When the lead a connection served has ended and
+  a direct `SessionStart` of the same process names another (`/resume` inside a session), its next
+  call serves that one; it never returns to the name it was started with.
+  The server can join without a hook. It then has only the name it was started with: after a
+  resume through the picker or `/resume`, as after a clear, the tools can hold another address
+  than the shell until routr is reconnected with `/mcp` or Claude Code restarts.
   Calls on this connection act as the lead, including calls from its subagents.
   After initialization, `tools/list` advertises tools only while the connection holds the address.
   A new connection takes the address without waiting for the old one to close. The old server
-  can no longer use the tools or disconnect its replacement.
+  can no longer use the tools or disconnect its replacement. A session opened in a second Claude
+  Code process while the first still runs is the same lead: the newer process takes the address,
+  and when it ends the lead is retired until a command in the older one restores it.
   The harness's own permission rules still apply. Routr never adds any.
   A refused operation returns a tool error without the rejected text. A refused `reply` suggests
   checking open questions and reading the question before answering. Tool results contain JSON
