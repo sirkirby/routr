@@ -1448,13 +1448,14 @@ only the turns reported now: `{ turn, outcome, report, delivered }`; `outcome` i
 `delivered` counts messages that went into that turn: for Grok Build, Antigravity and Kiro, and Codex once a turn has ended, the turn the message started, not the one running when it was sent.
 `uncommitted` is the number of changed tracked files and new untracked files in the worker's recorded worktree,
 excluding untracked files identical to the main checkout's as in cleanup. It appears only when the count is positive
-and wait reports an ended turn or a new `failed`, `stopped` or `lost` notice. It is the count at that look: wait
-skips the check while a later turn is `working` or `starting`, and leaves the field out when the worktree is gone or
-Git cannot read its status within a second).
+and wait reports an ended turn or a new `failed`, `stopped` or `lost` notice. It is a count taken just after wait
+looked at the worker, not of the turn: a turn that starts in between can add to it. Wait skips the check when it saw
+a later turn `working` or `starting`, and leaves the field out when the worktree is gone or Git has not answered in
+about a second).
 A report keeps the harness's turn text up to 1 MiB (Claude Code: its result text; Codex: its final answer or last unphased answer; Grok Build: its last text-bearing assistant message or the result; Antigravity: the result's response; Kiro: the text after its last tool call). A
 turn can end without one. `next`: for each new report a `do` step with the `routr check` template on its path, and
 for a turn without one a step to look at the worker's work yourself; for each worker with `uncommitted`, one
-`run` step after its report or the step to look at its work, with `git -C <worktree path> status --short` to inspect
+`run` step after its report or the step to look at its work, with `git -C <worktree path> status --short --untracked-files=all` to inspect
 the files before judging or sending the worker back; a step for a worker that is `lost` or has a
 process group left; a step saying background commands may start another turn; `routr wait` again (run) for the
 workers still running. Inside a sandbox that names itself, `warnings` says the sandbox may hide a worker's channel.

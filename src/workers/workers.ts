@@ -281,7 +281,7 @@ async function waitCommandBody(args: string[], { now = () => Date.now(), pause =
       }
       if (SCREEN.has(v.backend ?? "") && !terminalNext && next.length) out.next.push(...next);
       if (row.uncommitted && worktree) out.next.push(runNext(`${v.name}'s worktree holds ${row.uncommitted} uncommitted file${row.uncommitted === 1 ? "" : "s"}. Its turn may have ended before it committed, or it may have written files for you. Look before judging or sending it back.`,
-        ["git", "-C", worktree.path, "status", "--short"]));
+        ["git", "-C", worktree.path, "status", "--short", "--untracked-files=all"]));
       if (v.state === "lost" && !SCREEN.has(v.backend ?? "")) out.next.push(doNext(`${v.name}'s process ended without settling${v.harness_group ? `, and its harness may still be running (process group ${v.harness_group})` : ""}: stop what runs of it, then clean it up.`));
       else if (v.harness_group && !RUNNING.has(v.state)) out.next.push(doNext(`Something ${v.name}'s ${HARNESSES[v.kind ?? ""]?.label ?? "harness"} started is still running in process group ${v.harness_group}: look at it (${lookAt(v.harness_group)}), stop it if it is the worker's, then clean up.`));
       if (v.tasks) out.next.push(doNext(`${v.name} still has ${v.tasks} background command${v.tasks > 1 ? "s" : ""} running; it may start another turn by itself when ${v.tasks > 1 ? "they end" : "it ends"}.`));

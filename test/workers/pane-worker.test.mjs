@@ -186,7 +186,7 @@ test("wait gives one inspection step after a turn that leaves uncommitted files 
   expect(waited.workers[1]).not.toHaveProperty("uncommitted");
   expect(waited.next.map((step) => step.argv)).toEqual([
     ["herdr", "agent", "read", "w1:p2"],
-    ["git", "-C", dirty, "status", "--short"],
+    ["git", "-C", dirty, "status", "--short", "--untracked-files=all"],
     ["herdr", "agent", "read", "w2:p2"],
   ]);
 });
