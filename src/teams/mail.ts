@@ -254,8 +254,9 @@ export function noticed(s: State, now: number, notice: Omit<NonNullable<ReturnTy
 export function receive(s: State, me: Member, id: string, action: "read" | "ack") {
   const m = s.messages.find((m) => m.id === id), r = m && receipt(m, me.id);
   if (!m?.text || !r || r.withdrawn) throw new Error("unavailable");
-  // A lead that reads or dismisses mail has taken the notice: the next mail may type one again.
-  delete me.notified;
+  // A lead that reads mail, or dismisses a note or an answer, has taken the notice: the next mail may type one
+  // again. A dismissed question stays unread, and a worker waiting on it would type at once.
+  if (action === "read" || !m.request) delete me.notified;
   if (action === "read") { r.read = true; return { ...summary(m, r), text: m.text }; }
   r.acknowledged = true;
   return summary(m, r);

@@ -2178,8 +2178,8 @@ Worker recipients and subsequent status and cancel results omit it.
 
 A refusal confirming no input gives `next`. An unclassified lookup or send failure adds `wake_error: true`.
 An app send still running after a second gives `notice` and continues detached. A Kiro lead gets no notice:
-`listener` or `next`. After a notice, later mail gives `next` for 90 seconds, or until that lead reads or
-dismisses a message. The mail remains saved
+`listener` or `next`. After a notice, later mail gives `next` for 90 seconds, or until that lead reads a
+message or dismisses a note or an answer. The mail remains saved
 even if typing fails. No route proves a read or an answer. Use `routr message status <id>`.
 
 ## Local team settings

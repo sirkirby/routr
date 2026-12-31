@@ -1180,12 +1180,12 @@ up to its own limit. Text left in the input box longer is submitted with the not
 with text left in a pane's input box is unknown.
 
 Concurrent senders claim one notice under the project guard. The claim lasts 90 seconds or until the
-lead reads or dismisses a message, or another process takes its place in that terminal; listing mail
+lead reads a message or dismisses a note or an answer, or another process takes its place in that terminal; listing mail
 or running another routr command does not end it. A refusal confirming nothing was typed releases it
 early. An uncertain result keeps the claim. If `hc send` is still running after a second, routr leaves
 it running detached: the app may be holding the line for a person who is typing, or waiting to see the
 harness start. A later refusal can go unseen, and while a person types for longer than the claim lasts,
-a second line can be queued behind the first. A wrapper that outlives its harness as the terminal's
+further lines can be queued behind the first, one for each time the claim runs out. A wrapper that outlives its harness as the terminal's
 foreground process is not told from it. While a worker waits in `routr ask`, it tries again every ten
 seconds until the lead reads the question. A lead's message has no such retry. The next prompt
 hook where available and the unread count still apply.
