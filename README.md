@@ -79,7 +79,9 @@ model and an optional backup. Then it finds the harnesses that are installed and
 ones routr may use and each one's everyday model, effort, hardest work, reserve and account use. Arrow keys choose and Esc goes back.
 A key is saved when you type it. Claude Code's usage needs no setup: routr reads it from Claude's own `/usage` in each
 call. `routr doctor` then shows what is in place and lists anything left to do, and `routr doctor --fix`
-repairs what it can without asking anything. Run `routr setup` again to review settings. Or ask your agent to "set up
+repairs what it can without asking anything: skills, hooks and local MCP entries, a missing config, and a
+signed-in harness your settings do not list, which it adds with suggested settings. Run `routr setup` again
+to review settings. Or ask your agent to "set up
 routr", or paste [INSTALL.md](INSTALL.md) into it: it uses the same command and talks the choices through with you. Every
 setting, and everything setup asks and writes, is in [docs/setup.md](docs/setup.md).
 

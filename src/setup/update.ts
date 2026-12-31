@@ -287,10 +287,12 @@ export async function update({ configPath, checkOnly = false, force = false, bas
       const parts: Buffer[] = []; await streamDownload(`${from}/SHA256SUMS`, "SHA256SUMS", (c) => parts.push(Buffer.from(c)), dl);
       const want = Buffer.concat(parts).toString("utf8").split("\n").map((l) => l.trim().split(/\s+/)).find((p) => p[1] === asset)?.[0];
       if (!want || want !== got) throw new Error(`checksum mismatch for ${asset}; nothing was changed`);
-      // Last thing before the swap: never replace a binary that is already this release or newer (installedVersion).
+      // Last thing before the swap: never replace a binary that is already this release or newer (installedVersion),
+      // or a development build put there since this run started, forced or not.
       // ROUTR_DOWNLOAD_BASE names no version to compare, so it is not asked there.
+      const there = base ? null : installedVersion(self, spawn);
+      if (unreleased(there)) return { ...out, ok: true, installed: there!, note: `the routr at ${self} is now a development build, which no release replaces (installed since this run started): not replaced` };
       if (!base && !force) {
-        const there = installedVersion(self, spawn);
         if (there && !newer(out.latest, there)) return { ...out, ok: true, installed: there,
           note: `the routr at ${self} is already ${there}${there === out.latest ? "" : `, newer than ${out.latest}`} (installed since this run started): not replaced. \`routr update --force\` installs ${out.latest}` };
       }
@@ -350,7 +352,8 @@ const DAY = 24 * 60 * 60 * 1000;
 export const dueForCheck = (lastCheckMs: number, nowMs = Date.now()) => !Number.isFinite(lastCheckMs) || nowMs - lastCheckMs > DAY;
 
 // Why automatic updates are off, or null when they are on: the one answer doctor, setup's channel note and the daily job
-// all use. A source checkout is updated with git, never by the job (it starts only from a release binary).
+// all use. A source checkout is updated with git, never by the job (it starts only from a compiled binary), and a
+// binary compiled from one is built again there.
 export const updatesOff = (config: Pick<Config, "auto_update">, { isStandalone = standalone, env = process.env, current = ROUTR_VERSION } = {}) =>
   !isStandalone() ? "running from source" : unreleased(current) ? "a development build, which no release replaces"
     : env.ROUTR_NO_UPDATE ? "ROUTR_NO_UPDATE is set" : config?.auto_update === false ? "auto_update is false in your config" : null;
@@ -378,8 +381,7 @@ export const updateRecord = (r: UpdateResult, channel: string, at = new Date().t
   ({ at, ok: r.ok, updated: r.updated, note: r.note, error: r.error ?? null, latest: CHANNEL_TAGS.beta.test(String(r.latest ?? "")) ? r.latest : null, channel: channel ?? "stable",
     ...(r.wiring && { wiring: r.wiring }), ...(r.skill_reinstalled !== undefined ? { skill_reinstalled: r.skill_reinstalled } : {}), ...(r.skill ? { skill: r.skill } : {}), ...(r.skill_repair ? { skill_repair: r.skill_repair } : {}) });
 
-// `run` is a seam: a test drives the job with a fake update, and no network.
-// `run` and `current` are test seams.
+// `run` and `current` are seams: a test drives the job with a fake update, and no network.
 export async function backgroundUpdate({ run = update, current = ROUTR_VERSION } = {}) {
   const job = hold([LOCK()]);
   if (!job.release) return; // one daily job at a time in a setup

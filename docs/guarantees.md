@@ -7,7 +7,7 @@ tests in the same pull request.
 ## Commands that advise, and commands that act
 
 The advice commands (`subagent`, `dispatch`, `check`, `doctor`, `assess`, and `usage` but for `usage kiro`) change nothing of
-yours (`doctor --fix` is `setup` under another name). What they do besides answering:
+yours (`doctor --fix` is `setup` without its questions). What they do besides answering:
 
 - except for doctor, refresh an existing lead's wake state after a move or a change of pane process, as described below.
 - read your harnesses in the foreground, through each harness's own CLI (its status command, Claude's `/usage`);
@@ -134,7 +134,8 @@ checkout or from `statusline`.
 
 A development build, a binary someone compiled from a checkout, is never replaced by a release: not by the daily
 update, whatever settings a run reads, and not by `routr update`, forced or not. Its hooks in a harness name commands
-a release may not have. Build it again from its checkout.
+a release may not have. Build it again from its checkout. One exception: `ROUTR_DOWNLOAD_BASE`, a testing aid that
+names where `routr update` downloads from, still replaces it.
 
 ## A harness whose name in routr changed
 
