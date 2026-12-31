@@ -5,7 +5,7 @@ The field maps near its end record the change to these fields from the output be
 earlier output.
 
 Commands covered: `subagent`, `dispatch`, `check`, `launch` (dry run, in herdr, in a herdr-core terminal, and headless), `record`, `cleanup` (each mode),
-`wait`, `send`, `workers`, `stop`, `board`, `top`, `dash`, a lead's `team`, `inbox` and `message`, a team worker's `ask` and `mail`, and
+`wait`, `send`, `workers`, `stop`, `board`, `top`, `dash`, a lead's `team`, `inbox` and `message` for both roles, a team worker's `ask`, and
 `usage` (no name, `--level`, and each named reader: `claude`, `codex`, `agy`, `grok`, `kiro`). Setup, doctor and key output for decision models is covered below; other maintenance commands are not covered.
 The command table that drives help text marks these same commands; a test holds the two lists equal and runs every
 covered command's whole output through the field-map and no-private-text checks.
@@ -31,7 +31,7 @@ The count is taken at printing, after the command's own actions. It is absent fo
 unknown sessions, nonmembers, an empty inbox or an unavailable store. It changes no receipts or membership.
 Text screens, help and harness protocol streams keep their own formats.
 
-`launch`, `cleanup`, `wait`, `send` and `stop`, and a team worker's `ask` and `mail`, also return `state`, one word
+`launch`, `cleanup`, `wait`, `send` and `stop`, and a team worker's `ask`, `inbox` and `message`, also return `state`, one word
 for the outcome, from a fixed list per command.
 
 A routr command that a `warnings` line, a `why` or a `next` entry names is written for the settings file routr reads by
@@ -2162,7 +2162,8 @@ A resumed session keeps its address, its workers with standing launch records an
 including their open questions. After a matched Claude Code `/clear`, the new session keeps those and
 the original one gets its own address if resumed. An ended address compacted after all references
 to it disappeared is replaced on return. Lead commands work without hooks or a tool server.
-A worker shell, missing or conflicting session names, or no project refuse the command.
+Missing or conflicting session names or no project prevent lead commands. In a worker shell,
+`team` is refused and `inbox` and `message` use the [worker forms](#team-workers).
 `--lead-session` does not supply team identity. Each command prints the five shared JSON fields and
 exits 0 on success or 1 with `ok: false` and `error` on refusal. None runs advice, updates or tracing.
 
@@ -2308,7 +2309,7 @@ A session end or Claude Code clear drops the evidence.
 With a boolean `stop_hook_active` and unread mail still to announce, stdout is one JSON line:
 
 ```json
-{"decision":"block","reason":"You have routr mail — run routr inbox and use routr inbox read <id> for each message."}
+{"decision":"block","reason":"You have team mail — run routr inbox and use routr inbox read <id> for each message."}
 ```
 
 Routr claims all such messages before asking the harness to continue. Each can continue a turn only
@@ -2502,8 +2503,8 @@ membership unchanged.
 ### Team workers
 
 A team worker is one `routr launch` added to a lead's team (`team` in launch's answer). It has no tools and
-no connection: it uses two commands in its own shell, which find it by the `ROUTR_WORKER`,
-`ROUTR_WORKER_NAME`, `ROUTR_WORKER_RUN` and, when supplied, `ROUTR_TEAM_PROJECT` launch put in its environment. Both follow "What every answer
+no connection: it uses three commands in its own shell, which find it by the `ROUTR_WORKER`,
+`ROUTR_WORKER_NAME`, `ROUTR_WORKER_RUN` and, when supplied, `ROUTR_TEAM_PROJECT` launch put in its environment. All follow "What every answer
 says", change nothing but the team's mail, write no ledger line and send no telemetry or OpenTelemetry record.
 Each checks, on every call, that the record under that name still stands for that id (its own, or for a
 pane worker the id its pane's shell was given), that the project matches the record (older workers use the recorded
@@ -2537,21 +2538,24 @@ launch to finish adding it. Text files hold nonblank text of at most 4096 UTF-8 
 - The question reaches the lead's inbox and `requests`, and returns its `routr wait`. The lead answers with
   the tool `reply`. An answer starts no turn.
 
-**`routr mail`** lists, reads and answers what reached the worker.
+**`routr inbox`** lists and reads what reached the worker. Only leads can use `--open` or `--peer`.
 
 - With no option: `state: "listed"`, `messages` (each `{ message_id, from, request, reply_to, created,
   read }`, without text; `from` is `lead` or `worker`, and a worker's message also has `name`, the teammate's
   name, or null once routr has dropped that teammate's record) and `peers` (the names of the workers the lead lets this one write to
   whose records still stand).
-- `--read <id>`: `state: "read"`, `message` `{ message_id, from, request }`, with `name` as in the list, and
+- `read <id>`: `state: "read"`, `message` `{ message_id, from, request }`, with `name` as in the list, and
   `correspondence`, its text. Marks it read.
-- `--ack <id>`: `state: "acknowledged"`. A notice or answer leaves the list.
-- `--answer <id> --text-file <path>`: answers a question it has read. `state: "answered"`, `message`
+- `ack <id>`: `state: "acknowledged"`, `message` `{ message_id }`. A notice or answer leaves the list.
+
+**`routr message`** answers the lead or sends a peer note. Give exactly one of the following forms.
+Only leads can use `--project`, `--team`, `--request`, `status` or `cancel`.
+
+- `--reply <id> --task-file <path>`: answers a question it has read. `state: "answered"`, `message`
   `{ message_id }`. Only the asker receives it. The answer also has `wake` and, on error, `wake_error`
   for the worker's lead as in `ask`. A peer note has no lead recipient and neither field.
-- `--to <worker> --text-file <path>`: a note to one teammate the lead has allowed. `state: "sent"`. Refused
-  when the lead has not allowed that pair.
-- One of the four at a time. `--text-file` goes with `--answer` or `--to`, and each needs it.
+- `--to <worker> --task-file <path>`: a note to one teammate the lead has allowed. `state: "sent"`,
+  `message` `{ message_id }`. Refused when the lead has not allowed that pair.
 
 Peer notes use the same size limit and retention as other messages. A worker can have up to
 32 outstanding peer notes across all its peers, leaving room for the lead. A lead can enable a pair
@@ -2560,5 +2564,5 @@ Revoking the pair withdraws its deliveries. Granting the pair again does not res
 The owner can still inspect retained notes without marking them read or acknowledged.
 
 A lead asks a worker with `message`, its address and `request: true`. The worker sees it at its next
-`routr mail`. To have a worker look, the lead sends it a line with `routr send --kind other`, which counts as
+`routr inbox`. To have a worker look, the lead sends it a line with `routr send --kind other`, which counts as
 any send does. A reply or a note never counts as a send, a round or a fix.

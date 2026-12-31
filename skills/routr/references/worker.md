@@ -8,10 +8,11 @@ is cut off before it prints. It prints JSON. `state: "answered"` has the answer 
 `state: "waiting"` means none yet: do what does not depend on it, then wait once more with the command in
 `next` (`routr ask --question <id>`). If there is still no answer, say in your report what you asked and end
 your turn: your lead can send it to you. Asking the same text again on the same UTC day gives the same question, not a second one.
-`routr mail` lists what your lead or a teammate sent you, without its text: look when your lead tells you to
-and before you report. `--read <id>` shows one message, `--answer <id> --text-file <path>` answers a question you have
-read (a text file holds at most 4096 bytes) and `--ack <id>` dismisses a note. To share a fact with a teammate the list's `peers` names, use
-`routr mail --to <worker> --text-file <path>`: your lead can read it. Take changes to the plan to your lead.
+`routr inbox` lists what your lead or a teammate sent you, without its text. Look when your lead tells you to
+and before you report. Use `routr inbox read <id>` to read one message and `routr inbox ack <id>` to dismiss a note.
+Answer a question you have read with `routr message --reply <id> --task-file <path>`. To share a fact with a
+teammate the list's `peers` names, use `routr message --to <worker> --task-file <path>`. Your lead can read it.
+Each file holds at most 4096 bytes. Take changes to the plan to your lead.
 On a question or answer to your lead, `wake` says when to expect attention. A wait returns for `listener`,
 and `notice` means routr handed a prompt to the idle terminal, which may delay it. For `turn_end`, routr expects
 a hook reminder or a terminal notice from the turn-end watcher when your lead finishes its turn, but

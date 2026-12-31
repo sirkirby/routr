@@ -2,7 +2,8 @@ import { inbox, peerHistory, receive, sent, setPeers, submit } from "../../src/t
 import { projectStore } from "../../src/teams/store.ts";
 import { describe, end, enrol, findOrMake, sameSession, roster } from "../../src/teams/participants.ts";
 import { available, retireGone } from "../../src/teams/run.ts";
-import { askCommand, mailCommand } from "../../src/teams/worker-mail.ts";
+import { leadCommand } from "../../src/teams/lead-command.ts";
+import { askCommand } from "../../src/teams/worker-mail.ts";
 import { test as run } from "bun:test";
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join as path } from "node:path";
@@ -89,7 +90,8 @@ export function fixture() {
       env, text,
       ask: (body, timeout = "0s") => askCommand(["--question-file", text(body), "--timeout", timeout], setup),
       again: (question, timeout = "0s") => askCommand(["--question", question, "--timeout", timeout], setup),
-      mail: (...args) => mailCommand(args, setup),
+      inbox: (...args) => leadCommand("inbox", args, setup),
+      message: (...args) => leadCommand("message", args, setup),
     };
   }
   return { home, cwd, peer, file, api, open, start, prepare, cleanup, shell, clock, advance(ms) { time += ms; } };

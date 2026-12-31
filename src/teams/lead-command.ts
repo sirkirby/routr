@@ -8,7 +8,7 @@ import { body, MailInputError } from "./mail-input.ts";
 import { eligible, operation, perform } from "./operations.ts";
 import { findOrMake, identifier } from "./participants.ts";
 import { location, remember, type Clients } from "./wake.ts";
-import { leadShell } from "./shell.ts";
+import { leadShell, workerShell } from "./shell.ts";
 import { projectIfAny, retryBusy, TeamError } from "./store.ts";
 
 type Command = "team" | "inbox" | "message";
@@ -57,6 +57,8 @@ function request(cmd: Command, args: string[], now: number) {
 }
 
 export async function leadCommand(cmd: Command, args: string[], { env = process.env, cwd = process.cwd(), clock = Date.now, ...clients }: Clients & { env?: NodeJS.ProcessEnv; cwd?: string; clock?: () => number } = {}) {
+  if (cmd !== "team" && workerShell(env))
+    return (await import("./worker-mail.ts")).mailCommand(cmd, args, { env, clock, ...clients });
   const origin = leadShell(env);
   if (typeof origin === "string") return refusal(cmd, origin);
   const usage = () => refusal(cmd, "check the arguments" + (cmd === "message" ? " and message file" : "") + " with routr help " + cmd);

@@ -13,8 +13,10 @@ import { end, enrol, findOrMake, forgetListener, listenerHeartbeat, newId, reach
 import { recorded, retireGone } from "./run.ts";
 import { projectIfAny, mailboxHere, retryBusy, TeamError, TeamFolderError, workerProject, type Mailbox, type State } from "./store.ts";
 
+export const workerShell = (env: NodeJS.ProcessEnv) => envOn(env, "ROUTR_WORKER") === "1";
+
 export function leadShell(env: NodeJS.ProcessEnv): Origin | string {
-  if (envOn(env, "ROUTR_WORKER") === "1") return "this is a worker shell. Use routr ask or routr mail";
+  if (workerShell(env)) return "this is a worker shell. Use routr ask, routr inbox or routr message";
   const named = shellHarnesses(env);
   if (!named.length) return "no harness session named. Run this in your lead session's shell";
   if (named.length > 1) return "multiple harnesses named. Run this in a shell started by just one harness";

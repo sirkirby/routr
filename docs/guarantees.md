@@ -31,7 +31,7 @@ reading and its headline names the model that answered; only no answer starts wi
 (null in a fallback ledger row); `unavailable` is output only, never stored in the ledger or sent in telemetry.
 
 `record`, `setup`, `team`, `inbox`, `message`, `uninstall`, `key set`, `skill install`, `share`, `dash`, `update`, `telemetry on|off|send`, `feedback`,
-`launch`, `cleanup`, `send`, `stop`, `usage kiro`, and a team worker's `ask` and `mail` act, and each says what it did. Their read-only forms
+`launch`, `cleanup`, `send`, `stop`, `usage kiro`, and a team worker's `ask` act, and each says what it did. Their read-only forms
 (`telemetry status`, `setup --show`) only read settings. Like other commands they can update the lead's wake state.
 `workers`, `wait` and `cleanup --dry-run` may
 queue records and start the detached OpenTelemetry sender when export is on. From a lead shell, `wait`
@@ -1230,7 +1230,7 @@ this session has run the hook. Routr cannot confirm the reminder.
 Mail is saved before routr tries to wake a lead. A failed route never undoes delivery. On a harness where
 background completion starts a turn, a live listener or a wait covering the message suffices. A worker wait
 covers only questions from watched runs. Otherwise routr may submit exactly one line to the lead's idle
-terminal, `You have routr mail. Run routr inbox.` It contains no message, brief, description or other outside
+terminal, `You have team mail. Run routr inbox.` It contains no message, brief, description or other outside
 text. Routr never prompts a worker for mail. It never waits for a recipient to take a turn. It types no line
 for a Kiro lead: herdr has read one of Kiro's questions as idle and ready, and Kiro reports nothing to the app
 at it, so a line submitted there could answer one. A Kiro lead is woken by its listener while one runs.
@@ -1337,7 +1337,7 @@ or OpenTelemetry.
 The workers launch starts carry the worker marker and cannot be leads, except in a pane you
 named with `--pane` or an agent taken over there: routr sets nothing in that pane's environment, so a session there keeps what the pane already had. Where that is no marker, it can join as a lead of its own, like any session you start yourself.
 
-A worker's team commands (`routr ask` and `routr mail`) are accepted from a process that carries that
+A worker's team commands (`routr ask`, `routr inbox` and `routr message`) are accepted from a process that carries that
 worker's name, record ID and team project in its environment. The worker's record must still match
 and the membership must still stand. For earlier launches without a project in the record and shell,
 routr checks the Git project of the recorded folder. A pane worker keeps the identity its shell was
@@ -1357,7 +1357,7 @@ its last look could not read the team's mail, it says so in `unavailable` instea
 Cleaning a worker up, or launching another under its name, takes it out of the team and closes the questions
 it left open, at its lead's next team command or tool call, next `routr launch` that adds a worker to the team in that
 project or the start of the next `routr wait` on a worker in it. Its own team commands are refused from the moment its record is gone, and a teammate's
-`routr mail` no longer lists it. Retained messages remain readable by the lead until expiry. A record or a folder that cannot be
+`routr inbox` no longer lists it. Retained messages remain readable by the lead until expiry. A record or a folder that cannot be
 read just now proves no departure.
 
 A worker can send a note only to another worker on the same team with its lead's explicit permission for

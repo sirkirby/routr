@@ -45,7 +45,7 @@ test("a worker that is gone stays while its lead can still read what it wrote, a
   const old = spec("left", "a"), peer = spec("right", "b");
   const a = start(alpha, old), b = start(alpha, peer), from = shell(old);
   api.peers(alpha, a, b, true);
-  expect((await from.mail("--to", "right", "--text-file", from.text("Peer update"))).ok).toBe(true);
+  expect((await from.message("--to", "right", "--task-file", from.text("Peer update"))).ok).toBe(true);
   cleanup(old);
   churn(f, "past");
   expect(api.roster(alpha).some(m => m.participant === a)).toBe(false);
