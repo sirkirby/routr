@@ -90,7 +90,7 @@ It asks without showing a secret, saves it to `~/.config/routr/env` readable onl
 (`--no-verify` stores it without the call).
 Storing a key keeps the list as it is; for a provider not in your list, Ollama included, `key set` also prints the
 command that adds it. Plain `routr key set` chooses the first listed provider that needs a key; a local-only list
-says none is needed. Then run `routr doctor`: it names the decision models that answer, and gives each that does not a line of its own saying why.
+says none is needed. Then run `routr doctor`: it names the decision models that answer, and gives a step, with its reason, for each that does not.
 
 If you would rather manage keys yourself, exporting `TYPESAFE_API_KEY` (or `CLOUDFLARE_API_TOKEN` and
 `CLOUDFLARE_ACCOUNT_ID`) in your shell profile works too, and wins over the saved file. For OpenAI, use `routr key set
