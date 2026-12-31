@@ -1,6 +1,6 @@
 import { expect } from "bun:test";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { claudeSession } from "../../src/teams/claude-session.ts";
 import { messageKey } from "../../src/teams/mail.ts";
 import { alpha, test } from "./fixture.mjs";
@@ -17,14 +17,16 @@ import { loadLead } from "../../src/teams/leads.ts";
 // The server process outlives the session name it started with: a resume picker left open, /resume inside a
 // session. A hook on routr's own tool calls says which session calls, and the server serves that lead or refuses.
 test("team tools follow a resumed session in one Claude Code process and never answer for another session", async () => {
-  const { open, start, end, env, api, cwd, clock, advance } = await setup();
+  const { open, start, end, env, api, cwd, clock, advance, home, file } = await setup();
   const as = session => ({ ...env, CLAUDE_CODE_SESSION_ID: session });
   const child = session => open({ env: as(session) });
   const lead = async session => (await leadCommand("team", [], { env: as(session), cwd, clock })).participant;
   // The hook of a tool call, through the entry the harness runs.
   const claude = await loadLead("claude");
-  const called = (session, id, extra) => teamHook(claude, cwd, Readable.from([Buffer.from(JSON.stringify(
-    { cwd, session_id: session, hook_event_name: "PreToolUse", tool_name: "mcp__routr__roster", tool_use_id: id, ...extra }))]), async () => {}, { env: as(session), clock });
+  // Claude Code names the folder it started in to each hook, wherever the agent has moved to since.
+  const called = (session, id, extra, at = cwd) => teamHook(claude, at, Readable.from([Buffer.from(JSON.stringify(
+    { cwd: at, session_id: session, hook_event_name: "PreToolUse", tool_name: "mcp__routr__roster", tool_use_id: id, ...extra }))]), async () => {},
+  { env: { ...as(session), CLAUDE_PROJECT_DIR: cwd }, clock });
   const use = (server, id, name = "roster", args = {}) => server.invoke(name, args, id && { "claudecode/toolUseId": id });
   const listed = () => api.roster(alpha).map(m => m.participant);
   const mail = to => ({ message_id: api.message(alpha, { key: messageKey(clock()), to, request: true, text: "kept" }).message_id });
@@ -46,6 +48,13 @@ test("team tools follow a resumed session in one Claude Code process and never a
   await called(second, "toolu_2");
   expect((await use(server, "toolu_2", "read", kept)).correspondence).toBe("kept");
   expect(await use(server, "toolu_2", "read", kept)).toBeUndefined(); // a mark is taken once
+  // The agent changed into a folder outside the project: its calls are still its session's.
+  await called(second, "toolu_away", {}, home);
+  expect((await use(server, "toolu_away")).participant).toBe(resumed);
+  // A file of the person's beside the marks, however old, is not routr's to remove.
+  const theirs = join(dirname(file), "call-personal");
+  writeFileSync(theirs, "theirs");
+  utimesSync(theirs, 0, 0);
 
   // /resume inside the session, forth and back with no call between: one name ends, the next starts, the server stays.
   await b.hook({ ...end, session_id: second, reason: "resume" });
@@ -53,6 +62,17 @@ test("team tools follow a resumed session in one Claude Code process and never a
   await called(third, "toolu_3");
   expect((await use(server, "toolu_3")).participant).toBe(await lead(third));
   await c.hook({ ...end, session_id: third, reason: "resume" });
+  // /branch: a new name starts in the same process, as a fork.
+  const fork = crypto.randomUUID(), fourth = crypto.randomUUID();
+  await (await child(fork)).hook({ ...start, source: "fork", session_id: fork });
+  await called(fork, "toolu_fork");
+  expect((await use(server, "toolu_fork")).participant).toBe(await lead(fork));
+  // A session whose start hook never ran has a lead once a command made one, and no process has it: the
+  // server takes it up, as after a clear whose end hook was missed.
+  const made = await lead(fourth);
+  await called(fourth, "toolu_made");
+  expect((await use(server, "toolu_made")).participant).toBe(made);
+  expect(existsSync(theirs)).toBe(true);
   await b.hook({ ...start, source: "resume", session_id: second });
   await c.hook({ ...start, source: "resume", session_id: third });
   await b.hook({ ...start, source: "resume", session_id: second });

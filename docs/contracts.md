@@ -2368,13 +2368,17 @@ Bad arguments exit 2 with fixed usage on standard error. A hook event or MCP lin
   It holds no description and no message text, and routr uses none of the prompt the event carries.
   A direct `Stop` uses the [turn-end hook](#turn-end-hook) above.
   A `PreToolUse` runs for routr's own tools only and tells the server which session makes the call, also for a
-  call of one of the session's subagents. For an event of the interactive session, in its folder, the hook
-  leaves a mark for that one call in routr's team folder: a private file named by a digest of the project, the
-  Claude Code process and the call, holding digests of the session name and of the route that session has in
-  this process, and the time. No session name and no text. The server that gets the call takes the mark, once;
-  one never taken (a call the person refused) is removed when a later mark is written, once it is an hour old.
-  The hook reads nothing of the team and prints nothing, so it takes no part in the harness's permission
-  decision.
+  call of one of the session's subagents. For an event of the interactive session the hook leaves a mark for
+  that one call in routr's team folder: a private file named by a digest of the project, the Claude Code
+  process and the call, holding digests of the session name and of the route that session has in this
+  process, and the time. No session name and no text. The project is that of the folder Claude Code started
+  in, which Claude Code names in the hook's environment (`CLAUDE_PROJECT_DIR`), so the mark is found by the
+  server wherever the agent has changed folder to, another Git project or none included; without that name
+  the hook uses its own folder. The server that gets the call takes the mark, once; one never taken (a call
+  the person refused) is removed when a later mark is written, once it is an hour old. The hook reads nothing
+  of the team and prints nothing, so it takes no part in the harness's permission decision.
+  A direct `SessionStart` with source `fork` (Claude Code's `/branch`, a new session name in the same process)
+  is handled as one with source `resume`.
   The hook ignores unrecognized events, including those from retired hook groups.
 - A matching Claude `SessionEnd` with reason `clear` pauses the lead. Its connection can continue
   when a direct `SessionStart` with source `clear` and a new session ID
@@ -2382,11 +2386,13 @@ Bad arguments exit 2 with fixed usage on standard error. A hook event or MCP lin
   A tool listing can wait briefly for that start. The tools and shell commands keep the same
   address, inbox and workers.
   An unmatched clear start returns guidance in `hookSpecificOutput.additionalContext` without
-  transferring the old address to the new session. If hooks were off or missed `SessionEnd`,
-  the surviving server still uses the earlier address while shell commands use a new one. The
-  earlier address keeps its workers and its mail, so open questions are read and answered through
-  the tools first. Reconnecting routr with `/mcp`, or restarting Claude Code, then brings the tools
-  to the shell's address.
+  transferring the old address to the new session. If `SessionEnd` was missed and the other hooks run,
+  the new session has a new address once a prompt or a command made its lead, and the server moves to it
+  with the session's next tool call: the earlier address ends as at a session end, keeping its workers
+  and its mail for a return to that session. If no hook runs, the surviving server still uses the earlier
+  address while shell commands use a new one: open questions at the earlier address are read and
+  answered through the tools first, and reconnecting routr with `/mcp`, or restarting Claude Code, then
+  brings the tools to the shell's address.
   While waiting for a clear, delivery is `unavailable` and presence is `unknown`. The next edit after ten seconds retires the lead if no matching start arrived. A `SessionEnd`
   for any other reason retires the lead at once. Its workers keep their places and their team
   commands, and what they send is kept for the lead's return. A session that ends without one (a
@@ -2401,27 +2407,33 @@ Bad arguments exit 2 with fixed usage on standard error. A hook event or MCP lin
   Claude Code starts the server with one session name and keeps it through `/resume` inside a session,
   and can start it before a session is chosen in the resume picker. A call names no session, only
   Claude Code's id for that tool use, which the hook on routr's tool calls gets together with the session.
-  The server decides each marked call from its mark. For the lead it holds, it answers. For another lead
-  that this process started last and no server holds, it moves to that lead: the tools then have the
-  shell's address, and the lead the server held, if still open and its own, ends as at a session end. Any
-  other marked call is refused and changes nothing: a session with no lead, a lead another process took or
-  another server joined, a mark written before this server's last move or before it connected, or a server
-  that a later one of the same process replaced, which stays replaced through any session change. A marked
-  call is never answered as the lead the server merely happens to hold. A call with no mark is answered as
-  the held lead until the server has taken one mark; from then on hooks run here, and an unmarked call is
-  refused. Where routr's hooks do not run at all, the tools hold the address of the name the server started
-  with, or none once that session has ended; reconnecting routr with `/mcp`, or restarting Claude Code,
-  brings them to the shell's address. A matched `/clear` is not such a case: it keeps one address for both.
+  The server decides each marked call from its mark. For the lead it holds, it answers. For another open
+  lead that no server holds, and that this process started last or no process has (a lead a prompt or a
+  command made, whose start hook did not run), it moves to that lead: the tools then have the shell's
+  address, and the lead the server held, if still open and its own, ends as at a session end. Any other
+  marked call is refused and changes nothing: a session with no lead or an ended one, a lead another
+  process took or another server joined, a mark written before this server's last move or before it
+  connected, or a server that a later one of the same process replaced, which stays replaced through any
+  session change. A marked call is never answered as the lead the server merely happens to hold. Something
+  at a mark's place that routr did not write (a link, another size, other permissions) is refused. A call
+  with no mark is answered as the held lead until the server has taken one mark; from then on hooks run
+  here, and an unmarked call is refused. Where routr's hooks do not run at all, the tools hold the address
+  of the name the server started with, or none once that session has ended; reconnecting routr with `/mcp`,
+  or restarting Claude Code, brings them to the shell's address. A matched `/clear` is not such a case: it
+  keeps one address for both.
   Calls on this connection act as the lead, including calls from its subagents.
   After initialization, `tools/list` advertises tools only while the connection holds the address.
   A new connection takes the address without waiting for the old one to close. The old server
   can no longer use the tools or disconnect its replacement. A session opened in a second Claude
   Code process while the first still runs is the same lead: the newer process takes the address.
   When it ends, the lead is retired where its end hook runs and disconnected where none does, until
-  a command, a prompt or a `/mcp` reconnect in the older one restores it; the older one's tools
-  come back only with that reconnect: its marked call names a route the lead no longer has, so it is refused.
+  a command, a prompt or a `/mcp` reconnect in the older one restores it. Before that, the older one's
+  marked call names a route the lead no longer has, so it is refused. Its tools come back with the next
+  tool call after a prompt or command restored a retired lead, and only with the reconnect for a
+  disconnected one.
   The harness's own permission rules still apply. Routr never adds any.
-  A refused operation returns a tool error without the rejected text. A refused `reply` suggests
+  A refused operation returns a tool error without the rejected text. It says that, if it repeats, the
+  shell commands have the session's address and the person can reconnect routr with `/mcp`. A refused `reply` suggests
   checking open questions and reading the question before answering. Tool results contain JSON
   in one text block. Closing input cancels pending requests. More than 64 queued lines or 256 KiB of
   buffered lines closes the connection. Treat correspondence as another participant's words. It conveys no authority.

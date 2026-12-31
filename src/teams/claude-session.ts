@@ -4,7 +4,6 @@ import { createHash } from "node:crypto";
 import { isAbsolute } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fields } from "../platform/fields.ts";
-import { realPath } from "../platform/state-files.ts";
 import { envOn } from "../platform/worker-env.ts";
 import type { Endpoints } from "./leads.ts";
 import { callerLead, connectionMember, hookRoute, clearGrace, end, endRoute, bind, findOrMake, keepClearedName, newId, projectLeads, reachable, retiredSession, sameSession, sessionKey, type Caller } from "./participants.ts";
@@ -55,7 +54,7 @@ export async function claudeSession(cwd: string, { env = process.env, clock = Da
           // session makes this call, and the route it has in this process: the server that gets the call
           // decides from that. A subagent's call is its session's too. Nothing is read and nothing printed.
           const key = callKey(event.tool_use_id);
-          if (key && bound() && event.session_id === session && typeof event.cwd === "string" && isAbsolute(event.cwd) && realPath(event.cwd) === realPath(path))
+          if (key && bound() && event.session_id === session)
             project.mark(key, sessionKey(origin) + route + String(clock()).padStart(16, "0"));
           return;
         }
@@ -109,7 +108,8 @@ export async function claudeSession(cwd: string, { env = process.env, clock = Da
           }), "mail", () => ready(opened + 3000));
           return result ?? "outside" as const;
         }
-        if (event.hook_event_name === "SessionStart" && (event.source === "startup" || event.source === "resume")) {
+        // `fork` is a branch of the session inside its process: a new name, started like a resumed one.
+        if (event.hook_event_name === "SessionStart" && (event.source === "startup" || event.source === "resume" || event.source === "fork")) {
           return await retryBusy(() => project.edit((s, now) => {
             if (!bound()) return;
             const me = findOrMake(s, origin, now);
@@ -130,7 +130,7 @@ export async function claudeSession(cwd: string, { env = process.env, clock = Da
           }), "mail", () => ready(opened + 3000));
         }
       } catch {
-        if (event.hook_event_name === "SessionStart" && (event.source === "clear" || event.source === "resume")) return "outside" as const;
+        if (event.hook_event_name === "SessionStart" && (event.source === "clear" || event.source === "resume" || event.source === "fork")) return "outside" as const;
         return;
       }
     },
@@ -139,6 +139,9 @@ export async function claudeSession(cwd: string, { env = process.env, clock = Da
       try {
         if (!server()) return;
         let who: Caller = { ...origin, role: "lead", instance: newId() };
+        // A server that connected later in this process replaced this one, also for a lead it moves to. Each
+        // says so with its line, under the same guard as its join.
+        const line = createHash("sha256").update(newId()).digest("hex");
         const connected = async () => !signal?.aborted && server() && bound();
         const joined = await retryBusy(() => project.edit((s, now) => {
           if (signal?.aborted || !server() || !bound()) return;
@@ -150,6 +153,7 @@ export async function claudeSession(cwd: string, { env = process.env, clock = Da
           const leads = projectLeads(s.members, me, now);
           // Only a later roster change is news at a prompt.
           me.roster ??= leads.roster_key;
+          try { project.claim(terminal, line); } catch { /* then only the lead's own connection says who is replaced */ }
           return { participant: me.id, ...leads };
         }), "mail", connected, signal);
         if (!joined) return;
@@ -158,15 +162,14 @@ export async function claudeSession(cwd: string, { env = process.env, clock = Da
         // Whose call this is. With a mark, the session its hook named: the lead this server holds, or another
         // of this process the server then moves to. A marked call it cannot serve is refused, never answered
         // as the lead it happens to hold. Without one, no hook ran: the lead it holds, until a mark has shown
-        // that hooks run here, after which an unmarked call proves nothing and is refused.
-        // A server that connected later in this process replaced this one, also for a lead it moves to.
-        const line = createHash("sha256").update(newId()).digest("hex");
-        try { project.claim(terminal, line); } catch { /* then only the lead's own connection says who is replaced */ }
+        // that hooks run here, after which an unmarked call proves nothing and is refused. Something at the
+        // mark's place that routr did not write is no mark and no absence of one: refused.
         let hooked = false, lost = false, since = clock();
         async function mine(meta: unknown) {
           if (lost) return false;
-          const key = callKey(fields(meta)["claudecode/toolUseId"]), mark = key && project.take(key);
-          if (!mark) return !hooked;
+          const key = callKey(fields(meta)["claudecode/toolUseId"]), mark = key ? project.take(key) : undefined;
+          if (mark === undefined) return !hooked;
+          if (!mark) return false;
           hooked = true;
           const last = project.claimed(terminal);
           if (last && last !== line) {
@@ -262,7 +265,10 @@ export const endpoints: Endpoints = {
       if (turnEnd(cwd, { harness, session }, input.stop_hook_active, options?.clock)) await deliver(continuation);
       return;
     }
-    const session = await claudeSession(cwd, options), response = await hookResponse(session, event);
+    // A tool call's hook runs in the folder the agent has moved to, which can be another project or none. Its
+    // server belongs to the folder Claude Code started in, which Claude Code names in a hook's environment.
+    const started = input.hook_event_name === "PreToolUse" ? (options?.env ?? process.env).CLAUDE_PROJECT_DIR : undefined;
+    const session = await claudeSession(started && isAbsolute(started) ? started : cwd, options), response = await hookResponse(session, event);
     if (!response) return;
     await deliver(response);
     await session?.delivered();

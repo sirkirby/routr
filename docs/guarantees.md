@@ -1162,19 +1162,25 @@ can leave stale presence.
 When routr's hooks match both events of a Claude Code `/clear` in the same process and Git project,
 the tools and shell keep the address, correspondence and workers, even across linked worktrees.
 If the original conversation resumes, it gets its own address. The successor keeps the server and inbox.
-A late or unmatched start does not transfer the earlier address. If hooks were off or missed
-`SessionEnd`, the tools keep using the earlier address, with its workers and its mail, while the
-shell uses a new one. Reconnect routr with `/mcp` or restart Claude Code to bring the tools to the
-shell's address.
+A late or unmatched start does not transfer the earlier address. If `SessionEnd` was missed and the
+other hooks run, the tools move to the new session's address with its next tool call, and the earlier
+address ends as at a session end, keeping its workers and its mail for a return to that session. If no
+hook runs, the tools keep using the earlier address, with its workers and its mail, while the shell
+uses a new one. Reconnect routr with `/mcp` or restart Claude Code to bring the tools to the shell's
+address.
 
 Claude Code starts routr's server with one session name and keeps it when you `/resume` inside a
-session, or choose a session in the resume picker after the server has started. routr's hook on its
-own tool calls says which session makes each call, a subagent's included, so a tool call after the
-resume is answered for the session you are in, with the same address as `routr team` and `routr inbox`
-in the shell, or it is refused. It is refused when the server cannot show the call is its own
-session's: another Claude Code process took that session, a newer server replaced this one, or the
-hook's word for the call is missing or older than the server's last change of session. It is never
-answered for a session you have left. For this the hook keeps a mark of each call in routr's team
+session, choose a session in the resume picker after the server has started, or `/branch`. routr's
+hook on its own tool calls says which session makes each call, a subagent's included and wherever
+the agent has changed folder to, so a tool call after the resume is answered for the session you are
+in, with the same address as `routr team` and `routr inbox` in the shell, or it is refused. It is
+refused when the server cannot show the call is its own session's: another Claude Code process took
+that session, a newer server replaced this one, the hook's word for the call is older than the
+server's last change of session or is not a file routr wrote, or, once the hook has spoken for one
+call, it is missing for this one. Until the hook has spoken once, a call without its word is answered
+for the name the server started with, as where no hook runs. A call the hook spoke for is never
+answered for a session you have left. A refusal says to use the shell commands, which have your
+session's address, and that you can reconnect routr with `/mcp`. For this the hook keeps a mark of each call in routr's team
 folder until the server takes it, and the server a line saying which server of its Claude Code
 process connected last: private files of digests and a time, with no session name and no text. A mark
 never taken is removed when a later one is written, once it is an hour old; a server's line after a

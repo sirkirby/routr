@@ -124,3 +124,12 @@ the system temp folder, and keeps the reading in `~/.cache/routr/usage/kiro.json
 session in Kiro, which routr deletes with `kiro-cli chat --delete-session`; if that fails, `routr usage kiro` warns
 that Kiro kept an empty usage session: remove it from Kiro's saved sessions. Until the first reading lands Kiro is `unknown`, and the row's `note` says why. When a later read fails, the last reading still counts, with its age, until it is a day old.
 Run `routr usage kiro` to read it now; if it cannot be read, pass `--headroom kiro=<share left>` yourself (0.9 or 90%).
+
+## Team tools answer "Local request unavailable"
+
+routr's team tools in Claude Code or Codex refused a call because they could not show it came from the session
+that holds their address. The shell commands still work and have the session's address: `routr team`,
+`routr inbox`, `routr message`. One refusal after a resume or a reconnect can pass on the next call. If it
+repeats, reconnect routr with `/mcp` in Claude Code (in Codex, run `routr team` once in the session's shell in
+the project where it started), or restart the session. `routr doctor` says whether routr's hooks and local MCP
+entry are in place; with hooks missing, Claude Code's tools do not follow a resumed session.

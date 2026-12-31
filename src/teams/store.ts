@@ -260,20 +260,25 @@ function mailbox(project: string, clock: () => number, path?: string, create = t
     verify();
     return join(dir, kind + "-" + key);
   };
+  // The note's text; nothing where there is none; false where something is there that routr did not write.
   function readNote(kind: keyof typeof notes, file: string) {
     const { size, text } = notes[kind];
     let fd: number | undefined;
     try {
-      // The checks are of the entry that is read.
+      // A link is turned away by the look before the open, and where the system can, by the open itself.
+      // The other checks are of the entry that is read.
+      const seen = stat(file);
+      if (!seen) return;
+      if (!seen.isFile()) return false;
       fd = openSync(file, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
       const s = fstatSync(fd);
-      if (!s.isFile() || s.nlink !== 1 || s.size !== size) return;
+      if (!s.isFile() || s.nlink !== 1 || s.size !== size) return false;
       checkTeamAccess(s, "the private team file", true);
       const bytes = Buffer.alloc(size);
-      if (readSync(fd, bytes, 0, size, 0) !== size) return;
+      if (readSync(fd, bytes, 0, size, 0) !== size) return false;
       const value = bytes.toString("latin1");
-      return text.test(value) ? value : undefined;
-    } catch { return; } finally { if (fd !== undefined) closeSync(fd); }
+      return text.test(value) && value;
+    } catch { return false; } finally { if (fd !== undefined) closeSync(fd); }
   }
   function writeNote(kind: keyof typeof notes, key: string, value: string) {
     if (!notes[kind].text.test(value)) throw new TeamError("unavailable");
@@ -292,7 +297,7 @@ function mailbox(project: string, clock: () => number, path?: string, create = t
   const mark = (key: string, value: string) => writeNote("call", key, value);
   function take(key: string) {
     const file = note("call", key), value = readNote("call", file);
-    if (value !== undefined) try { unlinkSync(file); } catch { return; }
+    if (value) try { unlinkSync(file); } catch { return false as const; }
     return value;
   }
   const claim = (key: string, value: string) => writeNote("server", key, value);

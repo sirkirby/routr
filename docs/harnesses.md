@@ -1500,9 +1500,24 @@ one run.
   a lead under the startup name. After a session was chosen, its first `roster` call gave the chosen session's
   address and the startup-name lead was ended.
 
-The three flows were run with an earlier commit of the change and again with its last one, with the same
-results. Not run: these flows on Linux or Windows, a tool call the person refuses at Claude Code's permission
-prompt, a server replaced by `/mcp` reconnect during a resume, and Codex, whose calls name their session.
+- **A hook after the agent changed folder.** A logging hook beside routr's, in a session started in one Git
+  project with a second project and a plain folder added to it: after the agent's shell changed into either,
+  the hooks ran in that folder and their events named it as `cwd`, while `CLAUDE_PROJECT_DIR` in their
+  environment still named the folder Claude Code had started in. With a build that took the project from the
+  hook's own folder, the `roster` tool was refused from both and answered again after changing back; with the
+  build that takes it from `CLAUDE_PROJECT_DIR`, the tool gave the session's address from all three.
+- **`/branch`.** Claude Code said it was in a new session and how to return to the original. The hooks got
+  `SessionEnd` with reason `resume` under the old name, then `SessionStart` with source `fork` under the new
+  one, with no field naming a parent session; hooks after that had the new name in their event and
+  environment. With a build that did not handle `fork`, the tool was refused after it; with the build that
+  does, the tool gave a new address, the old one was ended, and after a `/clear` the tool gave that same
+  address.
+
+The resume, two-process and picker flows were run with the first commit of the change and again with its
+rewrite, with the same results; the folder and `/branch` flows with the rewrite and its fixes. Not run: these
+flows on Linux or Windows, a tool call the person refuses at Claude Code's permission prompt, a `/clear` whose
+end hook is missed, a server replaced by `/mcp` reconnect during a resume, and Codex, whose calls name their
+session.
 
 ### Team workers in a pane, a tab and headless
 
