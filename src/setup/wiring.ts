@@ -40,14 +40,15 @@ export async function wire(config: { subscriptions: Partial<Record<string, { ena
       const installed = found ? found[harness]?.installed : (await import("./doctor.ts")).which(entry.executable);
       if (!installed) return { ...row, state: "skipped", why: "Harness not found on PATH." };
       if (!lead) return problem ? skillIssue : { ...row, state: changed ? "wired" : "unchanged" };
-      if (skip) return { ...row, state: "skipped", why: skip };
-      if (config.subscriptions[harness]?.enabled === false) return { ...row, state: "skipped", why: "Turned off in routr settings." };
+      const reason = skip ?? (config.subscriptions[harness]?.enabled === false ? "Turned off in routr settings." : undefined);
+      if (reason) return problem ? skillIssue : { ...row, state: "skipped", why: reason };
       if (found && !found[harness]?.signed_in) {
         const issue = signInIssue(found[harness]?.sign_in === signInHint(entry, "no answer") ? "no answer" : "no");
-        return { ...row, state: issue.skipped ? "skipped" : "needs_you", why: issue.message, next: issue.next };
+        return { ...row, state: "needs_you", why: issue.message, next: issue.next };
       }
       checked.push("hooks", "mcp");
       const result = await (await installer(harness)).configure("wire", { binary });
+      if (problem && result.skipped) return skillIssue;
       if (!result.ok) return { ...row, state: result.skipped ? "skipped" : "needs_you", why: result.text, next: result.next ?? "Retry routr skill install." };
       if (problem) return { ...skillIssue, next: [skillIssue.next, result.changed && lead.review].filter(Boolean).join(" ") };
       return { ...row, state: changed || result.changed ? "wired" : "unchanged",

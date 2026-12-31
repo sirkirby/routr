@@ -262,7 +262,7 @@ scenario("only register with a verified Claude version supporting command hook a
       const result = await configureClaude("wire", { binary: f.binary, check: async () => true,
         version: async () => output, mcp: f.mcp });
       expect(result.ok).toBe(false);
-      expect(result.text).toContain(output === null ? "did not answer" : "2.1.139");
+      expect(result.text).toContain(output === null ? "gave no answer" : "2.1.139");
       expect(result.text).not.toContain("private");
       expect(existsSync(f.proof)).toBe(false);
       expect(read(f.settings)).toEqual(original);

@@ -132,7 +132,7 @@ fixture("resume verified writes, grow and shrink the recorded groups in place", 
   }
 });
 
-fixture("a signed-out or hung harness gets no hooks and cannot hold up another or fail the skill command", async ({ root, run, claude, personal, codex }) => {
+fixture("a signed-out or hung harness gets no hooks and cannot hold up another or fail the skill command", async ({ root, run, remove, claude, personal, codex }) => {
   fakeExecutable(root, "claude", 'console.log(JSON.stringify({ loggedIn: false, email: "private" }))');
   const first = await run();
   expect(first.wiring[0]).toMatchObject({ state: "needs_you", next: expect.stringContaining("skill install") });
@@ -143,11 +143,19 @@ fixture("a signed-out or hung harness gets no hooks and cannot hold up another o
   const start = performance.now(), result = await run();
   expect(performance.now() - start).toBeLessThan(15000);
   expect(result.ok && result.installed.length > 0).toBe(true);
-  expect(result.wiring[0]).toMatchObject({ state: "skipped", why: expect.stringContaining("did not answer"), next: expect.stringContaining("next") });
+  const noAnswer = { state: "needs_you", why: expect.stringContaining("gave no answer"), next: expect.stringContaining("routr doctor --fix") };
+  expect(result.wiring[0]).toMatchObject(noAnswer);
+  fakeExecutable(root, "claude", 'if (process.argv[2] === "auth") console.log(JSON.stringify({ loggedIn: true })); else process.exit(1);');
+  fakeExecutable(root, "codex", 'if (process.argv[2] === "login") console.log("Logged in"); else process.exit(1);');
+  const failed = await run();
+  for (const row of failed.wiring.slice(0, 2)) expect(row).toMatchObject(noAnswer);
+  const stopped = await remove(false);
+  expect(stopped.error).toContain("routr uninstall again");
+  expect(stopped.error).not.toContain("update");
   expect(read(claude)).toBe(personal);
 });
 
-fixture("live installer and uninstall locks leave a pending repair untouched and say who is doing it", async ({ run, root, teams, claude, personal }) => {
+fixture("live installer and uninstall locks leave a pending repair untouched and say who is doing it", async ({ run, remove, root, teams, claude, personal }) => {
   await run();
   writeFileSync(claude, personal);
   for (const lock of [join(teams, "claude-install.lock"), UNINSTALL_LOCK(root)]) {
@@ -156,6 +164,7 @@ fixture("live installer and uninstall locks leave a pending repair untouched and
       const before = snapshot(root);
       const row = (await run()).wiring[0];
       expect(row).toMatchObject({ state: "skipped", why: expect.stringContaining("Another routr run") });
+      if (lock !== UNINSTALL_LOCK(root)) expect((await remove(true)).error).toContain("routr uninstall again");
       expect(snapshot(root)).toEqual(before);
     } finally { releaseFileLock(lock); }
   }

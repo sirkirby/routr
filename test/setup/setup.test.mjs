@@ -226,6 +226,9 @@ teamSetup("first and full setup and doctor repair wire signed-in defaults even w
   }
   const source = await run(["--yes"], { isStandalone: () => false });
   expect(source.wiring[0].why).toContain("source checkout");
+  expect(source.skipped).toContainEqual(expect.stringMatching(/^Claude Code .*source checkout/));
+  expect(source.skipped).toContainEqual(expect.stringMatching(/^Codex .*source checkout/));
+  expect(source.skipped.join(" ")).not.toContain("not found on PATH");
   expect(calls).toEqual([]);
 });
 
@@ -515,7 +518,7 @@ test("one set up but signed out is never asked anything and is not turned on, an
   expect(x.asked.some((a) => a.startsWith("Kiro:") || a.startsWith("Codex:"))).toBe(false);
   expect(called.filter((n) => n !== "grok")).toEqual([]);
   expect(x.saved).toEqual(config);
-  expect(x.r.skipped).toEqual([x.r.wiring[0].why, x.r.wiring[1].why, "nothing changed"]);
+  expect(x.r.skipped).toEqual([expect.stringMatching(/^Codex .*--config/), "nothing changed"]);
   // "Subscriptions" on one signed out says what to run and opens nothing.
   const said = [];
   const one = await runSetup({ config, found: ["grok"], signedOut: ["kiro", "codex"], efforts, answers: ["", "1", "b", "7"], print: (t) => said.push(t) }); // Codex, told, back, Exit
@@ -533,7 +536,7 @@ test("one set up but signed out is never asked anything and is not turned on, an
   expect(off.saved.subscriptions.codex).toMatchObject({ enabled: false, hardest_work: "standard" });
   // A person who exits without a change still hears about one not set up, as an agent's run does.
   const quiet = await runSetup({ config, found: ["grok"], signedOut: ["agy"], answers: ["7"] }); // Exit
-  expect(quiet.r.skipped).toEqual([quiet.r.wiring[0].why, "Antigravity left out: not signed in: run `agy-cli login`, then routr setup again", "nothing changed"]);
+  expect(quiet.r.skipped).toEqual(["Antigravity left out: not signed in: run `agy-cli login`, then routr setup again", "nothing changed"]);
 });
 
 test("setup, run again: a menu to change one thing, then save and exit, and only that is written", async () => {

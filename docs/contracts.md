@@ -2202,10 +2202,12 @@ and one `state`:
 - `unchanged` leaves matching files, receipts and the installation generation alone.
 - `skipped` gives `why` a registration was left alone. A missing harness or a subscription turned off
   in settings gets no new registration. Turning off routing leaves existing registrations in place.
-  Routr also respects a harness setting that disables all hooks. A command that does not answer in
-  time or another run holding the lock leaves the check for the next wiring run.
+  Routr also respects a harness setting that disables all hooks and skips registration while another
+  run holds the lock. Setup omits absent harnesses from its notes and names the harness in each other note.
 - `needs_you` gives `why` and `next`. One harness can finish while another needs attention.
-  Doctor shows these actions in the last automatic update's result. Check the default folder, use a
+  Doctor shows these actions in the last automatic update's result. If a command gave no answer,
+  `routr doctor --fix` tries again and so does the next update. To retry an interrupted uninstall,
+  run `routr uninstall` again. For a settings problem, check the default folder, use a
   regular local settings file instead of a link, or resolve the named server or hook conflict as directed.
 
 Registration requires a signed-in default account. No question, login or decision-model call is part

@@ -149,7 +149,9 @@ A source checkout, `--config` or `ROUTR_HOME` skips hook and server changes.
 Keep `CLAUDE_CONFIG_DIR` unset and `CODEX_HOME` at its default.
 
 - `skipped` can mean the harness is missing from PATH or you disabled hooks in the harness, including
-  Claude Code's `disableAllHooks`. If a command timed out or another run has the lock, the next run retries.
+  Claude Code's `disableAllHooks`. If another run holds the lock, let it finish.
+- A command that gave no answer is `needs_you`. Run `routr doctor --fix` to try again. The next update
+  also retries. If uninstall stopped, run `routr uninstall` again.
 - For `needs_you`, follow `next`. Check a missing default folder. Routr will not write through a link or
   to a non-regular settings file because its entries name this machine's binary. Use a regular local file.
   If your own server is named `routr`, rename it before retrying. Restore a changed hook or server or

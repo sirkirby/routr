@@ -24,7 +24,7 @@ export async function authenticated(name: string) {
   return true;
 }
 function busy(): never {
-  throw new Problem("Another routr run is managing this registration.", "Let it finish. The next wiring run checks again.", true);
+  throw new Problem("Another routr run is managing this registration.", "Let it finish.", true, "Let it finish, then run routr uninstall again.");
 }
 export async function register(name: string, action: Action, plan: (r: Registration) => Promise<(() => Promise<void>) | undefined>,
   offline?: string[]) {
@@ -90,7 +90,7 @@ export async function register(name: string, action: Action, plan: (r: Registrat
     // installer still owns its lock and must finish before state can go.
     if (offline && !(error instanceof Problem && error.skipped))
       return { ok: true, changed: false, manual: offline, text: "Check the remaining entries manually." };
-    if (error instanceof Problem) return { ok: false, text: error.message, next: error.next, skipped: error.skipped };
+    if (error instanceof Problem) return { ok: false, text: error.message, next: wire ? error.next : error.uninstallNext, skipped: error.skipped };
     return { ok: false, text: error instanceof TeamFolderError ? error.message : "Routr could not verify the registration.", next: repair };
   }
 }

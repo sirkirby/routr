@@ -397,9 +397,9 @@ export async function setup(args: string[], { installer, inspect: look = inspect
     skillFailures.push(...failed.map((f) => `${f.where}: ${f.error}`));
     for (const k of out?.kept ?? []) skipped.push(`${k.where}: ${k.why}`);
     for (const row of out.wiring) {
-      if (row.state === "needs_you" || row.checked.includes("hooks"))
-        (row.state === "wired" ? did : skipped).push([HARNESSES[row.harness].label, row.state, row.why, row.next].filter(Boolean).join(" · "));
-      else if (row.why && !skipped.includes(row.why)) skipped.push(row.why);
+      if (!r.harnesses[row.harness]?.installed || !row.why && !row.checked.includes("hooks")) continue;
+      const note = [HARNESSES[row.harness].label, row.state, row.why, row.next].filter(Boolean).join(" · ");
+      (row.state === "wired" ? did : skipped).push(note);
     }
     return out.wiring;
   };

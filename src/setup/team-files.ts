@@ -18,9 +18,10 @@ export const stat = (file: string) => lstatSync(file, { throwIfNoEntry: false })
 export const object = (x: unknown) => !!x && typeof x === "object" && !Array.isArray(x);
 // Only fixed classifications cross the settings and command boundaries.
 export class Problem extends Error {
-  constructor(why: string, readonly next: string, readonly skipped = false) { super(why); }
+  constructor(why: string, readonly next: string, readonly skipped = false, readonly uninstallNext = next) { super(why); }
 }
-export const noAnswer = (command: string) => new Problem(command + " did not answer in time.", "The next wiring run tries again.", true);
+export const noAnswer = (command: string) => new Problem(command + " gave no answer.",
+  "Run routr doctor --fix to try again. The next update also retries.", false, "Run routr uninstall again.");
 export const signInIssue = (state: "no answer" | "no") => state === "no answer" ? noAnswer("The sign-in check")
   : new Problem("Signed out.", "Sign in to the default account and retry routr skill install.");
 export function regularFile(s: { isFile(): boolean; nlink: number }, name: string) {
