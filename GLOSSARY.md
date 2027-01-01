@@ -27,7 +27,7 @@ Team commands and local MCP tools work without hook trust.
 
 **Listener**
 A lead's running `routr wait --mail` command. It ends on unread mail in the current Git project or news
-from a watched worker. Listing mail leaves it unread.
+from a watched worker, or when what started it has gone. Listing mail leaves it unread.
 
 **Wake route**
 How routr draws a lead's attention to saved mail. A matching wait can return, a terminal can get a

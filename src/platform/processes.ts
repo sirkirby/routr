@@ -274,6 +274,30 @@ export function spawnSelf(args: string[], { onExit, onStart, terminalClient, cwd
 // The command line that runs routr again; null from a source checkout it cannot locate.
 export const selfCommand = (args: string[]) => standalone() ? [process.execPath, ...args] : ROUTR_ENTRY ? [process.execPath, ROUTR_ENTRY, ...args] : null;
 
+// The processes above this one, nearest first, up to the system's first: one that ends is seen as a change in this
+// list, since the system hands what it started to another process. A process id used again cannot hide that. It stops
+// at a process it cannot read. Null where the system does not say: Windows, or a sandbox that refuses `ps` (on macOS).
+export function ancestors(platform = process.platform): number[] | null {
+  let above: (pid: number) => number | undefined;
+  if (platform === "linux") above = (pid) => {
+    // The name, in brackets, can hold spaces and brackets of its own.
+    try { const s = readFileSync(`/proc/${pid}/stat`, "utf8"); return Number(s.slice(s.lastIndexOf(")") + 2).split(" ")[1]); } catch { return; }
+  };
+  else if (platform === "darwin") {
+    const r = startSync("/bin/ps", ["-A", "-o", "pid=,ppid="], { env: harnessEnv(), encoding: "utf8", timeout: 2000, stdio: ["ignore", "pipe", "ignore"] });
+    if (r.error || r.status !== 0) return null;
+    const rows = new Map(String(r.stdout).trim().split("\n").map((l) => l.trim().split(/\s+/).map(Number) as [number, number]));
+    above = (pid) => rows.get(pid);
+  } else return null;
+  const list: number[] = [];
+  for (let pid = process.pid; pid > 1 && list.length < 100;) {
+    const up = above(pid);
+    if (up === undefined || !Number.isInteger(up)) break;
+    list.push(pid = up);
+  }
+  return list.length ? list : null;
+}
+
 // Run a harness command in harnessEnv (of `env`, the environment a worker's harness runs with, when given), and collect stdout; resolve null on any failure or timeout, never
 // throw.
 // `direct` refuses a Windows wrapper that requires cmd.exe.

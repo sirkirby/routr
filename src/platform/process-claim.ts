@@ -1,6 +1,6 @@
 // A local process claim, shared by headless holders and mail listeners.
 import { readFileSync, readlinkSync } from "node:fs";
-import { startSync } from "./processes.ts";
+import { ancestors, startSync } from "./processes.ts";
 import { harnessEnv } from "./worker-env.ts";
 import { processAlive } from "./state-files.ts";
 
@@ -34,3 +34,25 @@ export function claimant(c: Record<string, unknown>) {
   return processAlive(c.pid) ? "there" : "gone";
 }
 export const processClaim = (at = Date.now()) => ({ pid: process.pid, at, boot: machineStart(), ns: processSpace() });
+
+// Whether what started this command is still there, for a command that can outlive it: a harness killed outright
+// leaves the shell it ran the command in, and the command, running (docs/harnesses.md).
+//   gone:   a process that was above this one at the start has ended.
+//   there:  every one of them is where it was.
+//   unseen: the system does not say, or nothing but the process directly above could be read: no conclusion.
+// Each look asks for the process ids, which is cheap. The list itself is read again once in `every`, or when asked
+// (`now`): it also tells an ended process whose id is used again, or that nobody has collected yet.
+export type Starter = (now?: boolean) => "there" | "gone" | "unseen";
+export function startedBy({ every = 30_000, read = ancestors, alive = processAlive, clock = () => performance.now() } = {}): Starter {
+  const first = read();
+  let last: ReturnType<Starter> = first && first.length > 1 ? "there" : "unseen", at = clock();
+  return (now = false) => {
+    if (!first || last === "gone") return last;
+    if (first.some((pid) => pid > 1 && !alive(pid))) return last = "gone";
+    if (!now && clock() - at < every) return last;
+    at = clock();
+    const seen = read();
+    if (seen && first.some((pid, i) => seen[i] !== undefined && seen[i] !== pid)) return last = "gone";
+    return last = seen && first.length > 1 && seen.length >= first.length ? "there" : "unseen";
+  };
+}

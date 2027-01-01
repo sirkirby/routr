@@ -138,9 +138,51 @@ test("a lead's listeners and its inbox all see the same unread mail across workt
   } finally { for (const child of children) if (child.exitCode === null) child.kill(); }
 });
 
+// A harness killed outright leaves the shell of its background command, and the command, running.
+if (process.platform !== "win32") test("a listener ends once its session is killed and leaves the mail unread and unannounced", async () => {
+  const { cwd, lead, other, listening, roster, file } = listenerFixture(), out = join(cwd, "..", "listener.json");
+  const shell = `/bin/sh -c '"$0" "$1" wait --mail > "$2"; :' "$0" "$1" "$2" & wait`;
+  // A group of its own, so that whatever is left of it ends with the test.
+  const harness = Bun.spawn(["/bin/sh", "-c", shell, process.execPath, SCRIPT, out], { cwd, env: lead, detached: true, stderr: "ignore" });
+  try {
+    const to = await listening();
+    harness.kill("SIGKILL");
+    for (let i = 0; i < 400 && await roster(); i++) await Bun.sleep(25);
+    expect(await roster()).toBeUndefined();
+    for (let i = 0; i < 400 && !readFileSync(out, "utf8"); i++) await Bun.sleep(25);
+    expect(JSON.parse(readFileSync(out, "utf8"))).toMatchObject({ ok: false, error: expect.stringContaining("what started this wait has ended") });
+    const sent = await leadCommand("message", ["--to", to, "--task-file", file], other);
+    expect(sent.recipients).toMatchObject([{ participant: to, wake: "next" }]);
+    expect((await leadCommand("inbox", [], { cwd, env: lead })).messages).toHaveLength(1);
+  } finally { try { process.kill(-harness.pid, "SIGKILL"); } catch { /* all gone */ } }
+});
+
+test("a listener that cannot see its session does not keep the lead present", async () => {
+  const { cwd, clock, advance, shell } = fixture(), before = process.cwd(), env = { KIRO_SESSION_ID: "reader" };
+  const other = { cwd, clock, env: { ANTIGRAVITY_CONVERSATION_ID: "sender" } }, file = shell({ name: "sender" }).text("Still there?");
+  const row = async () => (await leadCommand("team", [], other)).members.find(m => m.participant === to);
+  const send = async () => (await leadCommand("message", ["--to", to, "--task-file", file], other)).recipients[0].wake;
+  const to = (await leadCommand("team", [], { cwd, clock, env })).participant, seen = clock();
+  try {
+    process.chdir(cwd);
+    const listener = await listen(env, clock, () => "unseen");
+    for (let i = 0; i < 58; i++) { advance(31_000); await listener.poll(Infinity); }
+    expect(await row()).toMatchObject({ listening: true, last_seen: seen, presence: "active" });
+    expect(await send()).toBe("listener");
+    for (let i = 0; i < 4; i++) { advance(31_000); await listener.poll(Infinity); }
+    expect(await row()).toMatchObject({ last_seen: seen, presence: "stale" });
+    expect(await send()).toBe("next");
+    // The lead's own next command makes the same listener count again.
+    await leadCommand("team", [], { cwd, clock, env });
+    await listener.poll(Infinity);
+    expect(await send()).toBe("listener");
+    await listener.close(new Set());
+  } finally { process.chdir(before); }
+});
+
 const notice = "You have routr mail. Run routr inbox.";
 
-test("Codex takes one fixed line in the lead's home until that lead returns", async () => {
+test("Codex takes one fixed line in the lead's home, once signed in there, until that lead returns", async () => {
   const { home, cwd, clock, advance, shell, start } = fixture(), log = join(home, "calls");
   const session = crypto.randomUUID(), account = join(home, "extra account");
   const here = { cwd, clock, env: { CODEX_THREAD_ID: session, CODEX_HOME: account } };
@@ -153,19 +195,28 @@ test("Codex takes one fixed line in the lead's home until that lead returns", as
   const task = shell({ name: "sender" }).text("private mail"), ready = join(home, "accept");
   fakeExecutable(home, "codex", `
     import { appendFileSync, existsSync } from "node:fs";
-    while (!existsSync(${JSON.stringify(ready)})) await Bun.sleep(5);
+    const login = process.argv[2] === "login";
+    while (!login && !existsSync(${JSON.stringify(ready)})) await Bun.sleep(5);
     appendFileSync(${JSON.stringify(log)}, JSON.stringify([process.argv.slice(2), process.env.CODEX_HOME]) + "\\n");
+    if (login) { console.log(process.env.SIGNED_OUT ? "Not logged in" : "Logged in"); process.exit(process.env.SIGNED_OUT ? 1 : 0); }
     if (process.env.FAIL) process.exit(1);
   `);
-  const calls = () => readFileSync(log, "utf8").trim().split("\n").map(line => JSON.parse(line));
+  const started = () => readFileSync(log, "utf8").trim().split("\n").map(line => JSON.parse(line));
+  const calls = () => started().filter(([args]) => args[0] === "queue");
   const argv = ["queue", "--thread", session, "--message", notice];
   const sender = { PATH: home, CODEX_HOME: join(home, "sender"), KIRO_SESSION_ID: "other" };
   const send = async (env = sender, clients = {}) => (await leadCommand("message", ["--to", to, "--task-file", task],
-    { cwd, clock, env, ...clients })).recipients[0];
+    { cwd, clock, env, queueMs: 20_000, ...clients })).recipients[0];
+  // A signed-out account gets no other command, and that mail stays new for the turn-end hook.
+  const signedOut = await send({ ...sender, SIGNED_OUT: "1" });
+  expect(signedOut.wake).toBe("next");
+  expect(signedOut).not.toHaveProperty("wake_error");
+  expect(started()).toEqual([[["login", "status"], account]]);
+  expect(JSON.parse(await stop("codex", cwd, here.env, clock, session)).decision).toBe("block");
   const pair = [send(), send({ ...sender, KIRO_SESSION_ID: "another" })];
   // The second sender sees the claim. A command before acceptance cannot rearm it.
   expect((await Promise.race(pair)).wake).toBe("next");
-  expect((await leadCommand("inbox", [], here)).messages).toHaveLength(2);
+  expect((await leadCommand("inbox", [], here)).messages).toHaveLength(3);
   writeFileSync(ready, "");
   expect((await Promise.all(pair)).map(r => r.wake).sort()).toEqual(["next", "queued"]);
   advance(90_001);
@@ -226,12 +277,13 @@ test("a fingerprint-only Codex lead keeps its mail and gains a validated queue a
   const { home, cwd, clock, advance, shell, file } = fixture(), session = crypto.randomUUID();
   const env = { CODEX_THREAD_ID: session };
   const to = (await leadCommand("team", [], { cwd, clock, env })).participant;
-  const other = { cwd, clock, env: { PATH: home, KIRO_SESSION_ID: "sender", CODEX_HOME: join(home, "sender") } };
+  const other = { cwd, clock, queueMs: 20_000, env: { PATH: home, KIRO_SESSION_ID: "sender", CODEX_HOME: join(home, "sender") } };
   const task = shell({ name: "sender" }).text("private mail");
   const send = () => leadCommand("message", ["--to", to, "--task-file", task], other);
   fakeExecutable(home, "codex", `
     if (process.env.CODEX_HOME !== undefined) process.exit(1);
-    if (process.env.SLOW) await Bun.sleep(3000);
+    if (process.argv[2] === "login") console.log("Logged in");
+    else if (process.env.SLOW) await Bun.sleep(30_000);
   `);
   const first = await send();
   expect(first.recipients[0]).toMatchObject({ participant: to, wake: "next" });
@@ -241,7 +293,7 @@ test("a fingerprint-only Codex lead keeps its mail and gains a validated queue a
   const before = process.cwd();
   try {
     process.chdir(cwd);
-    const listener = await listen(env, clock);
+    const listener = await listen(env, clock, () => "there");
     expect((await send()).recipients[0]).toMatchObject({ participant: to, wake: "queued" });
     advance(90_001);
     await listener.poll(Infinity);
@@ -250,6 +302,7 @@ test("a fingerprint-only Codex lead keeps its mail and gains a validated queue a
   } finally { process.chdir(before); }
   await server.invoke("inbox", {}, meta);
   other.env.SLOW = "1";
+  other.queueMs = 100;
   const slow = (await send()).recipients[0];
   delete other.env.SLOW;
   advance(90_001);
