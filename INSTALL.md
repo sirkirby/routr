@@ -50,9 +50,9 @@ After settling the choices, run `routr setup --yes --json` alone for full setup 
 rows, including skipped harnesses. A settings flag on an existing config skips registration.
 Registration needs routr's default home, no `--config`, `CLAUDE_CONFIG_DIR` unset for Claude Code and
 the default `CODEX_HOME` for Codex. Claude Code needs version 2.1.139 or later.
-Where the Codex row's `hook_trust` is `not_allowed` or `changed`, ask the person to review routr's hooks in
-Codex with `/hooks`; where it is `allowed` or they turned hooks off, ask for nothing. Codex can repeat its
-prompt on each start until the person trusts the hooks. Leave that decision to them.
+For Codex's hook review, follow that guide's "Local teams" section: it says what to pass on for each
+`hook_trust` value. Codex can repeat its prompt on each start until the person trusts the hooks. Leave that
+decision to them.
 
 After updating an existing install, run `routr doctor --verbose`, pass on any hook review it names, ask the
 person to start fresh sessions, and recommend `routr setup` to review settings. The

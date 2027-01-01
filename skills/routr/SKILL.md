@@ -18,7 +18,7 @@ routr is one standalone command, `routr`, normally at `~/.local/bin/routr` (`rou
 your PATH, call it by that full path.
 
 **If `routr` is not installed:** tell the user routr needs its command, and that installing it also places routr's
-skills and, for their signed-in default Claude Code and Codex accounts, its hooks and local MCP entry. Ask
+skills and, for their signed-in default Claude Code and Codex accounts (unless turned off in routr), its hooks and local MCP entry. Ask
 whether you may install it, and run the installer for their system as written here: without `ROUTR_NO_SETUP=1`, where your shell
 tool has a terminal, the installer starts setup's questions and waits. It needs no Node or Bun, verifies the download's checksum, and installs to `~/.local/bin`.
 
