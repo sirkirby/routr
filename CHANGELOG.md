@@ -5,6 +5,8 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
+- [routr.build](https://routr.build/) describes messaging between leads and workers as released, no longer as a preview (#413)
+
 ## v1.0.0 — 2027-01-01
 
 [Full notes](docs/releases/v1.0.0.md)
