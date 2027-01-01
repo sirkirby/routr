@@ -7,7 +7,7 @@ import { routrHomeDir } from "../platform/state-files.ts";
 import { sessionId } from "./session-event.ts";
 import { isAddress, terminalId } from "../platform/herdr-ids.ts";
 import { fields } from "../platform/fields.ts";
-import { claimant, type processClaim } from "../platform/process-claim.ts";
+import { claimant, type processClaim, type Starter } from "../platform/process-claim.ts";
 import { envOn, shellHarness } from "../platform/worker-env.ts";
 import { held, leadHarness } from "./leads.ts";
 import { WORKER_NAME } from "../workers/worker-record.ts";
@@ -30,9 +30,14 @@ export function forgetListener(me: Member | undefined, id: string) {
   if (!me.listeners.length) delete me.listeners;
 }
 export function registerListener(me: Member, listener: Listener) {
-  me.listeners = (me.listeners ?? []).filter(l => recent(l, listener.at) && claimant(l) !== "gone");
+  // One that runs and has stopped renewing (renewalDue) renews again now that its lead is back.
+  me.listeners = (me.listeners ?? []).filter(l => { const who = claimant(l); return who === "there" || recent(l, listener.at) && who !== "gone"; });
   me.listeners.push(listener);
 }
+// A wait that cannot see whether its session still runs says nothing of it: it renews only while the lead's own
+// activity counts as presence, and after that senders are no longer told that it reaches the lead.
+export const renewalDue = (me: Member, l: Listener, now: number, starter: ReturnType<Starter>) =>
+  starter !== "gone" && (now < l.at || now - l.at >= listenerHeartbeat) && (starter === "there" || now - me.seen < defaultLease);
 function validListener(value: unknown): value is Listener {
   const l = fields(value);
   if (Object.hasOwn(l, "runs") && (!Array.isArray(l.runs) || !l.runs.length || !l.runs.every(identifier))) return false;

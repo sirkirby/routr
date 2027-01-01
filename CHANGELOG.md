@@ -11,6 +11,8 @@ A short history of what changed in each routr release, one line per change. Each
 - `routr inbox read` of a question gives a lead `request` and the step that answers it, as it gives a worker (#406)
 - A worker whose name is 32 hexadecimal characters can be written to with `routr message --to` (#406)
 - `routr ask` and the `questions` of `routr wait` name a message's id `message_id`, as every other answer does (#406)
+- `routr wait --mail` ends once it sees that the session that started it has gone, marking nothing as said. Until then a sender can still be told that it covers their mail. Where it cannot see that, it no longer keeps the lead present (#404)
+- A reminder for a Codex lead is queued only when that lead's account is signed in, and a busy machine has three seconds for it instead of one (#404)
 - A team, its mail and a worker's worktree are still recognised after the computer restarts: routr no longer names a folder by a number macOS can change at a restart (#402)
 - Doctor and setup name the routr hooks waiting for review and show how to open the review in Codex (#400)
 - A Codex lead outside Herdr hears of new team mail when routr hands a reminder to Codex's own queue (#401)
