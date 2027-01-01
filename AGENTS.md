@@ -152,3 +152,18 @@ without its section.
   justified it named in the comment. Match its style, not its mistakes: when nearby code breaks a Design rule, fix
   the shared piece instead of copying it.
 - Prose for users and agents is plain and specific. No marketing claims routr cannot back with `docs/evidence.md`.
+
+## Code Review Rules
+
+- Do not request Copilot reviews. Codex is the default automated reviewer.
+- Flag any path that sends a brief beyond the decision model and its intended worker, or a key beyond its provider, or
+  that exposes either in output, logs, the ledger, or telemetry. Telemetry and OpenTelemetry export must each remain
+  opt-in.
+- Advice commands must fail open on errors and leave user state unchanged, while still refusing missing required
+  inputs. Flag cleanup that removes files routr has not verified are its own, or anything that makes a command wait on
+  background updates or usage refreshes.
+- Check changes to instructions, installation, and updates against `docs/guarantees.md`. The binary must remain
+  self-contained and work on macOS, Linux, and Windows, and must preserve other entries in users' harness
+  configuration.
+- Flag behavior changes that leave the shipped skill's guides incorrect. Ask for a test only when a broken contract or
+  guarantee would fail no existing test.
