@@ -2,7 +2,7 @@
 // The caller supplies only the named MCP entry and the saved Routr receipt.
 // Even identical entries without a receipt belong to the person.
 import { basename, isAbsolute, normalize } from "node:path";
-import { eventList, sameEvents, events as shared, hookConflict, originalEvents, Problem, referencesHook, verifyServer } from "./team-files.ts";
+import { eventList, sameEvents, events as shared, hookConflict, originalEvents, Problem, binaryStep, movedRecord, referencesHook, unknownRecord, Unverified, unusualBinary, verifyServer } from "./team-files.ts";
 import { hookLimit } from "../teams/leads.ts";
 import { isDeepStrictEqual } from "node:util";
 
@@ -13,7 +13,9 @@ type Data = Record<string, unknown>;
 type Receipt = { version: 2; binary: string; root: boolean; events: string[]; managed?: string[] };
 type Input = { binary: string; settings: unknown; server?: unknown; receipt?: unknown; enabled: boolean };
 const object = (x: unknown): x is Data => !!x && typeof x === "object" && Object.getPrototypeOf(x) === Object.prototype;
-function refuse(): never { throw new Error("team settings unavailable"); }
+function refuse(why: string, step?: string, whole = false): never { throw new Unverified(why, step, whole); }
+const noObject = "~/.claude/settings.json does not hold a JSON object.", badRecord = "Routr's record of what it registered for Claude Code is not one this version wrote.";
+const hooksShape = "The hooks section of ~/.claude/settings.json is not in the shape Claude Code documents: a table of events, each a list of groups, each group with a list of hooks that are tables.";
 function group(binary: string, event: string) {
   return { ...(event === "PreToolUse" ? { matcher: "^mcp__routr__" } : {}),
     hooks: [{ type: "command", command: binary, args: ["team", "claude-hook"], timeout: hookLimit.seconds }] };
@@ -25,34 +27,36 @@ function related(h: Data) {
 // A reference can identify an outdated registration but never proves ownership.
 export function referencesTeam(settings: unknown, server: unknown) {
   if (object(server) && Array.isArray(server.args) && server.args[0] === "team" && server.args[1] === "claude-mcp") return true;
-  if (!object(settings)) refuse();
+  if (!object(settings)) refuse(noObject);
   if (!Object.hasOwn(settings, "hooks")) return false;
-  if (!object(settings.hooks)) refuse();
+  if (!object(settings.hooks)) refuse(hooksShape);
   return !teamGroups(settings.hooks).next().done;
 }
 function* teamGroups(hooks: Data) {
   for (const [name, groups] of Object.entries(hooks)) {
-    if (!Array.isArray(groups)) refuse();
+    if (!Array.isArray(groups)) refuse(hooksShape);
     for (const [index, item] of groups.entries()) {
-      if (!object(item) || !Array.isArray(item.hooks) || !item.hooks.every(object)) refuse();
+      if (!object(item) || !Array.isArray(item.hooks) || !item.hooks.every(object)) refuse(hooksShape);
       if (item.hooks.some(related)) yield { name, index, item };
     }
   }
 }
 function proof(value: unknown, binary: string): Receipt {
-  if (!object(value) || !Array.isArray(value.events) || typeof value.root !== "boolean") refuse();
+  if (!object(value) || !Array.isArray(value.events) || typeof value.root !== "boolean") throw unknownRecord(badRecord);
   const created = eventList(value.events);
   const managed = value.managed === undefined ? undefined : eventList(value.managed);
   const receipt: Receipt = { version: 2, binary, root: value.root, events: created, ...(managed && { managed }) };
-  if (!isDeepStrictEqual(receipt, value) || created.some(e => !(managed ?? originalEvents).includes(e))) refuse();
-  if (!managed && !sameEvents(created, originalEvents.filter(e => value.root || created.includes(e)))) refuse();
+  if (typeof value.binary !== "string" || !value.binary) throw unknownRecord(badRecord);
+  if (value.binary !== binary) throw movedRecord("Claude Code");
+  if (!isDeepStrictEqual(receipt, value) || created.some(e => !(managed ?? originalEvents).includes(e))) throw unknownRecord(badRecord);
+  if (!managed && !sameEvents(created, originalEvents.filter(e => value.root || created.includes(e)))) throw unknownRecord(badRecord);
   return receipt;
 }
 
 function serverPlan(input: Input) {
   const { binary } = input;
   if (!isAbsolute(binary) || normalize(binary) !== binary || /[\x00-\x1f\x7f]|\$\{/.test(binary) ||
-    basename(binary) !== (process.platform === "win32" ? "routr.exe" : "routr")) refuse();
+    basename(binary) !== (process.platform === "win32" ? "routr.exe" : "routr")) refuse(unusualBinary + " For Claude Code it may not hold ${ either.", binaryStep);
   const server = { type: "stdio", command: binary, args: ["team", "claude-mcp"], env: {} };
   const prior = input.receipt === undefined ? undefined : proof(input.receipt, binary);
   verifyServer(input.server, server, !!prior);
@@ -62,15 +66,16 @@ function serverPlan(input: Input) {
 
 export function teamSettings(input: Input) {
   const { binary, enabled } = input;
-  if (typeof enabled !== "boolean") refuse();
+  if (typeof enabled !== "boolean") refuse("Routr was not told whether to add or remove its hooks.");
   const settings = structuredClone(input.settings);
   if (enabled && object(settings) && settings.disableAllHooks === true)
     throw new Problem("All hooks are turned off in Claude Code settings.", "Routr leaves that choice in place.", true);
   const { server, prior } = serverPlan(input);
-  if (!object(settings) || enabled && settings.disableAllHooks !== undefined && settings.disableAllHooks !== false) refuse();
+  if (!object(settings)) refuse(noObject);
+  if (enabled && settings.disableAllHooks !== undefined && settings.disableAllHooks !== false) refuse("disableAllHooks in ~/.claude/settings.json is neither true nor false.");
   const root = !Object.hasOwn(settings, "hooks");
   const hooks = root ? {} : settings.hooks;
-  if (!object(hooks)) refuse();
+  if (!object(hooks)) refuse(hooksShape);
   const managed = prior?.managed ?? originalEvents;
   const found = new Map<string, number>();
   for (const { name, index, item } of teamGroups(hooks)) {
@@ -81,7 +86,7 @@ export function teamSettings(input: Input) {
   for (const [event, index] of found) {
     if (wanted.includes(event)) continue;
     const list = hooks[event];
-    if (!Array.isArray(list)) refuse();
+    if (!Array.isArray(list)) refuse(hooksShape);
     list.splice(index, 1);
     if (!list.length && prior?.events.includes(event)) delete hooks[event];
   }
@@ -93,7 +98,7 @@ export function teamSettings(input: Input) {
   for (const event of events) {
     if (found.has(event)) continue;
     const list = hooks[event] ??= [];
-    if (!Array.isArray(list)) refuse();
+    if (!Array.isArray(list)) refuse(hooksShape);
     list.push(group(binary, event));
   }
   settings.hooks = hooks;

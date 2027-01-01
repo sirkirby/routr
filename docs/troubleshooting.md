@@ -125,6 +125,22 @@ session in Kiro, which routr deletes with `kiro-cli chat --delete-session`; if t
 that Kiro kept an empty usage session: remove it from Kiro's saved sessions. Until the first reading lands Kiro is `unknown`, and the row's `note` says why. When a later read fails, the last reading still counts, with its age, until it is a day old.
 Run `routr usage kiro` to read it now; if it cannot be read, pass `--headroom kiro=<share left>` yourself (0.9 or 90%).
 
+## Doctor says a harness's registration needs you
+
+`routr doctor` lists a line for Claude Code or Codex when routr could not put its hooks and local MCP entry in
+place, or could not check them. The line says what stopped it. routr edits `~/.claude/settings.json` and
+`~/.codex/hooks.json` only when it can keep the rest of the file exactly as written, so it leaves alone a file
+with a comment, a trailing comma, a key twice, a byte-order mark or a number such as `30.0`, and names the file.
+Correct it and run `routr doctor --fix`.
+
+When the line names routr's own record of what it registered, the record is one this version cannot use. Move
+it aside as the line says. Then look at the hooks and the `routr` MCP server in the harness's settings: remove
+only those that run the routr executable with a `team` command, leave everything else, and run
+`routr doctor --fix`.
+
+routr 1.0.0 answered all of these with one sentence, "Routr could not verify the registration." Update, and
+doctor says which it is.
+
 ## Team tools answer "Local request unavailable"
 
 routr's team tools in Claude Code or Codex could not show that a call came from the session that holds their

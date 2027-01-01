@@ -2419,6 +2419,9 @@ and one `state`:
   Routr also respects a harness setting that disables all hooks and skips registration while another
   run holds the lock. Setup omits absent harnesses from its notes and names the harness in each other note.
 - `needs_you` gives `why` and `next`. One harness can finish while another needs attention.
+  `why` says what stopped the registration: for a settings file routr edits, which one and what about it;
+  otherwise the receipt, the harness command that gave no answer, or the conflict. Doctor lists a correction
+  with its own harness's reason.
   `routr doctor --verbose` shows these actions in the last automatic update's result. If a command gave no answer,
   `routr doctor --fix` tries again and so does the next update. To retry an interrupted uninstall,
   run `routr uninstall` again. For a settings problem, check the default folder, use a

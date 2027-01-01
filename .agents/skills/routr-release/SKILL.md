@@ -47,6 +47,14 @@ and verification. Do not turn skill creation or documentation work into a new re
    ledger and installed binary out of artifact tests. If a live worker/eval is needed, smoke one item first and
    verify transcripts. Report simulated inputs and unmeasured quality/cost/time claims explicitly.
 
+6. When the release changes what install or update writes into a harness's own settings, exercise the candidate
+   on a test installation that has been in use, with the harness's own CLI signed in, on each system you can
+   reach; never on a person's working machine. Build the candidate for that system, put it in place of the
+   installed binary, run `routr skill install` with `ROUTR_NO_UPDATE=1` (what an update runs after the swap), and
+   read `routr doctor`. Copy the harness's settings first and compare after. The artifact tests use fresh
+   settings and a stand-in harness: they cannot show what a used home holds, and a fault there reaches every
+   person who updates.
+
 Ready to merge means the release note file and relevant documentation are reviewed, the candidate is identified
 by commit, and its required checks pass. A missing note is fixed in the PR before any tag is pushed.
 

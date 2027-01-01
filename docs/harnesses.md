@@ -1443,6 +1443,14 @@ The entry under `mcpServers.routr` in `~/.claude.json` had type `stdio`, the abs
 a two-item `args` array and an empty `env` object. A path with spaces worked. Duplicate add failed.
 An unrelated entry survived addition and `claude mcp remove --scope user routr`.
 
+On Ubuntu 24.04 arm64 on 2027-01-01, `routr update` on an installed routr 0.23.0 took it to 1.0.0 in a home in
+use since before local teams, with Claude Code 2.1.346 and Codex 0.177.4 signed in and the person's own hooks in
+`~/.claude/settings.json` and `~/.codex/hooks.json`. The update registered both harnesses: five hook groups and
+the `routr` entry for Claude Code, four groups in `hooks.json` and the entry in `config.toml` for Codex. `routr
+doctor` then had no line for Claude Code and asked for the review of Codex's hooks. Compared with copies taken
+before the update, nothing else in those files or in `~/.claude.json` had changed. This is the first run of a
+published release's registration with the harnesses' own CLIs off macOS. Not run: Windows.
+
 In a separate temporary invocation in a parentless herdr-core terminal, command hooks with an
 absolute executable and separate arguments registered and retired one session. Two neighboring
 hooks each ran at start and at end. The client requested its tools before a prompt. This check

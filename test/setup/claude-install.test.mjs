@@ -52,6 +52,46 @@ function scenario(title, body) {
   });
 }
 
+// What a person is told when routr will not register: which file, what about it, and a step that ends in the
+// command to run. routr 1.0.0 answered every one of these with the same sentence, and doctor passed it on.
+scenario("a refusal names the file and the fault, and its step names the command to run", async ({ binary, root, settings, registry, proof }) => {
+  const clean = readFileSync(settings, "utf8"), servers = readFileSync(registry, "utf8");
+  const check = () => configureClaude("diagnose", { binary, check: async () => true, version: async () => "2.1.139 (Claude Code)" });
+  const told = async (file, fault) => {
+    const result = await check();
+    expect(JSON.stringify(result)).not.toContain("personal-setting");
+    expect(result.ok).toBe(false);
+    expect(result.text).toContain(file);
+    expect(result.text).toMatch(fault);
+    expect(result.next).toContain("routr doctor --fix");
+    return result;
+  };
+  for (const [text, fault] of [
+    ["\ufeff" + clean, /byte-order mark/],
+    ["", /empty/],
+    ['{ // note\n"private": "personal-setting" }', /strict JSON/],
+    ['{"private":"personal-setting","days":30.0}', /30\.0/],
+    ['{"private":"personal-setting","hooks":{"Stop":{"hooks":[]}}}', /hooks section/],
+  ]) {
+    writeFileSync(settings, text);
+    await told("~/.claude/settings.json", fault);
+  }
+  writeFileSync(settings, clean);
+  // The registry is only read, so its size is Claude Code's business. A key written twice could hide a server.
+  writeFileSync(registry, JSON.stringify({ mcpServers: neighbor, pad: "x".repeat(9 * 1024 * 1024) }));
+  expect((await check()).ok).toBe(true);
+  writeFileSync(registry, '{"mcpServers":{"copy":{"command":"x"}},"mcpServers":{}}');
+  await told("~/.claude.json", /key twice/);
+  writeFileSync(registry, servers);
+  writeFileSync(join(root, ".claude", ".claude.json"), "{}");
+  await told("~/.claude/.claude.json", /cannot tell/);
+  unlinkSync(join(root, ".claude", ".claude.json"));
+  // Routr's own record: nobody can correct it, so the step names the file to move aside.
+  mkdirSync(join(STATE_DIR(), "teams"), { recursive: true, mode: 0o700 });
+  writeFileSync(proof, '{"stage":"ready","plan":{"version":1}}\n', { mode: 0o600 });
+  expect((await told("record", /version/)).next).toContain("claude-install.json");
+});
+
 scenario("wire twice, preserve neighbors added later, remove twice and remove safely", async ({ act, binary, settings, registry, proof, calls, mcp }) => {
   expect(existsSync(STATE_DIR())).toBe(false);
   expect(await act("wire")).toBe(true);

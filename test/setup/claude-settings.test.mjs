@@ -32,9 +32,9 @@ test("never adopt another registration, guess at an edited group or remove a ser
 test("invalid settings, disabled hooks and executable substitutions are refused without echoing user input", () => {
   for (const malformed of [null, [], { hooks: [] }, { hooks: { Stop: {} } }, { hooks: { Stop: [{}] } },
     { disableAllHooks: true }, { hooks: { SessionStart: [{ hooks: [null] }] } }])
-    expect(() => plan(malformed)).toThrow(/^(team settings unavailable|All hooks are turned off)/);
+    expect(() => plan(malformed)).toThrow(/settings\.json|All hooks are turned off/);
   for (const path of ["routr", binary + ".other", resolve("x\nprivate", "routr"), resolve("${CLAUDE_PROJECT_DIR}", "routr")])
-    expect(() => teamSettings({ binary: path, settings: {}, enabled: true })).toThrow(/^team settings unavailable$/);
+    expect(() => teamSettings({ binary: path, settings: {}, enabled: true })).toThrow(/^[^\n]*executable[^\n]*$/);
 });
 
 test("similar third-party commands and prompt text do not establish ownership or block registration", () => {
