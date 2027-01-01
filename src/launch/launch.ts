@@ -401,8 +401,10 @@ async function launchBody(args: string[], { team, run = runHerdr, sleep = delay,
       : out.state === "ready" ? `routr: ${out.name} is ready in pane ${out.pane}; no task sent`
       : out.state === "needs_input" ? `routr: ${out.name} needs input ${inTerminal ?? `in pane ${out.pane}`}: ${out.needs_input!.why}`
       : `routr: launch failed: ${out.error}`;
-    if (out.level && !out.error) out.headline += `; ${levelClause(out.level)}` + (out.level.why ? ` because ${out.level.why}` : "");
-    if (out.account && !out.error) out.headline += `; on ${out.account.chosen}, where the advice gives ${out.account.advised}`;
+    // A state's own sentence can end in a period (a startup question's reason does): a clause joins without it.
+    const clause = (text: string) => { out.headline = `${out.headline!.replace(/\.$/, "")}; ${text}`; };
+    if (out.level && !out.error) clause(levelClause(out.level) + (out.level.why ? ` because ${out.level.why}` : ""));
+    if (out.account && !out.error) clause(`on ${out.account.chosen}, where the advice gives ${out.account.advised}`);
     // Return paths share this finally block: put the envelope first even for early refusals and planned launches.
     out.where = whereOf(env);
     const { error, ...rest } = out;
