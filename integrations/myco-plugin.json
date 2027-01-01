@@ -1,0 +1,37 @@
+{
+  "format": 1,
+  "id": "routr",
+  "name": "routr",
+  "recognise": { "commands": ["routr"], "servers": ["routr"] },
+  "show": {
+    "actions": {
+      "dispatch": "Asked for advice",
+      "subagent": "Asked about a subagent",
+      "launch": "Started a worker",
+      "wait": "Waited for a worker or mail",
+      "send": "Wrote to a worker",
+      "workers": "Looked at its workers",
+      "check": "Checked a report",
+      "record": "Recorded a judgement",
+      "stop": "Stopped a worker",
+      "cleanup": "Cleaned up after a worker",
+      "usage": "Looked at usage",
+      "team": "Looked at the team",
+      "message": "Sent a message",
+      "inbox": "Read its inbox",
+      "ask": "Asked its lead",
+      "doctor": "Checked routr",
+      "setup": "Set routr up",
+      "roster": "Looked at the team",
+      "describe": "Described its work",
+      "reply": "Sent a message",
+      "status": "Checked a message",
+      "cancel": "Withdrew a message",
+      "requests": "Read its inbox",
+      "read": "Read its inbox",
+      "ack": "Read its inbox",
+      "peers": "Paired two workers",
+      "peer_history": "Read its workers' notes"
+    }
+  }
+}
