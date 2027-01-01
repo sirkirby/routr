@@ -131,12 +131,12 @@ routr's team tools in Claude Code or Codex could not show that a call came from 
 address. (A mistake in the call, such as text that is too long or an id this session has no message for, is
 answered with its reason instead. So is a clock that reads earlier than when the session was last seen (try
 again once it has caught up), and a team store that is busy or cannot be read, which the shell commands meet
-too: `routr doctor` says whether this project's team can be read.) For a call they cannot place, the
+too: `routr doctor --verbose` says whether this project's team can be read.) For a call they cannot place, the
 shell commands still work and
 have the session's address when run in the project where the session started: `routr team`, `routr inbox`,
 `routr message`. One refusal after a resume or a reconnect can pass on the next call. If it
 repeats, reconnect routr with `/mcp` in Claude Code (in Codex, run `routr team` once in the session's shell in
-the project where it started), or restart the session. `routr doctor` says whether routr's hooks and local MCP
+the project where it started), or restart the session. `routr doctor --verbose` says whether routr's hooks and local MCP
 entry are in place; with hooks missing, Claude Code's tools do not follow a resumed session.
 
 A refusal that says routr's program changed or was removed after the tools started is another case: the

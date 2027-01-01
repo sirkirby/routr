@@ -1471,13 +1471,13 @@ harnesses.
   mcp add` and `claude mcp remove`, and wrote the entry as `type`, `command`, `args` and an empty `env`. Codex
   0.180.0's app server answered `config/read`. A signed-out Codex write was not tried.
 
-On 2027-01-01 the published 0.26.1 was watched updating itself to a build of `main` served from a local
+On 2027-01-01 the published 0.26.1 was watched updating itself to a build of `main` at `cb669e48` served from a local
 copy of a release's download (`ROUTR_DOWNLOAD_BASE`), in the account's own home. One run each.
 
 - Ubuntu 24.04 arm64, Claude Code 2.1.346 and Codex CLI 0.177.4 signed in, 0.26.1 installed with its own
   script, one Claude Code and one Codex session open: `routr usage` replaced the program within four
   seconds. With no other command, Claude Code's settings had routr's five hooks and its MCP entry read as
-  connected, and Codex's `hooks.json` and `config.toml` had four hooks and the entry. Both open sessions took
+  connected, and Codex's `config.toml` had four hooks and the entry. Both open sessions took
   their next prompt and ran `routr team`. A new Claude Code session joined the team before its first prompt.
   A new Codex session asked for a review of the new hooks, ran without them when that was declined, and answered.
 - Windows 11, Claude Code signed in, no session open: `routr usage` replaced the running program within
@@ -1765,7 +1765,7 @@ subagent, Codex leads with workers on Windows.
 
 ### Kiro, Antigravity and Grok Build as leads
 
-On 2027-01-01 on macOS, with a compiled build of `main`, a scratch state folder with no decision-model key
+On 2027-01-01 on macOS, with a compiled build of `main` at `462e872d`, a scratch state folder with no decision-model key
 (so advice was the fallback), hc 0.1.23 and herdr-app 0.1.21. Each lead ran in a Herdr app tab in a fresh
 copy of a small Python project and was given one prompt that told it to orchestrate a piece of work with a
 worker and did not name routr. One run each.
@@ -1783,7 +1783,7 @@ Whether a finished background command starts a turn in Grok Build was not measur
 
 ### A headless lead and worker on Windows
 
-On 2027-01-01 on Windows 11 (an x64 build of `main` on an ARM machine), Claude Code signed in, a scratch
+On 2027-01-01 on Windows 11 (an x64 build of `main` at `462e872d` on an ARM machine), Claude Code signed in, a scratch
 state folder, the skill of that build installed. A Claude Code lead run with `claude -p` over SSH, told to
 orchestrate in words that did not name routr, launched a headless Claude Code worker in its own worktree,
 answered the worker's `routr ask`, checked, recorded, landed the commit and cleaned up, in about two

@@ -86,8 +86,8 @@ routr", or paste [INSTALL.md](INSTALL.md) into it: it uses the same command and 
 setting, and everything setup asks and writes, is in [docs/setup.md](docs/setup.md).
 
 Install, every update, first and full setup and `routr doctor --fix` refresh the skills and register
-[local team](#local-teams) hooks and a user MCP server for enabled, signed-in default Claude Code and Codex
-accounts. To use the hooks in Codex, review them with `/hooks` and start a fresh session.
+[local team](#local-teams) hooks and a user MCP server for signed-in default Claude Code and Codex
+accounts, also one your settings do not list, unless you turned it off there. To use the hooks in Codex, review them with `/hooks` and start a fresh session.
 
 Later, ask your agent to change a setting ("switch Grok Build to Grok 4.7", "stop using Antigravity"): nearly every
 setting has a command, and the skill tells it which, and how to change the few that do not.
@@ -164,7 +164,7 @@ covers the rest.
 routr keeps itself current. At most once a day a command starts a background check; a new release is downloaded,
 verified against its checksums, and swapped in, and your next `routr` run uses it. Nothing you are running is
 interrupted. `routr update` does it on demand, `routr doctor` shows any newer release that check saw and, with
-`--verbose`, when it last checked (doctor makes no network call for it), and `"auto_update": false` in the config turns it off. Check the update’s `wiring` result for any harness that needs attention.
+`--verbose`, when it last checked (doctor makes no network call for it), and `"auto_update": false` in the config turns it off. Check the update’s `wiring` result, when it has one, for any harness that needs attention.
 After updating, run `routr setup` to review your settings. See the
 [release notes](https://github.com/sirkirby/routr/releases) for changes and upgrade details.
 

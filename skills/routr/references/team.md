@@ -81,8 +81,9 @@ answer, tell your person whom you asked and what, and end your turn.
 When all you can do is wait, run `routr wait --mail` in the background in your project, also when you have no
 workers. It returns on new mail and when one of your workers ends a turn or needs you, also a worker launched
 after the wait began. Follow its `next`, read each message, then listen again: mail left unread ends the next
-wait at once. Listening is how a lead whose harness has no hook is reached, and a sender sees it as
-`listener`. Where the end of a background command starts no turn in your harness, `where.listener` says so:
+wait at once. Where the end of a background command starts a turn in your harness, a sender sees you as
+`listener`. On Kiro, and on a harness without routr's hooks outside herdr and the Herdr app, nothing else
+tells you of new mail while you are idle. Where the end of a background command starts no turn in your harness, `where.listener` says so:
 look at `routr inbox` yourself between steps.
 
 ## Your workers

@@ -13,13 +13,13 @@ The same applies when the installer skips the guided questions.
 macOS and Linux:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/sirkirby/routr/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/sirkirby/routr/main/install.sh | ROUTR_NO_SETUP=1 sh
 ```
 
 Windows (PowerShell):
 
 ```powershell
-irm https://raw.githubusercontent.com/sirkirby/routr/main/install.ps1 | iex
+$env:ROUTR_NO_SETUP = '1'; irm https://raw.githubusercontent.com/sirkirby/routr/main/install.ps1 | iex
 ```
 
 ## 1. Check
@@ -184,7 +184,7 @@ Run doctor again, then one real call, and show the user the result:
 
 ## Local teams
 
-Any supported session can use `routr team`, `routr inbox` and `routr message` in its Git project.
+A lead session on any supported harness can use `routr team`, `routr inbox` and `routr message` in its Git project.
 Local MCP tools use the same address without waiting for hooks. Claude Code joins on connection, and
 after a resume its tools follow the session where routr's hooks run; without them, the person reconnects
 routr with `/mcp`.
@@ -196,7 +196,7 @@ Use `routr launch --isolated` to keep a worker out of team mail.
 
 Use the installed `routr skill install` to refresh skills and registrations without questions.
 First and full setup, including `routr doctor --fix`, run the same check. Read each `wiring` row even on
-exit 0. Follow `why` and `next` for a harness that needs attention. A turned-off subscription is skipped.
+exit 0 (`--json` lists them all, skipped ones too). Follow `why` and `next` for a harness that needs attention. A turned-off subscription is skipped.
 Use the default home without `ROUTR_HOME` or `--config`. Registration needs a signed-in default account.
 
 - `skipped` includes a missing command and all hooks turned off in the harness, such as Claude Code's
@@ -224,7 +224,8 @@ Use the default home without `ROUTR_HOME` or `--config`. Registration needs a si
   SessionEnd and Stop groups. Claude Code gets one more, on routr's own tool calls, so its tools follow
   a resumed session. Never grant hook trust for the person.
 
-Before moving or removing the binary, preview with `routr uninstall --dry-run`. Uninstall removes verified
+Before moving or removing the binary, preview with `routr uninstall --dry-run`. Outside a terminal the
+removal itself needs `--yes`: give it only once the person has agreed. Uninstall removes verified
 entries, including preferences on the server, and local mail even without `--purge`. It works signed out.
 If a harness command is missing, show the person the `manual` steps for any entries left behind.
 Keep unrelated entries intact.
