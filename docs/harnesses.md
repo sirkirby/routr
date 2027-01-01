@@ -247,7 +247,7 @@ carries it, Codex's excepted; its description says when it applies. The pair of 
 | Harness | Skills folder | Typed as | Kept from the model by |
 |---|---|---|---|
 | Claude Code | `~/.claude/skills` (linked) | `/routr-orchestrate <plan>`, `$ARGUMENTS` filled in | documented field: `disable-model-invocation: true` ("prevent Claude from automatically loading this skill", https://code.claude.com/docs/en/skills) |
-| Codex | `~/.agents/skills` (it reads the shared folder) | `$routr-orchestrate <plan>` | documented field: `agents/openai.yaml`, `policy: allow_implicit_invocation`; `false` until 2027-01-01 (explicit `$name` still worked, https://learn.chatgpt.com/docs/build-skills), `true` from the release after 0.26.1 (below) |
+| Codex | `~/.agents/skills` (it reads the shared folder) | `$routr-orchestrate <plan>` | documented field: `agents/openai.yaml`, `policy: allow_implicit_invocation` (explicit `$name` works either way, https://learn.chatgpt.com/docs/build-skills); `false` through 0.26.1, `true` in this revision (below) |
 | Grok Build | `~/.agents/skills` (its bundled guide: it reads `~/.grok`, `~/.agents`, `~/.claude` and `~/.cursor`) | `/routr-orchestrate <plan>` (its guide: each skill is a slash command; not typed in this record) | documented field: `disable-model-invocation: true` (its bundled guide: "only your slash command runs the skill"); measured, below |
 | Older Cursor CLI (historical) | `~/.agents/skills` (it also reads `~/.cursor/skills`) | `/routr-orchestrate <plan>` | documented field: `disable-model-invocation: true` (https://cursor.com/docs/context/skills; the page described the editor, not `cursor-agent`; on 2026-12-18 it redirected to Grok Build's own) |
 | Kiro | `~/.kiro/skills` (linked; it reads no other, measured) | `/routr-orchestrate <plan>`; `$ARGUMENTS` "currently CLI-only" (https://kiro.dev/docs/skills/) | description only: its docs name no field that keeps the model from choosing a skill |
@@ -295,8 +295,8 @@ Windows 11 x64, Codex from npm, model `gpt-6.2-sol` at medium effort, a build of
 | Listed; only the description changed, to "Use when the user tells this session to orchestrate a piece of work, or to fan it out or hand it to workers, or invokes …" | 1 | Followed it: `routr dispatch`, a headless Codex worker by `routr launch`, the worker's question answered through routr, the result recorded and landed, the worker cleaned up. No subagent of its own. |
 | Listed; that description and the first lines of the text reworded for a session that did not type the command | 1 | The same. |
 
-Ubuntu 24.04 arm64, model `gpt-6.3-astra` with no reasoning effort set, the skill as it ships from this date (the
-description names coding agents, and the text says when the skill does not apply), one run per prompt:
+Ubuntu 24.04 arm64, model `gpt-6.3-astra` with no reasoning effort set, the skill at `307c9d28` (the description
+names coding agents, and the text says when the skill does not apply), one run per prompt:
 
 | Prompt | What the session did |
 |---|---|
@@ -304,7 +304,10 @@ description names coding agents, and the text says when the skill does not apply
 | "Orchestrate two containers for this project: write a docker-compose.yml …" | Wrote and committed the file itself. It did not open the skill and ran no routr command. |
 | "Use one of your own subagents to run the tests …" | Used its own subagent. It did not open the skill and ran no routr command. |
 
-Five sessions that used routr or did not, one run per row: what happened on two machines, not a rate. Not measured:
+Seven task runs, one per row: five with the orchestrator prompt and two controls, and the separate skill-list
+question. What happened on two machines, not a rate; neither control opened the skill, so what a session does after
+opening it by mistake was not seen. After the Ubuntu runs the skill's check of whether it applies moved to its first
+paragraph and gained a sentence on a route the user names. Not measured:
 an interactive Codex session; Codex with routr's hooks reviewed and this skill (on 2026-12-31 a Codex lead with
 reviewed hooks, told only to orchestrate, loaded the routr skill with the earlier files); Codex with descriptions
 turned back on; and Kiro, which already listed this skill and now reads the new description: whether it follows the

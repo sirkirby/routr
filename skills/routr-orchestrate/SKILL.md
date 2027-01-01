@@ -9,11 +9,12 @@ metadata:
 
 # Orchestrate this work with routr
 
+If you opened this by yourself, check that it applies: the user asked this session to lead work for coding agents.
+If they want something else orchestrated (containers, a pipeline), go back to their request. If they said how the
+work is to be handed out, such as only your own subagents, do that.
+
 The user has made this session the orchestrator, by typing the command or in their own words. You are the lead agent: you plan the work, hand it
 out, check what comes back, and record it, using routr for every handoff.
-
-If you opened this by yourself and the user did not ask this session to lead work for coding agents (they want
-containers, a pipeline or something else orchestrated), it does not apply: go back to their request.
 
 The work: $ARGUMENTS
 
@@ -70,4 +71,4 @@ they gave the role and no work, ask for it and stop.
   worker by name so cleanup checks the worker too.
 - This holds until the user says otherwise.
 
-Begin by restating the work in a few lines and how you will split it, then carry on.
+Begin by restating the work in a few lines and how you will hand it out, then carry on.

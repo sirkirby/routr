@@ -100,12 +100,11 @@ routr installs beside the routr skill:
     /routr-orchestrate <your plan or task>
 
 In Codex it is `$routr-orchestrate <your plan>`. The session becomes the routr orchestrator: the agent loads the routr
-skill, runs `routr doctor`, and hands out every piece through routr. Anywhere, the same works as a plain prompt:
+skill, runs `routr doctor`, and hands the work out through routr. Anywhere, the same works as a plain prompt:
 "You're an orchestrator; use routr to manage the following work: …". In Codex you can also tell the session it is
 the orchestrator for the work without naming routr: Codex shows its model skill names only (by default since CLI
-0.176.0), and the model may pick `routr-orchestrate` by its name. In Claude Code, Grok Build and Antigravity the
-command is yours to type (`disable-model-invocation: true`). What each harness lists, and the runs behind this, are
-in [docs/harnesses.md](docs/harnesses.md).
+0.176.0), and the model may pick `routr-orchestrate` by its name. In the other harnesses the command is yours to type. What
+each harness lists, and the runs behind this, are in [docs/harnesses.md](docs/harnesses.md).
 
 ### Where workers appear
 
