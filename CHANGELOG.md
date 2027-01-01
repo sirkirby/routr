@@ -5,20 +5,14 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
-- A released routr updates itself again. 1.0.0 and 1.0.1 took themselves for development builds, so `routr update` and the automatic update changed nothing there: on either, run the install command once more (#423)
+## v1.0.2 — 2027-01-01
 
-## v1.0.1 — 2027-01-01
+[Full notes](docs/releases/v1.0.2.md)
 
-[Full notes](docs/releases/v1.0.1.md)
-
-- `routr doctor`, setup and update say what stopped a registration, and for a settings file routr edits which one and what about it, where 1.0.0 said only "Routr could not verify the registration."; a `~/.claude.json` over 8 MB no longer stops one (#420)
-- [routr.build](https://routr.build/docs/install/) explains hook registration, Codex review, messaging and upgrades, and includes the checks run after 1.0.0 shipped (#419)
+- 1.0.0 and 1.0.1 were withdrawn the day they were published: a routr of either version takes itself for a development build, so `routr update` and the automatic update change nothing there. On either, run the install command once more; from 1.0.2 routr updates itself again (#423)
+- `routr doctor`, setup and update say what stopped a registration, and for a settings file routr edits which one and what about it; a `~/.claude.json` over 8 MB does not stop one (#420)
+- [routr.build](https://routr.build/docs/install/) explains hook registration, Codex review, messaging and upgrades (#419)
 - [routr.build](https://routr.build/) describes messaging between leads and workers as released, no longer as a preview (#413)
-
-## v1.0.0 — 2027-01-01
-
-[Full notes](docs/releases/v1.0.0.md)
-
 - In Codex, a session you tell to orchestrate a piece of work can pick routr's orchestrate skill by its name and hand the work out through routr, without the word routr in your prompt (#417)
 - A Codex worker launched into a herdr pane in Windows PowerShell no longer times out at start: routr writes its folder-trust argument without the double quotes that did not reach Codex there (#416)
 - `routr launch` and `routr workers` show the advised and chosen work levels and the lead’s reason, and `routr record` keeps the launch choice unless you change it (#412)
@@ -59,26 +53,16 @@ A short history of what changed in each routr release, one line per change. Each
 - routr's local MCP speaks the 2026-07-28 revision of the protocol, which Claude Code and Codex ask for first, and still answers a client on the revision before it. The team tools are unchanged. (#389)
 - Team tools in Claude Code follow a session you resume, with `/resume` or from the resume picker, without reconnecting routr, and are refused where routr cannot show a call is the current session's. `routr doctor --fix` adds the hook this needs. (#388)
 - `routr doctor` is short: what is ready, then the steps to take, with a problem said once where a step names it. `routr doctor --verbose` lists every check as before. `routr doctor --fix` now says `Fixed` with one line for each thing that changed, `Could not fix` for what it could not put right, or that nothing needed fixing, then what still needs you. If a script or guide of yours reads a line of doctor's text, add `--verbose`, or read `--json`, which keeps its fields: in `next_steps` a step two decision models share is now given once and names them, and `doctor --fix --json` gives doctor's steps after the repair. (#386)
-
 - Claude Code and Codex can use local team tools without hooks. In Codex, run `routr team` once in the project if the session has yet to join. (#384)
-
 - A routr hook can no longer stop a prompt by failing: every hook call ends quietly, also one this routr does not know. `routr doctor --fix` repairs in a terminal without opening setup. A build compiled from a checkout is never replaced by a release. (#385)
-
 - A lead on Claude Code, Codex, Grok Build or Antigravity that is mid-turn when mail arrives is told when the turn ends even where no turn-end hook has run: a routr process waits for its Herdr app tab or herdr pane to go idle and types the usual one-line notice. (#382)
-
 - A Claude Code or Codex lead that is mid-turn when mail arrives is told once when that turn ends. Where routr can see that coming, the sender's answer says `wake: turn_end`. Codex asks you to review the new hook. (#381)
-
 - `routr doctor` checks skills, hooks, local MCP entries and the project's team store. Setup, updates, doctor and Codex team commands tell you when routr's hooks need your review. (#380)
-
 - Local teams need no switch: install and every update place routr's skill and, for signed-in default Claude Code and Codex accounts you have not turned off, its hooks and local MCP entry, `routr setup` and `routr doctor --fix` repair them, and `routr uninstall` removes what routr wrote. `routr team enable`, `disable`, `status`, `exclude` and `include`, `--no-teams` and setup's Local teams menu are gone. (#379)
-
 - An idle lead is woken when mail arrives: with no listener that will start a turn, routr types one fixed line into its Herdr app tab or herdr pane (not for a Kiro lead, which takes no typed notice), and every send says how each lead was reached (`wake`). A worker waiting on a question retries the wake. (#377, #378)
-
 - Leads can listen for mail and worker news with `routr wait --mail`, see unread counts on command answers and wait without names for their own session's workers. (#376)
-
 - Lead a local team from any supported harness with `routr team`, `routr inbox` and `routr message`. Resume with your mail and answer workers even when they run in another project. (#374)
 - A worker keeps its place in the team while its lead's session is away. A question it asks then is kept: the lead finds it on resume, and a worker still waiting gets the answer. (#375)
-
 - A Claude Code or Codex lead keeps its team tools, its mail notices and a clean exit from the team after its shell moves into a subfolder of the checkout. Before, every team tool answered "Local request unavailable" until the shell moved back, and quitting there left the lead and its workers in the team. (#371)
 - Uninstall recognizes the registered server even after you save a Codex tool approval or customize server preferences. Hooks such as `~/.codex-hooks/notify.sh` no longer block setup or removal. (#372)
 - Launch again after a worker stopped at a startup question in a herdr pane now starts: the idle harness in the first pane kept the worker's name in herdr, which refused the second start. routr takes the name off that agent first. (#370)

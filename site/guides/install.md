@@ -50,7 +50,7 @@ routr doctor --verbose
 
 Check which hooks and servers are in place. [Review Codex hooks](#review-codex-hooks) if prompted. Start new agent sessions to load the updated skills and connections. Run `routr setup` to review your settings.
 
-Coming from 0.26.1? Your routing choices, reserves and decision model carry over. The old updater doesn’t report which hooks or servers it registered, so check the verbose output above. See [upgrading to 1.0.0](../../docs/releases/v1.0.0.md#upgrading-from-v0261).
+Coming from 0.26.1? Your routing choices, reserves and decision model carry over. The old updater doesn’t report which hooks or servers it registered, so check the verbose output above. See [upgrading to 1.0](../../docs/releases/v1.0.2.md#upgrading-from-v0261).
 
 ## Remove routr
 
