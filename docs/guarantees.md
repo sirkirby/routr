@@ -378,8 +378,9 @@ removal into. A config without `accounts` behaves as it did.
 
 ## Skills: what install and uninstall touch
 
-`skills/` holds exactly what is installed for agents (the `routr` skill with its guides, and the user-invoked
-`routr-orchestrate`) and no code. Every skill is installed the same way: written to `~/.agents/skills`, and linked
+`skills/` holds exactly what is installed for agents (the `routr` skill with its guides, and
+`routr-orchestrate`, which the user types, which Codex's model may pick by name, and whose description Kiro's
+model reads) and no code. Every skill is installed the same way: written to `~/.agents/skills`, and linked
 into each harness's own skills folder, and an extra account's where its harness reads skills from its own folder, or copied there on Windows, where a link is refused, or where linking fails
 (a copy routr made stays a copy).
 
