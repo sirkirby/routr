@@ -718,7 +718,7 @@ routr created after the worker exits, until `routr cleanup` closes it; never reu
 repeats the same flags with `--pane`; it applies no environment setting again, and the pane keeps any fallback its
 original split supplied. Giving the effort flag adds a warning: Anthropic's changelog says it was added in 2.1.316;
 earlier versions were not tested. Codex receives `-c` overrides for `agents.default_subagent_model`
-and `agents.default_subagent_reasoning_effort`, each value encoded as a TOML string (a literal string, in single quotes, unless the text holds a `'` or a control character), shown in `start.argv` and
+and `agents.default_subagent_reasoning_effort`, each value encoded as a TOML string (a literal string when possible, otherwise a basic string), shown in `start.argv` and
 `ran` / `would_run`. Setting both on the spawn beat a differing fallback on Claude Code and Codex, measured once each;
 one setting alone was not measured. For Grok Build, Antigravity and Kiro routr has no setting for all subagents:
 either flag is refused with `error` before any harness, pane or worktree call, including on dry runs. Codex's argv

@@ -597,8 +597,8 @@ isolated. Codex there is npm's shim in front of node; the 2026-11-02 check below
 to a compiled fixture with no shim, on herdr 0.9.5. On macOS (0.180.0, an empty `CODEX_HOME`) the same value
 without its quotes gave the same error, and `trust_level='trusted'` was taken.
 
-routr now writes every string it gives Codex's `-c` as a TOML literal string where the text allows: the trust
-value, and the two subagent defaults. With a build that writes the trust value so, the same launch on that machine
+routr now writes the folder key, the trust value and the two subagent defaults as TOML literal strings where the
+text allows. With a build that writes the trust value so, the same launch on that machine
 answered `prompted`, and the worker did its task, committed and reported; `routr wait`, `stop` and `cleanup` by
 name finished it. The subagent defaults in that form were not run on Windows: on macOS Codex parsed
 `agents.default_subagent_model='gpt-6.2-sol'` and `agents.default_subagent_reasoning_effort='low'` without error

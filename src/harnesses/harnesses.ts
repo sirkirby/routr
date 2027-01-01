@@ -224,7 +224,7 @@ export const HARNESSES: Record<string, Entry> = {
     // table), naming only the worker's folder. Measured 0.166.0, 2026-11-04: a new repository, and a worktree of one,
     // started at its input box, and ~/.codex/config.toml was unchanged; the dotted form (`projects."<dir>".trust_level`)
     // still asked. For that run its other `projects` entries (other folders' trust) are not read.
-    // Every string routr writes for Codex's -c is a TOML literal string where the text allows: in a PowerShell pane on
+    // The folder key and the trust value are TOML literal strings where the text allows: in a PowerShell pane on
     // Windows the double quotes of "trusted" did not reach Codex, which then refused the whole table and never
     // started (0.177.4 from npm, herdr 0.9.1, 2027-01-01). The subagent defaults below follow the same rule.
     trust: (dir) => ["-c", `projects={${tomlText(dir)}={trust_level='trusted'}}`],
