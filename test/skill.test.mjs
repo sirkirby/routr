@@ -38,6 +38,10 @@ const UNNAMED = {
   "dash --cwd": "the person runs dash; its default is the repository it runs in",
   "top --cwd": "the person runs top beside the lead; its default is the repository it runs in",
   "board --cwd": "its default is the repository it runs in, which is where a lead runs it",
+  "dash --headroom": "dash ignores this global reading",
+  "usage --json": "compatibility only, usage always prints JSON",
+  "board --json": "compatibility only, board always prints JSON",
+  "telemetry --all": "only the person chooses to send older rows",
   "telemetry --config": "telemetry is the person's to turn on or off",
   "skill --dry-run": "the guide uses skill install for repair, not to preview destinations",
 };

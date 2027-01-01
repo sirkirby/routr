@@ -474,15 +474,18 @@ export async function sharePaneSession(terminal: string | null, { keep = null }:
 // adopted). A launch that adopts the agent its own earlier launch started, where that one handed over no task
 // (`claimed.unstarted`), keeps the id that one started it under: one run, one session. No other launch keeps an
 // earlier id: a session that held an earlier run's turns is not this run's alone.
-export async function recordPaneWorker(o: LaunchArgs, out: LaunchResult, outcome: Outcome, { id, run, env = process.env, claimed = null, terminal = null, repo = null, session = null, recorded }: Read & { recorded?(shell: string | null): Promise<void>; id?: string; claimed?: Claim | null; terminal?: string | null; repo?: string | null; session?: string | null }) {
+export async function recordPaneWorker(o: LaunchArgs, out: LaunchResult, outcome: Outcome, { id, run, env = process.env, claimed = null, terminal = null, repo = null, session = null, recorded }: Read & { recorded?: Start["recorded"]; id?: string; claimed?: Claim | null; terminal?: string | null; repo?: string | null; session?: string | null }) {
   if (!out.pane || !o.model) throw new Error('Missing pane launch details');
+  const prior = claimed?.prior ?? null;
+  const earlier = o.pane && prior?.pane_terminal === terminal ? prior : null;
+  const shell = o.pane ? (earlier?.pane_opened ? shellRun(earlier) : null) : id ?? null;
   const byPane = (why: string) => { releasePaneName(claimed); out.next.push(doNext(`${why}, so routr's wait and send do not reach ${o.name}: follow it by its pane, ${out.pane}, with herdr.`)); };
   try {
     const now = await paneTerminal(out.pane, { run, ran: out.ran });
     if (!terminal || !now) return byPane("herdr did not say which terminal is in that pane");
     if (now !== terminal) return byPane("that pane holds another terminal than the one this launch started in");
-    const store = recordStore(), prior = claimed?.prior ?? null;
-    let dir = claimed?.dir ?? null, shell: string | null = null;
+    const store = recordStore();
+    let dir = claimed?.dir ?? null;
     if (!dir) {
       // The launch finished an earlier one in its own pane: that record gives way now, while it is still that record.
       if (prior) await retirePane(store, prior, true);
@@ -492,7 +495,7 @@ export async function recordPaneWorker(o: LaunchArgs, out: LaunchResult, outcome
       // The pane was opened by routr unless the lead named it. One named to finish an earlier launch of this worker
       // (the same terminal) keeps what that launch recorded: that routr opened it, and the worktree made for it. A
       // fresh launch into an earlier one's folder keeps the worktree that folder is.
-      const earlier = o.pane && prior?.pane_terminal === terminal ? prior : null, opened = o.pane ? Boolean(earlier?.pane_opened) : true;
+      const opened = o.pane ? Boolean(earlier?.pane_opened) : true;
       const worktree = out.worktree && repo ? { branch: out.worktree.branch, path: out.worktree.path, source: repo, folder: folderId(out.worktree.path) }
         : earlier?.worktree ?? (prior?.worktree && realOr(prior.worktree.path) === realOr(out.cwd) ? prior.worktree : undefined);
       // A task herdr saw the agent take up is a turn owed: it started on it, or stopped at a question right after it.
@@ -517,14 +520,17 @@ export async function recordPaneWorker(o: LaunchArgs, out: LaunchResult, outcome
       // Under the id its shell was given at the split, where this launch made one. One that finishes an earlier
       // launch of this worker in the pane routr opened for it has a record of its own, and keeps the id that
       // pane's shell was given: the worker's team commands go by it. A pane of the lead's own was given none.
-      shell = o.pane ? (earlier?.pane_opened ? shellRun(earlier) : null) : id ?? null;
       const team_project = o.pane ? (typeof earlier?.team_project === "string" ? earlier.team_project : undefined) : o.teamProject;
       store.write(dir, newRecord({ lead_session: o.owner, id: o.pane ? undefined : id, team_project, name: o.name, kind: o.kind, model: o.model, effort: o.effort, cwd: out.cwd, ...savedAccount(o.account), ...(worktree ? { worktree } : {}), lead: leadPlace(env) },
         { backend: "pane", pane: out.pane, pane_terminal: terminal, pane_opened: opened, ...(env.HERDR_SOCKET_PATH ? { herdr_socket: env.HERDR_SOCKET_PATH } : {}), ...(started ? { pane_session: started } : {}), ...(o.pane && shell ? { shell_run: shell } : {}) }));
     } catch { try { rmSync(dir, { recursive: true, force: true }); } catch {} return byPane("routr could not write its worker record"); }
     if (claimed?.left && claimed.left !== out.pane) out.next.push(doNext(`Pane ${claimed.left}, where the earlier launch of ${o.name} stopped, is left as it is: close it once nothing in it is needed.`, templateCommand(["herdr", "pane", "close", claimed.left])));
     out.worker = { name: o.name, backend: "pane", run: dir, pane: out.pane };
-    await recorded?.(shell);
+    await recorded?.(shell, earlier ?? undefined);
     if (out.state === "prompted") out.next.push(...paneFollowSteps({ name: o.name, pane: out.pane }));
   } catch { byPane("routr could not write its worker record"); }
+  finally {
+    // The task can have reached the old shell even when its replacement record did not stick.
+    if (!out.worker && earlier && outcome.submitted && !outcome.refused) await recorded?.(shell, earlier);
+  }
 }

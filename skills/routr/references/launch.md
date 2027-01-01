@@ -10,10 +10,11 @@ the sequence launch performs.
 can run in another project and still reach you. Check the answer's `team` for its participant address,
 the one `routr team` lists and `routr team peers` takes. It is null when you have no team, with `--isolated`
 (pass it for a blind review), and for a pane of your own given with `--pane`. A second
-launch into the pane routr opened for a worker decides again: without `--isolated` the worker is in your team,
-so repeat `--isolated` for a reviewer you are keeping out. If routr could not add
+launch into the same worker's pane can keep its address only for the same lead in the original project.
+Launching from another project, without a lead or with `--isolated` ends its original membership.
+Repeat `--isolated` for a reviewer you are keeping out. If routr could not add
 the worker, `unavailable` names `team` and says why: the worker runs all the same, without team mail. It names
-`team` too when it could not take a worker out, which may then still be in your team: look at `routr team`.
+`team` too when it could not take a worker out, which may then still be in your team: look at `routr team` in the original project.
 
 A team worker can ask you a question from its own shell and wait for your answer inside its turn.
 `routr wait` on it returns once for each new question, with `questions` naming the worker and the message.

@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
 import { mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
-import { cfg, scratch } from "../helpers.mjs";
+import { launchTeam } from "../../src/teams/shell.ts";
+import { cliEnv, fakeExecutable, fixtureGit, SCRIPT, cfg, scratch } from "../helpers.mjs";
 import { isLaunchId, newLaunchId, storeWritable, sweepLaunches } from "../../src/launch/launch-identity.ts";
 import { launch } from "../../src/launch/launch.ts";
 import { LaunchIndex } from "../../src/launch/launch-index.ts";
@@ -79,6 +80,34 @@ const paneHerdr = (s) => async (a) => {
 };
 const paneOpts = (s) => { let ticks = 0; return { env: { HERDR_ENV: "1" }, run: paneHerdr(s), now: () => ticks, sleep: async (ms) => { ticks += ms; } }; };
 const paneArgs = ["--subscription", "claude", "--name", "worker", "--model", "sonnet"], newPane = [...paneArgs, "--direction", "right"], rerunPane = [...paneArgs, "--pane", "w1:p2", "--cwd", process.cwd()];
+
+test("a plan or refusal never looks up a known lead on the terminal host", () => {
+  const cwd = scratch("plan"), home = scratch("lead"), log = join(home, "host");
+  fixtureGit(cwd, "init", "-q");
+  const env = cliEnv(home, { KIRO_SESSION_ID: "lead", ROUTR_WORKER: "" });
+  const run = (...args) => JSON.parse(Bun.spawnSync([process.execPath, SCRIPT, ...args], { cwd, env }).stdout.toString());
+  expect(run("team").ok).toBe(true);
+  fakeExecutable(home, "herdr", `import {writeFileSync} from "node:fs"; writeFileSync(${JSON.stringify(log)}, "called");`);
+  Object.assign(env, { PATH: home, HERDR_ENV: "1", HERDR_PANE_ID: "w1:p1", HERDR_SOCKET_PATH: join(home, "socket") });
+  for (const extra of [[], ["--dry-run"]]) expect(run("launch", ...newPane, "--task", TASK, ...extra).ok).toBe(false);
+  expect(run("launch", ...newPane, "--dry-run").ok).toBe(true);
+  expect(existsSync(log)).toBe(false);
+});
+
+test("an isolated pane rerun from another project ends the original worker's mail", async () => {
+  const w = world(), cwd = scratch("first"), other = scratch("other"), pane = paneOpts({});
+  for (const dir of [cwd, other]) fixtureGit(dir, "init", "-q");
+  const env = cliEnv(w.home, { KIRO_SESSION_ID: "lead", ROUTR_WORKER: "" }), prior = process.env.ROUTR_HOME;
+  process.env.ROUTR_HOME = w.home;
+  try {
+    const roster = () => JSON.parse(Bun.spawnSync([process.execPath, SCRIPT, "team"], { cwd, env }).stdout.toString()).members.map(m => m.participant);
+    const first = await w.go(newPane, { ...pane, team: launchTeam(cwd, { env }) });
+    expect(roster()).toContain(first.r.team.participant);
+    const second = await w.go([...rerunPane, ...w.task("--isolated")], { ...pane, team: launchTeam(other, { env }) });
+    expect([second.r.state, second.r.team]).toEqual(["prompted", null]);
+    expect(roster()).not.toContain(first.r.team.participant);
+  } finally { if (prior === undefined) delete process.env.ROUTR_HOME; else process.env.ROUTR_HOME = prior; }
+});
 
 test("planned and failed launches have no id, no ledger row and no index entry, on every backend", async () => {
   const w = world();

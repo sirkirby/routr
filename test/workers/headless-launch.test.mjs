@@ -6,8 +6,8 @@ import { worktreesFromGit } from "../../src/platform/worktree-status.ts";
 import { callGit } from "../../src/platform/process-boundary.ts";
 import { read as ledgerRows, runOfLaunch } from "../../src/ledger/ledger.ts";
 import { launch } from "../../src/launch/launch.ts";
-import { cfg, fakeExecutable, scratch, SCRIPT } from "../helpers.mjs";
-import { POSIX, BRIEF, SENT, world, filesUnder, repo } from "./headless-fixture.mjs";
+import { cfg, fakeExecutable, fixtureGit, scratch, SCRIPT } from "../helpers.mjs";
+import { POSIX, BRIEF, SENT, world, filesUnder, repo, turnsOf } from "./headless-fixture.mjs";
 
 test("the brief and messages reach the harness on stdin only: never an answer, an argument, or a file but the reports", async () => {
   const w = world(), ledger = join(w.home, "trial.jsonl");
@@ -45,8 +45,14 @@ test("the brief and messages reach the harness on stdin only: never an answer, a
 
 test("outside herdr, a worker gets its own worktree, and cleanup --worker removes it only once nothing of the work would be lost", async () => {
   const w = world({ FAKE_HOLD_EXIT: "1" }), g = repo(w); // its harness is slow to exit: the turn is reported between turns
-  const l = w.launch("t1", w.task(BRIEF), ["--worktree", "work/t1", "--copy", ".env.local"]);
+  const other = scratch("hook"), log = join(w.home, "env.jsonl");
+  fixtureGit(other, "init", "-q");
+  const l = w.launch("t1", w.task(BRIEF), ["--worktree", "work/t1", "--copy", ".env.local"],
+    { GIT_DIR: join(other, ".git"), GIT_WORK_TREE: other, FAKE_ENV: log });
   expect([l.ok, l.state]).toEqual([true, "prompted"]);
+  const [turn] = turnsOf("claude", readFileSync(log, "utf8").trim().split("\n").map(JSON.parse));
+  expect(turn.env).not.toHaveProperty("GIT_DIR");
+  expect(turn.env).not.toHaveProperty("GIT_WORK_TREE");
   const path = l.worktree.path;
   expect(l.worktree).toEqual({ branch: "work/t1", path, workspace: null });
   expect(path.startsWith(join(realpathSync.native(w.home), ".local", "share", "routr", "worktrees"))).toBe(true);
@@ -69,6 +75,20 @@ test("outside herdr, a worker gets its own worktree, and cleanup --worker remove
   expect(kept.headline).toMatch(/^routr: kept t1: 1 untracked file in .+ that the main checkout does not hold as they are$/); // git's form of the path
   expect([existsSync(path), existsSync(w.runDir("t1"))]).toEqual([true, true]);
   rmSync(join(path, "new.txt"));
+  // A Git hook can point even git -C at the main index. Git itself will remove this unchecked edit.
+  const hook = { GIT_DIR: join(w.work, ".git"), GIT_WORK_TREE: w.work };
+  g("-C", path, "update-index", "--skip-worktree", "x.js");
+  writeFileSync(join(path, "x.js"), "edit");
+  const unchecked = w.run(["cleanup", "--worker", "t1"], hook);
+  expect(unchecked.state).toBe("refused");
+  if (POSIX) {
+    const step = unchecked.next.find(s => s.argv?.includes("ls-files"));
+    const flags = Bun.spawnSync(step.argv, { cwd: w.work, env: { ...w.env, ...hook, PATH: process.env.PATH } });
+    expect(flags.stdout.toString()).toContain("S x.js");
+  }
+  expect(readFileSync(join(path, "x.js"), "utf8")).toBe("edit");
+  g("-C", path, "update-index", "--no-skip-worktree", "x.js");
+  g("-C", path, "restore", "x.js");
   // The copy it was given, unchanged, goes with it; the branch is kept unless --delete-branch.
   expect(w.run(["cleanup", "--worker", "t1", "--dry-run"])).toMatchObject({ ok: true, state: "planned", headline: `routr: would remove ${w.runDir("t1")} and ${path}` });
   const done = w.run(["cleanup", "--worker", "t1", "--delete-branch"]);

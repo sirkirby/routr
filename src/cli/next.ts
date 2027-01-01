@@ -1,5 +1,6 @@
 // The boundary for commands handed back to a lead. Backslashes need quotes for bash; adjacent or final ones change
 // double-quote parsing. PowerShell 5.1 also splits dotted/colon-bearing dash arguments unless quoted.
+import { gitOverride } from "../platform/worker-env.ts";
 import { resolve } from "node:path";
 import { LEDGER_PATH } from "../ledger/ledger.ts";
 const safeWord = (w: unknown): w is string => typeof w === "string" && /^[A-Za-z0-9_.\/:=@+\-,\\ ~]+$/.test(w) && !w.startsWith("~") && !w.includes("\\\\") && !w.endsWith("\\");
@@ -10,7 +11,16 @@ export function commandLine(argv: readonly string[]) {
   if (!argv.length || argv.some((w) => !safeWord(w)) || needsQuotes(argv[0]) || argv[0].includes("=")) return null;
   return argv.map(word).join(" ");
 }
-export const runNext = (why: string, argv: readonly string[], stdout_to?: string | null) => ({ kind: "run" as const, why, argv, command: commandLine(argv), ...(stdout_to == null ? {} : { stdout_to }) });
+// Git -C alone still follows a hook's index. Remove inherited overrides by name, never by value.
+function checkoutCommand<T>(argv: readonly T[]) {
+  if (argv[0] !== "git" || argv[1] !== "-C") return argv;
+  const keys = Object.keys(process.env).filter(gitOverride);
+  return keys.length ? ["env", ...keys.flatMap(k => ["-u", k]), ...argv] : argv;
+}
+export function runNext(why: string, words: readonly string[], stdout_to?: string | null) {
+  const argv = checkoutCommand(words);
+  return { kind: "run" as const, why, argv, command: commandLine(argv), ...(stdout_to == null ? {} : { stdout_to }) };
+}
 export const readMessageNext = ({ message_id }: { message_id: string }) => runNext("Read this message.", ["routr", "inbox", "read", message_id]);
 export const doNext = (why: string, template?: string | null) => ({ kind: "do" as const, why, ...(template == null ? {} : { template }) });
 export const answerNext = (message_id: string) => doNext("Answer it: write your answer to a file.", `routr message --reply ${message_id} --task-file <path>`);
@@ -18,7 +28,7 @@ export const answerNext = (message_id: string) => doNext("Answer it: write your 
 export const displayCommand = (argv: readonly string[]) => argv.map((w) => safeWord(w) ? word(w) : JSON.stringify(w)).join(" ");
 // Templates are instructions, not runnable strings. Never turn an unsafe path/model into an expanding double-quoted
 // value: name the argument the lead must fill instead. Only our narrow placeholder alphabet passes through verbatim.
-export const templateCommand = (argv: readonly (string | number | null | undefined)[]) => argv.map((w, i) => /^<[A-Za-z0-9_| -]+>$/.test(String(w)) ? w : safeWord(w) ? word(w)
+export const templateCommand = (argv: readonly (string | number | null | undefined)[]) => checkoutCommand(argv).map((w, i) => /^<[A-Za-z0-9_| -]+>$/.test(String(w)) ? w : safeWord(w) ? word(w)
   : `<${/^--[a-z][\w-]*$/.test(String(argv[i - 1] ?? "")) ? String(argv[i - 1] ?? "").slice(2) : `argument-${i + 1}`}>`).join(" ");
 
 // `routr send` as a step hands it back: `as` is what the message is, then what a fix at the checkpoint also needs.

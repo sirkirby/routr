@@ -48,7 +48,7 @@ undone by an in-flight write. An existing directory is accepted; a file in its p
 a failure.
 
 - `launch` drives panes in your herdr session; in a herdr-core terminal it starts the harness in a terminal of its own, and anywhere else a headless Claude Code, Codex, Grok Build, Antigravity or Kiro worker (both below). A task requires readable JSON advice from `routr dispatch` on that exact task
-  (including `brief_sha`); missing, nonmatching or `routr subagent` advice is refused before any harness, pane or worktree call. Dry runs return
+  (including `brief_sha`); missing, nonmatching or `routr subagent` advice is refused before any harness, terminal host or worktree call. Dry runs skip terminal hosts and return
   `ok: false` with `error` on the same refusal, and still plan when the account was named. Matching fallback advice is accepted, including advice
   saved as UTF-8 or UTF-16LE, with or without a BOM. Launch copies all its decision-model `unavailable` entries,
   including those before a backup reading. Older fallback advice that lacks the entry says the saved advice does not name the attempted model; launch never fills it from current settings. Recovery actions
@@ -104,6 +104,9 @@ a failure.
   when routr opened it. Closing a pane requires a known workspace and another pane if it is a linked worktree. See "Workers in a herdr pane" below. Before the run folder of a Claude Code, Codex or Grok Build
   worker that ran in a tab or headless goes, or of a Claude Code worker in a pane this cleanup closed, cleanup asks that harness what the worker's session used, when the run's
   row is still open and the harness is signed in: "What a run used", below.
+- Git commands for a named folder ignore inherited variables that select the repository, worktree, index
+  or object store.
+  Cleanup refuses files Git is told to skip even when wait reported no uncommitted files.
 - Outside herdr, `cleanup --cwd`, `--worktree` and `--path` list and remove worktrees through git (`git worktree
   list`, `git worktree remove`, never `--force`). They do not close a herdr workspace open on that worktree: run cleanup
   for a pane worker from inside herdr. In herdr-core (the Herdr app) they also refuse while a live terminal of the core
@@ -584,7 +587,8 @@ herdr's pane variables, herdr-core's terminal variables, the harness lead sessio
 carriers, preserving sign-in, provider and configuration settings; a headless turn gets the worker marker and the carriers
 saved at launch ("Trace context", below) and, for an extra account, its folder variable ("More than one account of a harness", above). A terminal worker's runner supplies the same filter first. A test inventories process starts: each supplies that filter or names an exact
 exception for a non-harness process. Herdr clients and routr's `hc` and `herdr-app` calls keep their environment to find
-their session.
+their session. The filter also removes variables that select Git's repository, worktree, index or object
+store so a worker's commits go to its own checkout. Git transport, author and global settings stay.
 In a pane, routr types commands for that pane's own shell (POSIX `sh`, PowerShell or cmd), as you would. A folder
 path typed into a shell reaches it exactly (in PowerShell, curly quotes as well as `'`), or is refused before anything
 is typed: cmd expands `%` and `!` even inside quotes, so a cmd shell is never given a path holding either, and routr
@@ -1320,7 +1324,9 @@ hook, it claims all unread mail still new, including later arrivals. Reading, li
 a prompt note, a notice, a continuation or a wait that reached the lead rules out the watcher for
 that mail. A hook that claims first leaves the watcher nothing to type for those messages.
 
-The lead's commands record its pane or terminal address and a socket digest when available.
+Team commands record the lead's pane or terminal address and a socket digest when available.
+Advice can acknowledge activity for queued mail without looking up a terminal. Launch looks up the lead's
+place when joining a worker to a team.
 A failed lookup at that same address preserves the previous occupant evidence, watcher and quiet
 period. Routr still requires fresh evidence before typing.
 Routr skips a notice when the sender is on a different known socket of the same kind. A session
@@ -1398,8 +1404,9 @@ A lead's `routr launch` adds the worker it records to the lead's team on every b
 The worker can run in another Git project or outside Git. A launch with `--isolated` or from a shell
 without a lead adds no worker to a team. A launch whose
 start failed leaves no worker in the team, though its record stays for cleanup. A launch into a pane of your
-own named with `--pane` adds no one. One into the pane routr opened for the same worker decides as a first
-launch does: the worker is in the team without `--isolated` and out of it with. An agent given a task under
+own named with `--pane` adds no one. Reusing the same worker's pane with `--isolated`, from another project,
+without a lead or as another lead ends its membership in the original project. If removal fails, `unavailable`
+warns that the worker may still receive mail. An agent given a task under
 another name with `--pane` keeps the team mail of the worker it was started as, whatever that launch says:
 a review that must see none of it needs a worker of its own. A launch that cannot reach the team store still starts its worker and says in `unavailable` that it is
 not in the team. Joining adds nothing to the ledger, telemetry

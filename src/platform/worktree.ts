@@ -3,7 +3,7 @@ import { warning } from "../cli/warnings.ts";
 import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, rmdirSync } from "node:fs";
 import { basename, isAbsolute, join, relative } from "node:path";
 import { createHash } from "node:crypto";
-import { displayCommand } from "../cli/next.ts";
+import { displayCommand, templateCommand } from "../cli/next.ts";
 import { callGit, gitLost } from "./process-boundary.ts";
 import { dropCopy } from "./worktree-copy.ts";
 import { ensureParent, folderId, realPath, WORKTREES_DIR, worktreeFolder } from "./state-files.ts";
@@ -86,5 +86,5 @@ export async function unmakeWorktree(wt: Tree, out: { warnings: string[] }) {
   const removed = ["removed", "absent"].includes(r.state);
   const branchGone = removed && (await git(wt.source, ["update-ref", "-d", `refs/heads/${wt.branch}`, wt.start])).ok;
   if (!removed) out.warnings.push(warning("worktree_left", `The worktree ${wt.path} (branch ${wt.branch}) this launch made was left: run routr cleanup --cwd ${wt.source} --path ${wt.path}`));
-  else if (!branchGone && await exists()) out.warnings.push(warning("branch_changed", `Branch ${wt.branch} this launch made was left, as it no longer points at ${wt.start}: run git -C ${wt.source} branch -d ${wt.branch} if it is not needed`));
+  else if (!branchGone && await exists()) out.warnings.push(warning("branch_changed", `Branch ${wt.branch} this launch made was left, as it no longer points at ${wt.start}: run ${templateCommand(["git", "-C", wt.source, "branch", "-d", wt.branch])} if it is not needed`));
 }
