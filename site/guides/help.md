@@ -16,6 +16,6 @@ Tell their lead which two workers should communicate and what to share. For exam
 
 ## A reply is missing
 
-Check [worker progress](watch.md) before starting a replacement. Ask the recipient to check for messages. A send tells the sender how each lead will hear of it. A lead that is working hears when its turn ends, or at its next prompt when that turn was interrupted. If it looks like an installation issue, start with `routr doctor`.
+Check [worker progress](watch.md) before starting a replacement. Ask the sender to check `routr message status <id>` to see whether the recipient read or answered the message. A busy lead may miss the reminder if you interrupt its turn. Ask it to check `routr inbox`. If a worker has stopped waiting, the lead can use `routr send` to ask it to check its inbox. If it looks like an installation issue, start with `routr doctor`.
 
 [How agents coordinate](teams.md)

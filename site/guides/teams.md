@@ -16,7 +16,7 @@ Once the session loads the routr skill, it can plan the investigation. The lead 
 
 A worker finds that each retry gets a fresh 30 seconds. It asks whether the limit applies to one attempt or the whole export. The lead checks the brief and replies, or brings the decision back to you.
 
-routr wakes an idle lead where its harness and terminal give it a way: a wait the lead left running, a line typed into its Herdr terminal, or Codex’s queue. It tells the sender which it used. Where there is none, the lead sees the question at its next prompt. Ask for a reply when you need confirmation. A message grants no approval.
+The question stays in the lead’s inbox. routr can alert an idle lead through a running `routr wait --mail`, its Herdr terminal or Codex’s queue. Ask for a reply when you need confirmation. A message grants no approval.
 
 ## Let two workers share a finding
 
