@@ -1287,6 +1287,12 @@ one after the quiet period `queued` again with a second turn. Killing the termin
 `SessionEnd` hook within a minute: the lead's record stayed open. Not run: a signed-in Codex,
 closing with Codex's own quit, Linux, Windows.
 
+On 2026-12-31 with a signed-in Codex CLI 0.177.4 on Ubuntu 24.04 ARM64, in a virtual machine with 4 cores,
+`codex queue --thread <a closed session> --message <text>` was timed until it returned, five runs each, exit 0
+every time. Idle, it took 0.23 to 0.44 seconds. With eight busy loops on the four cores it took 0.72, 0.99, 0.91,
+0.72 and 1.05 seconds. Codex had taken the line in each, so a limit of one second could report a failure for
+a reminder that was queued: routr allows three. `codex login status` was not timed under load.
+
 ### Waking an idle lead
 
 On 2026-12-30 on macOS, leads in the command prototype ran a loop checking `routr inbox` as a
@@ -1301,6 +1307,15 @@ turn when the loop ended and whether it answered. These were short trials with a
 | Kiro 3.14.0 | When its background job ended, the idle lead took a turn, read the question and replied. |
 | Codex 0.180.0 | In one run with `--no-daemon`, the background terminal ended without a new turn. A line typed with `hc send` in the same idle Herdr app tab started a turn. The lead read and answered the question. |
 | Grok Build 2.0.25 | The watcher ended, but stop hooks held the original turn open. A typed notice queued. Neither route was determined for an idle session. |
+
+On 2026-12-31 with Claude Code 2.1.346 on Linux, one run: a session ran `routr wait --mail` as a background command,
+as `claude`, then `bash -c …`, then `routr wait --mail`. After `kill -9` of `claude` the shell stayed alive with
+process 1 as its parent, and the listener stayed alive under that shell, its own parent unchanged. A minute later
+the roster still said `listening` and the dead lead's last-seen time kept advancing. A listener now ends once
+it sees that a process above its launcher has gone. On macOS the same day, with two nested shells standing in for the harness, a build from before the
+change kept its listener for 35 seconds after the outer shell was killed, and a build with it ended within three.
+What other harnesses leave behind when killed, and whether the process that starts a background command
+stays while it runs on Antigravity and Kiro, was not measured.
 
 Typing into other idle lead terminals was not measured. routr types no notice for a Kiro lead: the
 2026-11-04 record above (kiro-cli 3.0.0, herdr 0.9.5) has herdr reading a V3 question as idle and ready, and

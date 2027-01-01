@@ -19,7 +19,10 @@ export const SIGNED_IN_FILE = () => join(CACHE_DIR(), "signed-in.json");
 const KEEP_SEC = { yes: 6 * 3600, "no answer": 10 * 60 };
 export type Auth = { executable: string; auth: { check: string[]; login?: string[]; signIn: string;
   signedIn(out: string, code: number | null): boolean; billing?(out: string, code: number | null): unknown } };
-export type Options = { fresh?: boolean; nowSec?: number; file?: string | null; ask?: typeof probe };
+// `timeoutMs`: a caller with less time than the check's own. Its "no answer" says the caller could not wait, not that
+// the harness hangs, so it is never kept: kept, it would leave the harness out of every command for 10 minutes.
+// `env`: the environment the check runs in, where that is not this process's.
+export type Options = { fresh?: boolean; nowSec?: number; file?: string | null; ask?: typeof probe; timeoutMs?: number; env?: NodeJS.ProcessEnv };
 export type State = "yes" | "no" | "no answer";
 export type Billing = { billing: "metered"; why: string; when?: "no_windows" };
 type Status = { state: State; billing: Billing | null };
@@ -36,14 +39,14 @@ const billingOf = (value: unknown): Billing | null => { const b = fields(value);
 // `harness` is the registry entry. `{ state, billing }`: the state is "yes", "no", or "no answer" (not installed, or it
 // hung): only "yes" gets work, and each other state says what to do about it. `billing` is what the same answer said
 // about billing, or null (always null beside a state that is not "yes").
-export async function signInState(name: string, harness: Auth, { fresh = false, nowSec = Date.now() / 1000, file = SIGNED_IN_FILE(), ask = probe }: Options = {}): Promise<Status> {
+export async function signInState(name: string, harness: Auth, { fresh = false, nowSec = Date.now() / 1000, file = SIGNED_IN_FILE(), ask = probe, timeoutMs, env }: Options = {}): Promise<Status> {
   const kept = fields(file && readJson(file)[name]);
   if (!fresh && (kept.state === "yes" || kept.state === "no answer") && typeof kept.ts === "number" && nowSec - kept.ts < KEEP_SEC[kept.state]) return { state: kept.state, billing: kept.state === "yes" ? billingOf(kept.billing) : null };
-  const r = await ask(harness.executable, harness.auth.check, { lost: "again" });
+  const r = await ask(harness.executable, harness.auth.check, { lost: "again", ...(timeoutMs !== undefined && { timeoutMs }), ...(env && { env }) });
   const state = !r ? "no answer" : harness.auth.signedIn(r.out, r.code) ? "yes" : "no";
   let billing = null;
   if (state === "yes" && r) try { billing = billingOf(harness.auth.billing?.(r.out, r.code)); } catch {}
-  if (file) try { writeJsonAtomic(file, { ...readJson(file), [name]: { ts: nowSec, state, ...(billing ? { billing } : {}) } }); } catch {}
+  if (file && (r || timeoutMs === undefined)) try { writeJsonAtomic(file, { ...readJson(file), [name]: { ts: nowSec, state, ...(billing ? { billing } : {}) } }); } catch {}
   return { state, billing };
 }
 export const signedIn = async (name: string, harness: Auth, o?: Options) => (await signInState(name, harness, o)).state === "yes";

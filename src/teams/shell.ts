@@ -3,13 +3,13 @@
 import { HARNESSES } from "../harnesses/harnesses.ts";
 import { leadPlace, samePlace } from "../launch/backends.ts";
 import { entryLocation, location, remember, sameOccupant, type Clients } from "./wake.ts";
-import { processClaim } from "../platform/process-claim.ts";
+import { processClaim, type Starter } from "../platform/process-claim.ts";
 import { envOn, shellHarnesses, shellSession } from "../platform/worker-env.ts";
 import { shellRun, type Stored } from "../workers/worker-record.ts";
 import { hookReviewPending } from "./codex-trust.ts";
 import { codexReviewWarning, leadHarness } from "./leads.ts";
 import { inbox } from "./mail.ts";
-import { end, enrol, findOrMake, forgetListener, leadActivity, listenerHeartbeat, newId, reachable, registerListener, sessionKey, sessionMember, workerOf, type Member, type Origin, type Place, type Run } from "./participants.ts";
+import { end, enrol, findOrMake, forgetListener, leadActivity, newId, reachable, registerListener, renewalDue, sessionKey, sessionMember, workerOf, type Member, type Origin, type Place, type Run } from "./participants.ts";
 import { recorded, retireGone } from "./run.ts";
 import { projectIfAny, mailboxHere, retryBusy, TeamError, TeamFolderError, workerProject, type Mailbox, type State } from "./store.ts";
 
@@ -141,7 +141,7 @@ function closeWait(s: State, origin: Origin, id: string, shown: Set<string>) {
 
 // Only the listener joins, and only in the caller's checkout. Every poll requires the
 // original registration: a session end or /clear must not let an old shell follow the address.
-export async function listen(env: NodeJS.ProcessEnv, clock: () => number, place?: Place) {
+export async function listen(env: NodeJS.ProcessEnv, clock: () => number, starter: Starter, place?: Place) {
   const origin = leadShell(env);
   if (typeof origin === "string") throw new TeamError(origin);
   const project = projectIfAny(process.cwd(), clock);
@@ -159,12 +159,14 @@ export async function listen(env: NodeJS.ProcessEnv, clock: () => number, place?
     if (!s.members.length) throw new TeamError("unavailable");
     const me = sessionMember(s.members, origin), listener = me?.listeners?.find(l => l.id === id);
     if (!me || !listener) throw new TeamError("this session is no longer listening. Check routr team");
-    if (!renew && (now < listener.at || now - listener.at >= listenerHeartbeat || !reachable(me))) return;
+    const due = renewalDue(me, listener, now, starter());
+    if (!renew && (due || !reachable(me))) return;
     if (renew) {
-      // Keep roster presence without treating a heartbeat as a new lead command.
+      // Keep roster presence without treating a heartbeat as a new lead command. Only a wait that sees its
+      // session still there speaks for the lead.
       if (!reachable(me) && !findOrMake(s, origin, now)) throw new TeamError("lead unavailable");
-      me.seen = Math.max(me.seen, now);
-      listener.at = now;
+      if (starter() === "there") me.seen = Math.max(me.seen, now);
+      if (due) listener.at = now;
     }
     return inbox(s, me, "unread");
   };
@@ -192,7 +194,7 @@ export async function listen(env: NodeJS.ProcessEnv, clock: () => number, place?
 // One wait can cover several launch projects. Checking workers makes no lead: a session that is no member of a
 // project owns no worker there. Where it is one, the wait refreshes it once and renews only a live wait, so an end
 // or a clear during the wait gives this shell no lead.
-type Watch = { place?: Place; close: ((shown: Set<string>) => void)[]; listening?: string };
+type Watch = { starter: Starter; place?: Place; close: ((shown: Set<string>) => void)[]; listening?: string };
 export function workerQuestions(watched: { record: Record<string, unknown> | null }[], { env = process.env, clock = Date.now } = {}, watch?: Watch) {
   const origin = leadShell(env), projects = new Map<string, Mailbox>();
   let failed = false;
@@ -226,11 +228,15 @@ export function workerQuestions(watched: { record: Record<string, unknown> | nul
   }
   // A lead whose tool server dropped while it waits is still this shell's: one edit takes its mail back.
   const dropped = (me: Member) => me.status === "detached" && !me.pause && !reachable(me);
+  const due = (me: Member, now: number) => {
+    const mine = watch && me.listeners?.find(l => l.id === id);
+    return !!mine && renewalDue(me, mine, now, watch.starter());
+  };
   const repair = (store: Mailbox) => store.edit((s, now) => {
     const me = sessionMember(s.members, origin);
     if (me && dropped(me)) findOrMake(s, origin, now);
     const waiting = me?.listeners?.find(l => l.id === id);
-    if (waiting) waiting.at = now;
+    if (me && waiting && due(me, now)) waiting.at = now;
   });
   return () => {
     const questions: { name: string; question: string }[] = [];
@@ -240,7 +246,7 @@ export function workerQuestions(watched: { record: Record<string, unknown> | nul
       try {
         if (store.read((s, now) => {
           const me = sessionMember(s.members, origin);
-          return !!me && (dropped(me) || me.listeners?.some(l => l.id === id && now - l.at >= listenerHeartbeat));
+          return !!me && (dropped(me) || due(me, now));
         })) repair(store);
         const found = store.read(s => {
           const me = sessionMember(s.members, origin);
