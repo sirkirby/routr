@@ -5,7 +5,7 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
-- A released routr updates itself again. 1.0.0 and 1.0.1 took themselves for development builds, so `routr update` and the automatic update changed nothing there: on either, run the install command once more (#PRNUM)
+- A released routr updates itself again. 1.0.0 and 1.0.1 took themselves for development builds, so `routr update` and the automatic update changed nothing there: on either, run the install command once more (#423)
 
 ## v1.0.1 — 2027-01-01
 
