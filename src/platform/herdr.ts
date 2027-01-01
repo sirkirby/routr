@@ -1,6 +1,7 @@
 // The herdr process transport and the pane and shell helpers used by the worker commands.
 import { stripVTControlCharacters } from "node:util";
 import { fields } from "./fields.ts";
+import { linkedFrom } from "./git-checkout.ts";
 import { callHerdr, processInfo } from "./process-boundary.ts";
 import { CARRIERS, FORWARDED, OWN_FOLDERS } from "./worker-env.ts";
 import { realPath } from "./state-files.ts";
@@ -201,7 +202,13 @@ export async function splitPane(call: Call, direction: string, cwd: string, carr
 
 // `herdr worktree create`, as launch gives it: a new worktree on `branch` (from `base`, as herdr takes it), opened as a
 // workspace with one shell pane, its root pane.
-export const worktreeArgs = (cwd: string, branch: string, base: string | null = null) => ["worktree", "create", "--cwd", cwd, "--branch", branch, ...(base ? ["--base", base] : []), "--no-focus"];
+// herdr makes a worktree only from a repository's main checkout (0.9.5 refuses a linked one, `linked_worktree_source`)
+// and resolves `--base` there. From a linked worktree launch names the main checkout and gives the base as the commit
+// it names in the launch's folder (HEAD with no base), which is where a headless launch from that folder starts.
+export function worktreeArgs(cwd: string, branch: string, base: string | null = null) {
+  const linked = linkedFrom(cwd, base), from = linked?.start ?? base;
+  return ["worktree", "create", "--cwd", linked?.main ?? cwd, "--branch", branch, ...(from ? ["--base", from] : []), "--no-focus"];
+}
 // The worker's pane in a worktree herdr just opened. herdr opens the root pane from its server's environment (worktree
 // create takes none), which can hold a trace context the server inherited from another trace; so the worker's pane is
 // a split of the root pane, in the worktree, with routr's carriers (splitArgs), and the root pane is closed after it:
