@@ -1,8 +1,9 @@
 // Delivery is the store edit. Only after it commits can a sender try a queue or terminal,
 // and the only text it can give any client is this line.
 import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { HARNESSES } from "../harnesses/harnesses.ts";
+import { HARNESSES, signIn } from "../harnesses/harnesses.ts";
 import { leadPlace, samePlace } from "../launch/backends.ts";
 import { fields } from "../platform/fields.ts";
 import { client, foregroundHarness, sendToTerminal, waitTerminal } from "../platform/hc.ts";
@@ -11,14 +12,17 @@ import { agentOf, callHerdr, processInfo, resultOf } from "../platform/process-b
 import { processClaim } from "../platform/process-claim.ts";
 import { run, spawnSelf } from "../platform/processes.ts";
 import { envOn } from "../platform/worker-env.ts";
-import { ownRoot } from "../platform/state-files.ts";
+import { home, ownRoot } from "../platform/state-files.ts";
 import { announce, newMail, releaseNotice, savedReply, sent, submit, wakeable } from "./mail.ts";
 import { identifier, leadActivity, listed, listenerHeartbeat, listening, newId, reachable, rosterWindow, watching, sessionKey, sessionMember, validPlace, type Member, type Origin, type Place } from "./participants.ts";
 import { mailboxHere, retryBusy, watcherMailbox, type Mailbox, type State } from "./store.ts";
 
 const notice = "You have routr mail. Run routr inbox.";
 const budget = 1000, slice = 10_000;
-export type Clients = { hc?: typeof client; herdr?: typeof runHerdr; startWatcher?: typeof startWatcher };
+// A queue command has more time: on a loaded machine Codex took the line and returned just after a second
+// (docs/harnesses.md, 2026-12-31). `queueMs` is a test's own limit.
+const queueBudget = 3000;
+export type Clients = { queueMs?: number; hc?: typeof client; herdr?: typeof runHerdr; startWatcher?: typeof startWatcher };
 export type Wake = { wake: "listener" | "queued" | "notice" | "turn_end" | "next"; wake_error?: true };
 const next: Wake = { wake: "next" };
 const failed: Wake = { ...next, wake_error: true };
@@ -198,6 +202,8 @@ export async function wake(project: Mailbox, id: string, lead: Member, run: stri
     // Keep a terminal route that can reach that lead now (docs/harnesses.md).
     const { uncertainUntil, covered, ...route }: Attempt = await terminal().catch(() => failed);
     if (covered || route.wake !== "next" || !h.wake.queue || !lead.queue) return route;
+    // Starts nothing for a reminder that would be skipped. The claim below checks all of this again.
+    if (!queueable(lead, now) || recent(lead, now) || !await queueSignedIn(lead, env, clients)) return route;
     return await notify(project, lead, { env, route, uncertainUntil }, clients, source);
 
     async function terminal(): Promise<Attempt> {
@@ -214,6 +220,19 @@ export async function wake(project: Mailbox, id: string, lead: Member, run: stri
   } catch { return failed; }
 }
 
+const queueable = (me: Member, at: number) =>
+  typeof me.queue?.seen === "number" && at >= me.seen && at - me.queue.seen < rosterWindow;
+// The account a queue command runs on: the lead's own, whatever the sender's environment names.
+const queueAccount = (kind: string, folder: NonNullable<(typeof HARNESSES)[string]["folder"]>, at: string | null) =>
+  ({ name: kind, kind, dir: at ?? join(home(), folder.default), env: { [folder.variable]: at } });
+// Any other command of a signed-out harness can open its sign-in (signin.ts), so the line is queued only once the
+// lead's account reads as signed in. Without an answer in time nothing is claimed and the mail stays new.
+async function queueSignedIn(lead: Member, env: NodeJS.ProcessEnv, { queueMs = queueBudget }: Clients) {
+  const h = HARNESSES[lead.harness!];
+  if (!envOn(env, "PATH") || !h.folder || !lead.queue) return false;
+  return (await signIn(queueAccount(lead.harness!, h.folder, lead.queue.home), { env, timeoutMs: queueMs })).state === "yes";
+}
+
 // An uncertain terminal handoff keeps its quiet period. Only this sender's
 // queue fallback may use that claim, and only while it is still the same one.
 type Attempt = Wake & { uncertainUntil?: number; covered?: true };
@@ -221,7 +240,7 @@ type Fallback = { env: NodeJS.ProcessEnv; route: Wake; uncertainUntil?: number }
 
 // Recheck and claim under the guard. Only a waiting worker can retry a question
 // the lead has already heard about. The watcher covers all still-new arrivals.
-async function notify(project: Mailbox, lead: Member, target: string | Fallback, { hc = client, herdr = runHerdr }: Clients,
+async function notify(project: Mailbox, lead: Member, target: string | Fallback, { hc = client, herdr = runHerdr, queueMs = queueBudget }: Clients,
   source: { id: string; run?: string; retry: boolean } | { watcher: string }): Promise<Attempt> {
   const h = HARNESSES[lead.harness!], queue = typeof target !== "string";
   const skipped = queue ? target.route : next;
@@ -242,9 +261,9 @@ async function notify(project: Mailbox, lead: Member, target: string | Fallback,
     if (h.wake.background === "yes" && listening(me, at, { run })) return { wake: "listener" } as const;
     const address = queue && me.queue ? { ...me.queue } : undefined;
     if (queue) {
-      if (!me.queue || me.queue.seen === null || at < me.seen || at - me.queue.seen >= rosterWindow) return skipped;
+      if (!me.queue || !queueable(me, at)) return skipped;
       me.queue.seen = null;
-      me.queue.sending = at + budget;
+      me.queue.sending = at + queueMs;
     }
     me.notified = at + quiet;
     return { until: me.notified, prior: continuing ? target.uncertainUntil : undefined, sending: me.queue?.sending, address, mail: announce(s, me, "notice") };
@@ -253,9 +272,9 @@ async function notify(project: Mailbox, lead: Member, target: string | Fallback,
   const handoff = async () => {
     if (queue) {
       const { env } = target, { address } = claim;
-      if (!envOn(env, "PATH") || !address || !h.wake.queue || !h.folder) return "refused";
+      if (!address || !h.wake.queue || !h.folder) return "refused";
       const code = await run(h.executable, h.wake.queue(address.session, notice), {
-        env, account: { [h.folder.variable]: address.home }, timeoutMs: budget, status: "timed", direct: true,
+        env, account: queueAccount(lead.harness!, h.folder, address.home).env, timeoutMs: queueMs, status: "timed", direct: true,
       });
       return code === 0 ? "queued" : code === "timeout" ? "timeout" : "refused";
     }

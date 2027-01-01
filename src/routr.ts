@@ -16,9 +16,7 @@ const argv = process.argv.slice(2);
 // core's, not its lead's, and what its harness gets is what the lead's launch saved.
 const homeProblem = (await import("./platform/state-files.ts")).routrHomeProblem();
 if (argv[0] === "--otel-sender") {
-  if (!homeProblem && (argv.length === 1 || argv.length === 3 && argv[1] === "--config" &&
-    !(await import("./cli/command-line.ts")).valueProblem(argv, [])))
-    await (await import("./observability/otel.ts")).sendOtel({ configPath: argv[2] });
+  if (!homeProblem && !(await import("./cli/command-line.ts")).missingConfigPath(argv)) await (await import("./observability/otel.ts")).sendOtel({ configPath: argv[1] === "--config" ? argv[2] : undefined });
   process.exit(0);
 }
 const asksHelp = (args: string[]) => args.includes("--help") || args.includes("-h");
@@ -29,7 +27,7 @@ const { COMMANDS, endpointLine, hookLine, runnerLine, watcherLine } = await impo
 // blocks anything: whatever a hook call meets, also one this routr does not know, it ends with 0.
 const hook = hookLine(argv);
 if (hook) for (const failure of ["uncaughtException", "unhandledRejection"]) process.on(failure, () => process.exit(0));
-const { guardRefusal, route, valueProblem } = await import("./cli/command-line.ts");
+const { guardRefusal, missingConfigPath, route } = await import("./cli/command-line.ts");
 // Where this line goes, read once: the command runs there, and its trace is that command's.
 const routed = route(argv, COMMANDS);
 if (routed.to === "help") {
@@ -49,7 +47,7 @@ const print: import("./cli/contexts.ts").First["print"] = async (r, indent) => {
   // Only the printed copy gets the reminder and unread count, after tracing and any writes of the answer.
   try {
     const shell = await import("./teams/shell.ts");
-    if (way.to === "run" && ["team", "inbox", "message", "launch", "wait"].includes(way.entry.name) &&
+    if (way.to === "run" && way.entry.teamWarning &&
       r && typeof r === "object" && "warnings" in r && Array.isArray(r.warnings)) {
       const note = shell.teamWarning();
       if (note) r = { ...r, warnings: [...r.warnings, note] };
@@ -63,31 +61,24 @@ const print: import("./cli/contexts.ts").First["print"] = async (r, indent) => {
   } catch {} // An unavailable mailbox must never cost the caller its answer.
   console.log(JSON.stringify(r, null, indent));
 };
-// Reject ambiguous input before updating presence, starting a trace or
-// scheduling the updater. Keep each command's refusal format and exit rule.
-if (way.to === "run") {
-  const { entry, args, line } = way;
-  if (line || ["key", "telemetry", "update", "skill", "setup"].includes(entry.name)) {
-    const error = (line && guardRefusal(entry, argv, line.words.slice(1))) ||
-      (entry.name === "setup" && !way.repair && args?.includes("--fix") && "Use --fix with routr doctor.") ||
-      valueProblem(argv, entry.flags ?? [], !!line, entry.reach === "brief" && !argv.includes("--task-file"));
-    if (error) {
-      if (args) {
-        if (entry.name === "setup" && !args.includes("--json") && !args.includes("--show")) console.error(error);
-        else await print({ ok: false, error });
-        process.exit(1);
-      }
-      if (entry.reach === "brief") {
-        const where = entry.name === "dispatch" ? { where: (await import("./launch/backends.ts")).whereOf(process.env) } : {};
-        await print({ ...(await import("./cli/output.ts")).refusal("no advice", error), ...where });
-        process.exit(0);
-      }
-      if (entry.refusal === "screen") { console.error(`routr: ${error}`); process.exit(2); }
-      const { headline, extra, indent } = entry.refusal ?? { headline: "no answer" };
-      await print({ ...(await import("./cli/output.ts")).refusal(headline, error), ...extra }, indent);
-      process.exit(0);
-    }
+async function refuse(entry: import("./cli/command-line.ts").Command, reason: string) {
+  if (entry.refusal === "screen") { console.error(`routr: ${reason}`); return 2; }
+  if (entry.name === "doctor" && !argv.includes("--json")) console.error(reason);
+  else if (entry.name === "dispatch" || entry.name === "subagent") await print((await import("./cli/commands.ts")).briefRefusal(entry.name, reason));
+  else {
+    const { headline, extra, indent } = entry.refusal ?? { headline: "no answer" };
+    await print({ ...(await import("./cli/output.ts")).refusal(headline, reason), ...extra }, indent);
   }
+  return 0;
+}
+// Refuse a missing config path before refreshing presence, tracing or updating.
+// Skill installation also reads the updater's internal --config argument.
+if (way.to === "run" && (way.line || way.entry.name === "skill" || way.entry.flags?.some(f => f.name === "--config")) && missingConfigPath(argv)) {
+  const error = "--config requires a path. Use ./ before a filename starting with a dash.";
+  if (way.line) process.exit(await refuse(way.entry, guardRefusal(way.entry, argv, way.line.words.slice(1)) ?? error));
+  if (way.entry.name === "setup" && !argv.includes("--json") && !argv.includes("--show")) console.error(error);
+  else await print({ ok: false, error });
+  process.exit(1);
 }
 const failed = (e: unknown) => ({ ok: false, error: String(e && typeof e === "object" && "message" in e ? e.message ?? e : e).slice(0, 160) });
 const { loadConfig } = await import("./setup/config.ts");
@@ -101,8 +92,8 @@ const configAt = (path?: string) => {
   return reading;
 };
 const settings = { settings: () => configAt(undefined) }; // the commands reached first read the user's own file
-// The commands that name --headroom in their help, for the note of one that does not use it.
-const headroomFor = Object.values(COMMANDS).filter((c) => c.flags?.some((f) => f.name === "--headroom")).map((c) => c.name);
+// The commands that use --headroom, for the note of one that does not use it.
+const headroomFor = Object.values(COMMANDS).filter((c) => c.flags?.some((f) => f.name === "--headroom" && !("ignored" in f && f.ignored))).map((c) => c.name);
 
 // The entry's exit rule, applied to what its run answered.
 async function exited(entry: {exit: string; indent?: number}, out: number | null | void | {ok: boolean}) {
@@ -119,7 +110,7 @@ async function main() {
   if (way.to === "unknown") { console.error((await import("./cli/help.ts")).formatUnknownCommand(way.word, (await import("./platform/version.ts")).ROUTR_VERSION)); return 2; }
   if (way.args) {
     const { entry } = way;
-    const context: import("./cli/contexts.ts").First = { args: way.args, repair: way.repair, configPath: value("--config"), settings, print, failed, loadConfig };
+    const context: import("./cli/contexts.ts").First = { args: way.args, settings, print, failed, loadConfig };
     return exited(entry, await entry.run(context));
   }
 
@@ -134,8 +125,11 @@ async function main() {
     ({ args: line, lead } = taken); notes.push(...taken.warnings);
   }
   const args = line.slice(1), loaded = () => configAt(configPath);
+  const refused = guardRefusal(entry, argv, args);
+  if (refused && entry.refusal !== "screen" && entry.refusal?.beforeUpdate) return await refuse(entry, refused);
   // At most once a day this starts a detached background updater; it never delays or changes the command itself.
   if (entry.autoUpdate) (await import("./setup/update.ts")).maybeAutoUpdate(loaded().config);
+  if (refused) return await refuse(entry, refused);
   // `take` removes the first `name <value>` from args and returns the value; `takeAll` every one.
   const take = (name: string) => { const i = args.indexOf(name); return i >= 0 ? args.splice(i, 2)[1] : undefined; };
   const takeAll = (name: string) => { const r = []; while (args.includes(name)) r.push(take(name)); return r; };
@@ -151,16 +145,16 @@ const traced = way.to === "run" && way.entry.trace && !way.entry.trace.untraced?
 let invoke = main;
 if (traced && way.to === "run") {
   try {
-    const tracing = await import("./observability/traces.ts"), configPath = way.line ? way.line.configPath : value("--config"), { takeLeadSession } = await import("./observability/trace-context.ts"); traceOutput = tracing.traceOutput;
+    const tracing = await import("./observability/traces.ts"), configPath = value("--config"), { takeLeadSession } = await import("./observability/trace-context.ts"); traceOutput = tracing.traceOutput;
     invoke = () => tracing.commandTrace(traced, () => ({ config: configAt(configPath).config, otel: { configPath },
       lead: way.entry.flags?.some((f) => f.name === "--lead-session") ? takeLeadSession(argv).lead : null, cwd: value("--cwd"), explicitLevel: argv.includes("--level") }), main);
   } catch {} // Optional tracing must not prevent a command from starting.
 }
-// Team operations and the mail listener register their own place. Other
-// commands update an existing lead only, independently of their result.
-if (way.to === "run" && !endpointLine(argv) && !watcherLine(argv) && !runnerLine(argv) &&
-  !["doctor", "inbox", "message"].includes(way.entry.name) && !(way.entry.name === "wait" && argv.includes("--mail"))) {
-  try { await (await import("./teams/shell.ts")).refreshHere(); } catch { /* optional */ }
+// A command that locates the lead itself must not pay for a second host lookup.
+if (way.to === "run") {
+  const policy = way.entry.refresh;
+  const refresh = typeof policy === "function" ? policy(argv) : policy;
+  if (refresh !== "none") try { await (await import("./teams/shell.ts")).refreshHere(refresh); } catch { /* optional */ }
 }
 const code = await invoke();
 if (hook) process.exit(0);

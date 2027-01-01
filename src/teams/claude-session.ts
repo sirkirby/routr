@@ -17,7 +17,6 @@ const harness = "claude";
 const interactive = (env: NodeJS.ProcessEnv) => env.CLAUDE_CODE_ENTRYPOINT === "cli" && envOn(env, "ROUTR_WORKER") !== "1";
 
 export async function claudeSession(cwd: string, { env = process.env, clock = Date.now, deadline }: Options = {}) {
-  const hookDeadline = deadline ?? performance.now() + 3000;
   const parent = process.ppid, session = env.CLAUDE_CODE_SESSION_ID;
   // Claude marks direct hooks as children too. Check that marker on the
   // server only. The hook must instead pass the direct event checks.
@@ -44,7 +43,7 @@ export async function claudeSession(cwd: string, { env = process.env, clock = Da
       try {
         await retryBusy(() => project.edit((s, now) => {
           if (bound()) noticed(s, now, notice);
-        }), "mail", boundForHook, undefined, hookDeadline);
+        }), "mail", boundForHook, undefined, deadline);
       } catch { /* the signal stays for the next prompt */ }
     },
     async hook(input: unknown) {
@@ -106,7 +105,7 @@ export async function claudeSession(cwd: string, { env = process.env, clock = Da
             me.status = "open";
             me.seen = now;
             return "startup" as const;
-          }), "mail", boundForHook, undefined, hookDeadline);
+          }), "mail", boundForHook, undefined, deadline);
           return result ?? "outside" as const;
         }
         // `fork` is a branch of the session inside its process: a new name, started like a resumed one.
@@ -120,15 +119,14 @@ export async function claudeSession(cwd: string, { env = process.env, clock = Da
             if (!me.cleared) bind(me, route);
             me.roster = projectLeads(s.members, me, now).roster_key;
             return "startup" as const;
-          }), "mail", boundForHook, undefined, hookDeadline);
+          }), "mail", boundForHook, undefined, deadline);
         }
         if (event.hook_event_name === "UserPromptSubmit") {
-          // A prompt shows the lead is there. The notice
-          // and its record share the start's three seconds, so a busy project cannot hold a prompt past the hook's five.
+          // The notice and its record share the hook's input deadline.
           return shown = await retryBusy(() => project.edit((s, now) => {
             if (!bound()) return;
             return promptNotice(s, origin, now);
-          }), "mail", boundForHook, undefined, hookDeadline);
+          }), "mail", boundForHook, undefined, deadline);
         }
       } catch {
         if (event.hook_event_name === "SessionStart" && (event.source === "clear" || event.source === "resume" || event.source === "fork")) return "outside" as const;

@@ -134,6 +134,7 @@ export async function register(name: string, action: Action, binary: string, pla
     if (offline && !(error instanceof Problem && error.skipped))
       return { ok: true, ...removal.report(false), manual: offline, text: "Check the remaining entries manually." };
     if (error instanceof Problem) return { ok: false, ...parts, ...(!wire && progress()), text: error.message, next: wire ? error.next : error.uninstallNext, skipped: error.skipped };
-    return { ok: false, ...parts, ...(!wire && progress()), text: error instanceof TeamFolderError ? error.message : "Routr could not verify the registration.", next: repair };
+    const folder = error instanceof TeamFolderError ? error : undefined;
+    return { ok: false, ...parts, ...(!wire && progress()), text: folder?.message ?? "Routr could not verify the registration.", next: folder?.next ?? repair };
   }
 }

@@ -15,7 +15,9 @@ export type State = { format: 1; archive?: string; prunedThrough?: number; proje
 const limit = 8 * 1024 * 1024;
 const stat = (path: string) => lstatSync(path, { throwIfNoEntry: false });
 export class TeamError extends Error {}
-export class TeamFolderError extends TeamError {}
+export class TeamFolderError extends TeamError {
+  constructor(message: string, readonly next?: string) { super(message); }
+}
 // A user-private group and umask 002 are common on Linux. Only the
 // mailbox, its receipts and its contents require owner-only permissions.
 export function checkTeamAccess(s: { uid: number; mode: number }, label: string, privateOnly = false) {
@@ -39,7 +41,10 @@ function directory(home: string, root: string, create: boolean | "inspect" = tru
       if (create === true && !stat(dir)) try { mkdirSync(dir, { mode: 0o700 }); } catch { /* verify the winner */ }
       const s = stat(dir);
       if (!s && create === "inspect") return join(root, "teams");
-      if (s?.isSymbolicLink()) throw new TeamFolderError(label + " is a link. Use a real folder there to keep team mail private.");
+      if (s?.isSymbolicLink()) {
+        const next = "Preserve its contents and replace the link at " + label + " with a real directory to keep team mail private.";
+        throw new TeamFolderError(label + " is a link. " + next, next);
+      }
       if (!s?.isDirectory()) throw new TeamFolderError("Team setup needs a folder at " + label + ". Check that you can create and open it.");
       checkTeamAccess(s, label, part === "teams");
     } catch (error) {

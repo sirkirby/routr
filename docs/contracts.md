@@ -6,7 +6,7 @@ earlier output.
 
 Commands covered: `subagent`, `dispatch`, `check`, `launch` (dry run, in herdr, in a herdr-core terminal, and headless), `record`, `cleanup` (each mode),
 `wait`, `send`, `workers`, `stop`, `board`, `top`, `dash`, a lead's `team`, `inbox` and `message` for both roles, a team worker's `ask`, and
-`usage` (no name, `--level`, and each named reader: `claude`, `codex`, `agy`, `grok`, `kiro`). Setup, doctor and key output for decision models is covered below; other maintenance commands are not covered.
+`usage` (no name, `--level`, and each named reader: `claude`, `codex`, `agy`, `grok`, `kiro`). Setup, doctor and key output for decision models is covered below; maintenance inputs are listed separately below.
 The command table that drives help text marks these same commands; a test holds the two lists equal and runs every
 covered command's whole output through the field-map and no-private-text checks.
 
@@ -26,6 +26,11 @@ listed there, `setup`, `doctor` and `key` included, have answers of their own.)
 | `unread` | positive integer | when mail is waiting | The existing lead's unread mail in the current folder's Git project. Adds a `routr inbox` run step to `next` except on `inbox` itself. |
 | `error` | string | only on an error | Present exactly when the command stopped on an error: it refused its input (a required input missing or unusable), or something failed that the command does not report as one of its outcomes. `ok` is then false. An `ok: false` without `error` is an outcome routr reached on purpose (a worker that needs input, a refused removal, a report it could not read), described by `headline` and the command's own fields. |
 
+In a `next` step of kind `run`, `command` is a line for bash, PowerShell 5.1/7 and cmd, or null when the
+words cannot be quoted safely. In that case execute `argv` directly.
+A Git step can start with `env -u` to clear variables that select the repository, worktree, index or object store.
+If `env` is unavailable, run the Git command in a shell with the variables named by `-u` unset.
+
 The `unread` rule applies to every command's JSON answer, including refusals and maintenance commands.
 The count is taken at printing, after the command's own actions. It is absent for worker shells,
 unknown sessions, nonmembers, an empty inbox or an unavailable store. It changes no receipts or membership.
@@ -36,13 +41,16 @@ for the outcome, from a fixed list per command.
 
 A routr command that a `warnings` line, a `why` or a `next` entry names is written for the settings file routr reads by
 default. After a run given `--config <path>`, add the same flag to a `setup`, `doctor`, `usage`, `subagent`,
-`dispatch`, `check`, `record`, `board` or `top` it names, or that command reads, and `setup` writes, the default file.
+`dispatch`, `check`, `record`, `board`, `top`, `share`, `assess`, `key set`, `update` or `telemetry` it names.
+Otherwise the command uses the default file. The global `--headroom <subscription>=<share>` is repeatable.
+Only `dispatch` and `usage` use the reading. `subagent`, `check`, `record`, `board`, `top`, `dash`, `share`,
+`assess` and `doctor` accept it and ignore the reading.
 `launch`, `cleanup`, `wait`, `send`, `workers`, `stop` and `watch` take no `--config`, and refuse it.
 
-Give `--config` once, followed by a nonblank path. Use `./` before a filename beginning with a dash.
-Commands that accept it refuse a missing option value or another flag in a value slot before acting.
-`routr --config <path> doctor --fix` and `routr doctor --fix --config <path>` repair the same settings.
-Only `doctor` accepts `--fix`.
+The first `--config` needs a nonblank path. Commands that read it refuse a missing path or a flag in
+its place before acting. Use `./` before a filename beginning with a dash. For repair, put `doctor`
+first, as in `routr doctor --fix --config <path>`. With `--config <path>` before `doctor`, the command
+only inspects the settings. The older `routr setup --fix` form also runs repair.
 
 A line that routr can route to no command, and that holds no `--version`, prints one line on stderr, nothing on
 stdout, and exits 2. The line is one of four fixed texts and never repeats what was typed, since that may be a brief
@@ -106,6 +114,31 @@ Codes are the fixed lists routr already has (the decision-model failure codes, t
 launch picks a worker's backend with, so a lead does not test its own environment. `{ execution, lead, workers, wait,
 send }`: `execution` is `pane` (inside herdr), `terminal` (a herdr-core terminal) or `headless`; `lead` and `workers`
 say that in words; `wait` and `send` are the two command templates that follow a worker, the same in all three.
+
+## Maintenance inputs
+
+Use `routr --version` for the version and `routr <command> --help` or `-h` for syntax. Where a command
+requires a word such as `install` or `set`, put it immediately after the command name.
+
+| Command | Inputs |
+|---|---|
+| `skill install` | `--dry-run` previews destinations. |
+| `key set [typesafe\|cloudflare\|openai\|otel-headers]` | `--config <path>` selects the decision list. `--no-verify` skips the provider test. Headers always skip it. |
+| `update` | `--config <path>` selects settings. `--check` checks only. `--force` installs the channel's newest release even if already current or newer. |
+| `telemetry [status\|on\|off\|send]` | `--config <path>` selects the settings to read or change. Only `send` uses `--all`, which includes rows from before opt-in. |
+| `share` | `--config <path>`, `--ledger <path>` and `--out <file>` select settings, source and destination for a local preview. |
+| `assess` | `--config <path>` and `--ledger <path>` select settings and recorded outcomes. |
+| `doctor` | `--config <path>`, `--verbose`, `--json` and `--fix` select settings, detail, JSON output and repair. |
+| `uninstall` | `--dry-run` previews removal. `--purge` includes settings, keys and ledger. `--yes` skips confirmation. `--json` selects JSON output. |
+| `feedback "<text>"` | Sends the supplied note. |
+| `statusline` | No switches. |
+
+`setup` takes `--config <path>`, `--yes` for defaults without questions, `--force` to rewrite settings,
+`--show` to inspect them, and `--json` for JSON output. `--channel stable|beta` chooses the update channel.
+`--no-statusline` is accepted for compatibility and does nothing. Use `--enable <subscription>` or
+`--disable <subscription>` to change availability. Give `<subscription>=<value>` to `--model`, `--effort`,
+`--use`, `--share`, `--hardest` or `--reserve`. The settings below cover `--account`, `--remove-account`,
+`--basic`, `--standard`, `--strong`, `--decision`, `--otel-endpoint` and `--otel-off`.
 
 ## Ordered decision models
 
@@ -624,7 +657,7 @@ headless worker (both below), and sends it its task.
 Inputs:
 
 - Required: `--harness` or `--subscription` (one of them), `--name`; `--model` (real and dry run); `--advice <file>` whenever a task is given (matching
-  `dispatch` advice on that exact task, compared without the spaces and line ends around it; `subagent` advice ranks no accounts and is refused). Refused with `error` before any herdr call when missing or unusable; real launches
+  `dispatch` advice on that exact task, compared without the spaces and line ends around it; `subagent` advice ranks no accounts and is refused). Dry runs and refusals for missing or unusable inputs make no herdr or herdr-core call, including for the lead's location. A refusal gives `error`; real launches
   use `state: "failed"`, and dry runs follow the `ok` rule below, still planning when `--subscription` named the account and the arguments could be read.
 - `--harness <name>` takes the account from the advice, so it needs a task: of that harness's rows in
   `subscriptions.ranked`, the first with room (a positive `usable`, or an unknown one) in `first` use, then in `normal`, then
@@ -778,8 +811,8 @@ can be in another project or outside Git. With `--pane`
 it is null for a pane of the lead's own. A launch into the pane routr opened for the same worker (the rerun
 after `needs_input`, or a task given later) decides as a first launch does, by the id that pane's shell was
 given: without `--isolated` the worker is in the team and `team` is its address, the same one as before;
-with `--isolated` it is out of the team from then on. When the lead making that launch is not the lead whose
-team the worker is in, the worker leaves that team and `team` is null: its mail with the first lead does not
+with `--isolated` it is out of the team from then on. If the caller is in another project, has no lead session or is a different lead,
+the worker leaves its original team and `team` is null: its mail with the first lead does not
 follow it to another. A launch with `--pane` changes no other membership:
 an agent adopted under another name keeps the name and id its shell has, and with them that worker's team
 mail, until that worker is cleaned up. When the team's mail could not be reached, or the lead's project
@@ -1047,7 +1080,7 @@ launch as before.
 ## record
 
 Records the lead's judgement as one appended line. With a launch row, it judges that run. The full form can also
-record work with no launch row.
+record work with no launch row. `--config <path>` selects settings for resolving default effort.
 
 - Required: `--verdict <done|partial|blocked>`, `--check <pass|fail|none>`. `--launch <launch_id>` selects a run in
   `--ledger <file>` (default `~/.local/share/routr/ledger.jsonl`). Use the lowercase UUIDv4 `launch_id` from launch's
@@ -1371,6 +1404,18 @@ including later turns, and the same project inbox. Without `--timeout` a listene
 After registration it retries a temporary mailbox read failure for up to two seconds or until the
 deadline, whichever comes first. One that lasts longer ends the listener with `ok: false` and an `error` that
 says the team's mail could not be read and to check `routr team`, then listen again. Ending or clearing the session revokes the registration.
+
+A listener ends with `ok: false` and an `error` once it sees that a process above the one that launched it has
+gone: the harness, or whatever started that. Until it sees this, a sender can still be told `listener`. Its answer
+could reach no one, so it lists no mail, reports no worker news and marks neither as said. A lead whose session
+still runs listens again. A worker wait registered with this lead's team follows the same rules.
+
+Some waits cannot tell whether their session still runs. The system may not say what is above the command
+(Windows, a sandbox that refuses `ps` on macOS, a container's boundary). There may be a single process between it and the
+system's first, such as a shell whose harness had already gone. Or the process that launched it may have exited
+while those above it stay. Such a wait runs on and answers as usual, but its renewals do not count as activity by
+the lead: `last_seen` stays, and once the lead shows as stale the wait stops renewing. Within 90 seconds
+the roster drops `listening` and senders no longer get `listener`, until the lead's next command, tool call or hook.
 
 When background completion is known not to start a turn or its effect is unknown,
 `where.listener` warns that the listener may not start a turn. Where routr could confirm this lead's
@@ -2167,6 +2212,10 @@ Shared fields that are new to a command are listed as added.
 
 ## Git readings in cleanup
 
+For a named folder routr ignores inherited variables that select Git's repository, worktree, index or
+object store. This includes worktree creation, wait, cleanup checks and removal. Git steps in `next` prefix
+the command with `env -u <name>` for each such variable present when the step was made. No values are printed.
+
 Git's status and file-flag output is used for safety checks, but refusal prose counts
 changed, untracked and unchecked files rather than copying their names. Those names are outside text; `next` offers
 the git inspection command. Missing or malformed git commit, status, file-flag and ref readings are unreadable
@@ -2251,7 +2300,7 @@ Worker recipients and subsequent status and cancel results omit it.
 
 | `wake` | What the sender can expect |
 |---|---|
-| `listener` | A live listener or wait covers this mail on a harness where completion starts a turn. Expect attention soon. |
+| `listener` | A live listener or wait covers this mail on a harness where completion starts a turn. Expect attention soon. One that saw its session end is not counted ([when](#wait)). |
 | `notice` | Routr handed the fixed notice to the idle lead's terminal client. The app may still be waiting for quiet. |
 | `turn_end` | The verified terminal shows the lead working. A turn-end watcher is running or this session has run its turn-end hook. Routr expects a reminder when the turn ends but cannot confirm it. Where it relies on the hook, the hook may already have run for this turn, and it does not run for a turn the person interrupts. |
 | `queued` | Codex accepted the reminder. An idle open session takes it at once, a working one when its turn ends. It can wait if the last turn was interrupted or the session is closed, and routr cannot tell. |
@@ -2262,6 +2311,8 @@ the attempt. A retry for mail already announced to a working lead ends with `nex
 Where there is no terminal route, or it fails or refuses the notice, routr can queue
 the reminder for a Codex lead. Its hook or local tool server supplies the session UUID.
 The hook identifies the home. A tool server without `CODEX_HOME` keeps that home or assumes the default.
+The lead's Codex account must read as signed in, by the same check and kept answer as everywhere else. If it
+is signed out or gives no answer in time, routr does not try the queue and the mail stays new.
 The lead's last direct contact must be less than 24 hours ago. A lead marked stale can still
 qualify. A queued reminder uses the same quiet period as a terminal notice. Even after that period,
 routr waits for the session's next prompt hook before queueing again. If no hook has run in
@@ -2283,7 +2334,9 @@ failure. See the [local team guarantees](guarantees.md#local-team-connections) f
 
 Only a failure of the last route tried adds `wake_error: true`. A successful queue handoff after
 a terminal error gives `queued` without that field. A queue timeout gives `next` with `wake_error: true`
-and leaves the line marked as waiting. Without a queue attempt, a confirmed terminal
+and leaves the line marked as waiting. On Windows, `next` with `wake_error: true` for a Codex lead can also mean
+that its `codex` command is a wrapper that needs a shell, which routr does not queue through: each queue attempt
+says so until Codex is installed as a program or by npm. Without a queue attempt, a confirmed terminal
 refusal gives `next`, and an unclassified lookup or send failure or a watcher start failure with
 no hook evidence gives `next` with `wake_error: true`.
 An app send still running after a second gives `notice` and continues detached. A Kiro lead gets no notice:
@@ -2307,7 +2360,9 @@ A settings flag on an existing config skips registration. So do `--config`, `ROU
 checkout and `skill install --dry-run`. Skills still follow the usual folder rules.
 
 `skill install` keeps its `installed` array of `{ skill, where, how }` including unchanged copies,
-optional `kept` and `failed`, and its exit status (1 for a failed skill write, 0 otherwise).
+and optional `kept` and `failed`. It exits 1 for a failed skill write or when it cannot take the
+install lock, including while another install or uninstall is running. A lock refusal gives the reason
+in `failed` and a retry step in `next`. Otherwise it exits 0. A failed skill write still allows registration.
 Check `wiring` even on exit 0. It is the same array in setup's JSON and, after a swap, in the
 update result and background update log. Each shared skill placement appears once in `installed`.
 An updater keeps unfamiliar part, state and hook trust names and the optional `hooks_waiting` list of event
@@ -2479,6 +2534,7 @@ Bad arguments exit 2 with fixed usage on standard error. A hook event or MCP lin
   revision `2026-07-28` in its `_meta`, settles that revision: no handshake, every result with
   `resultType: "complete"`, and `ttlMs` and `cacheScope: "private"` on the answers to `server/discover` and
   `tools/list`. `initialize` settles revision `2025-11-25` with its handshake, whatever its `_meta` names.
+  Neither opening request waits for Git. The first `tools/list` or `tools/call` opens the project connection.
   Any other request that names another revision gets error `-32022` with the supported revision and the one
   asked for; that error, and a `ping` before either, settle nothing. The tools and their answers are the
   same in both, and a call to a tool that takes no input may leave `arguments` out. A cancellation notice is

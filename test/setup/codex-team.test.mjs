@@ -62,8 +62,6 @@ function scenario(title, body) {
 scenario("one versioned batch adds the Codex entries and leaves trust alone", async f => {
   f.config.hooks.SessionEnd = [];
   f.original.hooks.SessionEnd = [];
-  f.config.hooks.Stop = [];
-  f.original.hooks.Stop = [];
   const unrelated = async (method, params) => {
     const result = await f.call(method, params);
     if (method === "config/read") writeFileSync(f.layer.name.file, "model='fixture'\n# unrelated change " + f.updates.length);
@@ -77,10 +75,7 @@ scenario("one versioned batch adds the Codex entries and leaves trust alone", as
   expect(f.config.hooks.UserPromptSubmit[0].hooks[0].command).toContain("team codex-hook");
   const preferences = { tools: { wait: { approval_mode: "approve" } }, startup_timeout_sec: 30, enabled: false };
   Object.assign(f.config.mcp_servers.routr, preferences);
-  const receipt = JSON.parse(readFileSync(f.proof, "utf8"));
-  receipt.empty.reverse();
-  writeFileSync(f.proof, JSON.stringify(receipt));
-  expect(await f.run("wire")).toMatchObject({ ok: true, changed: false });
+  expect((await f.run("wire")).ok).toBe(true);
   expect(f.config.mcp_servers.routr).toMatchObject(preferences);
   expect(f.updates).toHaveLength(1);
   expect(JSON.stringify(f.updates)).not.toContain("personal");

@@ -11,6 +11,8 @@ type Command<Name> = {
   name: Name;
   description: string;
   trace: false | { state: boolean; lead: boolean; links: boolean; untraced?: (line: string[]) => boolean };
+  refresh: "entry" | "activity" | "none" | ((line: string[]) => "entry" | "none");
+  teamWarning: boolean;
   autoUpdate: boolean;
   decisionModel: "assessment" | "check" | "probe" | null;
   advice: boolean;

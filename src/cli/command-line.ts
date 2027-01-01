@@ -33,8 +33,15 @@ export function milliseconds(value: unknown, { zero = false } = {}) {
 export const commandNamed = <T>(table: Record<string, T>, name: unknown) => (typeof name === "string" && Object.hasOwn(table, name) ? table[name] : null);
 const asksHelp = (words: string[]) => words.includes("--help") || words.includes("-h");
 
+// Only the first --config is consumed. Other options, including empty
+// optional identity and usage values, have their own command-specific rules.
+export function missingConfigPath(args: string[]) {
+  const i = args.indexOf("--config"), path = args[i + 1];
+  return i >= 0 && (!path?.trim() || path.startsWith("-"));
+}
+
 // The global flags, wherever they stand on the line: the first `--config <path>`, then every `--headroom <value>`, even
-// an empty one, so none can end up in a brief. Validate the original line before running the command.
+// an empty one, so none can end up in a brief. A missing value takes the next word, whatever it is (guarded flags below).
 export function takeGlobals(line: string[]) {
   const words = [...line];
   const take = (name: string) => { const i = words.indexOf(name); return i >= 0 ? words.splice(i, 2)[1] : undefined; };
@@ -46,12 +53,12 @@ export function takeGlobals(line: string[]) {
 // Where a command line goes: { to: "help", entry } (null: the top-level help), { to: "version" }, { to: "unknown", word },
 // or { to: "run", entry } with `args` (reached first: its words as typed) or `line` (reached after the globals).
 import type { Global } from "./contexts.ts";
-type Flag = { name: string; arg?: string | null; guard?: string | boolean };
+type Flag = { name: string; guard?: string | boolean };
 type Table = typeof import("./command-table.ts").COMMANDS;
 type Definition = Table[keyof Table];
 type RouteEntry<D> = D extends Definition ? Omit<D, "flags" | "trace" | "refusal"> : never;
-type Command = RouteEntry<Definition> & { word?: string; flags?: readonly Flag[]; trace?: false | { state?: boolean; lead?: boolean; links?: boolean; untraced?: (args: string[]) => boolean };
-  refusal?: "screen" | { headline: string; tail?: string; extra?: object; indent?: number } };
+export type Command = RouteEntry<Definition> & { word?: string; flags?: readonly Flag[]; trace?: false | { state?: boolean; lead?: boolean; links?: boolean; untraced?: (args: string[]) => boolean };
+  refusal?: "screen" | { headline: string; tail?: string; extra?: object; indent?: number; beforeUpdate?: boolean } };
 export function route(argv: string[], table: Table) {
   const first = commandNamed<Command>(table, argv[0]);
   if (["help", "--help", "-h"].includes(argv[0])) return { to: "help" as const, entry: commandNamed<Command>(table, argv[1]) };
@@ -60,34 +67,12 @@ export function route(argv: string[], table: Table) {
   // An exception, by name: a line that starts with launch is launch's, even with --version on it (a task may say it).
   if (first?.reach === "first" && first === table.launch) return { to: "run" as const, entry: first, args: argv.slice(1) };
   if (argv.includes("--version")) return { to: "version" as const };
-  // Repair belongs to doctor. Keep its value slots intact for setup, including
-  // a leading --config whose path could itself be the word "doctor".
-  if (argv.includes("--fix") && (first === table.doctor || argv[0] === "--config" && argv[2] === "doctor"))
-    return { to: "run" as const, entry: table.setup satisfies Command, repair: true, args: argv.filter((_, i) => i !== (first ? 0 : 2)) };
+  // An exception, by name: `doctor --fix` is setup, given doctor's words as typed (setup passes over --fix). Only as
+  // the line's first word, as it always was: `routr --config x doctor --fix` is doctor.
+  if (first === table.doctor && argv.includes("--fix")) return { to: "run" as const, entry: table.setup satisfies Command, args: argv.slice(1) };
   if (first?.reach === "first" && (first.word == null || argv[1] === first.word)) return { to: "run" as const, entry: first, args: argv.slice(first.word == null ? 1 : 2) };
   const line = takeGlobals(argv), entry = commandNamed<Command>(table, line.words[0]);
   return entry && (entry.reach === "globals" || entry.reach === "brief") ? { to: "run" as const, entry, line } : { to: "unknown" as const, word: line.words[0] };
-}
-
-// Validate the typed line before any option can take another as a value,
-// including when a global would disappear between a flag and its value.
-export function valueProblem(args: string[], flags: readonly Flag[], globals = false, inline = false) {
-  let config = false, positional = 0;
-  for (let i = 0; i < args.length; i++) {
-    const flag = args[i]!;
-    if (flag.startsWith("--config=")) return "give --config and its path as separate arguments";
-    if (flag === "--config") {
-      if (config) return "--config was given more than once";
-      config = true;
-    } else if (!(globals && flag === "--headroom") && !flags.some(f => f.name === flag && f.arg)) {
-      if (!flag.startsWith("-")) positional++;
-      continue;
-    }
-    // In an inline brief only a recognized session id makes this word an option.
-    if (inline && flag === "--lead-session" && positional > 1) continue;
-    const value = args[++i];
-    if (!value?.trim() || value.startsWith("-") && (flag === "--config" || !/\s/.test(value))) return flag + " requires a value before the next flag";
-  }
 }
 
 // A guarded flag a global took as its value (`--headroom --launch <id>`, the global's value missing) is refused, never
@@ -130,11 +115,10 @@ export function readFlags(command: string, words: string[], kinds: Record<string
 // The brief a command that reads one (subagent, dispatch) advises on, and its answer: the advice, or a refusal that says
 // how to supply the exact task. `ctx` is the dispatcher's: the words after the command, the input notes so far.
 export async function adviseOnBrief({ mode, args: rest, loaded, notes: inputNotes, given, lead, configPath }: Global) {
-  const { warning } = await import("./warnings.ts"), { doNext } = await import("./next.ts"), commands = await import("./commands.ts"), { whereOf } = await import("../launch/backends.ts");
+  const { warning } = await import("./warnings.ts"), commands = await import("./commands.ts");
   // A dispatch says where the lead is whether or not it advises: a refused one is still the first answer a lead reads.
   if (mode !== "dispatch" && mode !== "subagent") throw new Error("expected an advice command");
-  const briefRefusal = (error: string) => ({ ok: false, headline: `routr: no advice: ${error}`, unavailable: [], warnings: [...loaded().notes, ...inputNotes],
-    next: [doNext("Supply the exact task: quote an inline brief, pipe it on stdin, or use this file form.", `routr ${mode} --task-file <path>`)], error, ...(mode === "dispatch" ? { where: whereOf(process.env) } : {}) });
+  const briefRefusal = (error: string) => commands.briefRefusal(mode, error, [...loaded().notes, ...inputNotes]);
 
   // File input is explicit: a missing value is refused rather than accidentally reading stdin or advising on a flag.
   if (rest.includes("--task-file")) {

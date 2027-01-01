@@ -48,7 +48,7 @@ undone by an in-flight write. An existing directory is accepted; a file in its p
 a failure.
 
 - `launch` drives panes in your herdr session; in a herdr-core terminal it starts the harness in a terminal of its own, and anywhere else a headless Claude Code, Codex, Grok Build, Antigravity or Kiro worker (both below). A task requires readable JSON advice from `routr dispatch` on that exact task
-  (including `brief_sha`); missing, nonmatching or `routr subagent` advice is refused before any harness, pane or worktree call. Dry runs return
+  (including `brief_sha`); missing, nonmatching or `routr subagent` advice is refused before any harness, terminal host or worktree call. Dry runs skip terminal hosts and return
   `ok: false` with `error` on the same refusal, and still plan when the account was named. Matching fallback advice is accepted, including advice
   saved as UTF-8 or UTF-16LE, with or without a BOM. Launch copies all its decision-model `unavailable` entries,
   including those before a backup reading. Older fallback advice that lacks the entry says the saved advice does not name the attempted model; launch never fills it from current settings. Recovery actions
@@ -104,6 +104,9 @@ a failure.
   when routr opened it. Closing a pane requires a known workspace and another pane if it is a linked worktree. See "Workers in a herdr pane" below. Before the run folder of a Claude Code, Codex or Grok Build
   worker that ran in a tab or headless goes, or of a Claude Code worker in a pane this cleanup closed, cleanup asks that harness what the worker's session used, when the run's
   row is still open and the harness is signed in: "What a run used", below.
+- Git commands for a named folder ignore inherited variables that select the repository, worktree, index
+  or object store.
+  Cleanup refuses files Git is told to skip even when wait reported no uncommitted files.
 - Outside herdr, `cleanup --cwd`, `--worktree` and `--path` list and remove worktrees through git (`git worktree
   list`, `git worktree remove`, never `--force`). They do not close a herdr workspace open on that worktree: run cleanup
   for a pane worker from inside herdr. In herdr-core (the Herdr app) they also refuse while a live terminal of the core
@@ -302,13 +305,16 @@ the `used` step says the count was kept, not asked.
 
 Sign-in and terminal probes keep at most 1 MiB by default across standard output and standard error
 together. A check can set a smaller limit. Overflow makes the answer unavailable. If a terminal send
-was attempted, routr cannot tell whether it was delivered.
+was attempted, routr cannot tell whether it was delivered. Git reads for worktree creation and cleanup
+take complete listings without this cap. The optional worktree status in `wait` keeps its own 16 MiB limit.
 
 A harness is used only once its own status command says it is signed in (Antigravity has none: `agy models`, which says so when signed out and starts no
 sign-in). Grok Build's check is
 `grok whoami --format json`: its answer must say `isAuthenticated: true`. A harness that is not signed in gets no other call: no model list, no usage
 read, no refresh, no launch, and no read of what a run used (its row says `signed_out`; a headless Antigravity worker's count is one routr already kept, so it is still put in the row), because asking it anything else can open its sign-in in your browser. routr never
-starts a harness's sign-in on its own; it says what to run. The one place it runs one is guided setup, at a terminal,
+starts a harness's sign-in on its own; it says what to run. Queuing a reminder for a Codex lead follows the same
+rule, for the lead's own account. `routr uninstall` is the exception: removing routr's hooks and local MCP entry needs no
+sign-in, so it can call the command of a harness that is signed out. The one place it runs one is guided setup, at a terminal,
 for an extra account the person is adding there, or one in its list that is not signed in and for which they choose
 "Sign in now": it asks first, runs the harness's own sign-in command with the
 account's folder (making the folder if it is not there), checks the folder again when the command ends, and adds
@@ -551,11 +557,13 @@ ledger or workers, and for a second, separate routr setup on one machine. What t
   read it.
 - **Updates.** The daily job keeps its once-a-day stamp, its lock and its result in the cache folder, so each set of
   folders checks, and sends what you turned on, for itself. All of them update the one binary, so a second lock, held
-  while one updater changes it, is always `~/.cache/routr/binary.lock` in your home folder: the one file of routr's
-  own that does not move. While another setup's updater holds it, an update here changes nothing: `routr update` says
+  while one updater changes it, is always `~/.cache/routr/binary.lock` in your home folder. While another setup's updater holds it, an update here changes nothing: `routr update` says
   another update is running, and the daily job leaves it to that one: it still stamps its day, and its result says
   it looked for no release. Where that file cannot be written, `routr
   update` says so and changes nothing.
+- **Skill installation.** The skills are shared too. Their install lock stays in your home folder at
+  `~/.local/state/routr/installing`, beside the uninstall lock, so uninstall can see it across setups.
+  If writing a skill fails, routr still checks the eligible hooks and local MCP entries.
 - **Uninstall.** `routr uninstall` removes nothing while `ROUTR_HOME` is set, and says to run it without: it removes the
   one binary and the skills, and its check for workers reads the folders under your home folder. Run without it,
   uninstall never looks in a folder `ROUTR_HOME` named. So it does not see a worker still recorded there, and removes
@@ -586,7 +594,8 @@ herdr's pane variables, herdr-core's terminal variables, the harness lead sessio
 carriers, preserving sign-in, provider and configuration settings; a headless turn gets the worker marker and the carriers
 saved at launch ("Trace context", below) and, for an extra account, its folder variable ("More than one account of a harness", above). A terminal worker's runner supplies the same filter first. A test inventories process starts: each supplies that filter or names an exact
 exception for a non-harness process. Herdr clients and routr's `hc` and `herdr-app` calls keep their environment to find
-their session.
+their session. The filter also removes variables that select Git's repository, worktree, index or object
+store so a worker's commits go to its own checkout. Git transport, author and global settings stay.
 In a pane, routr types commands for that pane's own shell (POSIX `sh`, PowerShell or cmd), as you would. A folder
 path typed into a shell reaches it exactly (in PowerShell, curly quotes as well as `'`), or is refused before anything
 is typed: cmd expands `%` and `!` even inside quotes, so a cmd shell is never given a path holding either, and routr
@@ -1069,8 +1078,9 @@ Commands, start and prompt hooks and tool servers use one member per harness and
 Routr resolves the address under the project guard. Resuming with the same name recovers the
 address and retained mail. Compaction removes an ended address only when no retained mail or worker
 needs it. What remains is a digest, so that session next gets a new address.
-Lead commands and local MCP tools work without hooks. The server answers `initialize` before looking up
-the project. It opens the store once per connection. Its Git read has a two-second hard timeout.
+Lead commands and local MCP tools work without hooks. The server answers `server/discover` or `initialize`
+before looking up the project. It opens the store once per connection, at the first `tools/list` or
+`tools/call`. Its Git read has a two-second hard timeout.
 If uninstall removes the store folder, the running server cannot recreate it or use a replacement.
 
 Hook input, project lookup and retries on a busy store share one deadline measured from the start
@@ -1113,7 +1123,7 @@ the harness settings files, their harness folders and the parents of the team st
 Group writes are allowed. World writes are refused. Use a group you trust with those files and folders.
 Every folder from `~/.local` through `~/.local/state/routr/teams` must be a real directory. A link could
 redirect private mail or registration receipts outside the checked tree. If doctor names a link, preserve
-its contents and use a real directory there. Under `ROUTR_HOME` the same check starts below that root.
+its contents and replace the link with a real directory. Under `ROUTR_HOME` the same check starts below that root.
 The team folder and its state must remain private to you. Routr does not change permissions to gain access.
 Routr preserves other JSON entries when changing its hooks. A harness can reformat files it writes.
 If an add or removal was interrupted, the same receipt, server name, command and arguments let
@@ -1284,9 +1294,13 @@ Routr never shows the address on the roster.
 Routr tries the listener and terminal routes first. A typed notice or an expected turn-end
 reminder rules out queueing on that send. If no route is available or the terminal attempt fails
 or is refused, routr can run `codex queue --thread <session id> --message <fixed line>` with
-that address. The lead must have made direct contact in the last 24 hours, the roster's listing
+that address. First the lead's account, in that home, must read as signed in (see [Signed in, not just
+installed](#signed-in-not-just-installed)): a kept answer counts, and otherwise routr runs
+`codex login status` there for at most three seconds. Signed out or no answer, it runs nothing else, claims nothing and
+leaves the mail new for a later reminder. It checks the address again before it claims the
+reminder. The lead must have made direct contact in the last 24 hours, the roster's listing
 window. Routr uses the lead's home and unsets `CODEX_HOME` for the default. A failed start or
-nonzero exit releases the queue claim. At the one-second timeout routr reports a wake error
+nonzero exit releases the queue claim. At the three-second timeout routr reports a wake error
 and keeps the claim because Codex may already have taken the line.
 Routr skips a Windows wrapper that would require a shell.
 The queue leaves a draft alone. Success only confirms that Codex took the line. In the minute
@@ -1330,7 +1344,9 @@ hook, it claims all unread mail still new, including later arrivals. Reading, li
 a prompt note, a notice, a continuation or a wait that reached the lead rules out the watcher for
 that mail. A hook that claims first leaves the watcher nothing to type for those messages.
 
-The lead's commands record its pane or terminal address and a socket digest when available.
+Team commands record the lead's pane or terminal address and a socket digest when available.
+Advice can acknowledge activity for queued mail without looking up a terminal. Launch looks up the lead's
+place when joining a worker to a team.
 A failed lookup at that same address preserves the previous occupant evidence, watcher and quiet
 period. Routr still requires fresh evidence before typing.
 Routr skips a notice when the sender is on a different known socket of the same kind. A session
@@ -1380,6 +1396,20 @@ a reachable lead with a heartbeat less than 90 seconds old and a process seen al
 process id, machine start and process namespace where available, as for a headless holder. A reused pid can
 look live until the heartbeat expires. A listener in a different process namespace cannot be confirmed.
 
+A harness that is killed can leave its listener running. So the listener reads the processes above it when it
+starts and ends once it sees that one above its direct launcher has gone, before it hands over mail or worker
+news and without marking either as said. Until it sees this, a sender can still be told of it. It reads only process
+ids, from `/proc` on Linux and `ps` on macOS. Its renewals keep the lead present only while it can see every process
+above it, up to the system's first, and there are at least two before that one.
+
+Otherwise the wait is unverified: where the processes cannot all be read (Windows, a sandbox that refuses `ps`, a
+container's boundary), under a lone shell, which may have lost its harness before the wait began, or when only its
+direct launcher has exited, as a shell does that put it in the background. It runs on and answers as usual, and still
+ends if it sees a process above its launcher go. But its renewals do not count as the lead having been seen: after
+30 minutes without activity by the lead itself it stops renewing, and within another 90 seconds senders are no
+longer told that it covers their mail. A worker wait registered with the lead's team follows the same rules, though
+it never keeps the lead present.
+
 Each command's JSON answer can show `unread`. Other commands point to `routr inbox`, and the inbox
 listing points to the command that reads each message. This optional count checks only
 the current project's bounded snapshot, without starting Git, taking a lock, creating folders, joining or
@@ -1394,8 +1424,9 @@ A lead's `routr launch` adds the worker it records to the lead's team on every b
 The worker can run in another Git project or outside Git. A launch with `--isolated` or from a shell
 without a lead adds no worker to a team. A launch whose
 start failed leaves no worker in the team, though its record stays for cleanup. A launch into a pane of your
-own named with `--pane` adds no one. One into the pane routr opened for the same worker decides as a first
-launch does: the worker is in the team without `--isolated` and out of it with. An agent given a task under
+own named with `--pane` adds no one. Reusing the same worker's pane with `--isolated`, from another project,
+without a lead or as another lead ends its membership in the original project. If removal fails, `unavailable`
+warns that the worker may still receive mail. An agent given a task under
 another name with `--pane` keeps the team mail of the worker it was started as, whatever that launch says:
 a review that must see none of it needs a worker of its own. A launch that cannot reach the team store still starts its worker and says in `unavailable` that it is
 not in the team. Joining adds nothing to the ledger, telemetry

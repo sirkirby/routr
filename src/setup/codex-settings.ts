@@ -3,7 +3,7 @@
 import { basename, dirname, isAbsolute, join, normalize } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import type { Removals } from "./registration.ts";
-import type { HookReview } from "../teams/leads.ts";
+import { codexEndLimit, hookLimit, type HookReview } from "../teams/leads.ts";
 import { HARNESSES } from "../harnesses/harnesses.ts";
 import { fields } from "../platform/fields.ts";
 import { powerShellQuote, quote } from "../platform/herdr.ts";
@@ -42,7 +42,7 @@ function entries(binary: string, names: string[]) {
   const server = { command: binary, args: ["team", "codex-mcp"], env_vars: ["ROUTR_WORKER"] };
   const groups = names.map(name => ({ name, group: {
     ...(name === "PreToolUse" ? { matcher: "^mcp__routr__" } : {}),
-    hooks: [{ type: "command", command, timeout: name === "SessionEnd" ? 3 : 5 }],
+    hooks: [{ type: "command", command, timeout: (name === "SessionEnd" ? codexEndLimit : hookLimit).seconds }],
   } }));
   return { server, groups };
 }

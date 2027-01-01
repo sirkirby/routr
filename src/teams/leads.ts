@@ -34,6 +34,11 @@ export type Installer = {
     ok: boolean; text: string; changed?: boolean; skipped?: boolean; next?: string; manual?: string[]; entries?: string[]; uncertain?: string[];
   }>;
 };
+// A hook spends only part of its registered timeout waiting. Leave room for
+// process startup and exit, including on the shorter Codex SessionEnd.
+const limit = (seconds: number, marginMs: number) => ({ seconds, waitMs: seconds * 1000 - marginMs });
+export const hookLimit = limit(5, 1000);
+export const codexEndLimit = limit(3, 700);
 type Lead = {
   server: "held" | "shared";
   endHookMs?: number; // Where SessionEnd is registered with a shorter timeout.
@@ -53,7 +58,7 @@ const LEADS: Record<string, Lead> = {
     installer: async () => (await import("../setup/claude-install.ts")).installer,
   },
   codex: {
-    server: "shared", review: reviewCodex, endHookMs: 2300,
+    server: "shared", review: reviewCodex, endHookMs: codexEndLimit.waitMs,
     spell: (session) => sessionId(session) ? session.toLowerCase() : session,
     endpoints: async () => (await import("./codex-session.ts")).endpoints,
     installer: async () => (await import("../setup/codex-install.ts")).installer,

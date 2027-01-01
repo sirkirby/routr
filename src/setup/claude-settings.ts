@@ -3,6 +3,7 @@
 // Even identical entries without a receipt belong to the person.
 import { basename, isAbsolute, normalize } from "node:path";
 import { eventList, sameEvents, events as shared, hookConflict, originalEvents, Problem, referencesHook, verifyServer } from "./team-files.ts";
+import { hookLimit } from "../teams/leads.ts";
 import { isDeepStrictEqual } from "node:util";
 
 // Claude Code's server keeps the session name it started with through a resume and gets no session with a
@@ -15,7 +16,7 @@ const object = (x: unknown): x is Data => !!x && typeof x === "object" && Object
 function refuse(): never { throw new Error("team settings unavailable"); }
 function group(binary: string, event: string) {
   return { ...(event === "PreToolUse" ? { matcher: "^mcp__routr__" } : {}),
-    hooks: [{ type: "command", command: binary, args: ["team", "claude-hook"], timeout: 5 }] };
+    hooks: [{ type: "command", command: binary, args: ["team", "claude-hook"], timeout: hookLimit.seconds }] };
 }
 function related(h: Data) {
   return h.type === "command" && typeof h.command === "string" && (referencesHook(h.command, h.args, "claude-hook") ||

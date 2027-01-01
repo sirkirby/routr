@@ -5,7 +5,7 @@ import type { Readable } from "node:stream";
 import { fields } from "../platform/fields.ts";
 import { standalone } from "../platform/processes.ts";
 import { envOn } from "../platform/worker-env.ts";
-import type { Loaded, Options } from "./leads.ts";
+import { hookLimit, type Loaded, type Options } from "./leads.ts";
 import { protocol } from "./protocol.ts";
 
 const limit = 64 * 1024;
@@ -19,7 +19,7 @@ const worker = (options?: Options) => envOn(options?.env ?? process.env, "ROUTR_
 // One hook event of a lead harness, on standard input: `lead` is its entry of the lead table, loaded.
 export async function teamHook(lead: Loaded, cwd: string, input: Readable, write: Write, options?: Options) {
   // Until we have read the event it could be the three-second Codex end hook.
-  const start = performance.now(), regular = start + 4000, shortest = lead.endHookMs ? start + lead.endHookMs : regular;
+  const start = performance.now(), regular = start + hookLimit.waitMs, shortest = lead.endHookMs ? start + lead.endHookMs : regular;
   const timer = setTimeout(() => input.destroy(), shortest - start);
   try {
     const chunks: Buffer[] = [];
@@ -62,7 +62,7 @@ export async function teamServer(lead: Loaded, cwd: string, input: Readable, wri
   const program = options?.program ?? (standalone() ? process.execPath : ""), started = program ? onDisk(program) : undefined;
   const outlived = () => { const now = started === undefined || started === "gone" ? undefined : onDisk(program); return now !== undefined && now !== started; };
   // The handshake needs no project. Only opening the connection for tools
-  // does, once per stream, after the initialize reply has gone out.
+  // does, once per stream, after discovery or initialization.
   return stdio(input, write, protocol({
     async connect(signal) {
       if (worker(options) || signal.aborted) return;

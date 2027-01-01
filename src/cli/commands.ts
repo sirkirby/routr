@@ -41,6 +41,10 @@ import type { Row } from "../ledger/ledger.ts";
 import type { Provider } from "../advice/providers.ts";
 
 type Mode = "dispatch" | "subagent";
+export function briefRefusal(mode: Mode, error: string, warnings: string[] = []) {
+  const next = [doNext("Supply the exact task: quote an inline brief, pipe it on stdin, or use this file form.", `routr ${mode} --task-file <path>`)];
+  return { ...refusal("no advice", error, warnings, next), ...(mode === "dispatch" ? { where: whereOf(process.env) } : {}) };
+}
 type Loaded = { config: Config; notes?: string[] };
 type Given = Record<string, number>;
 type Usage = ReturnType<typeof usageReadings>;

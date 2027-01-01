@@ -41,16 +41,31 @@ for (const harness of ["claude", "codex"]) {
   });
 }
 
-test.skipIf(process.platform === "win32")("a Git read ignoring TERM cannot hold the shortest hook past its timeout", () => {
+test("server/discover answers before a slow Git lookup", () => {
+  const home = scratch("discover"), env = cliEnv(home, { PATH: home, ROUTR_HOME: home, ROUTR_WORKER: "" });
+  fakeExecutable(home, "git", 'require("node:fs").writeFileSync("started", ""); setTimeout(() => {}, 1500);');
+  const p = Bun.spawnSync([process.execPath, "--no-env-file", SCRIPT, "team", "codex-mcp"], {
+    cwd: home, env, stdin: Buffer.from('{"jsonrpc":"2.0","id":1,"method":"server/discover"}\n'), stdout: "pipe", stderr: "pipe", timeout: 5000,
+  });
+  expect(JSON.parse(p.stdout).result.resultType).toBe("complete");
+  expect(existsSync(join(home, "started"))).toBe(false);
+});
+
+test.skipIf(process.platform === "win32")("neither Git ignoring TERM nor an input left open holds the shortest hook past its timeout", async () => {
   const home = scratch("hook"), env = cliEnv(home, { PATH: home, ROUTR_HOME: home, ROUTR_WORKER: "" });
   fakeExecutable(home, "git", 'process.on("SIGTERM", () => {}); require("node:fs").writeFileSync("started", ""); setTimeout(() => {}, 6000);');
   const event = { hook_event_name: "SessionEnd", cwd: home, session_id: "01234567-1234-4567-89ab-123456789abc" };
-  const p = Bun.spawnSync([process.execPath, "--no-env-file", SCRIPT, "team", "codex-hook"], {
-    cwd: home, env, stdin: Buffer.from(JSON.stringify(event)), stdout: "pipe", stderr: "pipe", timeout: 2900, killSignal: "SIGKILL",
-  });
+  for (const input of [JSON.stringify(event), "{"]) {
+    const p = Bun.spawn([process.execPath, "--no-env-file", SCRIPT, "team", "codex-hook"], {
+      cwd: home, env, stdin: "pipe", stdout: "pipe", stderr: "pipe", timeout: 2900, killSignal: "SIGKILL",
+    });
+    p.stdin.write(input);
+    if (input === "{") await p.stdin.flush();
+    else p.stdin.end();
+    expect(await Promise.all([p.exited, p.stdout.text(), p.stderr.text()])).toEqual([0, "", ""]);
+  }
   expect(existsSync(join(home, "started"))).toBe(true);
-  expect([p.exitCode, p.stdout.toString(), p.stderr.toString()]).toEqual([0, "", ""]);
-});
+}, 7000);
 
 test("doctor and team name a linked parent even before a mailbox exists", () => {
   const home = scratch("linked"), target = scratch("other");

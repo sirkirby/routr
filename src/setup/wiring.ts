@@ -1,5 +1,6 @@
 // Installers and already released updaters call "skill install" on the new
 // binary. Keep its skill result and exit status independent of registration.
+import { doNext } from "../cli/next.ts";
 import { join } from "node:path";
 import { accountName, accountSkillFolders, HARNESSES, KINDS, SKILLS } from "../harnesses/harnesses.ts";
 import { signInHint } from "../harnesses/signin.ts";
@@ -25,12 +26,12 @@ type Settings = { subscriptions: Partial<Record<string, { enabled?: unknown; har
 export async function wire(config: Settings, options: Options) {
   if (options.diagnose || options.args.includes("--dry-run") || options.install === null) return apply(config, options);
   const lock = SKILL_LOCK(), removing = () => lockActive(UNINSTALL_LOCK(home(), {}));
-  const blocked = (why: string) => ({ ok: false, installed: [], kept: [], failed: SKILLS.map(skill => ({ skill, where: sharedPath(home(), skill), error: why })),
+  const blocked = (why: string) => ({ ok: false, next: [doNext(why, "routr skill install")], installed: [], kept: [], failed: SKILLS.map(skill => ({ skill, where: sharedPath(home(), skill), error: why })),
     wiring: KINDS.map((harness): Wiring => ({ harness, checked: [], state: "skipped", why })) });
   const busy = "Another routr run is installing or removing routr. Let it finish, then retry.";
   if (removing()) return blocked(busy);
-  try { ensureParent(lock); } catch { return blocked("Check write access to the shared skills folder."); }
-  if (!takeLock(lock, lockIsStale)) return blocked(lockActive(lock) ? busy : "Check write access to the shared skills folder.");
+  try { ensureParent(lock); } catch { return blocked("Check write access to routr's state folder, then retry."); }
+  if (!takeLock(lock, lockIsStale)) return blocked(lockActive(lock) ? busy : "Check write access to routr's state folder, then retry.");
   try {
     if (removing()) return blocked(busy);
     const binary = options.binary ?? (standalone() ? process.execPath : "");

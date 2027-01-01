@@ -1,11 +1,11 @@
 // the CLI: help, dispatch, versions, skill install, key set
 import { expect, test } from "bun:test";
 import { dirname, join } from "node:path";
-import { chmodSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 
 import { COMMANDS } from "../../src/cli/command-table.ts";
 import { DESCRIPTION, formatCommandHelp, formatTopLevelHelp } from "../../src/cli/help.ts";
-import { milliseconds } from "../../src/cli/command-line.ts";
+import { milliseconds, route } from "../../src/cli/command-line.ts";
 import { cliEnv, legacySkill, LEGACY_SKILL_FILES, scratch, SCRIPT } from "../helpers.mjs";
 
 test("a source launcher follows the checkout entry from another project without loading its .env", async () => {
@@ -32,6 +32,11 @@ test("help lists every command and its flags", () => {
     expect(help).toContain(`routr ${name}: ${cmd.description}`);
     expect(help).toContain(`usage: routr ${name}`);
     expect(help).toContain("--help, -h");
+    if (cmd.word) {
+      const words = help.match(/^usage: routr (.+)$/m)[1].replaceAll("[", "").replaceAll("]", "").split(" ");
+      expect(route(words, COMMANDS)).toMatchObject({ to: "run", args: words.slice(2) });
+      expect(words.filter(w => w === cmd.word)).toHaveLength(1);
+    }
     for (const flag of cmd.flags ?? []) expect(help).toContain(flag.name);
   }
 });
@@ -675,14 +680,17 @@ test("missing values never repair the default home or turn the following switch 
   const home = scratch("flag-values"), env = cliEnv(home, { PATH: home, ROUTR_WORKER: "" });
   const run = (...args) => Bun.spawnSync([process.execPath, SCRIPT, ...args], { env, cwd: home, stdin: "ignore" });
   for (const args of [["doctor", "--fix", "--json", "--config"], ["setup", "--yes", "--json", "--config", "--force"],
-    ["setup", "--json", "--model", "--force"], ["setup", "--json", "--fix"], ["telemetry", "off", "--config"], ["telemetry", "off", "--config=other"],
+    ["telemetry", "off", "--config"], ["skill", "install", "--config", "--dry-run"],
     ["key", "set", "--config", "--no-verify"], ["update", "--config", "--force"]]) {
     const result = run(...args);
     expect([args, result.exitCode, JSON.parse(result.stdout.toString()).ok]).toEqual([args, 1, false]);
   }
-  expect(readdirSync(home).filter(name => name.startsWith(".") || name.startsWith("-"))).toEqual([]);
-  const path = join(home, "doctor");
-  const repaired = run("--config", path, "doctor", "--fix", "--json");
-  expect(JSON.parse(repaired.stdout.toString())).toMatchObject({ ok: true, config: path });
-  expect(JSON.parse(readFileSync(path, "utf8")).subscriptions).toBeDefined();
+  for (const path of [".config/routr", ".local/state/routr", ".local/share/routr", ".agents/skills", ".claude/settings.json", ".codex/config.toml", "--force"])
+    expect(existsSync(join(home, path))).toBe(false);
+  const doctor = run("doctor", "--config");
+  expect(doctor.stderr.toString()).toContain("--config requires a path");
+  expect(doctor.stdout.toString()).toBe("");
+  const dispatch = JSON.parse(run("dispatch", "--config").stdout);
+  expect(dispatch).toMatchObject({ ok: false, next: [expect.objectContaining({ template: "routr dispatch --task-file <path>" })] });
+  expect(JSON.parse(run("check", "--config").stdout)).toMatchObject({ ok: false, mode: "check", question_set: expect.any(String) });
 });

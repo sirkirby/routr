@@ -319,7 +319,7 @@ fixture("doctor --fix says what it put in place, what it could not, and what sti
   };
   const fix = async () => {
     const said = [];
-    await setup([], { repair: true, isStandalone: () => true, installer, print: s => said.push(String(s)) });
+    await setup(["--fix"], { isStandalone: () => true, installer, print: s => said.push(String(s)) });
     return said.join("\n").replace(/\x1b\[[0-9;]*m/g, "");
   };
   write(codex, { ...json(codex), trust: "untrusted" });

@@ -7,15 +7,15 @@ import { folderId, realPath } from "./state-files.ts";
 import { startSync } from "./processes.ts";
 import { harnessEnv } from "./worker-env.ts";
 
-function read(cwd: string, args: string[], env = process.env, timeout = 1000) {
+function read(cwd: string, args: string[], timeout = 1000) {
   try {
-    const r = startSync("git", ["-C", cwd, ...args], { env: harnessEnv(env), encoding: "utf8", timeout, killSignal: "SIGKILL", maxBuffer: 16384, stdio: ["ignore", "pipe", "ignore"] });
+    const r = startSync("git", ["-C", cwd, ...args], { env: harnessEnv(), encoding: "utf8", timeout, killSignal: "SIGKILL", maxBuffer: 16384, stdio: ["ignore", "pipe", "ignore"] });
     return r.status === 0 ? String(r.stdout).replace(/\r?\n$/, "") : null;
   } catch { return null; }
 }
 
-export function gitDirectories(cwd: string, env = process.env, timeout?: number) {
-  const dirs = read(cwd, ["rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir"], env, timeout)?.split(/\r?\n/);
+export function gitDirectories(cwd: string, timeout?: number) {
+  const dirs = read(cwd, ["rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir"], timeout)?.split(/\r?\n/);
   return dirs?.length === 2 ? { root: dirs[0], common: dirs[1] } : null;
 }
 export const gitOrigin = (cwd: string) => read(cwd, ["config", "--get", "remote.origin.url"]);
@@ -28,17 +28,13 @@ export const gitBranch = (cwd: string) => read(cwd, ["symbolic-ref", "--quiet", 
 // gives a hook and once inside the three-second ones.
 const PROJECT_READ_MS = 2000;
 
-// Reads of a specific folder follow the checkout on disk even inside a Git hook.
-export const localGitEnv = () => Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^GIT_/i.test(k)));
-
-// Trace metadata still describes Git as invoked by the user. Neither the remote nor the path alone
-// identifies a local project.
+// Neither the remote nor the path alone identifies a local project.
 export function localProject(cwd: string, deadline = Infinity): string | null {
   try {
     const here = realPath(cwd);
     const remaining = Math.floor(deadline - performance.now());
     if (remaining < 1) return null; // A zero subprocess timeout means unlimited.
-    const dirs = gitDirectories(here, localGitEnv(), Math.min(PROJECT_READ_MS, remaining));
+    const dirs = gitDirectories(here, Math.min(PROJECT_READ_MS, remaining));
     if (!dirs || ![dirs.root, dirs.common].every((s) => isAbsolute(s) && !/[\x00-\x1f\x7f\ufffd]/.test(s))) return null;
     const root = realPath(dirs.root), common = realPath(dirs.common), rel = relative(root, here);
     if (isAbsolute(rel) || rel === ".." || rel.startsWith(`..${sep}`) || lstatSync(join(root, ".git")).isSymbolicLink()) return null;
