@@ -42,13 +42,13 @@ export function codexSession(cwd: string, { env = process.env, clock = Date.now 
           hookRan(name);
           if (name === "SessionEnd") return endRoute(s.members, who, route, archived);
           if (name === "SessionStart") {
-            const me = findOrMake(s, who, now, env);
+            const me = findOrMake(s, who, now, { env, source: name });
             if (!me) return;
             if (me.route !== route || !me.instance) bind(me, route, newId());
             const { leads, roster_key } = projectLeads(s.members, me, now);
             return { participant: me.id, route, instance: me.instance, roster_key, mail: [], output: context(name, leads.length + " other leads listed. " + teamGuidance) };
           }
-          const notice = promptNotice(s, who, now, env);
+          const notice = promptNotice(s, who, now, { env, route });
           return notice && { ...notice, output: context(name, notice.text) };
         }), "mail");
         if (!result) return;
@@ -72,7 +72,7 @@ export function codexSession(cwd: string, { env = process.env, clock = Date.now 
         return await invokeTool(project, (s, now) => {
           const me = sessionMember(s.members, who);
           if (me?.status === "open" && me.seen <= now && !worker() && !signal?.aborted) {
-            leadActivity(me, now, who, env);
+            leadActivity(me, now, who, { env, source: "tool" });
             return me;
           }
         }, async () => !worker() && !signal?.aborted, name, input, signal, { shared: true, env });

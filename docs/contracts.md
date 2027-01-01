@@ -2245,15 +2245,18 @@ Worker recipients and subsequent status and cancel results omit it.
 | `listener` | A live listener or wait covers this mail on a harness where completion starts a turn. Expect attention soon. |
 | `notice` | Routr handed the fixed notice to the idle lead's terminal client. The app may still be waiting for quiet. |
 | `turn_end` | The verified terminal shows the lead working. A turn-end watcher is running or this session has run its turn-end hook. Routr expects a reminder when the turn ends but cannot confirm it. Where it relies on the hook, the hook may already have run for this turn, and it does not run for a turn the person interrupts. |
-| `queued` | Handed to Codex's queue. It runs when the session next takes a turn. No action needed. |
-| `next` | No new wake was confirmed. This includes a working lead with neither route, unknown terminal status, a suppressed notice and a recovered receipt. Allow until the next prompt, routr command or later mail. |
+| `queued` | Codex accepted the reminder. An idle open session takes it at once, a working one when its turn ends. It can wait if the last turn was interrupted or the session is closed, and routr cannot tell. |
+| `next` | No new wake was confirmed. This includes a working lead with neither route, unknown terminal status, a suppressed notice and a recovered receipt. A line may already be waiting for this lead. Allow until the next prompt, routr command or later mail. |
 
 Routr tries a matching listener first, then the terminal routes. A `notice` or `turn_end` ends
-the attempt. Where there is no terminal route, or it fails or refuses the notice, routr can queue
-the reminder for a Codex lead. Its hook or local tool server supplies the session UUID and home.
+the attempt. A retry for mail already announced to a working lead ends with `next`.
+Where there is no terminal route, or it fails or refuses the notice, routr can queue
+the reminder for a Codex lead. Its hook or local tool server supplies the session UUID.
+The hook identifies the home. A tool server without `CODEX_HOME` keeps that home or assumes the default.
 The lead's last direct contact must be less than 24 hours ago. A lead marked stale can still
 qualify. A queued reminder uses the same quiet period as a terminal notice. Even after that period,
-routr queues no more until the lead runs a command, hook or tool again.
+routr waits for the session's next prompt hook before queueing again. If no hook has run in
+the session, another routr command or tool call suffices.
 
 After saving mail, routr can start a detached turn-end watcher for a working lead in a Herdr app
 tab or herdr pane whose session has not run a turn-end hook: on a first turn, where the hook is
@@ -2270,7 +2273,8 @@ and watcher ID. It must match the registered process. It prints nothing and exit
 failure. See the [local team guarantees](guarantees.md#local-team-connections) for when it stops.
 
 Only a failure of the last route tried adds `wake_error: true`. A successful queue handoff after
-a terminal error gives `queued` without that field. Without a queue attempt, a confirmed terminal
+a terminal error gives `queued` without that field. A queue timeout gives `next` with `wake_error: true`
+and leaves the line marked as waiting. Without a queue attempt, a confirmed terminal
 refusal gives `next`, and an unclassified lookup or send failure or a watcher start failure with
 no hook evidence gives `next` with `wake_error: true`.
 An app send still running after a second gives `notice` and continues detached. A Kiro lead gets no notice:

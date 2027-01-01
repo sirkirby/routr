@@ -1249,21 +1249,30 @@ at it, so a line submitted there could answer one. A Kiro lead is woken by its l
 
 For a Codex lead, the lead's own hook or local tool server records the session UUID and
 `CODEX_HOME` on its member record in the private project mailbox under `~/.local/state/routr/teams`.
-An unset variable means the default home. A session end removes this address. Older records without
-it still work. Routr never shows the address on the roster.
+The hook's value takes precedence, including an unset variable for the default home.
+The tool server can identify the session but may lack `CODEX_HOME`. In that case it keeps the
+recorded home, or assumes the default if there is no address yet. A lead on an extra account
+is reachable this way once its hook has run. A session end removes this address. Older records
+without it still work. A routr process started before this update refuses the whole project
+while any Codex lead has a queue address, so reconnect or restart that process.
+Routr never shows the address on the roster.
 
 Routr tries the listener and terminal routes first. A typed notice or an expected turn-end
 reminder rules out queueing on that send. If no route is available or the terminal attempt fails
 or is refused, routr can run `codex queue --thread <session id> --message <fixed line>` with
 that address. The lead must have made direct contact in the last 24 hours, the roster's listing
-window. Routr uses the lead's home and unsets `CODEX_HOME` for the default. Failure, including
-a missing command, a sandbox denial or a one-second timeout, releases the queue claim.
+window. Routr uses the lead's home and unsets `CODEX_HOME` for the default. A failed start or
+nonzero exit releases the queue claim. At the one-second timeout routr reports a wake error
+and keeps the claim because Codex may already have taken the line.
 Routr skips a Windows wrapper that would require a shell.
 The queue leaves a draft alone. Success only confirms that Codex took the line. In the minute
 after the terminal closes, Codex can run a turn with no terminal attached. A line can also wait.
 Routr shares the terminal notice claim among senders and queues at most one line for a closed
-session. Even after the quiet period, another line requires a new hook, local tool call or routr
-command from the lead. A listener renewing its registration does not count.
+session. Once a Codex hook has run in the session, only its next `UserPromptSubmit` hook allows
+another line. Reading mail, running routr commands, calling tools and the `Stop` hook cannot do so,
+even after the quiet period. Without a hook, a new routr command or local tool call suffices,
+so the lead can get a reminder for each round of mail it reads within one turn.
+A listener renewing its registration does not count.
 
 Where routr may type a notice, it can also start a **turn-end watcher** for a working lead whose
 session has not run the turn-end hook. A hook reports the end of its own turn. The watcher can

@@ -32,7 +32,7 @@ type Limits = { timeoutMs?: number; cwd?: string; account?: Overlay | null; maxB
 // the time the first start left. Only for a command that changes nothing and that nothing counts: a harness's usage
 // read is not one (Kiro's makes a session, Grok's is promised once a call, Claude's is checked before each start).
 // "code", from probe: the exit code with no output, for a command that acts and whose caller uses only that.
-type Run = Limits & { direct?: boolean; strictUtf8?: boolean; input?: string; until?: (text: string) => boolean; env?: NodeJS.ProcessEnv; status?: boolean; exitZero?: boolean; lost?: "again" };
+type Run = Limits & { direct?: boolean; strictUtf8?: boolean; input?: string; until?: (text: string) => boolean; env?: NodeJS.ProcessEnv; status?: boolean | "timed"; exitZero?: boolean; lost?: "again" };
 type Probe = Limits & { env?: NodeJS.ProcessEnv; separate?: boolean; lost?: "again" | "code" };
 export type Result = { out: string; err?: string; code: number | null };
 export const startOptions = ({ visible = false, ...opts }: Options = {}) => ({ ...opts, windowsHide: !visible });
@@ -277,9 +277,11 @@ export const selfCommand = (args: string[]) => standalone() ? [process.execPath,
 // Run a harness command in harnessEnv (of `env`, the environment a worker's harness runs with, when given), and collect stdout; resolve null on any failure or timeout, never
 // throw.
 // `direct` refuses a Windows wrapper that requires cmd.exe.
-// `status: true` resolves the exit code instead. `exitZero: true` resolves
+// `status: true` resolves the exit code instead. `status: "timed"` also distinguishes a timeout
+// from a failed start for a command that may already have acted. `exitZero: true` resolves
 // null for a command that printed and then exited non-zero: what it printed is not taken as its answer.
 // `account`: as start takes it. `maxBytes`: more output than this (bytes) is no answer: null, and the process stopped.
+export function run(cmd: string, args: string[], opts: Run & { status: "timed"; until?: never }): Promise<number | "timeout" | null>;
 export function run(cmd: string, args: string[], opts: Run & { status: true; until?: never }): Promise<number | null>;
 export function run(cmd: string, args: string[], opts?: Run & { status?: false }): Promise<string | null>;
 export function run(cmd: string, args: string[], { direct, input, strictUtf8 = false, timeoutMs = 8000, until, cwd, env, status = false, exitZero = false, account, maxBytes = 16 * 1024 * 1024, via, lost }: Run = {}): Promise<string | number | null> {
@@ -289,7 +291,7 @@ export function run(cmd: string, args: string[], { direct, input, strictUtf8 = f
     const began = Date.now();
     let child: ChildProcess;
     try { child = start(cmd, args, { direct, stdio: ["pipe", "pipe", "ignore"], env: harnessEnv(env), ...(cwd ? { cwd } : {}) }, { account, via }); } catch { return resolve(null); }
-    const timer = setTimeout(() => finish(null), timeoutMs);
+    const timer = setTimeout(() => finish(status === "timed" ? "timeout" : null), timeoutMs);
     child.on("error", () => finish(null));
     child.on("exit", () => { exited = true; });
     // Its exit code is still true; what it printed is not there to give.

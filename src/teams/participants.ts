@@ -201,20 +201,31 @@ export function sessionMember(members: Member[], origin: Origin) {
     members.find(m => m.session === key && m.harness === origin.harness && !m.cleared);
 }
 
-// A listener can renew presence after the terminal has gone. Only a new command,
-// hook or tool call by the lead allows another line to wait in the harness.
-export function leadActivity(me: Member, now: number, origin?: Origin, env?: NodeJS.ProcessEnv) {
+type Contact = { env: NodeJS.ProcessEnv; source: "SessionStart" | "UserPromptSubmit" | "Stop" | "tool" };
+// A listener can renew presence after the terminal has gone. Only the lead's
+// direct activity renews its queue address.
+export function leadActivity(me: Member, now: number, origin?: Origin, contact?: Contact) {
   if (now < me.seen) return;
   me.seen = now;
-  if (origin && env) {
+  // A Codex start binds the route, a prompt records the roster and Stop marks turnEnd.
+  const hadHook = me.route || me.roster || me.turnEnd;
+  if (origin && contact) {
     const h = HARNESSES[origin.harness];
     if (!h.wake.queue || !h.folder || !sessionId(origin.session)) return;
-    const home = envOn(env, h.folder.variable) ?? null;
+    // Codex can omit the account variable from the tool server's environment.
+    const supplied = envOn(contact.env, h.folder.variable);
+    const home = contact.source === "tool" && me.queue && (hadHook || supplied === undefined) ? me.queue.home : supplied ?? null;
     if (home !== null && !routrHomeDir(home)) { delete me.queue; return; }
-    if (me.queue?.home !== home) me.queue = { session: origin.session, home, seen: now, sending: null };
+    if (me.queue) me.queue.home = home;
+    else me.queue = { session: origin.session, home, seen: now, sending: null };
   }
-  // A read can race the child before the harness has accepted the line.
-  if (!me.queue || me.queue.sending !== null && now < me.queue.sending) return;
+  if (!me.queue) return;
+  if (me.queue.seen === null && contact?.source !== "UserPromptSubmit") {
+    // Once any hook runs, only a prompt signals a new turn.
+    if (hadHook || contact && contact.source !== "tool") return;
+    // A tool-only lead's read can race the child before it accepts the line.
+    if (me.queue.sending !== null && now < me.queue.sending) return;
+  }
   me.queue.seen = now;
   me.queue.sending = null;
 }
@@ -222,7 +233,7 @@ export function leadActivity(me: Member, now: number, origin?: Origin, env?: Nod
 // All entry points resolve the same address inside their guarded edit. Compaction
 // retains only replay digests, never an address with mail or a worker still referring to it.
 // A /clear alias wins over the ended placeholder kept for that name by older versions.
-export function findOrMake(s: { members: Member[] }, origin: Origin, now: number, env?: NodeJS.ProcessEnv) {
+export function findOrMake(s: { members: Member[] }, origin: Origin, now: number, contact?: Contact) {
   if (!shellHarness(origin.harness)) return;
   const key = sessionKey(origin);
   const original = s.members.find(m => m.session === key && m.harness === origin.harness);
@@ -244,7 +255,7 @@ export function findOrMake(s: { members: Member[] }, origin: Origin, now: number
     // shell is back and mail can reach it, but the old connection is gone.
     if (me.status !== "detached") me.status = "open";
   }
-  leadActivity(me, now, origin, env);
+  leadActivity(me, now, origin, contact);
   return me;
 }
 

@@ -1274,6 +1274,11 @@ exit 0 and `Queued message <id> for thread <id>.` for a known session.
 The exit status could not tell whether the lead took a turn. Codex offered no command to check
 for an attached terminal or remove a waiting line.
 
+On 2026-12-31 with Codex CLI 0.180.0 on macOS, one real session in a throwaway home with a
+stand-in model and a logging hook trusted there showed each of the following once. A queued
+line fired `UserPromptSubmit` with the queued text as its prompt, then `Stop`. The local tool
+server's environment lacked `CODEX_HOME` while the hook's environment carried it.
+
 ### Waking an idle lead
 
 On 2026-12-30 on macOS, leads in the command prototype ran a loop checking `routr inbox` as a

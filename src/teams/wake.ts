@@ -30,7 +30,7 @@ export function turnEnd(cwd: string, origin: Origin, active: unknown, clock = Da
   return mailboxHere(cwd, clock)?.edit((s, now) => {
     const me = sessionMember(s.members, origin);
     if (!me || !reachable(me) || me.seen > now) return;
-    if (env) leadActivity(me, now, origin, env);
+    if (env) leadActivity(me, now, origin, { env, source: "Stop" });
     me.turnEnd = true;
     // A previous continuation doesn't cover new arrivals. The claim is the loop guard.
     return announce(s, me, "stop").length > 0;
@@ -157,12 +157,14 @@ const hooked = (me: Member) => !!me.harness && HARNESSES[me.harness].wake.turnEn
 const canWatch = (me: Member, at: number) => listed(me, at) && me.seen <= at && reachable(me) &&
   !!me.harness && HARNESSES[me.harness].wake.notice && !hooked(me);
 const turn: Wake = { wake: "turn_end" };
-async function working(project: Mailbox, lead: Member, id: string, start = startWatcher): Promise<Wake> {
+const covered = { ...next, covered: true } as const;
+async function working(project: Mailbox, lead: Member, id: string, start = startWatcher): Promise<Attempt> {
   const claim = processClaim();
   try {
     return await retryBusy(() => project.edit((s, at) => {
       const me = current(s, lead);
-      if (!me || wakeable(s, me, id) !== "new") return next;
+      if (!me) return next;
+      if (wakeable(s, me, id) !== "new") return covered;
       if (hooked(me)) return turn;
       if (!canWatch(me, at)) return next;
       if (watching(me, at)) return turn;
@@ -179,7 +181,8 @@ async function working(project: Mailbox, lead: Member, id: string, start = start
     // A busy or full store can refuse a watcher even though the hook can still run.
     return project.read(s => {
       const me = current(s, lead);
-      return me && hooked(me) && wakeable(s, me, id) === "new" ? turn : failed;
+      if (me && wakeable(s, me, id) !== "new") return covered;
+      return me && hooked(me) ? turn : failed;
     });
   }
 }
@@ -193,8 +196,8 @@ export async function wake(project: Mailbox, id: string, lead: Member, run: stri
     const source = { id, run, retry };
     // Codex accepts a line even after Esc, when it may wait for a later normal turn.
     // Keep a terminal route that can reach that lead now (docs/harnesses.md).
-    const { uncertainUntil, ...route }: Attempt = await terminal().catch(() => failed);
-    if (route.wake !== "next" || !h.wake.queue || !lead.queue) return route;
+    const { uncertainUntil, covered, ...route }: Attempt = await terminal().catch(() => failed);
+    if (covered || route.wake !== "next" || !h.wake.queue || !lead.queue) return route;
     return await notify(project, lead, { env, route, uncertainUntil }, clients, source);
 
     async function terminal(): Promise<Attempt> {
@@ -213,7 +216,7 @@ export async function wake(project: Mailbox, id: string, lead: Member, run: stri
 
 // An uncertain terminal handoff keeps its quiet period. Only this sender's
 // queue fallback may use that claim, and only while it is still the same one.
-type Attempt = Wake & { uncertainUntil?: number };
+type Attempt = Wake & { uncertainUntil?: number; covered?: true };
 type Fallback = { env: NodeJS.ProcessEnv; route: Wake; uncertainUntil?: number };
 
 // Recheck and claim under the guard. Only a waiting worker can retry a question
@@ -252,9 +255,9 @@ async function notify(project: Mailbox, lead: Member, target: string | Fallback,
       const { env } = target, { address } = claim;
       if (!envOn(env, "PATH") || !address || !h.wake.queue || !h.folder) return "refused";
       const code = await run(h.executable, h.wake.queue(address.session, notice), {
-        env, account: { [h.folder.variable]: address.home }, timeoutMs: budget, status: true, direct: true,
+        env, account: { [h.folder.variable]: address.home }, timeoutMs: budget, status: "timed", direct: true,
       });
-      return code === 0 ? "queued" : "refused";
+      return code === 0 ? "queued" : code === "timeout" ? "timeout" : "refused";
     }
     const word = target, place = lead.place!;
     if (place.in === "terminal") {
@@ -277,16 +280,18 @@ async function notify(project: Mailbox, lead: Member, target: string | Fallback,
   };
   const outcome = await handoff().catch(() => "unknown");
   if (outcome === "notice") return { wake: outcome };
-  if (outcome === "queued") {
-    // A busy store can delay rearming only until the command's deadline. The
-    // waiting mark itself stays until the lead is seen after the handoff.
+  if (outcome === "queued" || outcome === "timeout") {
+    // Codex may have taken the line before timing out. Keep the waiting mark
+    // but leave unconfirmed mail eligible for a turn-end reminder.
     try {
       await retryBusy(() => project.edit(s => {
         const me = current(s, lead, true);
-        if (me?.queue && me.queue.sending === claim.sending) me.queue.sending = null;
+        if (!me?.queue || me.queue.sending !== claim.sending) return;
+        me.queue.sending = null;
+        if (outcome === "timeout" && claim.mail.length) releaseNotice(s, me, new Set(claim.mail));
       }));
-    } catch { /* Codex already took the line. */ }
-    return { wake: outcome };
+    } catch { /* The deadline expires on its own. */ }
+    return outcome === "queued" ? { wake: outcome } : failed;
   }
   const failedLook = outcome === "unavailable" && "watcher" in source;
   // An uncertain handoff still suppresses typing, but cannot count as a successful reminder.
