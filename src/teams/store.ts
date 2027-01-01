@@ -6,7 +6,7 @@ import { dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fields } from "../platform/fields.ts";
 import { localProject, outsideGit, projectOnDisk, stillInProject } from "../platform/git-checkout.ts";
-import { folderId, ownRoot, readJsonFile, realPath, STATE_DIR, underGuard, writeJsonAtomic } from "../platform/state-files.ts";
+import { folderId, home as userHome, ownRoot, readJsonFile, realPath, STATE_DIR, underGuard, writeJsonAtomic } from "../platform/state-files.ts";
 import { validPairs, type Pair } from "./peers.ts";
 import { expire, mailReserve, NotSent, validMail, type Message } from "./mail.ts";
 import { ClockBehind, digest, exact, expirePaused, memberReserve, takeRetired, timestamp, validMembers, type Archived, type Member } from "./participants.ts";
@@ -15,7 +15,9 @@ export type State = { format: 1; archive?: string; prunedThrough?: number; proje
 const limit = 8 * 1024 * 1024;
 const stat = (path: string) => lstatSync(path, { throwIfNoEntry: false });
 export class TeamError extends Error {}
-export class TeamFolderError extends TeamError {}
+export class TeamFolderError extends TeamError {
+  constructor(message: string, readonly next?: string) { super(message); }
+}
 // A user-private group and umask 002 are common on Linux. Only the
 // mailbox, its receipts and its contents require owner-only permissions.
 export function checkTeamAccess(s: { uid: number; mode: number }, label: string, privateOnly = false) {
@@ -25,19 +27,30 @@ export function checkTeamAccess(s: { uid: number; mode: number }, label: string,
     throw new TeamFolderError("Team setup requires " + label + (privateOnly
       ? " to be private to you." : " to have no write access for others (o+w)."));
 }
-function check(path: string, folder: boolean, privateOnly = true, label = "the private team file") {
+function checkFile(path: string) {
   const s = stat(path);
-  if (!s || (folder ? !s.isDirectory() : !s.isFile() || s.nlink !== 1 || s.size > limit))
-    throw new Error("unsafe team state");
-  checkTeamAccess(s, label, privateOnly);
+  if (!s?.isFile() || s.nlink !== 1 || s.size > limit) throw new Error("unsafe team state");
+  checkTeamAccess(s, "the private team file", true);
 }
-function directory(home: string, root: string, create = true) {
-  let dir = realPath(home), label = "~";
+function directory(home: string, root: string, create: boolean | "inspect" = true) {
+  let dir = realPath(home), label = home === userHome() ? "~" : "$ROUTR_HOME";
   for (const part of [".local", "state", "routr", "teams"]) {
     dir = join(dir, part);
     label += "/" + part;
-    if (create && !stat(dir)) try { mkdirSync(dir, { mode: 0o700 }); } catch { /* verify the winner */ }
-    check(dir, true, part === "teams", label);
+    try {
+      if (create === true && !stat(dir)) try { mkdirSync(dir, { mode: 0o700 }); } catch { /* verify the winner */ }
+      const s = stat(dir);
+      if (!s && create === "inspect") return join(root, "teams");
+      if (s?.isSymbolicLink()) {
+        const next = "Preserve its contents and replace the link at " + label + " with a real directory to keep team mail private.";
+        throw new TeamFolderError(label + " is a link. " + next, next);
+      }
+      if (!s?.isDirectory()) throw new TeamFolderError("Team setup needs a folder at " + label + ". Check that you can create and open it.");
+      checkTeamAccess(s, label, part === "teams");
+    } catch (error) {
+      if (error instanceof TeamFolderError) throw error;
+      throw new TeamFolderError("Cannot open " + label + ". Check your access to that folder.");
+    }
   }
   if (realPath(root) !== dirname(dir)) throw new Error("state moved");
   return dir;
@@ -65,7 +78,7 @@ function retired(dir: string, project: string, head: string | undefined): Archiv
     let id = head;
     while (id) {
       const path = join(dir, id + ".retired");
-      check(path, false);
+      checkFile(path);
       const text = readFileSync(path, "utf8");
       if (hash(text) !== id) throw new Error("retired identities unavailable");
       const batch = fields(JSON.parse(text));
@@ -105,8 +118,8 @@ export function registrationDirectory(root: string) {
 
 export type Project = ReturnType<typeof projectStore>;
 class NoProject extends Error {}
-export function projectStore(cwd: string, clock = Date.now) {
-  try { return openProject(cwd, clock); } catch (error) {
+export function projectStore(cwd: string, clock = Date.now, deadline?: number) {
+  try { return openProject(cwd, clock, deadline); } catch (error) {
     if (error instanceof TeamError) throw error;
     throw new TeamError("unavailable", error instanceof NoProject ? { cause: error } : undefined);
   }
@@ -115,8 +128,8 @@ export function projectStore(cwd: string, clock = Date.now) {
 export function projectIfAny(cwd: string, clock = Date.now) {
   try { return projectStore(cwd, clock); } catch (error) { if (error instanceof TeamError && error.cause instanceof NoProject) return null; throw error; }
 }
-function openProject(cwd: string, clock: () => number) {
-  const path = realPath(cwd), project = localProject(path);
+function openProject(cwd: string, clock: () => number, deadline?: number) {
+  const path = realPath(cwd), project = localProject(path, deadline);
   // No project where the folder is in no checkout at all. A checkout Git could not describe just now is a failure.
   if (!project) throw outsideGit(path) ? new NoProject("no project") : new Error("project unavailable");
   return { ...mailbox(project, clock, path), path };
@@ -124,18 +137,20 @@ function openProject(cwd: string, clock: () => number) {
 
 // Doctor checks the same snapshot as a lead command without creating a
 // mailbox, taking a guard or publishing maintenance on an existing one.
-export function teamStoreStatus(cwd: string) {
+export function teamStoreStatus(cwd: string): { status: "outside_git" | "empty" | "readable" | "unavailable"; issue?: string } {
   try {
     const project = projectOnDisk(cwd);
-    if (project === null) return "outside_git";
+    if (project === null) return { status: "outside_git" };
     if (project) {
-      if (!stat(join(STATE_DIR(), "teams"))) return "empty";
+      if (!stat(directory(ownRoot(), STATE_DIR(), "inspect"))) return { status: "empty" };
       const store = mailbox(project, Date.now, cwd, false);
       store.read(() => undefined);
-      return stat(join(store.root, "teams", project + ".json")) ? "readable" : "empty";
+      return { status: stat(join(store.root, "teams", project + ".json")) ? "readable" : "empty" };
     }
-  } catch { /* Don't echo a path or mailbox data. */ }
-  return "unavailable";
+  } catch (error) {
+    if (error instanceof TeamFolderError) return { status: "unavailable", issue: error.message };
+  }
+  return { status: "unavailable" };
 }
 
 // A worker can run outside its lead's checkout. The launch record and shell
@@ -176,7 +191,7 @@ function mailbox(project: string, clock: () => number, path?: string, create = t
       // A reader needs just one atomically published snapshot. Even taking the guard writes a file.
       const transaction = () => {
         const present = stat(file);
-        if (present) check(file, false);
+        if (present) checkFile(file);
         const state: unknown = present ? readJsonFile(file).value : { format: 1, project, members: [], messages: [], pairs: [] };
         const now = clock();
         if (!valid(state, project) || !timestamp(now)) throw new Error("invalid team state");
@@ -229,7 +244,7 @@ function mailbox(project: string, clock: () => number, path?: string, create = t
           if (batch) {
             const path = join(dir, state.archive + ".retired");
             if (stat(path)) {
-              check(path, false);
+              checkFile(path);
               if (hash(readFileSync(path, "utf8")) !== state.archive) throw new Error("archive changed");
             } else {
               if (stat(path + ".tmp." + process.pid)) throw new Error("cannot archive");
@@ -311,18 +326,20 @@ function mailbox(project: string, clock: () => number, path?: string, create = t
 // synchronous transaction refused before publication.
 // No lock survives the delay. Repeat all caller and address checks on each attempt.
 export async function retryBusy<T>(transaction: () => T, retries: 4 | 8 | "mail" = 4,
-  verify?: () => Promise<boolean>, signal?: AbortSignal) {
+  verify?: () => Promise<boolean>, signal?: AbortSignal, deadline = Infinity) {
   // Frequent worker polls can occupy the guard on each of eight sparse
   // attempts. Keep the same 1,275 ms backoff, with a 60 ms ceiling for mail.
   const attempts = retries === "mail" ? 24 : retries;
   for (let i = 0; ; i++) {
-    if (signal?.aborted) throw new TeamError("unavailable");
+    if (signal?.aborted || performance.now() >= deadline) throw new TeamError("unavailable");
     if (verify && !await verify()) throw new TeamError("unavailable");
     try { return transaction(); }
     catch (error) {
       if (!(error instanceof TeamError) || error.message !== "busy" || i === attempts) throw error;
+      const remaining = Math.floor(deadline - performance.now());
+      if (remaining < 1) throw new TeamError("unavailable");
       const delay = 5 * (2 ** i);
-      await sleep(retries === "mail" ? Math.min(60, delay) : delay, undefined, { signal });
+      await sleep(Math.min(remaining, retries === "mail" ? 60 : Infinity, delay), undefined, { signal });
     }
   }
 }

@@ -14,6 +14,8 @@ function scenario(title, body) {
     try {
       const root = scratch("codex team"), folder = join(root, ".codex"), file = join(folder, "config.toml");
       const binary = join(root, "bin space", process.platform === "win32" ? "routr.exe" : "routr");
+      mkdirSync(join(root, "bin space"));
+      writeFileSync(binary, "", { mode: 0o700 });
       env.HOME = env.USERPROFILE = root;
       delete env.ROUTR_HOME;
       delete env.CODEX_HOME;
@@ -149,7 +151,7 @@ scenario("a hooks.json edit during the Codex server write survives and the next 
     }
     return result;
   } });
-  expect(cutOff.ok).toBe(false);
+  expect(cutOff).toMatchObject({ ok: false, entries: ["codex user MCP entry"] });
   expect((await f.run("remove")).ok).toBe(true);
   expect(JSON.parse(readFileSync(file, "utf8"))).toEqual(JSON.parse(changed));
 });

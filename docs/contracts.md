@@ -47,6 +47,11 @@ Only `dispatch` and `usage` use the reading. `subagent`, `check`, `record`, `boa
 `assess` and `doctor` accept it and ignore the reading.
 `launch`, `cleanup`, `wait`, `send`, `workers`, `stop` and `watch` take no `--config`, and refuse it.
 
+The first `--config` needs a nonblank path. Commands that read it refuse a missing path or a flag in
+its place before acting. Use `./` before a filename beginning with a dash. For repair, put `doctor`
+first, as in `routr doctor --fix --config <path>`. With `--config <path>` before `doctor`, the command
+only inspects the settings. The older `routr setup --fix` form also runs repair.
+
 A line that routr can route to no command, and that holds no `--version`, prints one line on stderr, nothing on
 stdout, and exits 2. The line is one of four fixed texts and never repeats what was typed, since that may be a brief
 or a key:
@@ -214,6 +219,9 @@ request to judge missing readings applies only to true fallback or unavailable u
   installed guides with development copies. A binary marks a differing complete copy in `skill`
   with `outdated: true` even at the same version. `kept` means a harness has its own skill folder
   that routr leaves alone. A conflict at the shared location still needs attention.
+  Each real copy, including one in an extra account, gets the same checks. When a copy contains
+  personal files, `skill` lists its path, missing files and extras. The wiring row reports `conflict`.
+  Follow the manual step in `next_steps` before trying to refresh that copy.
   One `routr doctor --fix` step covers all the skills and registrations it can repair. Use the installed binary for repair.
   `needs_you` covers a repair as well as a manual step. Read `why`, `next` and `next_steps`.
   For Codex hooks that need review, the row's `hooks_waiting` lists the event names and the text step names
@@ -221,7 +229,8 @@ request to judge missing readings applies only to true fallback or unavailable u
   the review step.
 - `team_store` describes this checkout's project snapshot. `readable` means it passed the team's read checks,
   `empty` means no snapshot yet, `outside_git` means no project and `unavailable` means the checkout
-  or private store could not be read. Doctor creates no team and returns no correspondence.
+  or private store could not be read. A folder problem adds `team_store_issue` and the same explanation
+  to `next_steps` that a team command gives, even before the first snapshot. Doctor creates no team and returns no correspondence.
 - `doctor` reads Grok Build's usage in the call through its CLI.
 - `doctor` JSON's `sign_in`, on a harness and on an extra account, is the sentence saying why it gets no work. On
   a harness that is installed it is how to sign in. On one whose command is not on PATH (`installed: false`) it
@@ -2353,7 +2362,7 @@ and checks hooks and the local user MCP server for each supported harness indepe
 `routr doctor --fix` is setup without its questions, in a terminal too. It looks as doctor does before and
 after the repair. Its text is `Fixed` with one line for each thing that changed (skills written, a config
 written, a harness whose hooks or local MCP entry doctor found missing or outdated before and in place after),
-`Could not fix` with one line for each registration still not in place and each skill write that failed, or
+`Could not fix` with one line for each registration still not in place and each failed skill write or copy left because of personal files, or
 `Nothing needed fixing.` when neither list has a line; then doctor's short text as it now stands, so a step a
 repair leaves to you (hook review in Codex) is there. `--verbose` with it prints setup's own lines instead: each
 harness's state, each note, and every check. In `--json`, `next_steps` are doctor's after the repair.
@@ -2361,7 +2370,9 @@ A settings flag on an existing config skips registration. So do `--config`, `ROU
 checkout and `skill install --dry-run`. Skills still follow the usual folder rules.
 
 `skill install` keeps its `installed` array of `{ skill, where, how }` including unchanged copies,
-optional `kept` and `failed`, and its exit status (1 for a failed skill write, 0 otherwise).
+and optional `kept` and `failed`. It exits 1 for a failed skill write or when it cannot take the
+install lock, including while another install or uninstall is running. A lock refusal gives the reason
+in `failed` and a retry step in `next`. Otherwise it exits 0. A failed skill write still allows registration.
 Check `wiring` even on exit 0. It is the same array in setup's JSON and, after a swap, in the
 update result and background update log. Each shared skill placement appears once in `installed`.
 An updater keeps unfamiliar part, state and hook trust names and the optional `hooks_waiting` list of event
@@ -2418,7 +2429,9 @@ reminder has no effect on the command's result.
 
 `routr uninstall --dry-run` includes hooks and MCP entries it can remove in `would_remove`.
 Uninstall looks for receipts and installer locks, then removes verified entries before deleting the binary and
-state, including correspondence even without `--purge`. It reports completed removals in `removed`.
+state, including correspondence even without `--purge`. Hooks and user MCP entries are separate items
+per harness, such as `claude hooks` and `claude user MCP entry`. Even on failure, `removed` lists confirmed
+removals and `uncertain`, when present, lists attempted removals routr could not verify.
 Removal needs no sign-in. If a harness command is missing from PATH, routr removes the verified hooks
 it writes directly. Preview and removal both return `manual`, a list of steps for entries left to you.
 With the command available, a conflict stops removal. Restore a renamed server or changed hook or remove only
@@ -2531,6 +2544,7 @@ Bad arguments exit 2 with fixed usage on standard error. A hook event or MCP lin
   revision `2026-07-28` in its `_meta`, settles that revision: no handshake, every result with
   `resultType: "complete"`, and `ttlMs` and `cacheScope: "private"` on the answers to `server/discover` and
   `tools/list`. `initialize` settles revision `2025-11-25` with its handshake, whatever its `_meta` names.
+  Neither opening request waits for Git. The first `tools/list` or `tools/call` opens the project connection.
   Any other request that names another revision gets error `-32022` with the supported revision and the one
   asked for; that error, and a `ping` before either, settle nothing. The tools and their answers are the
   same in both, and a call to a tool that takes no input may leave `arguments` out. A cancellation notice is

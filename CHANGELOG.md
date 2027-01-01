@@ -5,6 +5,14 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
+- An uninstall during first setup or an update can no longer leave hooks or a local MCP entry pointing to a removed program (#405)
+- Team hooks stop waiting before their harness timeout, and the local MCP server answers discovery and initialization before looking up the Git project (#405)
+- Reordering the events in a registration receipt no longer prompts a repair (#405)
+- Doctor names personal files blocking a skill repair, including in copies for extra accounts (#405)
+- Uninstall lists hooks and local MCP entries separately and reports confirmed and uncertain removals if a later step fails (#405)
+- Routr limits how much output a terminal or sign-in check can keep in memory (#405)
+- Doctor and team commands identify a linked or inaccessible team folder and say how to fix it (#405)
+- A missing path after `--config` can no longer direct a repair to your default settings (#405)
 - A team tool answers a mistake in the call with what is wrong (text or a description too long, a key already used for another message, an id this session has no message for), and says when the team's mail is busy or cannot be read or this computer's clock has stepped back, instead of "Local request unavailable" and a reconnect of routr (#406)
 - Team mail says when an inbox is full or no one can be reached, and a worker whose question was not taken is told to go on with its task and report what it would have asked; once a question is kept, a failed look names it to wait for, so it is not asked twice (#406)
 - Answering a question whose asker's session has ended is refused in those words, and reading it says so, instead of sending you back to read it again (#406)

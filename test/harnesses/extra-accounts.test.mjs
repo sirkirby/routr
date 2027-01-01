@@ -3,7 +3,7 @@
 // in the registry. The first harness here is the test's own, so nothing can lean on Claude Code or Codex; theirs follow.
 // A harness entry with no `accounts` is the account the environment names.
 import { afterAll, afterEach, beforeEach, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, delimiter, dirname, join, resolve } from "node:path";
 import { setTelemetry } from "../../src/observability/telemetry.ts";
@@ -885,7 +885,19 @@ test("`routr skill install` reads the accounts from the config and links into th
     const out = JSON.parse(r.stdout.toString());
     expect(out.ok).toBe(true);
     expect(out.installed.map((i) => i.where)).toContain(join(h, ".claude-work/skills/routr"));
-    expect(existsSync(join(h, ".claude-work/skills/routr/SKILL.md"))).toBe(true);
+    const copy = join(h, ".claude-work/skills/routr");
+    rmSync(copy, { recursive: true });
+    cpSync(join(h, ".agents/skills/routr"), copy, { recursive: true });
+    rmSync(join(copy, "references/worker.md"));
+    writeFileSync(join(copy, "mine.txt"), "personal");
+    const doctor = (...args) => Bun.spawnSync([process.execPath, resolve(import.meta.dir, "../../src/routr.ts"), "doctor", ...args],
+      { env: { ...process.env, HOME: h, USERPROFILE: h, PATH: h, XDG_CONFIG_HOME: "" } }).stdout.toString();
+    const doc = JSON.parse(doctor("--json"));
+    expect(doc.wiring.find(row => row.harness === "claude").skill).toBe("conflict");
+    expect(doc.next_steps.join(" ")).not.toContain("doctor --fix");
+    expect(doc.next_steps.join(" ")).toMatch(/claude-work.*mine\.txt/);
+    expect(doctor("--fix")).toMatch(/Could not fix[\s\S]*claude-work.*mine\.txt/);
+    expect(readFileSync(join(copy, "mine.txt"), "utf8")).toBe("personal");
   } finally { rmSync(h, { recursive: true, force: true }); }
 });
 

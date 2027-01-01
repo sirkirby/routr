@@ -5,7 +5,7 @@
 // own report or null, `turn` goes up each time that status leaves working. What hc says is never passed on as text.
 import { WORKER_LABEL } from "./herdr-ids.ts";
 import { fields } from "./fields.ts";
-import { start, stop } from "./processes.ts";
+import { outputBudget, start, stop } from "./processes.ts";
 
 // routr's own calls keep the environment, as a herdr client's do: hc finds its core and its caller there.
 // A notice still in flight at its deadline is handed off. Other timeouts and failures to start give null.
@@ -26,8 +26,9 @@ export const client: Client = (cmd, args, ms, handoff = false) => new Promise((d
   try { child = start(cmd, args, { detached: handoff, stdio: ["ignore", "pipe", "pipe"] }); } catch { return finish(null); }
   child.on("error", () => finish(null));
   child.on("exit", () => { exited = true; });
-  child.stdout!.on("data", (d) => { out += d; });
-  child.stderr!.on("data", (d) => { err += d; });
+  const fits = outputBudget(() => finish(null));
+  child.stdout!.on("data", (d) => { if (!finished && fits(d)) out += d; });
+  child.stderr!.on("data", (d) => { if (!finished && fits(d)) err += d; });
   child.on("close", (code) => finish({ out, err, code }));
 });
 // Core's error kind, or its "no terminal t9" (schema README): read only to tell a terminal that is gone from a refusal.

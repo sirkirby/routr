@@ -16,7 +16,7 @@ const argv = process.argv.slice(2);
 // core's, not its lead's, and what its harness gets is what the lead's launch saved.
 const homeProblem = (await import("./platform/state-files.ts")).routrHomeProblem();
 if (argv[0] === "--otel-sender") {
-  if (!homeProblem) await (await import("./observability/otel.ts")).sendOtel({ configPath: argv[1] === "--config" ? argv[2] : undefined });
+  if (!homeProblem && !(await import("./cli/command-line.ts")).missingConfigPath(argv)) await (await import("./observability/otel.ts")).sendOtel({ configPath: argv[1] === "--config" ? argv[2] : undefined });
   process.exit(0);
 }
 const asksHelp = (args: string[]) => args.includes("--help") || args.includes("-h");
@@ -27,7 +27,7 @@ const { COMMANDS, endpointLine, hookLine, runnerLine, watcherLine } = await impo
 // blocks anything: whatever a hook call meets, also one this routr does not know, it ends with 0.
 const hook = hookLine(argv);
 if (hook) for (const failure of ["uncaughtException", "unhandledRejection"]) process.on(failure, () => process.exit(0));
-const { guardRefusal, route } = await import("./cli/command-line.ts");
+const { guardRefusal, missingConfigPath, route } = await import("./cli/command-line.ts");
 // Where this line goes, read once: the command runs there, and its trace is that command's.
 const routed = route(argv, COMMANDS);
 if (routed.to === "help") {
@@ -61,6 +61,25 @@ const print: import("./cli/contexts.ts").First["print"] = async (r, indent) => {
   } catch {} // An unavailable mailbox must never cost the caller its answer.
   console.log(JSON.stringify(r, null, indent));
 };
+async function refuse(entry: import("./cli/command-line.ts").Command, reason: string) {
+  if (entry.refusal === "screen") { console.error(`routr: ${reason}`); return 2; }
+  if (entry.name === "doctor" && !argv.includes("--json")) console.error(reason);
+  else if (entry.name === "dispatch" || entry.name === "subagent") await print((await import("./cli/commands.ts")).briefRefusal(entry.name, reason));
+  else {
+    const { headline, extra, indent } = entry.refusal ?? { headline: "no answer" };
+    await print({ ...(await import("./cli/output.ts")).refusal(headline, reason), ...extra }, indent);
+  }
+  return 0;
+}
+// Refuse a missing config path before refreshing presence, tracing or updating.
+// Skill installation also reads the updater's internal --config argument.
+if (way.to === "run" && (way.line || way.entry.name === "skill" || way.entry.flags?.some(f => f.name === "--config")) && missingConfigPath(argv)) {
+  const error = "--config requires a path. Use ./ before a filename starting with a dash.";
+  if (way.line) process.exit(await refuse(way.entry, guardRefusal(way.entry, argv, way.line.words.slice(1)) ?? error));
+  if (way.entry.name === "setup" && !argv.includes("--json") && !argv.includes("--show")) console.error(error);
+  else await print({ ok: false, error });
+  process.exit(1);
+}
 const failed = (e: unknown) => ({ ok: false, error: String(e && typeof e === "object" && "message" in e ? e.message ?? e : e).slice(0, 160) });
 const { loadConfig } = await import("./setup/config.ts");
 // One reading of a config file per run: a command's trace and the command itself see the same settings, read once.
@@ -107,16 +126,10 @@ async function main() {
   }
   const args = line.slice(1), loaded = () => configAt(configPath);
   const refused = guardRefusal(entry, argv, args);
-  const refuse = async (reason: string) => {
-    if (entry.refusal === "screen") { console.error(`routr: ${reason}`); return 2; } // a screen refuses as an unknown command does
-    const { headline, extra, indent } = entry.refusal ?? { headline: "no answer" };
-    await print({ ...(await import("./cli/output.ts")).refusal(headline, reason), ...extra }, indent);
-    return 0;
-  };
-  if (refused && entry.refusal !== "screen" && entry.refusal?.beforeUpdate) return await refuse(refused);
+  if (refused && entry.refusal !== "screen" && entry.refusal?.beforeUpdate) return await refuse(entry, refused);
   // At most once a day this starts a detached background updater; it never delays or changes the command itself.
   if (entry.autoUpdate) (await import("./setup/update.ts")).maybeAutoUpdate(loaded().config);
-  if (refused) return await refuse(refused);
+  if (refused) return await refuse(entry, refused);
   // `take` removes the first `name <value>` from args and returns the value; `takeAll` every one.
   const take = (name: string) => { const i = args.indexOf(name); return i >= 0 ? args.splice(i, 2)[1] : undefined; };
   const takeAll = (name: string) => { const r = []; while (args.includes(name)) r.push(take(name)); return r; };

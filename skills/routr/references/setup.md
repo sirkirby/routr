@@ -37,9 +37,12 @@ of what to do next, or says everything is in place.
   A source checkout skips comparing guide contents. For missing or outdated parts,
   offer the installed `routr doctor --fix` with permission. For a conflict or an unverified part,
   read `why` and follow `next` below. A skipped check proves nothing about the files.
+  If a copy contains personal files, including in an extra account, show the person its path and
+  the files to move aside. Leave them in place for the person.
 - `team_store` checks the current Git project. Readable or empty is fine. Outside Git, run doctor
   in the checkout. If unavailable, ask the person to check the checkout and private team folder
-  permissions. Preserve their messages.
+  permissions. If `team_store_issue` names a link, ask the person to preserve the contents and
+  replace the link with a real directory.
 - **A harness that is installed but not signed in gets no work.** Setup does not add it either, unless one of its
   extra accounts is signed in. doctor names the command that signs it in, and the user runs it. You never start a
   sign-in; routr does only in its guided screen, when the person chooses to there.
@@ -48,7 +51,9 @@ of what to do next, or says everything is in place.
   do, and the choice is theirs (switching changes their Cursor CLI).
 - **`routr setup` does the writing** (step 3). You run it with `--yes` and the choices you settled with the user.
   It is safe to run again: it fills in what is missing. Afterwards run `routr setup --show` and tell the user what
-  is set. `routr doctor --fix` is the same command and asks nothing, in a terminal too. When it refuses over the file or an entry in it, or the user wants the
+  is set. `routr doctor --fix` runs setup without questions, even in a terminal. For a settings path,
+  use `routr doctor --fix --config <path>` in that order. Use `./` before a filename
+  beginning with a dash. When it refuses over the file or an entry in it, or the user wants the
   file rebuilt, read "When the file itself needs correcting" in `settings.md`: `routr setup --force` rebuilds
   the file and puts most settings back to the suggestions, keeping those that guide names, and none from a file that
   is not valid JSON.
@@ -196,9 +201,10 @@ Use the default home without `ROUTR_HOME` or `--config`. Registration needs a si
 
 - `skipped` includes a missing command and all hooks turned off in the harness, such as Claude Code's
   `disableAllHooks` or hooks turned off in Codex's settings. Respect that choice and skip review.
-  If another run holds the lock, let it finish.
+  If another run holds the lock, let it finish and follow the retry step in `next`.
 - A command that gave no answer is `needs_you`. Run `routr doctor --fix` to retry wiring. The next
-  update also retries. If uninstall stopped, run `routr uninstall` again.
+  update also retries. If uninstall stopped, check `removed` and any `uncertain` entries for each
+  harness before retrying `routr uninstall`.
 - For `needs_you`, check the named default folder. Routr needs regular settings files local to this
   machine because the entries include its binary path. Never replace a link for the person.
 - If another server is named `routr`, ask the person to rename theirs. For a changed hook or server,

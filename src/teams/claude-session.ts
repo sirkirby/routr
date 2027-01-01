@@ -5,7 +5,7 @@ import { isAbsolute } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fields } from "../platform/fields.ts";
 import { envOn } from "../platform/worker-env.ts";
-import type { Endpoints } from "./leads.ts";
+import type { Endpoints, Options } from "./leads.ts";
 import { callerLead, connectionMember, Inactive, hookRoute, clearGrace, end, endRoute, bind, findOrMake, keepClearedName, newId, projectLeads, reachable, retiredSession, sameSession, sessionKey, type Caller } from "./participants.ts";
 import { noticed, promptNotice } from "./mail.ts";
 import { invokeTool, storeFailure } from "./operations.ts";
@@ -17,19 +17,19 @@ import { projectStore, retryBusy, type State } from "./store.ts";
 const harness = "claude";
 const interactive = (env: NodeJS.ProcessEnv) => env.CLAUDE_CODE_ENTRYPOINT === "cli" && envOn(env, "ROUTR_WORKER") !== "1";
 
-export async function claudeSession(cwd: string, { env = process.env, clock = Date.now } = {}) {
-  const opened = performance.now();
+export async function claudeSession(cwd: string, { env = process.env, clock = Date.now, deadline }: Options = {}) {
   const parent = process.ppid, session = env.CLAUDE_CODE_SESSION_ID;
   // Claude marks direct hooks as children too. Check that marker on the
   // server only. The hook must instead pass the direct event checks.
   const server = () => !envOn(env, "CLAUDE_CODE_CHILD_SESSION");
   if (!isAbsolute(cwd) || !session || parent <= 1 || !interactive(env)) return;
-  const project = projectStore(cwd, clock), { path } = project;
+  const project = projectStore(cwd, clock, deadline), { path } = project;
   const origin = { harness, session };
   const route = createHash("sha256").update(JSON.stringify([project.project, session, parent])).digest("hex");
   const terminal = createHash("sha256").update(JSON.stringify([project.project, parent])).digest("hex");
   const hookOwner = (s: State) => s.members.find(m => !m.worker && m.harness === harness && hookRoute(m) === route);
   const bound = () => process.ppid === parent && env.CLAUDE_CODE_SESSION_ID === session && interactive(env);
+  const boundForHook = async () => bound();
   const ready = async (until: number) => bound() && performance.now() < until;
   // One tool call, as a hook and the server of one Claude Code process both know it.
   const callKey = (id: unknown) => typeof id === "string" && id && id.length <= 512
@@ -44,7 +44,7 @@ export async function claudeSession(cwd: string, { env = process.env, clock = Da
       try {
         await retryBusy(() => project.edit((s, now) => {
           if (bound()) noticed(s, now, notice);
-        }), "mail", () => ready(opened + 3000));
+        }), "mail", boundForHook, undefined, deadline);
       } catch { /* the signal stays for the next prompt */ }
     },
     async hook(input: unknown) {
@@ -87,7 +87,7 @@ export async function claudeSession(cwd: string, { env = process.env, clock = Da
             // have room to retire the address.
             const me = hookOwner(s);
             if (me?.pause) end(s.members, me);
-          }), "mail");
+          }), "mail", undefined, undefined, deadline);
         }
         if (event.hook_event_name === "SessionStart" && event.source === "clear") {
           const result = await retryBusy(() => project.edit((s, now, archived) => {
@@ -106,7 +106,7 @@ export async function claudeSession(cwd: string, { env = process.env, clock = Da
             me.status = "open";
             me.seen = now;
             return "startup" as const;
-          }), "mail", () => ready(opened + 3000));
+          }), "mail", boundForHook, undefined, deadline);
           return result ?? "outside" as const;
         }
         // `fork` is a branch of the session inside its process: a new name, started like a resumed one.
@@ -120,15 +120,14 @@ export async function claudeSession(cwd: string, { env = process.env, clock = Da
             if (!me.cleared) bind(me, route);
             me.roster = projectLeads(s.members, me, now).roster_key;
             return "startup" as const;
-          }), "mail", () => ready(opened + 3000));
+          }), "mail", boundForHook, undefined, deadline);
         }
         if (event.hook_event_name === "UserPromptSubmit") {
-          // A prompt shows the lead is there. The notice
-          // and its record share the start's three seconds, so a busy project cannot hold a prompt past the hook's five.
+          // The notice and its record share the hook's input deadline.
           return shown = await retryBusy(() => project.edit((s, now) => {
             if (!bound()) return;
             return promptNotice(s, origin, now);
-          }), "mail", () => ready(opened + 3000));
+          }), "mail", boundForHook, undefined, deadline);
         }
       } catch {
         if (event.hook_event_name === "SessionStart" && (event.source === "clear" || event.source === "resume" || event.source === "fork")) return "outside" as const;

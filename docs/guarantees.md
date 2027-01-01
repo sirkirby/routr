@@ -303,6 +303,11 @@ the `used` step says the count was kept, not asked.
 
 ## Signed in, not just installed
 
+Sign-in and terminal probes keep at most 1 MiB by default across standard output and standard error
+together. A check can set a smaller limit. Overflow makes the answer unavailable. If a terminal send
+was attempted, routr cannot tell whether it was delivered. Git reads for worktree creation and cleanup
+take complete listings without this cap. The optional worktree status in `wait` keeps its own 16 MiB limit.
+
 A harness is used only once its own status command says it is signed in (Antigravity has none: `agy models`, which says so when signed out and starts no
 sign-in). Grok Build's check is
 `grok whoami --format json`: its answer must say `isAuthenticated: true`. A harness that is not signed in gets no other call: no model list, no usage
@@ -552,11 +557,13 @@ ledger or workers, and for a second, separate routr setup on one machine. What t
   read it.
 - **Updates.** The daily job keeps its once-a-day stamp, its lock and its result in the cache folder, so each set of
   folders checks, and sends what you turned on, for itself. All of them update the one binary, so a second lock, held
-  while one updater changes it, is always `~/.cache/routr/binary.lock` in your home folder: the one file of routr's
-  own that does not move. While another setup's updater holds it, an update here changes nothing: `routr update` says
+  while one updater changes it, is always `~/.cache/routr/binary.lock` in your home folder. While another setup's updater holds it, an update here changes nothing: `routr update` says
   another update is running, and the daily job leaves it to that one: it still stamps its day, and its result says
   it looked for no release. Where that file cannot be written, `routr
   update` says so and changes nothing.
+- **Skill installation.** The skills are shared too. Their install lock stays in your home folder at
+  `~/.local/state/routr/installing`, beside the uninstall lock, so uninstall can see it across setups.
+  If writing a skill fails, routr still checks the eligible hooks and local MCP entries.
 - **Uninstall.** `routr uninstall` removes nothing while `ROUTR_HOME` is set, and says to run it without: it removes the
   one binary and the skills, and its check for workers reads the folders under your home folder. Run without it,
   uninstall never looks in a folder `ROUTR_HOME` named. So it does not see a worker still recorded there, and removes
@@ -1071,8 +1078,19 @@ Commands, start and prompt hooks and tool servers use one member per harness and
 Routr resolves the address under the project guard. Resuming with the same name recovers the
 address and retained mail. Compaction removes an ended address only when no retained mail or worker
 needs it. What remains is a digest, so that session next gets a new address.
-Lead commands and local MCP tools work without hooks. A server opens its project store once.
-If uninstall removes that folder, the running server cannot recreate it or use a replacement.
+Lead commands and local MCP tools work without hooks. The server answers `server/discover` or `initialize`
+before looking up the project. It opens the store once per connection, at the first `tools/list` or
+`tools/call`. Its Git read has a two-second hard timeout.
+If uninstall removes the store folder, the running server cannot recreate it or use a replacement.
+
+Hook input, project lookup and retries on a busy store share one deadline measured from the start
+of the input read. Routr stops waiting after four seconds for a five-second hook and after 2.3 seconds
+for Codex SessionEnd, which has three seconds. Until the event is known, Codex uses the shorter limit.
+The Git read gets at most two seconds of the time left. Routr kills a stalled Git process even if it
+ignores a request to exit. A hook that runs out of time before answering stays silent and exits 0.
+These limits leave time for startup and exit. The operating system can still delay a process or a
+synchronous file operation.
+
 A hook or server that receives `ROUTR_HOME` uses the same separate store as commands with that setting.
 
 Wiring runs on installation, every update (including background updates), first and full setup and
@@ -1084,6 +1102,9 @@ Routr adds no permission rules.
 
 The receipt records the executable and identifies the hook groups and containers routr added. Under
 each harness's installer lock routr adds missing entries, removes retired groups and updates the receipt.
+A writing installer locks before the first harness check and verifies the executable under the lock.
+Uninstall also checks for a skill installation in progress, including before the first receipt exists.
+Receipt event order alone never requires repair. Hook definitions and command argument order still have to match.
 An interrupted change resumes where ownership is clear. Matching entries stay in place. Existing entries without
 proof are never adopted. When a harness needs attention the other harnesses still run.
 
@@ -1100,6 +1121,9 @@ and looks for renamed copies, so unrelated changes to `~/.claude.json` can proce
 Claude settings and the registry must be ordinary unlinked JSON files if present. On Unix, you must own
 the harness settings files, their harness folders and the parents of the team store from `~/.local` down.
 Group writes are allowed. World writes are refused. Use a group you trust with those files and folders.
+Every folder from `~/.local` through `~/.local/state/routr/teams` must be a real directory. A link could
+redirect private mail or registration receipts outside the checked tree. If doctor names a link, preserve
+its contents and replace the link with a real directory. Under `ROUTR_HOME` the same check starts below that root.
 The team folder and its state must remain private to you. Routr does not change permissions to gain access.
 Routr preserves other JSON entries when changing its hooks. A harness can reformat files it writes.
 If an add or removal was interrupted, the same receipt, server name, command and arguments let
@@ -1113,7 +1137,8 @@ or manually remove only verified routr entries. Retry
 Removal requires no sign-in. If a harness command is missing from PATH, routr can still remove
 verified hook groups from Claude Code's `settings.json` or Codex's `hooks.json`. It leaves the
 harness-managed server and any hooks in Codex's `config.toml` for you to check. Both the preview
-and uninstall list manual steps. Uninstall continues with the other harnesses and removes local state.
+and uninstall list manual steps. Each reports hooks and user MCP entries separately. A stopped removal
+reports what routr verified and names any removal it attempted but could not confirm. Uninstall continues with the other harnesses and removes local state.
 
 For Codex, the app server writes the named server
 in the default user's `config.toml` with a version check. It can reformat the edited tables.

@@ -2,7 +2,8 @@
 // The caller supplies only the named MCP entry and the saved Routr receipt.
 // Even identical entries without a receipt belong to the person.
 import { basename, isAbsolute, normalize } from "node:path";
-import { eventList, events as shared, hookConflict, originalEvents, Problem, referencesHook, verifyServer } from "./team-files.ts";
+import { eventList, sameEvents, events as shared, hookConflict, originalEvents, Problem, referencesHook, verifyServer } from "./team-files.ts";
+import { hookLimit } from "../teams/leads.ts";
 import { isDeepStrictEqual } from "node:util";
 
 // Claude Code's server keeps the session name it started with through a resume and gets no session with a
@@ -15,7 +16,7 @@ const object = (x: unknown): x is Data => !!x && typeof x === "object" && Object
 function refuse(): never { throw new Error("team settings unavailable"); }
 function group(binary: string, event: string) {
   return { ...(event === "PreToolUse" ? { matcher: "^mcp__routr__" } : {}),
-    hooks: [{ type: "command", command: binary, args: ["team", "claude-hook"], timeout: 5 }] };
+    hooks: [{ type: "command", command: binary, args: ["team", "claude-hook"], timeout: hookLimit.seconds }] };
 }
 function related(h: Data) {
   return h.type === "command" && typeof h.command === "string" && (referencesHook(h.command, h.args, "claude-hook") ||
@@ -44,7 +45,7 @@ function proof(value: unknown, binary: string): Receipt {
   const managed = value.managed === undefined ? undefined : eventList(value.managed);
   const receipt: Receipt = { version: 2, binary, root: value.root, events: created, ...(managed && { managed }) };
   if (!isDeepStrictEqual(receipt, value) || created.some(e => !(managed ?? originalEvents).includes(e))) refuse();
-  if (!managed && !isDeepStrictEqual(created, originalEvents.filter(e => value.root || created.includes(e)))) refuse();
+  if (!managed && !sameEvents(created, originalEvents.filter(e => value.root || created.includes(e)))) refuse();
   return receipt;
 }
 
@@ -97,9 +98,9 @@ export function teamSettings(input: Input) {
   }
   settings.hooks = hooks;
   const receipt: Receipt = { version: 2, binary, root: prior?.root ?? root, events: created,
-    ...(prior?.managed || !isDeepStrictEqual(events, originalEvents) ? { managed: events } : {}) };
+    ...(prior?.managed || !sameEvents(events, originalEvents) ? { managed: events } : {}) };
   // A crash on either side of the atomic rename must leave proof for either set.
-  const writing = prior && !isDeepStrictEqual(managed, events) ? { ...receipt,
+  const writing = prior && !sameEvents(managed, events) ? { ...receipt,
     managed: [...new Set([...managed, ...events])], events: [...new Set([...prior.events, ...created])] } : receipt;
   return { settings, server, receipt, writing };
 }

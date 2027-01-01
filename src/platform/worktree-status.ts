@@ -1,7 +1,6 @@
 import { stat } from "node:fs/promises";
 import { join } from "node:path";
-import { callGit, gitLost } from "./process-boundary.ts";
-import { probe } from "./processes.ts";
+import { callGit, probeGit } from "./process-boundary.ts";
 import { isFolder, realOr } from "./state-files.ts";
 import { sameFile } from "./worktree-copy.ts";
 
@@ -44,8 +43,7 @@ export async function uncommittedFiles(path: string, folder?: string | null) {
   const stop = new AbortController(), deadline = performance.now() + WAIT_READ_MS;
   const git: GitRead = (dir, args) => callGit((d, a) => {
     const timeoutMs = deadline - performance.now();
-    return timeoutMs <= 0 ? Promise.resolve(null) : probe("git", ["-C", d, "--no-optional-locks", ...a],
-      { timeoutMs, maxBytes: 16 * 1024 * 1024, separate: true, lost: gitLost(a) });
+    return timeoutMs <= 0 ? Promise.resolve(null) : probeGit(d, a, timeoutMs, { optionalStatus: true });
   }, dir, args);
   const read = async () => {
     if (!(await stat(path)).isDirectory() || folder && !isFolder(path, folder)) return;

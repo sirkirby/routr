@@ -18,7 +18,7 @@ import { attended, standalone } from "../platform/processes.ts";
 import { configDirOf, realOr, writeJsonAtomic } from "../platform/state-files.ts";
 import { updatesOff } from "./update.ts";
 import { wire, type Wiring } from "./wiring.ts";
-import { installSkill } from "./skill-install.ts";
+import { hasExtras, installSkill } from "./skill-install.ts";
 import { askDecision, decisionLabel, guided } from "./setup-guided.ts";
 import { fields } from "../platform/fields.ts";
 import { asRead, rebuildChanges, takesSettings } from "./settings-review.ts";
@@ -691,6 +691,7 @@ export async function setup(args: string[], { installer, inspect: look = inspect
       // One in place that waits only for a review (Codex) is a step below, not a failure.
       if (tried?.state === "needs_you" && tried.checked.includes("hooks") && !(now.hooks === "current" && now.mcp === "present")) unfixed.push([label, tried.why, tried.next].filter(Boolean).join(" · "));
     }
+    for (const k of after.skill.filter(x => x.extra?.length)) unfixed.push(hasExtras(k.where, k.extra));
     unfixed.push(...skillFailures);
     const head = [fixed.length ? `${paint(1, "Fixed")}\n${fixed.map((d) => `  ${paint(32, "done")} ${d}`).join("\n")}` : "",
       unfixed.length ? `${paint(1, "Could not fix")}\n${unfixed.map((d) => `  ${paint("1;31", "!! ")}${d}`).join("\n")}` : ""].filter(Boolean);

@@ -33,6 +33,13 @@ export function milliseconds(value: unknown, { zero = false } = {}) {
 export const commandNamed = <T>(table: Record<string, T>, name: unknown) => (typeof name === "string" && Object.hasOwn(table, name) ? table[name] : null);
 const asksHelp = (words: string[]) => words.includes("--help") || words.includes("-h");
 
+// Only the first --config is consumed. Other options, including empty
+// optional identity and usage values, have their own command-specific rules.
+export function missingConfigPath(args: string[]) {
+  const i = args.indexOf("--config"), path = args[i + 1];
+  return i >= 0 && (!path?.trim() || path.startsWith("-"));
+}
+
 // The global flags, wherever they stand on the line: the first `--config <path>`, then every `--headroom <value>`, even
 // an empty one, so none can end up in a brief. A missing value takes the next word, whatever it is (guarded flags below).
 export function takeGlobals(line: string[]) {
@@ -50,7 +57,7 @@ type Flag = { name: string; guard?: string | boolean };
 type Table = typeof import("./command-table.ts").COMMANDS;
 type Definition = Table[keyof Table];
 type RouteEntry<D> = D extends Definition ? Omit<D, "flags" | "trace" | "refusal"> : never;
-type Command = RouteEntry<Definition> & { word?: string; flags?: readonly Flag[]; trace?: false | { state?: boolean; lead?: boolean; links?: boolean; untraced?: (args: string[]) => boolean };
+export type Command = RouteEntry<Definition> & { word?: string; flags?: readonly Flag[]; trace?: false | { state?: boolean; lead?: boolean; links?: boolean; untraced?: (args: string[]) => boolean };
   refusal?: "screen" | { headline: string; tail?: string; extra?: object; indent?: number; beforeUpdate?: boolean } };
 export function route(argv: string[], table: Table) {
   const first = commandNamed<Command>(table, argv[0]);
@@ -108,11 +115,10 @@ export function readFlags(command: string, words: string[], kinds: Record<string
 // The brief a command that reads one (subagent, dispatch) advises on, and its answer: the advice, or a refusal that says
 // how to supply the exact task. `ctx` is the dispatcher's: the words after the command, the input notes so far.
 export async function adviseOnBrief({ mode, args: rest, loaded, notes: inputNotes, given, lead, configPath }: Global) {
-  const { warning } = await import("./warnings.ts"), { doNext } = await import("./next.ts"), commands = await import("./commands.ts"), { whereOf } = await import("../launch/backends.ts");
+  const { warning } = await import("./warnings.ts"), commands = await import("./commands.ts");
   // A dispatch says where the lead is whether or not it advises: a refused one is still the first answer a lead reads.
   if (mode !== "dispatch" && mode !== "subagent") throw new Error("expected an advice command");
-  const briefRefusal = (error: string) => ({ ok: false, headline: `routr: no advice: ${error}`, unavailable: [], warnings: [...loaded().notes, ...inputNotes],
-    next: [doNext("Supply the exact task: quote an inline brief, pipe it on stdin, or use this file form.", `routr ${mode} --task-file <path>`)], error, ...(mode === "dispatch" ? { where: whereOf(process.env) } : {}) });
+  const briefRefusal = (error: string) => commands.briefRefusal(mode, error, [...loaded().notes, ...inputNotes]);
 
   // File input is explicit: a missing value is refused rather than accidentally reading stdin or advising on a flag.
   if (rest.includes("--task-file")) {

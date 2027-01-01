@@ -15,7 +15,7 @@ import { answerTo, askedBy, held, inbox, receive, savedReply, wakeable } from ".
 import { digest, identifier, reachable, workerOf, type Member, type Run } from "./participants.ts";
 import { sendMail, wake, type Clients, type Wake } from "./wake.ts";
 import { available, recorded } from "./run.ts";
-import { retryBusy, TeamError, workerProject, type Mailbox, type State } from "./store.ts";
+import { retryBusy, TeamError, TeamFolderError, workerProject, type Mailbox, type State } from "./store.ts";
 
 type Setup = Clients & { env?: NodeJS.ProcessEnv; clock?: () => number; pause?: (ms: number) => Promise<unknown> };
 const GO_ON = "go on with the task, and say in your report what you would have asked";
@@ -27,7 +27,7 @@ const NO_TEAM = `this worker has no team lead to write to: ${GO_ON}`;
 class Refusal extends TeamError {}
 class NoTeam extends Refusal { constructor() { super(NO_TEAM); } }
 // `mail` words a failure of the team's mail for the command that met it.
-const said = (e: unknown, mail: (why: string) => string) => e instanceof Refusal ? e.message
+const said = (e: unknown, mail: (why: string) => string) => e instanceof Refusal || e instanceof TeamFolderError ? e.message
   : e instanceof TeamError ? mail(e.message)
   : e instanceof Error ? e.message : String(e);
 
@@ -45,7 +45,7 @@ function open(id: Run, clock: () => number, team: string | undefined) {
   if (!record || shellRun(record) !== id.run || typeof record.cwd !== "string") return;
   let project;
   if (team !== record.team_project || team !== undefined && !digest(team)) throw new NoTeam();
-  try { project = workerProject(record, clock); } catch { throw new TeamError("busy"); }
+  try { project = workerProject(record, clock); } catch (error) { if (error instanceof TeamFolderError) throw error; throw new TeamError("busy"); }
   if (!project) throw new NoTeam();
   return { project, created: Date.parse(String(record.created_at)) };
 }

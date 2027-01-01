@@ -9,7 +9,7 @@ import { harnessEnv } from "./worker-env.ts";
 
 function read(cwd: string, args: string[], timeout = 1000) {
   try {
-    const r = startSync("git", ["-C", cwd, ...args], { env: harnessEnv(), encoding: "utf8", timeout, maxBuffer: 16384, stdio: ["ignore", "pipe", "ignore"] });
+    const r = startSync("git", ["-C", cwd, ...args], { env: harnessEnv(), encoding: "utf8", timeout, killSignal: "SIGKILL", maxBuffer: 16384, stdio: ["ignore", "pipe", "ignore"] });
     return r.status === 0 ? String(r.stdout).replace(/\r?\n$/, "") : null;
   } catch { return null; }
 }
@@ -29,10 +29,12 @@ export const gitBranch = (cwd: string) => read(cwd, ["symbolic-ref", "--quiet", 
 const PROJECT_READ_MS = 2000;
 
 // Neither the remote nor the path alone identifies a local project.
-export function localProject(cwd: string): string | null {
+export function localProject(cwd: string, deadline = Infinity): string | null {
   try {
     const here = realPath(cwd);
-    const dirs = gitDirectories(here, PROJECT_READ_MS);
+    const remaining = Math.floor(deadline - performance.now());
+    if (remaining < 1) return null; // A zero subprocess timeout means unlimited.
+    const dirs = gitDirectories(here, Math.min(PROJECT_READ_MS, remaining));
     if (!dirs || ![dirs.root, dirs.common].every((s) => isAbsolute(s) && !/[\x00-\x1f\x7f\ufffd]/.test(s))) return null;
     const root = realPath(dirs.root), common = realPath(dirs.common), rel = relative(root, here);
     if (isAbsolute(rel) || rel === ".." || rel.startsWith(`..${sep}`) || lstatSync(join(root, ".git")).isSymbolicLink()) return null;

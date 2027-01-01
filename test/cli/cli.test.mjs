@@ -1,7 +1,7 @@
 // the CLI: help, dispatch, versions, skill install, key set
 import { expect, test } from "bun:test";
 import { dirname, join } from "node:path";
-import { chmodSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 
 import { COMMANDS } from "../../src/cli/command-table.ts";
 import { DESCRIPTION, formatCommandHelp, formatTopLevelHelp } from "../../src/cli/help.ts";
@@ -230,7 +230,7 @@ test("routr touches only its own skills: a same-named skill, a folder behind som
   writeFileSync(`${c}/mine.md`, "the user's");
   expect(owner(copy, "routr", c)).toBe("ours");
   const refused = installSkill({ home: copy });
-  expect(refused.kept).toEqual([{ skill: "routr", where: c, why: `${c} has files routr didn't write (mine.md): remove them or the folder, then run \`routr skill install\`` }]);
+  expect(refused.kept).toEqual([{ skill: "routr", where: c, why: `${c} has files routr didn't write (mine.md). Move those files aside, then run \`routr skill install\`` }]);
   expect(readFileSync(`${c}/stale.md`, "utf8")).toBe("a file an older routr shipped"); // not touched at all
   rmSync(`${c}/mine.md`);
   installSkill({ home: copy });
@@ -349,7 +349,7 @@ test("nothing is written or removed through a link inside routr's folder, and un
   expect(readFileSync(join(ext, "openai.yaml"), "utf8")).toBe("someone's real file");
   const env = cliEnv(home, { PATH: home });
   const doc = JSON.parse(Bun.spawnSync([process.execPath, SCRIPT, "doctor", "--json"], { env }).stdout.toString());
-  expect(doc.next_steps).toContain(`~/.agents/skills/routr-orchestrate has files routr didn't write (agents): remove them or the folder, then run \`routr skill install\``);
+  expect(doc.next_steps).toContain(`~/.agents/skills/routr-orchestrate has files routr didn't write (agents). Move those files aside, then run \`routr skill install\``);
   const un = Bun.spawnSync([process.execPath, SCRIPT, "uninstall", "--yes", "--json"], { env });
   expect(un.exitCode).toBe(1);                                                // a failure is a failure
   const r = JSON.parse(un.stdout.toString());
@@ -674,4 +674,23 @@ test("timeouts need units, except for a zero wait", () => {
   }
   expect(() => milliseconds("110")).toThrow(/110s.*110ms/);
   for (const bad of ["", "1.5s", "-5s", "5sec", "1e3", "9007199254740991s"]) expect(() => milliseconds(bad)).toThrow();
+});
+
+test("missing values never repair the default home or turn the following switch into an action", () => {
+  const home = scratch("flag-values"), env = cliEnv(home, { PATH: home, ROUTR_WORKER: "" });
+  const run = (...args) => Bun.spawnSync([process.execPath, SCRIPT, ...args], { env, cwd: home, stdin: "ignore" });
+  for (const args of [["doctor", "--fix", "--json", "--config"], ["setup", "--yes", "--json", "--config", "--force"],
+    ["telemetry", "off", "--config"], ["skill", "install", "--config", "--dry-run"],
+    ["key", "set", "--config", "--no-verify"], ["update", "--config", "--force"]]) {
+    const result = run(...args);
+    expect([args, result.exitCode, JSON.parse(result.stdout.toString()).ok]).toEqual([args, 1, false]);
+  }
+  for (const path of [".config/routr", ".local/state/routr", ".local/share/routr", ".agents/skills", ".claude/settings.json", ".codex/config.toml", "--force"])
+    expect(existsSync(join(home, path))).toBe(false);
+  const doctor = run("doctor", "--config");
+  expect(doctor.stderr.toString()).toContain("--config requires a path");
+  expect(doctor.stdout.toString()).toBe("");
+  const dispatch = JSON.parse(run("dispatch", "--config").stdout);
+  expect(dispatch).toMatchObject({ ok: false, next: [expect.objectContaining({ template: "routr dispatch --task-file <path>" })] });
+  expect(JSON.parse(run("check", "--config").stdout)).toMatchObject({ ok: false, mode: "check", question_set: expect.any(String) });
 });

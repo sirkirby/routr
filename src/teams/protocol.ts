@@ -97,7 +97,6 @@ export function protocol(server: Server, shared: boolean, outlived: () => boolea
       if (!Object.hasOwn(envelope, "id")) {
         if (method === "notifications/initialized" && phase === "starting" && (params === undefined || object(params))) {
           phase = "ready";
-          pending = server?.connect(controller.signal);
         }
         return;
       }
@@ -119,7 +118,6 @@ export function protocol(server: Server, shared: boolean, outlived: () => boolea
           return typeof named === "string" && /^[A-Za-z0-9.-]{1,32}$/.test(named)
             ? error(id, -32022, "Unsupported protocol version", { supported: [statelessVersion], requested: named }) : invalid();
         phase = "stateless";
-        pending ??= server?.connect(controller.signal);
         if (method === "server/discover")
           return complete({ supportedVersions: [statelessVersion], capabilities: { tools: {} },
             _meta: { [infoKey]: { name: "routr", version: ROUTR_VERSION } } }, discoverTtl);
@@ -135,6 +133,9 @@ export function protocol(server: Server, shared: boolean, outlived: () => boolea
         if (phase !== "ready") return error(id, -32600, "Initialization required");
       }
       if (method !== "tools/list" && method !== "tools/call") return error(id, -32601, "Method not found");
+      // Neither handshake needs a project. Start the one shared lookup only
+      // when the client asks for tools, whichever revision it chose.
+      pending ??= server?.connect(controller.signal);
       const connection = await pending;
       if (method === "tools/list") {
         if ("cursor" in args) return invalid();

@@ -7,9 +7,9 @@ import type { Provider } from "../advice/providers.ts";
 import { leftOf } from "../advice/pick.ts";
 import { existsSync, lstatSync, readFileSync } from "node:fs";
 import { inCore, whereOf } from "../launch/backends.ts";
-import { delimiter, join, win32 } from "node:path";
+import { delimiter, join, sep, win32 } from "node:path";
 import { CONFIG_PATH, DEFAULTS, enabledSubscriptions, loadConfig } from "./config.ts";
-import { absent, accountName, accountOf, accountSkillFolders, effortInModel, HARNESSES, KINDS, modelOffList, reportWhy, signIn, signInWhy, SKILL_FOLDERS, SKILLS, TAKES_EFFORT } from "../harnesses/harnesses.ts";
+import { absent, accountName, accountOf, accountSkillFolders, effortInModel, HARNESSES, KINDS, modelOffList, reportWhy, signIn, signInWhy, SKILLS, TAKES_EFFORT } from "../harnesses/harnesses.ts";
 import { signInHint } from "../harnesses/signin.ts";
 import { usageReadings } from "../usage/usage-readings.ts";
 import { failureMessage, ping, secretsFor } from "../advice/systemone.ts";
@@ -24,7 +24,7 @@ import { baseVersion, ROUTR_VERSION } from "../platform/version.ts";
 import { otelStatus } from "../observability/otel.ts";
 import { teamStoreStatus } from "../teams/store.ts";
 import { registrationRepair, reviewWhy, wire } from "./wiring.ts";
-import { current, extraFiles, hasExtras, missingFiles, NOT_OURS, notOursWhy, owner, skillPlaces } from "./skill-install.ts";
+import { current, extraFiles, hasExtras, missingFiles, NOT_OURS, skillPlaces } from "./skill-install.ts";
 
 // Search PATH directly (no shell), so this works the same on macOS, Linux, and Windows. On Windows it is the process
 // module's resolveCommand, the rule start() follows: a harness doctor calls found is one routr can start (PATH in order,
@@ -82,7 +82,8 @@ export function starterConfig(found: string[], models: Partial<Record<string, st
 }
 
 // routr's own copies of its skills (an entry without a name is the routr skill; one not marked `ours: false` is routr's).
-const mine = (r: Inspection) => r.skill.filter((k) => k.ours !== false);
+const repairable = (r: Inspection) => r.skill.filter(k => k.ours !== false && !k.extra?.length &&
+  !r.skill.some(shared => shared.where === SHARED_AT(k.name) && (shared.extra?.length || shared.ours === false)));
 // The skills routr installs whose shared copy (~/.agents/skills/<name>, which Codex and Grok Build read) is not
 // there. Each is required on its own: any harness copy of routr's satisfied this check, so a deleted shared
 // copy went unreported while Claude's survived. A shared place holding something not routr's is not missing
@@ -91,10 +92,11 @@ export const SHARED_AT = (n: string) => `~/.agents/skills/${n}`;
 export const skillsMissing = (r: Inspection) => SKILLS.filter((n) => !r.skill.some((k) => (k.name ?? "routr") === n && k.where === SHARED_AT(n)));
 // routr's copies that lack one of the files it ships (a SKILL.md with no openai.yaml, say), and harness folders set up
 // here that lack routr's link to one of its skills.
-export const skillsIncomplete = (r: Inspection) => [...mine(r).filter((k) => k.missing?.length), ...(r.skill_unlinked ?? []).map((u) => ({ ...u, missing: [`the link for ${u.for}`] }))];
+export const skillsIncomplete = (r: Inspection) => [...repairable(r).filter((k) => k.missing?.length), ...(r.skill_unlinked ?? []).map((u) => ({ ...u, missing: [`the link for ${u.for}`] }))];
 // Its copies that came from another release: from a source checkout (0.0.0-dev) every release differs, so none counts.
-export const otherSkillVersions = (r: Inspection) => mine(r).filter(k => baseVersion(k.version) !== baseVersion(ROUTR_VERSION));
-export const skillsStale = (r: Inspection) => r.from_source ? [] : otherSkillVersions(r);
+const otherVersion = (k: Inspection["skill"][number]) => baseVersion(k.version) !== baseVersion(ROUTR_VERSION);
+export const otherSkillVersions = (r: Inspection) => r.skill.filter(k => k.ours !== false && otherVersion(k));
+export const skillsStale = (r: Inspection) => r.from_source ? [] : repairable(r).filter(otherVersion);
 
 // Each subscription that is set up and on, and gets no work: one line each, the same in doctor's steps and in guided
 // setup's opening. A harness signs a person out on its own, and routr goes on with the other accounts.
@@ -147,6 +149,7 @@ export function nextSteps(r: Inspection): string[] {
     if (h?.installed && h.usage_reason === NO_WINDOWS_AFTER_ANSWER && !h.usage_billing && !r.config.billing?.[n])
       steps.push(`${HARNESSES[n].shortLabel} reports no usage windows, and routr cannot tell why. If this seat has no quota, add "billing": "metered" under subscriptions.${n} in ${r.config.path} and routr ranks it as billed usage. If it has a quota, add "billing": "included", or check again after another turn`);
   }
+  for (const k of r.skill.filter(x => x.extra?.length)) steps.push(hasExtras(k.where, k.extra));
   // One repair run covers both skills and every registration. Keep manual steps
   // (including a review alongside a missing MCP entry) separate.
   const skills = skillsNeedRepair(r);
@@ -172,13 +175,11 @@ export function nextSteps(r: Inspection): string[] {
     steps.push(repairs.join(" · ") + " " + command);
   } else if (skills) steps.push("Install the routr skills that match this routr: " + skillRepair(r));
   steps.push(...manual);
-  if (r.team_store === "unavailable") steps.push("Check the Git checkout and owner-only access to the teams folder and its project file in routr's state folder.");
+  if (r.team_store === "unavailable") steps.push(r.team_store_issue ?? "Check the Git checkout and owner-only access to the teams folder and its project file in routr's state folder.");
   // A folder of the same name that routr did not write is never replaced: the user moves it, or keeps theirs.
   for (const k of r.skill.filter((x) => x.ours === false && x.where === SHARED_AT(x.name))) steps.push(k.why
     ? `routr installs no ${k.name} skill at ${k.where}: ${k.why}. Rename or remove it, then run routr skill install`
     : `${k.where} is not routr's, so routr installs no ${k.name} skill there: rename or remove it, then run routr skill install`);
-  // routr's folder holding files routr did not write is left as it is by install: the person clears it first.
-  for (const k of r.skill.filter((x) => x.extra?.length)) steps.push(hasExtras(k.where, k.extra));
   if (r.telemetry?.needs_attention) steps.push("Telemetry is on but not sending: `routr telemetry status` says why (last_send, daily_send), and `routr telemetry send` sends now");
   if (r.otel?.queue_error) steps.push(r.otel.queue_error);
   if (r.update_available) steps.push(`Update to ${r.update_available}: routr update`);
@@ -296,35 +297,33 @@ async function examine({ configPath, quiet, setup, verbose }: InspectOptions) {
   // install can drift: it may name commands this binary lacks, or miss ones it has.
   // Each of routr's skills (the routr skill, and routr-orchestrate) in each folder it is installed to: whether that copy
   // is routr's (skill-install.ts, `owner`), its version, and any file routr ships that it lacks.
-  const skill = SKILLS.flatMap((name) => SKILL_FOLDERS.map((f) => [name, `${f}/${name}`] as const)).map(([name, d]) => {
-    const path = join(home(), d), state = owner(home(), name, path);
+  const places = skillPlaces(home(), accountSkillFolders(config));
+  const display = (path: string) => path.startsWith(home() + sep) ? "~/" + path.slice(home().length + 1).split(sep).join("/") : path;
+  // Preserve the shared copy first in each skill's report.
+  const skill = SKILLS.flatMap(name => places.filter(p => p.skill === name).sort((a, b) => Number(!!a.label) - Number(!!b.label))).map(({ skill: name, path, state, why = NOT_OURS }) => {
     if (state === "absent") return null;
     let version = "unknown"; try { version = readFileSync(join(path, "SKILL.md"), "utf8").match(/^\s*version:\s*"?([^"\r\n]+)"?/m)?.[1] ?? "unknown"; } catch {}
     const real = state === "ours" && lstatSync(path).isDirectory(); // a link is checked through the folder it points at
     // A reason only where a linked folder is what blocks it: a pre-manifest routr folder routr will not adopt there.
-    const why = state === "theirs" ? notOursWhy(home(), name, path) : NOT_OURS;
     const missing = state === "ours" ? missingFiles(name, path) : [], extra = real ? extraFiles(path, name) : [];
     const outdated = wiring && !r.from_source && state === "ours" && !missing.length && !extra.length && !current(path, name);
-    return { name, where: `~/${d}`, version, ours: state === "ours", missing, extra, ...(outdated ? { outdated: true } : {}),
+    return { name, where: display(path), version, ours: state === "ours", missing, extra, ...(outdated ? { outdated: true } : {}),
       ...(why !== NOT_OURS ? { why: why.replace(home(), "~") } : {}) };
   }).filter((s) => s !== null);
   // Each harness set up here should have routr's link (or copy) of each skill whose shared copy is routr's: one that
   // is absent (its link failed, or was removed) is a repair. A folder there that is not routr's is reported above.
-  const places = skillPlaces(home(), accountSkillFolders(config));
-  const skill_unlinked = places.filter((p) => p.label && p.set && p.state === "absent" && places.some((s) => s.skill === p.skill && !s.label && s.state === "ours"))
+  const skill_unlinked = places.filter((p) => p.label && p.set && p.state === "absent" && skill.some(s => s.where === SHARED_AT(p.skill) && s.ours && !s.extra.length))
     .map((p) => ({ name: p.skill, where: p.path.replace(home(), "~"), for: p.label }));
   if (wiring) {
     // A source checkout never refreshes installed guides just for differing
     // from its development copy. A binary can also fix same-version drift.
     const copies = places.filter(p => p.set).map(p => {
-      const copy = skill.find(k => join(home(), k.where.slice(2)) === p.path);
+      const copy = skill.find(k => k.where === display(p.path));
       const label = p.label;
       if (p.state === "theirs") return { label, status: label ? "kept" : "conflict" };
       if (copy?.extra.length) return { label, status: "conflict" };
       if (p.state === "absent" || copy?.missing.length) return { label, status: "missing" };
-      // Extra accounts have no entry in the default folders above.
-      const outdated = copy ? copy.outdated : !r.from_source && !current(p.path, p.skill);
-      return { label, status: outdated ? "outdated" : "current" };
+      return { label, status: copy?.outdated ? "outdated" : "current" };
     });
     for (const row of wiring) {
       const states = copies.filter(p => !p.label || p.label === HARNESSES[row.harness].label || accountName(p.label)?.harness === row.harness);
@@ -361,7 +360,8 @@ async function examine({ configPath, quiet, setup, verbose }: InspectOptions) {
     const path = sub.harness ? `subscriptions.${h}.accounts.${accountName(n)!.short}` : `subscriptions.${n}`;
     for (const [level, entry] of Object.entries(sub.by_level ?? {})) if (entry) checkModel(n, h, `${path}.by_level.${level}.model`, level, entry.model);
   }
-  const result = { ...r, wiring, team_store: setup ? undefined : teamStoreStatus(process.cwd()), config: settings, starter_config: settings.exists ? null : starterConfig(found), skill, skill_unlinked, auto_update: autoUpdateStatus(config) };
+  const store = setup ? undefined : teamStoreStatus(process.cwd());
+  const result = { ...r, wiring, team_store: store?.status, team_store_issue: store?.issue, config: settings, starter_config: settings.exists ? null : starterConfig(found), skill, skill_unlinked, auto_update: autoUpdateStatus(config) };
 
   // A newer release the daily job saw on this channel, and how long ago (none from a source checkout, or with updates off).
   const a = result.auto_update.available, updates = a ? { update_available: a.version, update_seen_hours_ago: a.seen_hours_ago } : {};

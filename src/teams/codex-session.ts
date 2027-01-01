@@ -5,7 +5,7 @@ import { isAbsolute } from "node:path";
 import { fields } from "../platform/fields.ts";
 import { childSession, directSession, teamGuidance, sessionId } from "./session-event.ts";
 import { envOn } from "../platform/worker-env.ts";
-import type { Endpoints } from "./leads.ts";
+import type { Endpoints, Options } from "./leads.ts";
 import { continuation, turnEnd } from "./wake.ts";
 import { hookRan } from "./codex-trust.ts";
 import { noticed, promptNotice } from "./mail.ts";
@@ -22,10 +22,10 @@ function directThread(cwd: string, event: Record<string, unknown>) {
   if (session && (!("thread_id" in event) || sessionId(event.thread_id) && event.thread_id.toLowerCase() === session)) return session;
 }
 
-export function codexSession(cwd: string, { env = process.env, clock = Date.now } = {}) {
+export function codexSession(cwd: string, { env = process.env, clock = Date.now, deadline }: Options = {}) {
   const worker = () => envOn(env, "ROUTR_WORKER") === "1";
   if (worker() || !isAbsolute(cwd)) return;
-  const project = projectStore(cwd, clock);
+  const project = projectStore(cwd, clock, deadline);
   return {
     async available() {
       try { return project.read(() => !worker()); }
@@ -50,14 +50,14 @@ export function codexSession(cwd: string, { env = process.env, clock = Date.now 
           }
           const notice = promptNotice(s, who, now, { env, route });
           return notice && { ...notice, output: context(name, notice.text) };
-        }), "mail");
+        }), "mail", undefined, undefined, deadline);
         if (!result) return;
         await deliver?.(result.output);
         // A short write or closed hook stream must leave the signal pending.
         // Messages arriving during the write still need their own signal.
         await retryBusy(() => project.edit((s, now) => {
           if (!worker()) noticed(s, now, result);
-        }), "mail");
+        }), "mail", undefined, undefined, deadline);
         return result.output;
       } catch { return; }
     },

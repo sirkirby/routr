@@ -9,7 +9,7 @@ import { descriptionRule, idMistake, Refused, textRule } from "./mail-input.ts";
 import { ClockBehind, defaultLease, describe, description, digest, exact, identifier, reachable, roster, type Member } from "./participants.ts";
 import { available, retireGone } from "./run.ts";
 import { sendMail } from "./wake.ts";
-import { retryBusy, TeamError, type Project, type State } from "./store.ts";
+import { retryBusy, TeamError, TeamFolderError, type Project, type State } from "./store.ts";
 
 // What a lead is told when a call is not done, by tool or by command, so each sentence is true of both. No mail
 // and no other participant's words, and of a message only whether this lead has one by that id.
@@ -36,6 +36,7 @@ export const notSent = (error: unknown) => error instanceof TeamError && Object.
 const clockBehind = "this computer's clock reads earlier than when this session was last seen. Try again in a moment";
 export const unreadStore = "the team's mail could not be read, or did not take it. Repeat it once, unchanged, and if it says this again run routr doctor, whose team store line says whether this project's team can be read";
 export const storeFailure = (error: unknown) => !(error instanceof TeamError) ? undefined :
+  error instanceof TeamFolderError ? error.message :
   error.message === "busy" ? "team busy. Try again" : error.message === "unavailable" ? unreadStore :
     error.message === ClockBehind.said ? clockBehind : undefined;
 // The input of each tool that takes a message id, and where a lead gets it. peer_history takes one only where given.

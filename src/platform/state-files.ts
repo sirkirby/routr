@@ -43,7 +43,7 @@ export const ownRoot = (h = home(), env = process.env) => {
 };
 export const CACHE_DIR = (h = home()) => join(ownRoot(h), ".cache/routr");
 // Headless workers: each one's run folder, and the sockets of their channels (channel.ts, headless.ts).
-export const STATE_DIR = (h = home()) => join(ownRoot(h), ".local/state/routr");
+export const STATE_DIR = (h = home(), env = process.env) => join(ownRoot(h, env), ".local/state/routr");
 // The user's settings and keys, and routr's ledger and headless worktrees.
 export const CONFIG_DIR = (h = home()) => join(ownRoot(h), ".config/routr");
 export const DATA_DIR = (h = home()) => join(ownRoot(h), ".local/share/routr");
@@ -66,7 +66,10 @@ export const isFolder = (path: string, recorded: string, opts?: { link?: boolean
 };
 // Held by `routr uninstall` from its last check through its removal (its pid inside); a headless launch that reserves
 // a run folder while it is held backs out (worker-start.ts reserve), so neither misses the other.
-export const UNINSTALL_LOCK = (h = home()) => join(STATE_DIR(h), "uninstalling");
+export const UNINSTALL_LOCK = (h = home(), env = process.env) => join(STATE_DIR(h, env), "uninstalling");
+// The skills are shared across setups. Coordinate with the one uninstall
+// in the person's home even when ROUTR_HOME moves the other state.
+export const SKILL_LOCK = (h = home()) => join(STATE_DIR(h, {}), "installing");
 export const UPDATE_STAMP = () => join(CACHE_DIR(), "update-check");
 export const TELEMETRY_LOG = () => join(CACHE_DIR(), "telemetry.log");
 // Two locks. The daily job's is each setup's own: its stamp, its send and its result are, and "is my job running"

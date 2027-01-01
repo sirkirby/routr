@@ -33,7 +33,7 @@ import { HARDEST, list, RESERVE } from "./wording.ts";
 import { HARNESSES, KINDS, TAKES_EFFORT } from "../harnesses/harnesses.ts";
 import { leadHarness, leadHarnesses, loadLead } from "../teams/leads.ts";
 import { NAME_RULE } from "../workers/worker-record.ts";
-import { LEVELS } from "../advice/questions.ts";
+import { CHECK_VERSION, LEVELS } from "../advice/questions.ts";
 // What help says of the harnesses comes from the registry: which ones have a property, and what it says of itself.
 import type { First, Global } from "./contexts.ts";
 type Help = { label: string; shortLabel: string; skills?: unknown; openList?: unknown; subagents?: unknown; folder?: unknown;
@@ -49,7 +49,7 @@ export const OWN_SKILL_FOLDERS = "Claude Code, Kiro, Antigravity";
 const SUBAGENT_DEFAULTS = list(labels(having((h) => h.subagents)), "or");
 const USAGE_HELP = [...having((h) => h.usage.readHelp).map((n) => registry[n].usage.readHelp),
   `${FRESH.map((n) => `\`routr usage ${n}\` ${registry[n].usage.checkHelp}`).join(", and ")} (routr otherwise does ${FRESH.length === 1 ? "it" : FRESH.length === 2 ? "both" : "each"} in the background about once per working session, and at once after an update when the last try got no reading)`].join(" ");
-const CONFIG = { name: "--config", arg: "<path>", description: "path to config file", required: false, default: "~/.config/routr/config.json" };
+const CONFIG = { name: "--config", arg: "<path>", description: "path to config file. Use ./ before a filename starting with a dash", required: false, default: "~/.config/routr/config.json" };
 const UNUSED_HEADROOM = { name: "--headroom", arg: "<subscription>=<share>", description: "accepted as a global flag, the reading is ignored", repeatable: true, ignored: true };
 const JSON_COMPAT = { name: "--json", description: "accepted for compatibility, output is always JSON", required: false, ignored: true };
 const NOT_TRACED = false;
@@ -478,6 +478,7 @@ export const COMMANDS = {
     run: async ({ args, configPath, print }: Global) => { await (await import("../setup/doctor.ts")).doctor({ json: args.includes("--json"), verbose: args.includes("--verbose"), configPath }, print); },
   },
   check: {
+    refusal: { headline: "no reading", extra: { mode: "check", question_set: CHECK_VERSION } },
     name: "check", refresh: "activity", teamWarning: false,
     contract: { fields: ["mode", "question_set", "provider", "decision_model", "unmeasured", "ms", "claimed", "flags", "unclear", "checks"] },
     description: "a quick first read of a worker's report (writes nothing). Verify flagged points yourself before sending work back or changing the assignment. unavailable names an unreadable brief or report, or the attempted decision model and its failure",

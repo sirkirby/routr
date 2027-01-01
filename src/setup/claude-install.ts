@@ -9,7 +9,7 @@ import { run, standalone } from "../platform/processes.ts";
 import { compareVersions, isVersion } from "../platform/version.ts";
 import { home } from "../platform/state-files.ts";
 import { checkTeamAccess } from "../teams/store.ts";
-import { checkSettingsSize, matchesServer, noAnswer, Problem, requireSafe, settingsFolder, snapshot, stat, teamServer, writeSettings } from "./team-files.ts";
+import { sameReceipt, checkSettingsSize, matchesServer, noAnswer, Problem, requireSafe, settingsFolder, snapshot, stat, teamServer, writeSettings } from "./team-files.ts";
 import { referencesTeam, teamSettings } from "./claude-settings.ts";
 
 function files(root: string, allowAbsent: boolean, binary: string, original: unknown, missing: boolean) {
@@ -38,7 +38,7 @@ const serverStep = "Claude Code is missing. In ~/.claude.json, remove mcpServers
 const hookStep = "In ~/.claude/settings.json, remove only hook groups that run routr team claude-hook.";
 
 export async function configureClaude(action: Action, { binary = standalone() ? process.execPath : "", check = () => authenticated("claude"), version = claudeVersion, mcp = change, missing = false } = {}) {
-  return register("claude", action, async ({ parts, saved, guard, save, leave }) => {
+  return register("claude", action, binary, async ({ parts, removal, saved, guard, save, leave }) => {
     if (!missing && process.env.CLAUDE_CONFIG_DIR !== undefined)
       throw new Problem("Claude Code is using an account override.", "Unset CLAUDE_CONFIG_DIR and retry with the default Claude account.");
     const wire = action === "wire" || action === "diagnose", root = home();
@@ -75,7 +75,9 @@ export async function configureClaude(action: Action, { binary = standalone() ? 
       parts.hooks = hooks ? referencesTeam(before.settings, undefined) ? "outdated" : "missing" : "current";
       parts.mcp = server ? "present" : "missing";
     }
-    if (wire && server && !hooks && saved?.stage === "ready" && isDeepStrictEqual(saved.plan, next.receipt)) return;
+    if (wire && server && !hooks && saved?.stage === "ready" && sameReceipt(saved.plan, next.receipt)) return;
+    if (!wire && hooks) removal.plan("hooks");
+    if (!wire && server) removal.plan("user MCP entry");
     checkSettingsSize(next.settings);
     return async () => {
       guard();
@@ -93,7 +95,9 @@ export async function configureClaude(action: Action, { binary = standalone() ? 
       if (hooks) {
         save({ stage: "writing", plan: wire ? next.writing : saved?.plan });
         requireSafe(isDeepStrictEqual(current, read()));
+        if (!wire) removal.start("hooks");
         writeSettings(current.path, current.raw, next.settings);
+        if (!wire && isDeepStrictEqual(snapshot(current.path, "~/.claude/settings.json").data, next.settings)) removal.confirm("hooks");
       }
       guard();
       const last = read();
@@ -101,9 +105,13 @@ export async function configureClaude(action: Action, { binary = standalone() ? 
       if (wire) save({ stage: "ready", plan: next.receipt });
       else if (server) {
         save({ stage: "removing", plan: saved?.plan });
-        requireSafe(isDeepStrictEqual(last, read()) && await mcp(["remove", "--scope", "user", "routr"]));
+        requireSafe(isDeepStrictEqual(last, read()));
+        removal.start("user MCP entry");
+        requireSafe(await mcp(["remove", "--scope", "user", "routr"]));
         const end = read();
-        requireSafe(end.server === undefined && !referencesTeam(end.settings, end.server));
+        requireSafe(end.server === undefined);
+        removal.confirm("user MCP entry");
+        requireSafe(!referencesTeam(end.settings, end.server));
       }
     };
   }, missing ? [serverStep, hookStep] : undefined);

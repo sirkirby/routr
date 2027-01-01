@@ -9,7 +9,7 @@ import type { HookReview } from "../teams/leads.ts";
 import { rememberHookReview } from "../teams/codex-trust.ts";
 import { checkTeamAccess } from "../teams/store.ts";
 import { codexCall, codexPlan, hasCodexHook, removeJsonHooks } from "./codex-settings.ts";
-import { eventList, events, originalEvents, Problem, regularFile, requireSafe, settingsFolder, snapshot, stat } from "./team-files.ts";
+import { sameEvents, sameReceipt, eventList, events, originalEvents, Problem, regularFile, requireSafe, settingsFolder, snapshot, stat } from "./team-files.ts";
 import { type Action, authenticated, inspectionBinary, register } from "./registration.ts";
 
 function userFile(root: string, allowAbsent = false) {
@@ -47,7 +47,7 @@ export async function configureCodex(action: Action, { binary = standalone() ? p
     if (action === "wire") rememberHookReview({ trust: "turned_off", waiting: [], unknown: [] });
     throw new Problem("Hooks are turned off in Codex user settings.", leaveOff, true);
   }
-  const result = await register("codex", action, async ({ parts, saved, guard, save, leave }) => {
+  const result = await register("codex", action, binary, async ({ parts, removal, saved, guard, save, leave }) => {
     const wire = action === "wire" || action === "diagnose", root = home(), config = join(root, ".codex");
     if (!missing && process.env.CODEX_HOME && realOr(process.env.CODEX_HOME) !== realOr(config))
       throw new Problem("Codex is using an account override.", "Unset CODEX_HOME and retry with the default Codex account.");
@@ -80,14 +80,16 @@ export async function configureCodex(action: Action, { binary = standalone() ? p
         return;
       }
       const remove = removeJsonHooks(join(config, "hooks.json"), binary, prior);
-      return remove && (async () => { guard(); remove(); });
+      if (!remove) return;
+      removal.plan("hooks");
+      return async () => { guard(); removal.start("hooks"); remove(); removal.confirm("hooks"); };
     }
     if (action === "diagnose" && !binary) binary = inspectionBinary(prior?.binary);
     requireSafe(binary && (!wire || await check()));
     const file = userFile(root, wire);
     // Codex owns TOML. Its user layer version protects a write. Unrelated
     // bytes may change during a read without invalidating our registration.
-    const plan = await codexPlan(call, file, binary, wire, prior, action === "diagnose") ?? hooksOff();
+    const plan = await codexPlan(call, file, binary, wire, prior, { diagnose: action === "diagnose" }) ?? hooksOff();
     if (action === "diagnose") {
       parts.hooks = plan.hooks;
       parts.mcp = plan.server ? "present" : "missing";
@@ -95,9 +97,11 @@ export async function configureCodex(action: Action, { binary = standalone() ? p
     if (wire) trust = plan.trust;
     userFile(root, wire);
     if (!plan.present && !wire) return;
+    if (!wire && plan.server) removal.plan("user MCP entry");
+    if (!wire && plan.changeHooks) removal.plan("hooks");
     const ready = { version: 1, binary, stage: "ready", empty: plan.empty, hooks: plan.place,
-      ...(saved?.managed || !isDeepStrictEqual(events, originalEvents) ? { managed: events } : {}) };
-    if (!plan.changed && isDeepStrictEqual(saved, ready)) return;
+      ...(saved?.managed || !sameEvents(events, originalEvents) ? { managed: events } : {}) };
+    if (!plan.changed && sameReceipt(saved, ready)) return;
     const writing = { ...ready, stage: "writing", managed: [...new Set([...(prior?.managed ?? []), ...events])],
       empty: [...new Set([...(prior?.empty ?? []), ...plan.empty])] };
     return async () => {
@@ -107,13 +111,31 @@ export async function configureCodex(action: Action, { binary = standalone() ? p
         if (!wire) save({ ...saved, stage: "removing" });
         else if (!plan.server) save({ ...(prior ? writing : ready), stage: "adding" });
         else save(writing);
-        await plan.apply(() => { if (wire) save(writing); else guard(); });
-        guard();
-        userFile(root);
-        const verified = await codexPlan(call, file, binary, wire, wire ?
-          { place: plan.place, binary, managed: events, empty: ready.empty } : prior) ?? hooksOff();
-        requireSafe(!verified.changed);
-        if (wire) trust = verified.trust;
+        if (!wire) {
+          // A lost reply or a concurrent JSON edit can follow a successful
+          // versioned batch. Check each attempted removal even on that path.
+          const verify = async () => {
+            guard();
+            userFile(root);
+            const left = await codexPlan(call, file, binary, false, prior, { removing: removal }) ?? hooksOff();
+            if (!left.changeHooks) removal.confirm("hooks");
+            requireSafe(!left.changed);
+          };
+          try { await plan.apply(guard, removal); }
+          catch (error) {
+            try { await verify(); } catch { /* keep the original failure and unconfirmed parts */ }
+            throw error;
+          }
+          await verify();
+        } else {
+          await plan.apply(() => save(writing));
+          guard();
+          userFile(root);
+          const verified = await codexPlan(call, file, binary, true,
+            { place: plan.place, binary, managed: events, empty: ready.empty }) ?? hooksOff();
+          requireSafe(!verified.changed);
+          trust = verified.trust;
+        }
       }
       if (wire) save(ready);
     };

@@ -6,6 +6,7 @@ import { HARNESSES, KINDS } from "../harnesses/harnesses.ts";
 import { sessionId } from "../observability/trace-context.ts";
 import type { Step } from "../cli/next.ts";
 import { agentName, terminalId } from "./herdr-ids.ts";
+import { probe } from "./processes.ts";
 import { fields } from "./fields.ts";
 const registry: Record<string, { label: string; herdrAlso?: string[] }> = HARNESSES;
 const kindOf = (name: unknown) => typeof name === "string"
@@ -131,7 +132,12 @@ export async function callHerdr(run: (args: string[], ms: number) => Promise<Her
 const gitReads = (args: string[]) => ["rev-parse", "status", "ls-files", "for-each-ref"].includes(args[0]) || args[0] === "worktree" && args[1] === "list";
 // For a git child lost inside its start (the process runner's `lost`): a read is started once more; an action ran,
 // and its exit code is all its caller uses.
-export const gitLost = (args: string[]) => (gitReads(args) ? "again" : "code");
+// Cleanup and launch need complete Git listings of any size. A wait's optional
+// status summary has its own smaller budget and takes no optional Git locks.
+export function probeGit(dir: string, args: string[], timeoutMs: number, { optionalStatus = false } = {}) {
+  return probe("git", ["-C", dir, ...(optionalStatus ? ["--no-optional-locks"] : []), ...args],
+    { timeoutMs, maxBytes: optionalStatus ? 16 * 1024 * 1024 : Infinity, separate: true, lost: gitReads(args) ? "again" : "code" });
+}
 export async function callGit(run: (dir: string, args: string[]) => Promise<{ code: number | null; out: string } | null>, dir: string, args: string[]) {
   let r;
   try { r = await run(dir, args); } catch {}

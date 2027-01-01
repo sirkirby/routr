@@ -10,7 +10,7 @@ import { basename, dirname, join } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { fields } from '../platform/fields.ts';
 import { type Folder, type Skill, notOursWhy, owner, removeOwned, skillPlaces } from "./skill-install.ts";
-import { CACHE_DIR, CONFIG_DIR, DATA_DIR, folderId, lockActive, lockIsStale, home as userHome, releaseFileLock, routrHomeSet, STATE_DIR, takeLock, UNINSTALL_LOCK, writeJsonAtomic, WORKTREES_DIR } from "../platform/state-files.ts";
+import { CACHE_DIR, CONFIG_DIR, DATA_DIR, folderId, lockActive, lockIsStale, home as userHome, releaseFileLock, routrHomeSet, SKILL_LOCK, STATE_DIR, takeLock, UNINSTALL_LOCK, writeJsonAtomic, WORKTREES_DIR } from "../platform/state-files.ts";
 import { standalone, start } from "../platform/processes.ts";
 import { recordStore } from "../workers/worker-record.ts";
 import { isOurStatusline } from "../views/statusline.ts";
@@ -90,11 +90,13 @@ export function uninstallPlan({ home = userHome(), purge = false, binary = null,
 const removePath = (p: string) => { if (lstatSync(p).isSymbolicLink()) unlinkSync(p); else rmSync(p, { recursive: true, force: true }); };
 
 const keepBinary = (entry: Item, platform: NodeJS.Platform, senderRunning: boolean) => platform === "win32" && senderRunning && (entry.binary || entry.path === process.execPath);
+const installing = "Routr is installing skills. Let it finish, then run routr uninstall again.";
 // Preview every registration before removing any. Under the uninstall lock
 // each adapter reads its own files again and verifies removal before the
 // binary, skills or state can go.
 async function registrations(home: string, binary: string | null, dry: boolean) {
-  const entries: string[] = [], manual: string[] = [];
+  const entries: string[] = [], manual: string[] = [], uncertain: string[] = [];
+  if (lockActive(SKILL_LOCK(home))) return { entries, manual, uncertain, error: installing };
   for (const name of leadHarnesses()) {
     try {
       const dir = registrationDirectory(home);
@@ -102,12 +104,13 @@ async function registrations(home: string, binary: string | null, dry: boolean) 
       if (home !== userHome()) throw new Error();
       const missing = !!binary && !(await import("./doctor.ts")).which(HARNESSES[name]!.executable);
       const result = await (await leadHarness(name)!.installer()).configure(dry ? "inspect" : "remove", { binary: binary ?? "", missing });
-      if (!result.ok) return { entries, manual, error: [`Uninstall stopped at ${name}.`, result.text, result.next].filter(Boolean).join(" ") };
-      if (result.manual) manual.push(...result.manual);
-      if (result.changed) entries.push(missing ? name + " hooks" : name + " hooks and user MCP entry");
-    } catch { return { entries, manual, error: `Uninstall stopped. Check access to private ${name} registration files and retry.` }; }
+      entries.push(...result.entries ?? []);
+      manual.push(...result.manual ?? []);
+      uncertain.push(...result.uncertain ?? []);
+      if (!result.ok) return { entries, manual, uncertain, error: [`Uninstall stopped at ${name}.`, result.text, result.next].filter(Boolean).join(" ") };
+    } catch { return { entries, manual, uncertain, error: `Uninstall stopped. Check access to private ${name} registration files and retry.` }; }
   }
-  return { entries, manual };
+  return { entries, manual, uncertain };
 }
 export async function uninstall(args: string[], { home = userHome(), env = process.env, platform = process.platform, senderStatus = otelSenderRunning, binary = standalone() ? process.execPath : null, print = console.log,
   // Each extra account's skills folder, from the config as it is before anything is removed: routr's links there go too.
@@ -157,13 +160,24 @@ export async function uninstall(args: string[], { home = userHome(), env = proce
     return { ok: false, error: `routr uninstall removed nothing. ${why} Run routr uninstall again.` };
   }
   let late;
-  try { late = blockedBy(leftovers(home), purge); } catch (e) { releaseLock(lock); throw e; }
+  try {
+    late = blockedBy(leftovers(home), purge);
+    // An installation may have started or finished during confirmation.
+    // Never silently extend the plan to cover newly installed copies.
+    if (!late && lockActive(SKILL_LOCK(home))) late = installing;
+    if (!late && skillPlaces(home, accounts).some(p => p.state === "ours" && !plan.remove.some(x => x.path === p.path)))
+      late = "The installed skills changed. Run routr uninstall again to check the new plan.";
+  } catch (e) { releaseLock(lock); throw e; }
   if (late) { releaseLock(lock); return { ok: false, error: late }; }
   senderRunning = senderStatus(home); // A detached start can have arrived since the pre-lock snapshot
   const resultEntries = await registrations(home, binary, false);
+  const { uncertain } = resultEntries;
+  for (const part of uncertain) say("Could not confirm removal of " + part);
   if (resultEntries.error) {
     releaseLock(lock);
-    return { ok: false, error: resultEntries.error, removed: resultEntries.entries, ...(resultEntries.manual.length && { manual: resultEntries.manual }) };
+    for (const part of resultEntries.entries) say("removed " + part);
+    for (const step of resultEntries.manual) say("Left for you. " + step);
+    return { ok: false, error: resultEntries.error, removed: resultEntries.entries, ...(uncertain.length && { uncertain }), ...(resultEntries.manual.length && { manual: resultEntries.manual }) };
   }
   const { manual } = resultEntries;
   const removed = resultEntries.entries, failed: string[] = [], userFiles = [];
@@ -182,7 +196,7 @@ export async function uninstall(args: string[], { home = userHome(), env = proce
   finally { releaseLock(lock); }
   removed.push(...done.removed, ...state.removed); failed.push(...done.failed, ...state.failed); userFiles.push(...done.userFiles);
   const notOurs = [...plan.not_ours, ...done.notOurs, ...state.notOurs];
-  const result = { ok: !failed.length, removed, ...(manual.length && { manual }), kept: plan.keep.map((x) => x.path), ...senderNote(done.keptBinary), ...(notOurs.length ? { not_ours: notOurs.map((x) => x.path) } : {}),
+  const result = { ok: !failed.length, removed, ...(uncertain.length && { uncertain }), ...(manual.length && { manual }), kept: plan.keep.map((x) => x.path), ...senderNote(done.keptBinary), ...(notOurs.length ? { not_ours: notOurs.map((x) => x.path) } : {}),
     ...(done.keptBinary ? { kept_binary: done.keptBinary } : {}),
     ...(userFiles.length ? { kept_files: userFiles } : {}), ...(failed.length ? { failed } : {}) };
   for (const p of removed) say(`removed ${p}`);

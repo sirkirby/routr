@@ -4,10 +4,11 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSy
 import { join, relative, resolve } from "node:path";
 import { cmdLine, npmShimScript, resolveCommand, run, start, startOptions, startSync, stop, windowsCommand, probe } from "../../src/platform/processes.ts";
 import { realPath } from "../../src/platform/state-files.ts";
+import { git } from "../../src/platform/worktree.ts";
 import { spawn } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
-import { cliEnv, npmShim, scratch } from "../helpers.mjs";
+import { cliEnv, fakeExecutable, npmShim, scratch } from "../helpers.mjs";
 
 test("spawnSelf invoked by a foreign script starts routr's own entry for every background command", () => {
   for (const alias of [undefined, "foreign-entry.ts", "foreign-no-extension"]) {
@@ -332,9 +333,22 @@ test("probe with a size limit gives no answer to more output than it, on either 
   }
   const small = await probe(process.execPath, ["-e", `process.stdout.write("x".repeat(2000)); process.stderr.write("why");`], { separate: true, maxBytes: 100000 });
   expect([small.code, small.out.length, small.err]).toEqual([0, 2000, "why"]);
-  // With no limit given, as before: everything it says.
   const all = await probe(process.execPath, ["-e", `process.stdout.write("x".repeat(200000));`], { separate: true });
   expect([all.code, all.out.length]).toEqual([0, 200000]);
+});
+
+test("Git listings stay complete beyond the default probe limit shared by both streams", async () => {
+  const bin = scratch("long-list"), path = process.env.PATH;
+  const row = "H src/" + "x".repeat(100) + "\0";
+  fakeExecutable(bin, "git", `process.stdout.write(${JSON.stringify(row)}.repeat(11000));`);
+  try {
+    process.env.PATH = bin;
+    const result = await git(bin, ["ls-files", "-v", "-z"]);
+    expect(result.ok).toBe(true);
+    expect(result.out).toBe(row.repeat(11000));
+  } finally { process.env.PATH = path; }
+  const both = 'process.stdout.write("a".repeat(600000)); process.stderr.write("b".repeat(600000));';
+  expect(await probe(process.execPath, ["-e", both], { separate: true })).toBeNull();
 });
 
 test("split UTF-8 stays intact while collecting harness output and settings reject malformed data", async () => {

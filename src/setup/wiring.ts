@@ -1,10 +1,11 @@
 // Installers and already released updaters call "skill install" on the new
 // binary. Keep its skill result and exit status independent of registration.
+import { doNext } from "../cli/next.ts";
 import { join } from "node:path";
 import { accountName, accountSkillFolders, HARNESSES, KINDS, SKILLS } from "../harnesses/harnesses.ts";
 import { signInHint } from "../harnesses/signin.ts";
-import { standalone } from "../platform/processes.ts";
-import { home, routrHomeSet } from "../platform/state-files.ts";
+import { executableFile, standalone } from "../platform/processes.ts";
+import { ensureParent, home, lockActive, lockIsStale, releaseFileLock, routrHomeSet, SKILL_LOCK, takeLock, UNINSTALL_LOCK } from "../platform/state-files.ts";
 import { leadHarness, type Installer, type RegistrationCheck } from "../teams/leads.ts";
 import { signInIssue } from "./team-files.ts";
 import { installSkill, sharedPath, type Folder } from "./skill-install.ts";
@@ -21,7 +22,25 @@ type Options = {
   installer?: (name: string) => Promise<Installer>;
   found?: Record<string, { installed: boolean; signed_in?: boolean; sign_in?: string }>;
 };
-export async function wire(config: { subscriptions: Partial<Record<string, { enabled?: unknown; harness?: string; config_dir?: string }>> }, { args, diagnose = false, full = true, binary = standalone() ? process.execPath : "",
+type Settings = { subscriptions: Partial<Record<string, { enabled?: unknown; harness?: string; config_dir?: string }>> };
+export async function wire(config: Settings, options: Options) {
+  if (options.diagnose || options.args.includes("--dry-run") || options.install === null) return apply(config, options);
+  const lock = SKILL_LOCK(), removing = () => lockActive(UNINSTALL_LOCK(home(), {}));
+  const blocked = (why: string) => ({ ok: false, next: [doNext(why, "routr skill install")], installed: [], kept: [], failed: SKILLS.map(skill => ({ skill, where: sharedPath(home(), skill), error: why })),
+    wiring: KINDS.map((harness): Wiring => ({ harness, checked: [], state: "skipped", why })) });
+  const busy = "Another routr run is installing or removing routr. Let it finish, then retry.";
+  if (removing()) return blocked(busy);
+  try { ensureParent(lock); } catch { return blocked("Check write access to routr's state folder, then retry."); }
+  if (!takeLock(lock, lockIsStale)) return blocked(lockActive(lock) ? busy :
+    "Routr could not take its install lock. Let any other routr run finish, then retry. If it happens again, check write access to routr's state folder.");
+  try {
+    if (removing()) return blocked(busy);
+    const binary = options.binary ?? (standalone() ? process.execPath : "");
+    if (binary && !executableFile(binary)) return blocked("The routr executable is missing. Check the installation.");
+    return await apply(config, options);
+  } finally { releaseFileLock(lock); }
+}
+async function apply(config: Settings, { args, diagnose = false, full = true, binary = standalone() ? process.execPath : "",
   accounts = accountSkillFolders(config), install = installSkill, installer = name => leadHarness(name)!.installer(), found }: Options) {
   const dryRun = args.includes("--dry-run");
   const skills = diagnose ? undefined : install?.({ accounts, dryRun });
