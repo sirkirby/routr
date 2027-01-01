@@ -9,7 +9,7 @@ import type { Endpoints } from "./leads.ts";
 import { continuation, turnEnd } from "./wake.ts";
 import { hookRan } from "./codex-trust.ts";
 import { noticed, promptNotice } from "./mail.ts";
-import { bind, endRoute, findOrMake, newId, projectLeads, sessionMember } from "./participants.ts";
+import { bind, endRoute, findOrMake, leadActivity, newId, projectLeads, sessionMember } from "./participants.ts";
 import { invokeTool } from "./operations.ts";
 import { projectStore, retryBusy } from "./store.ts";
 
@@ -42,13 +42,13 @@ export function codexSession(cwd: string, { env = process.env, clock = Date.now 
           hookRan(name);
           if (name === "SessionEnd") return endRoute(s.members, who, route, archived);
           if (name === "SessionStart") {
-            const me = findOrMake(s, who, now);
+            const me = findOrMake(s, who, now, env);
             if (!me) return;
             if (me.route !== route || !me.instance) bind(me, route, newId());
             const { leads, roster_key } = projectLeads(s.members, me, now);
             return { participant: me.id, route, instance: me.instance, roster_key, mail: [], output: context(name, leads.length + " other leads listed. " + teamGuidance) };
           }
-          const notice = promptNotice(s, who, now);
+          const notice = promptNotice(s, who, now, env);
           return notice && { ...notice, output: context(name, notice.text) };
         }), "mail");
         if (!result) return;
@@ -71,8 +71,11 @@ export function codexSession(cwd: string, { env = process.env, clock = Date.now 
         const who = { harness, session };
         return await invokeTool(project, (s, now) => {
           const me = sessionMember(s.members, who);
-          if (me?.status === "open" && me.seen <= now && !worker() && !signal?.aborted) return me;
-        }, async () => !worker() && !signal?.aborted, name, input, signal, true);
+          if (me?.status === "open" && me.seen <= now && !worker() && !signal?.aborted) {
+            leadActivity(me, now, who, env);
+            return me;
+          }
+        }, async () => !worker() && !signal?.aborted, name, input, signal, { shared: true, env });
       } catch { return; }
     },
   };
@@ -84,7 +87,7 @@ export const endpoints: Endpoints = {
     if (input.hook_event_name !== "Stop") return codexSession(cwd, options)?.hook(event, deliver);
     const session = directThread(cwd, input);
     if (!session || envOn(options?.env ?? process.env, "ROUTR_WORKER") === "1") return;
-    const resume = turnEnd(cwd, { harness, session }, input.stop_hook_active, options?.clock);
+    const resume = turnEnd(cwd, { harness, session }, input.stop_hook_active, options?.clock, options?.env ?? process.env);
     if (resume !== undefined) hookRan("Stop");
     if (resume) await deliver(continuation);
   },

@@ -1,5 +1,5 @@
-// Delivery is the store edit. Only after it commits can a sender try a terminal,
-// and the only text it can give either client is this line.
+// Delivery is the store edit. Only after it commits can a sender try a queue or terminal,
+// and the only text it can give any client is this line.
 import { existsSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 import { HARNESSES } from "../harnesses/harnesses.ts";
@@ -9,26 +9,28 @@ import { client, foregroundHarness, sendToTerminal, waitTerminal } from "../plat
 import { runHerdr, waitPaneAgent } from "../platform/herdr.ts";
 import { agentOf, callHerdr, processInfo, resultOf } from "../platform/process-boundary.ts";
 import { processClaim } from "../platform/process-claim.ts";
-import { spawnSelf } from "../platform/processes.ts";
+import { run, spawnSelf } from "../platform/processes.ts";
+import { envOn } from "../platform/worker-env.ts";
 import { ownRoot } from "../platform/state-files.ts";
 import { announce, newMail, releaseNotice, savedReply, sent, submit, wakeable } from "./mail.ts";
-import { identifier, listed, listenerHeartbeat, listening, newId, reachable, watching, sessionKey, sessionMember, validPlace, type Member, type Origin, type Place } from "./participants.ts";
+import { defaultLease, identifier, leadActivity, listed, listenerHeartbeat, listening, newId, reachable, watching, sessionKey, sessionMember, validPlace, type Member, type Origin, type Place } from "./participants.ts";
 import { mailboxHere, retryBusy, watcherMailbox, type Mailbox, type State } from "./store.ts";
 
 const notice = "You have routr mail. Run routr inbox.";
 const budget = 1000, slice = 10_000;
 export type Clients = { hc?: typeof client; herdr?: typeof runHerdr; startWatcher?: typeof startWatcher };
-export type Wake = { wake: "listener" | "notice" | "turn_end" | "next"; wake_error?: true };
+export type Wake = { wake: "listener" | "queued" | "notice" | "turn_end" | "next"; wake_error?: true };
 const next: Wake = { wake: "next" };
 const failed: Wake = { ...next, wake_error: true };
 
 // Stop gets one local edit, without starting Git, waiting for the guard or joining a lead.
 // Claim the pending receipts before writing stdout: even simultaneous hooks may continue only once.
-export function turnEnd(cwd: string, origin: Origin, active: unknown, clock = Date.now) {
+export function turnEnd(cwd: string, origin: Origin, active: unknown, clock = Date.now, env?: NodeJS.ProcessEnv) {
   if (typeof active !== "boolean" || !HARNESSES[origin.harness].wake.turnEnd) return;
   return mailboxHere(cwd, clock)?.edit((s, now) => {
     const me = sessionMember(s.members, origin);
     if (!me || !reachable(me) || me.seen > now) return;
+    if (env) leadActivity(me, now, origin, env);
     me.turnEnd = true;
     // A previous continuation doesn't cover new arrivals. The claim is the loop guard.
     return announce(s, me, "stop").length > 0;
@@ -116,9 +118,9 @@ export function remember(members: Member[], me: Member, place?: Location) {
 }
 
 // Sender and turn-end watcher require the same evidence, including after a blocking wait.
-function current(s: State, lead: Member) {
+function current(s: State, lead: Member, queue = false) {
   return s.members.find(m => m.id === lead.id && (m.cleared ?? m.session) === (lead.cleared ?? lead.session) &&
-    reachable(m) && sameOccupant(m.place, lead.place));
+    reachable(m) && (queue ? !!m.queue && m.queue.home === lead.queue?.home : sameOccupant(m.place, lead.place)));
 }
 async function inspect(lead: Member, { hc = client, herdr = runHerdr }: Clients) {
   const place = lead.place, harness = lead.harness;
@@ -188,25 +190,38 @@ export async function wake(project: Mailbox, id: string, lead: Member, run: stri
     if (!reachable(lead) || !lead.harness) return next;
     const h = HARNESSES[lead.harness], place = lead.place;
     if (h.wake.background === "yes" && listening(lead, now, { run })) return { wake: "listener" };
-    if (!place?.pid || !h.wake.notice && !(h.wake.turnEnd && lead.turnEnd)) return next;
-    // A command inside a different server of the same kind must not
-    // interpret this address there. A headless caller has no socket hint.
-    const caller = leadPlace(env);
-    if (caller?.in === place.in && caller.session && place.session && caller.session !== place.session) return next;
-    const word = await inspect(lead, clients);
-    if (word === "working") return await working(project, lead, id, clients.startWatcher);
-    if (!word || word === "unready" || !h.wake.notice) return next;
-    return await notify(project, lead, word, clients, { id, run, retry });
+    const source = { id, run, retry };
+    // A notice in its quiet period leaves the hook available for new mail.
+    if (lead.queue?.seen === null) return next;
+    if (h.wake.queue && lead.queue && !recent(lead, now)) {
+      const result = await notify(project, lead, { env }, clients, source);
+      if (!result.wake_error || !place?.pid) return result;
+      const fallback = await terminal();
+      return { ...fallback, wake_error: true };
+    }
+    return await terminal();
+
+    async function terminal(): Promise<Wake> {
+      if (!place?.pid || !h.wake.notice && !(h.wake.turnEnd && lead.turnEnd)) return next;
+      // A command inside a different server of the same kind must not
+      // interpret this address there. A headless caller has no socket hint.
+      const caller = leadPlace(env);
+      if (caller?.in === place.in && caller.session && place.session && caller.session !== place.session) return next;
+      const word = await inspect(lead, clients);
+      if (word === "working") return await working(project, lead, id, clients.startWatcher);
+      if (!word || word === "unready" || !h.wake.notice) return next;
+      return notify(project, lead, word, clients, source);
+    }
   } catch { return failed; }
 }
 
 // Recheck and claim under the guard. Only a waiting worker can retry a question
 // the lead has already heard about. The watcher covers all still-new arrivals.
-async function notify(project: Mailbox, lead: Member, word: string, { hc = client, herdr = runHerdr }: Clients,
+async function notify(project: Mailbox, lead: Member, target: string | { env: NodeJS.ProcessEnv }, { hc = client, herdr = runHerdr }: Clients,
   source: { id: string; run?: string; retry: boolean } | { watcher: string }): Promise<Wake> {
-  const h = HARNESSES[lead.harness!], place = lead.place!;
+  const h = HARNESSES[lead.harness!], queue = typeof target !== "string";
   const claim = await retryBusy(() => project.edit((s, at) => {
-    const me = current(s, lead);
+    const me = current(s, lead, queue);
     if (!me) return next;
     let run;
     if ("watcher" in source) {
@@ -217,13 +232,28 @@ async function notify(project: Mailbox, lead: Member, word: string, { hc = clien
       if (!pending || pending !== "new" && !source.retry) return next;
       run = source.run;
     }
-    if (recent(me, at)) return next;
+    if (recent(me, at) || me.queue?.seen === null) return next;
     if (h.wake.background === "yes" && listening(me, at, { run })) return { wake: "listener" } as const;
+    const address = queue && me.queue ? { ...me.queue } : undefined;
+    if (queue) {
+      if (!me.queue || at < me.seen || at - me.queue.seen >= defaultLease) return next;
+      me.queue.seen = null;
+      me.queue.sending = at + budget;
+    }
     me.notified = at + quiet;
-    return { until: me.notified, mail: announce(s, me, "notice") };
+    return { until: me.notified, sending: me.queue?.sending, address, mail: announce(s, me, "notice") };
   }));
   if (claim.wake) return claim;
   const handoff = async () => {
+    if (queue) {
+      const { env } = target, { address } = claim;
+      if (!envOn(env, "PATH") || !address || !h.wake.queue || !h.folder) return "refused";
+      const code = await run(h.executable, h.wake.queue(address.session, notice), {
+        env, account: { [h.folder.variable]: address.home }, timeoutMs: budget, status: true, direct: true,
+      });
+      return code === 0 ? "queued" : "refused";
+    }
+    const word = target, place = lead.place!;
     if (place.in === "terminal") {
       // hc's `--if` takes idle and working only, so a terminal that reports done is sent without it. Look once more
       // just before: a harness that quit to its shell or took a turn since the first look is not typed at. hc still
@@ -243,18 +273,30 @@ async function notify(project: Mailbox, lead: Member, word: string, { hc = clien
     return "refused";
   };
   const outcome = await handoff().catch(() => "unknown");
-  if (outcome === "notice") return { wake: "notice" };
+  if (outcome === "notice") return { wake: outcome };
+  if (outcome === "queued") {
+    // A busy store can delay rearming only until the command's deadline. The
+    // waiting mark itself stays until the lead is seen after the handoff.
+    try {
+      await retryBusy(() => project.edit(s => {
+        const me = current(s, lead, true);
+        if (me?.queue && me.queue.sending === claim.sending) me.queue.sending = null;
+      }));
+    } catch { /* Codex already took the line. */ }
+    return { wake: outcome };
+  }
   const failedLook = outcome === "unavailable" && "watcher" in source;
   // An uncertain handoff still suppresses typing, but cannot count as a successful reminder.
   await retryBusy(() => project.edit(s => {
-    const me = current(s, lead);
+    const me = current(s, lead, queue);
     if (!me || me.notified !== undefined && me.notified !== claim.until) return;
-    if (outcome === "refused" || failedLook) delete me.notified;
+    if (claim.address && me.queue?.sending === claim.sending) me.queue = claim.address;
+    if (queue || outcome === "refused" || failedLook) delete me.notified;
     if (claim.mail.length) releaseNotice(s, me, new Set(claim.mail));
   }));
   // A failed second look never attempted input. Count it with the watcher's other failed looks.
   if (failedLook) throw new Error("terminal unavailable");
-  return outcome === "refused" ? next : failed;
+  return !queue && outcome === "refused" ? next : failed;
 }
 
 // Neither waiting nor renewing the claim is activity by the lead. Its own roster

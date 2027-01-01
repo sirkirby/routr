@@ -13,8 +13,9 @@ and before you report. Use `routr inbox read <id>` to read one message and `rout
 Answer a question you have read with `routr message --reply <id> --task-file <path>`. To share a fact with a
 teammate the list's `peers` names, use `routr message --to <worker> --task-file <path>`. Your lead can read it.
 Each file holds at most 4096 bytes. Take changes to the plan to your lead.
-On a question or answer to your lead, `wake` says when to expect attention. A wait returns for `listener`,
-and `notice` means routr handed a prompt to the idle terminal, which may delay it. For `turn_end`, routr expects
+On a question or answer to your lead, check `wake`. For `queued`, do nothing extra. Codex tells the lead
+when its session takes a turn. A wait returns for `listener`. A `notice` reached the idle terminal,
+which may delay it. For `turn_end`, routr expects
 a hook reminder or a terminal notice from the turn-end watcher when your lead finishes its turn, but
 cannot confirm it. For `next`, allow until the lead's next prompt, routr command or later mail.
 While you wait, `ask` keeps trying to wake your lead until it reads the question, even after a turn-end

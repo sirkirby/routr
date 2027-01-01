@@ -101,7 +101,7 @@ export function perform(project: Project, s: State, me: Member, now: number, cal
 // Resolve the caller and perform the operation in the same guarded edit.
 // A wait releases the guard between polls and checks the connection again each time.
 export async function invokeTool(project: Project, member: (s: State, now: number) => Member | undefined,
-  live: () => Promise<boolean>, name: unknown, input: unknown, signal?: AbortSignal, shared = false) {
+  live: () => Promise<boolean>, name: unknown, input: unknown, signal: AbortSignal | undefined, { shared = false, env = process.env } = {}) {
   if (!input || typeof input !== "object" || Array.isArray(input)) return;
   const call = operation(name, fields(input), shared ? 0 : undefined);
   if (!call) return;
@@ -111,5 +111,5 @@ export async function invokeTool(project: Project, member: (s: State, now: numbe
     const me = member(s, now);
     if (me && eligible(s, me, call)) return perform(project, s, me, now, call);
   }), "mail", live, signal);
-  return typeof result === "function" ? result() : result;
+  return typeof result === "function" ? result({}, env) : result;
 }

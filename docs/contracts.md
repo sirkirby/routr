@@ -1365,8 +1365,9 @@ says the team's mail could not be read and to check `routr team`, then listen ag
 
 When background completion is known not to start a turn or its effect is unknown,
 `where.listener` warns that the listener may not start a turn. Where routr could confirm this lead's
-terminal and its harness takes a notice, senders can give notice in that terminal. Without one, nothing starts a turn here for mail and the warning
-directs the lead to `routr inbox`. The wait still runs.
+terminal and its harness takes a notice, senders can give notice in that terminal. Otherwise the
+warning directs the lead to `routr inbox`. A sender can also queue a reminder for a Codex lead
+without a known terminal. The wait still runs.
 
 On mail, `messages` contains the same entries as `routr inbox`, without text. The headline gives the number
 of unread messages and `next` includes `routr inbox read <id>` for each one. Two listeners can return the
@@ -2242,9 +2243,17 @@ Worker recipients and subsequent status and cancel results omit it.
 | `wake` | What the sender can expect |
 |---|---|
 | `listener` | A live listener or wait covers this mail on a harness where completion starts a turn. Expect attention soon. |
+| `queued` | Handed to Codex's queue. It runs when the session next takes a turn. No action needed. |
 | `notice` | Routr handed the fixed notice to the idle lead's terminal client. The app may still be waiting for quiet. |
 | `turn_end` | The verified terminal shows the lead working. A turn-end watcher is running or this session has run its turn-end hook. Routr expects a reminder when the turn ends but cannot confirm it. Where it relies on the hook, the hook may already have run for this turn, and it does not run for a turn the person interrupts. |
 | `next` | No new wake was confirmed. This includes a working lead with neither route, unknown terminal status, a suppressed notice and a recovered receipt. Allow until the next prompt, routr command or later mail. |
+
+For a Codex lead seen in the last 30 minutes, routr tries the queue before the terminal, even in
+Herdr. Its hook or local tool server supplies the session UUID and home. Older records without
+them keep the other routes. A stale lead with a queue address gets `next`. A queued reminder
+uses the same quiet period as a terminal notice. Even after that period, routr queues no more
+until the lead runs a command, hook or tool again. A failed queue command adds `wake_error: true`
+and leaves the terminal routes available. The reported `wake` then describes the fallback.
 
 After saving mail, routr can start a detached turn-end watcher for a working lead in a Herdr app
 tab or herdr pane whose session has not run a turn-end hook: on a first turn, where the hook is
@@ -2362,8 +2371,8 @@ With a boolean `stop_hook_active` and unread mail still to announce, stdout is o
 
 Routr claims all such messages before asking the harness to continue. Each can continue a turn only
 once. New mail qualifies even during a continuation (`stop_hook_active: true`). The harness and other
-hooks can still end the turn. A lead's inbox listing or acknowledgement, a prompt note, a terminal
-notice or a wait that reached the lead rules out continuation for that mail. The foreground wait tool
+hooks can still end the turn. A lead's inbox listing or acknowledgement, a prompt note, a queued or
+typed notice or a wait that reached the lead rules out continuation for that mail. The foreground wait tool
 reaches the lead. A shell wait counts only where background completion starts a turn.
 
 A continuation leaves mail unread. It rules out a turn-end watcher notice for that mail and starts
@@ -2394,8 +2403,8 @@ trusts a command or starts a harness session.
   In that project, run `routr team` once in the session's shell to join, then retry. This works
   even while the hooks await review. In another project, use routr's shell commands instead.
 - The shared server answers one call at a time. Its `wait` returns at once so other sessions can
-  proceed. The tool lists no `timeout_ms` and refuses a value above zero. A listener, the turn-end
-  hook, a terminal notice or the next prompt can signal new mail.
+  proceed. The tool lists no `timeout_ms` and refuses a value above zero. A queued reminder, the turn-end
+  hook, a terminal notice, a listener or the next prompt can signal new mail.
 
 ## Claude Code team endpoints
 
@@ -2412,7 +2421,7 @@ Bad arguments exit 2 with fixed usage on standard error. A hook event or MCP lin
   matching start and can return `additionalContext` saying that
   the leads listed changed or that mail is waiting. In both harnesses the note covers unread mail
   still open that no earlier prompt or foreground wait tool has reported. A listing, a finished shell
-  wait, a typed notice, a continuation or acknowledging a question leaves that note pending. Each is said once when routr can record that the harness
+  wait, a queued or typed notice, a continuation or acknowledging a question leaves that note pending. Each is said once when routr can record that the harness
   took the line, within three seconds of reading the event; otherwise it is said again at the next prompt.
   It holds no description and no message text, and routr uses none of the prompt the event carries.
   A direct `Stop` uses the [turn-end hook](#turn-end-hook) above.

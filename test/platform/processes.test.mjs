@@ -199,6 +199,9 @@ test("on Windows an npm shim starts node on its script, any other .cmd goes thro
   // node itself a .cmd (a version manager's): the same rule again, through cmd.exe.
   const nodeCmd = "C:\\first\\node.cmd";
   expect(w("codex", ["x"], { [`${NPM}\\codex.cmd`]: shim, [js]: "", [nodeCmd]: "@echo off" })).toEqual(viaCmd(nodeCmd, [js, "x"]));
+  const direct = files => windowsCommand("codex", ["queue"], { env: WIN_ENV, direct: true, ...winFs(files) });
+  expect(direct({ ...base, [js]: "" })).toEqual({ cmd: NODE, args: [js, "queue"] });
+  expect(() => direct({ [`${NPM}\\codex.cmd`]: shim, [js]: "", [nodeCmd]: "@echo off" })).toThrow();
 });
 
 // A name not found was passed on unchanged, and libuv's own search on Windows looks in the current folder

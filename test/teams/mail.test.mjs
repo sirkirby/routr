@@ -1,5 +1,6 @@
 import { expect } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
+import { codexSession } from "../../src/teams/codex-session.ts";
 import { claudeSession } from "../../src/teams/claude-session.ts";
 import { memberReserve } from "../../src/teams/participants.ts";
 import { projectStore } from "../../src/teams/store.ts";
@@ -188,9 +189,15 @@ test("a full mailbox still allows reading and cancelling mail", async () => {
   const text = "x".repeat(128);
   const incoming = api.message(alpha, { key: key(), to: server.joined.participant, text, request: false });
   const outgoing = await server.invoke("message", { key: key(), to: a, text, request: false });
+  // A lead from an older snapshot can read even when there is no room to add its queue address.
+  const session = crypto.randomUUID(), to = api.join({ harness: "codex", session }).participant;
+  const letter = api.message(alpha, { key: key(), to, text, request: false });
   fill(0);
   expect(occupied(file)).toBe(8 * 1024 * 1024);
   expect(() => project.edit(s => { s.messages[0].text += "x"; })).toThrow("unavailable");
+  const codex = codexSession(cwd, { env: {}, clock });
+  const meta = { "x-codex-turn-metadata": { session_id: session, thread_id: session } };
+  expect(await codex.invoke("read", { message_id: letter.message_id }, meta)).toMatchObject({ correspondence: text });
   expect(await server.invoke("read", { message_id: incoming.message_id })).toMatchObject({ correspondence: text });
   expect((await server.invoke("cancel", { message_id: outgoing.message_id })).recipients[0].withdrawn).toBe(true);
   expect(JSON.parse(readFileSync(file, "utf8")).format).toBe(1);

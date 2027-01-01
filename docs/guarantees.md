@@ -9,7 +9,7 @@ tests in the same pull request.
 The advice commands (`subagent`, `dispatch`, `check`, `doctor`, `assess`, and `usage` but for `usage kiro`) change nothing of
 yours (`doctor --fix` is `setup` without its questions). What they do besides answering:
 
-- except for doctor, refresh an existing lead's wake state after a move or a change of pane process, as described below.
+- except for doctor, refresh an existing lead's queue eligibility or terminal location as described below.
 - read your harnesses in the foreground, through each harness's own CLI (its status command, Claude's `/usage`);
 - keep routr's own bookkeeping under `~/.cache/routr` (which harnesses are signed in, and in `usage/`, one file per
   subscription, its last good usage reading and its last try: windows, class and note, as the harness reported them,
@@ -1218,7 +1218,7 @@ A lead chooses the description that other local leads can see. A worker sees no 
 contains no roster or mail. At its next prompt, in Claude Code and in Codex, a hook
 can report a change of leads or unread mail still open, without a description or a message's text.
 The mail note covers messages that no earlier prompt or foreground wait tool has reported.
-Listing mail, a finished shell wait, acknowledging a question, a typed notice and a turn-end reminder leave that note available.
+Listing mail, a finished shell wait, acknowledging a question, a queued or typed notice and a turn-end reminder leave that note available.
 The hook is given the prompt by the harness and uses none of it. A message addresses a participant or an explicit group. The first successful
 submission freezes its audience. A tool retry with the same key cannot reach later arrivals.
 Each `routr message` send is new. Project broadcasts skip full inboxes. Acknowledging a notice, reading its
@@ -1234,18 +1234,34 @@ announced inbox, a missing or invalid continuation flag and errors all get silen
 Routr records the messages under the project guard before returning the reminder. Even if the output
 is lost, each message can continue a turn at most once. Later mail gets its own chance even if a
 hook already continued the turn. Mail the lead listed or acknowledged, or that a prompt hook,
-terminal notice or wait reaching the lead covered, cannot continue the turn. The foreground wait
+queued reminder, terminal notice or wait reaching the lead covered, cannot continue the turn. The foreground wait
 tool counts. A shell wait can finish in the background, so it counts only where that starts a turn.
-A sender sees `turn_end` for a verified working terminal when a turn-end watcher is running or
+On the terminal route a sender sees `turn_end` for a verified working terminal when a turn-end watcher is running or
 this session has run the hook. Routr cannot confirm the reminder.
 
 Mail is saved before routr tries to wake a lead. A failed route never undoes delivery. On a harness where
 background completion starts a turn, a live listener or a wait covering the message suffices. A worker wait
-covers only questions from watched runs. Otherwise routr may submit exactly one line to the lead's idle
-terminal, `You have routr mail. Run routr inbox.` It contains no message, brief, description or other outside
+covers only questions from watched runs. Otherwise routr may give the harness or the idle terminal
+one fixed line, `You have routr mail. Run routr inbox.` It contains no message, brief, description or other outside
 text. Routr never prompts a worker for mail. It never waits for a recipient to take a turn. It types no line
 for a Kiro lead: herdr has read one of Kiro's questions as idle and ready, and Kiro reports nothing to the app
 at it, so a line submitted there could answer one. A Kiro lead is woken by its listener while one runs.
+
+For a Codex lead, the lead's own hook or local tool server records the session UUID and
+`CODEX_HOME` on its member record in the private project mailbox under `~/.local/state/routr/teams`.
+An unset variable means the default home. A session end removes this address. Older records without
+it still work. Routr never shows the address on the roster.
+
+With that address and less than 30 minutes since the lead was seen, routr first runs
+`codex queue --thread <session id> --message <fixed line>`, even in Herdr. It uses the lead's
+home and unsets `CODEX_HOME` for the default. Failure, including a missing command, a sandbox
+denial or a one-second timeout, releases the claim and leaves the terminal routes available.
+Routr skips a Windows wrapper that would require a shell.
+The queue leaves a draft alone. Success only confirms that Codex took the line. In the minute
+after the terminal closes, Codex can run a turn with no terminal attached. A line can also wait.
+Routr shares the terminal notice claim among senders and queues at most one line for a closed
+session. Even after the quiet period, another line requires a new hook, local tool call or routr
+command from the lead. A listener renewing its registration does not count.
 
 Where routr may type a notice, it can also start a **turn-end watcher** for a working lead whose
 session has not run the turn-end hook. A hook reports the end of its own turn. The watcher can
@@ -1330,7 +1346,8 @@ Each command's JSON answer can show `unread`. Other commands point to `routr inb
 listing points to the command that reads each message. This optional count checks only
 the current project's bounded snapshot, without starting Git, taking a lock, creating folders, joining or
 updating presence. Separately, even a read-only command can refresh routr's internal wake state for an
-existing lead after a move or a change of pane process. That update tries the guard once. Unavailable mail leaves the answer alone. The count and the step are added after tracing
+existing lead. It records activity for a lead with a queue address and checks for a move or a change
+of pane process. That update tries the guard once. Unavailable mail leaves the answer alone. The count and the step are added after tracing
 and go to neither the ledger nor telemetry.
 
 ### Worker participation
