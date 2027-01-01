@@ -111,8 +111,6 @@ first tells you `where.execution` is `terminal`, verify before launch and dispat
    `--worktree <branch>` and add `--base <ref>` for a different starting commit. Outside Git, use
    `--cwd` without `--worktree`. Use `--task-file` for the brief, `--rules-file` for process rules,
    `--model` and `--advice` for the model and saved advice, and `--isolated` for a blind review when you have a team.
-   Print the `ROUTR:` line as the last thing before the launch command, in exactly the form "Deciding" gives:
-   your person looks for that line across many sessions, and the same decision in other words is missed.
    Follow the CLI's `next` and decide any `needs_input`.
 4. **Judge, send back, escalate** (`references/judging.md`: read it before you wait). Keep a foreground wait within your tool's
    command limit. Get the worker's full report, take a first read with `routr check --brief <file> --report <file>`, then
@@ -176,8 +174,7 @@ and account, with separate reasons for model and effort; keep those reasons in t
 the result, you may change model, effort or harness when the evidence warrants it. Steps 4 and 5 of the loop cover
 verification, recovery and recording.
 
-At every launch, say the level where the user will see it, also when you took the advised one, as this one line of
-its own and not folded into a sentence:
+At every launch, say the level where the user will see it, also when you took the advised one:
 
     ROUTR: <advised> → <chosen> on <account> because <reason>
 
