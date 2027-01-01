@@ -2,8 +2,6 @@
 
 Ask a session to orchestrate and it becomes your lead. It can answer workers, let them share findings and coordinate with other leads in the same Git project on your machine.
 
-> This workflow is in development. Messaging commands are still in draft. We’re testing how each harness recognizes a request to lead and how messages reach idle sessions. See [releases](../../CHANGELOG.md) for what’s available today.
-
 ## Give a session the lead
 
 Any supported harness can lead. Claude Code and Codex are good starting points. Start a session in your project. Give it a goal and a way to check the result.
@@ -18,7 +16,7 @@ Once the session loads the routr skill, it can plan the investigation. The lead 
 
 A worker finds that each retry gets a fresh 30 seconds. It asks whether the limit applies to one attempt or the whole export. The lead checks the brief and replies, or brings the decision back to you.
 
-The design calls for questions to reach the lead even when it’s idle. Delivery depends on the harness and where it runs. Ask for a reply when you need confirmation. A message grants no approval.
+routr wakes an idle lead where its harness and terminal give it a way: a wait the lead left running, a line typed into its Herdr terminal, or Codex’s queue. It tells the sender which it used. Where there is none, the lead sees the question at its next prompt. Ask for a reply when you need confirmation. A message grants no approval.
 
 ## Let two workers share a finding
 
@@ -36,7 +34,7 @@ Each lead keeps its own plan. If you change a requirement, [have your lead pass 
 
 ## What routr manages
 
-In the preview, installation, updates, setup and `routr doctor --fix` maintain hooks and a local MCP entry for signed-in Claude Code and Codex accounts. Hooks add notices. These two harnesses can also use the coordination tools without hooks. Review hook trust in your harness.
+Installation, updates, setup and `routr doctor --fix` maintain hooks and a local MCP entry for signed-in Claude Code and Codex accounts. Hooks add notices. These two harnesses can also use the coordination tools without hooks. Review hook trust in your harness.
 
 Leads and workers use routr commands to ask, reply and check progress. The commands share a local store. Skills, rules, hooks and a local MCP server help a harness use those commands or notice new work. routr picks the available route. You don’t need to configure a local MCP server to lead a team.
 

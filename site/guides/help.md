@@ -1,6 +1,6 @@
 # Missing messages
 
-This guide covers the messaging preview. For a problem with a released version, start with [troubleshooting](../../docs/troubleshooting.md).
+This guide covers messages between leads and workers. For any other problem, start with [troubleshooting](../../docs/troubleshooting.md).
 
 ## My leads cannot see each other
 
@@ -16,6 +16,6 @@ Tell their lead which two workers should communicate and what to share. For exam
 
 ## A reply is missing
 
-Check [worker progress](watch.md) before starting a replacement. Ask the recipient to check for messages. How an idle lead resumes work is still being tested across harnesses. If it looks like an installation issue, start with `routr doctor`.
+Check [worker progress](watch.md) before starting a replacement. Ask the recipient to check for messages. A send tells the sender how each lead will hear of it. A lead that is working hears when its turn ends, or at its next prompt when that turn was interrupted. If it looks like an installation issue, start with `routr doctor`.
 
 [How agents coordinate](teams.md)

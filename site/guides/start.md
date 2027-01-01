@@ -42,4 +42,4 @@ routr top
 
 Watch which accounts get work. Ask your lead to show you the failing case and the checks that reproduced it.
 
-> **Preview** · See how [agents can ask each other questions](teams.md) and [confirm a change mid-task](review.md) in the upcoming messaging workflow.
+> **Next** · See how [agents can ask each other questions](teams.md) and [confirm a change mid-task](review.md).

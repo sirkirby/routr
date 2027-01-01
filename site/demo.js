@@ -62,7 +62,7 @@ ${port(76,176,'claude','Claude Code')}${port(463,93,'codex','Codex')}${port(463,
 </g>
 <g class="bubble" transform="translate(371 137)"><rect x="-18" y="-15" width="36" height="30" rx="10" fill="#ffc398"/><path d="M4 10v11l10-9" fill="#ffc398"/><text y="7" fill="#271413" font-size="20" font-weight="800">?</text></g>
 </g></svg>`}
-const demo=()=>`<div class="board">${circuit()}</div><div class="playback"><div class="track">${steps.map(([s],i)=>`<button data-step="${i}">${s}</button>`).join('')}<button id="play"></button></div><div class="caption"></div></div><a class="demo-note" href="/docs/teams/">Messaging preview <i aria-hidden="true">↗</i></a>`;
+const demo=()=>`<div class="board">${circuit()}</div><div class="playback"><div class="track">${steps.map(([s],i)=>`<button data-step="${i}">${s}</button>`).join('')}<button id="play"></button></div><div class="caption"></div></div><a class="demo-note" href="/docs/teams/">How agents coordinate <i aria-hidden="true">↗</i></a>`;
 function renderHero(){
  $('.demo').innerHTML=demo();
  $$('[data-step]').forEach(b=>b.onclick=()=>{playing=false;showStep(+b.dataset.step)});
@@ -413,7 +413,7 @@ function install(i){
  press($$('.installtabs button'),i);
  const intro=i===2?'Read the release notes before updating. Your settings carry over.':'Start with a supported coding CLI installed and signed in. Run the installer in an interactive terminal for guided setup.';
  $('#installinfo').innerHTML=`<p>${intro}</p><div class="codebox"><code>${commands[i]}</code><button aria-label="Copy command" class="copy">${icon('copy')}</button></div>
- <p>${i===2?'Updates follow your selected release channel.':'The installer downloads the stable release.'} The messaging shown in these examples is still in development.</p>
+ <p>${i===2?'Updates follow your selected release channel.':'The installer downloads the stable release.'} The conversations and the replay on this page are examples.</p>
  <a class="more" href="/docs/${i===2?'releases':'install'}/">${i===2?'Read upgrade notes':'Full installation guide'} ${icon('arrow')}</a>`;
 }
 $$('.installtabs button').forEach((b,i)=>b.onclick=()=>install(i));install(navigator.platform.startsWith('Win')?1:0);
