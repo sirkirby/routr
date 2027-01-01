@@ -100,8 +100,9 @@ doctor step asking for `billing`). Windows that the read of that call returned a
 metered reading beside them is only noted; an Enterprise reading beside windows, or beside a `/usage` read that
 failed, is not used at all. The user's own `billing`
 wins over it. Codex's status says it for a key sign-in (`API key configured`, measured 2026-11-29, codex-cli 0.172.0);
-its metered seat on a ChatGPT sign-in still shows in its usage shape (below). The other harnesses' status answers say
-nothing about billing.
+its metered seat on a ChatGPT sign-in still shows in its usage shape (below). With `OPENAI_API_KEY` set in the
+shell, Codex 0.169 still reported its ChatGPT sign-in (2026-11-20); whether the variable changes what Codex
+charges was not measured. The other harnesses' status answers say nothing about billing.
 
 **The second check.** For Claude Code and Codex, the kept sign-in answer is trusted only while the reading agrees
 with it. The status is asked again in the same call when a usage read gives no number, when it failed (whatever it
@@ -126,8 +127,9 @@ bare name and by full path alike, so its sign-in check never answered and the ha
 resolves each command through PATH and PATHEXT as cmd would, starts npm's own shim as `node <its script>` directly,
 and runs any other `.cmd` through `cmd.exe /d /s /c` with each argument escaped for cmd; arguments with spaces, quotes,
 `% & ^ | < > ( ) !` and Claude's `{"disableAllHooks":true}` arrive intact (CI test, from `bun test` and from a compiled
-binary), and a timeout stops the CLI under cmd.exe too (`taskkill /T`). Not yet run against a real npm install of any
-harness. A native `.exe` install starts as before.
+binary), and a timeout stops the CLI under cmd.exe too (`taskkill /T`). Run against Codex
+installed by npm on 2027-01-01 ("Codex and Claude Code leads on a Windows x64 machine" below); not against any
+other harness's npm install. A native `.exe` install starts as before.
 
 ## Rules that hold for every harness
 
@@ -308,8 +310,9 @@ Seven task runs, one per row: five with the orchestrator prompt and two controls
 question. What happened on two machines, not a rate; neither control opened the skill, so what a session does after
 opening it by mistake was not seen. After the Ubuntu runs the skill's check of whether it applies moved to its first
 paragraph and gained a sentence on a route the user names. Not measured:
-an interactive Codex session; Codex with routr's hooks reviewed and this skill (on 2026-12-31 a Codex lead with
-reviewed hooks, told only to orchestrate, loaded the routr skill with the earlier files); Codex with descriptions
+an interactive Codex session; Codex with routr's hooks and local MCP entry registered and this skill (on 2026-12-31
+a Codex lead on Ubuntu set up so, its hooks not yet reviewed, told only to orchestrate, read the routr skill's file
+with the earlier files); Codex with descriptions
 turned back on; and Kiro, which already listed this skill and now reads the new description: whether it follows the
 skill on a plain request was not run. The other harnesses keep `disable-model-invocation: true`.
 
@@ -411,7 +414,8 @@ not known.
 ## Claude Code's usage, read through its CLI (measured 2026-10-05, Claude Code 2.1.289, macOS, Max plan)
 
 routr reads Claude's usage the way it reads Antigravity's and Kiro's: through Claude's own command, so it never needs
-to own Claude's single statusline slot. The read, run in the system temp folder:
+to own Claude's single statusline slot. The read, run in the system temp folder (about 4 to 5 s, no tokens for the
+built-in command):
 
     claude -p /usage --output-format json --no-session-persistence --settings '{"disableAllHooks":true}' --strict-mcp-config
 
@@ -1537,6 +1541,19 @@ harnesses.
   mcp add` and `claude mcp remove`, and wrote the entry as `type`, `command`, `args` and an empty `env`. Codex
   0.180.0's app server answered `config/read`. A signed-out Codex write was not tried.
 
+On 2027-01-01 the published 0.26.1 was watched updating itself to a build of `main` at `cb669e48` served from a local
+copy of a release's download (`ROUTR_DOWNLOAD_BASE`), in the account's own home. One run each.
+
+- Ubuntu 24.04 arm64, Claude Code 2.1.346 and Codex CLI 0.177.4 signed in, 0.26.1 installed with its own
+  script, one Claude Code and one Codex session open: `routr usage` replaced the program within four
+  seconds. With no other command, Claude Code's settings had routr's five hooks and its MCP entry read as
+  connected, and Codex's `config.toml` had four hooks and the entry. Both open sessions took
+  their next prompt and ran `routr team`. A new Claude Code session joined the team before its first prompt.
+  A new Codex session asked for a review of the new hooks, ran without them when that was declined, and answered.
+- Windows 11, Claude Code signed in, no session open: `routr usage` replaced the running program within
+  four seconds, Claude Code's settings had the five hooks and the entry read as connected, and a new
+  `claude -p` session answered.
+
 ### Claude Code lead after clear and resume
 
 On 2026-12-27 on macOS, a clean local build of `aef66a38` ran with Claude Code 2.1.358, herdr-core
@@ -1797,8 +1814,80 @@ for the worker's folder, and worked once Codex ran it outside the sandbox with t
 found the worker's question with `inbox`, answered it, and a wait outside the sandbox reported the
 finished turn. With the wait of this change run under `codex sandbox`, `unavailable` named `team`.
 
+On 2026-12-30 on macOS, Codex CLI 0.180.0 with its ordinary interactive startup, sandbox off (`--yolo`) and
+no shared server (`--no-daemon`), a compiled build of `main` registered in the person's own Codex settings
+with its four hooks trusted there, Claude Code 2.1.358, herdr 0.9.5 and hc 0.1.23: no hook review was asked
+at start. One Codex lead in a plain terminal launched a headless Claude Code worker and a headless Codex
+worker; each asked, the lead's `routr wait` named the question, the lead read and answered it, and each
+worker finished with the answer in its first turn. After `/quit` the team store showed the lead and both
+workers ended. A Codex lead given a herdr session's pane environment launched a Claude Code worker in a pane:
+it asked and was answered. In that run the worker first stopped at Claude Code's folder question and launch's
+next step was refused by herdr (the agent-name record under "What routr reads from herdr about a pane
+worker"); the lead cleaned up and launched again. A Codex lead in a herdr-core terminal started from the
+command line, in no space of the app, launched a Claude Code worker: it ran in a terminal of its own under the
+lead, with no tab in the app, asked and was answered. A Codex lead opened as a tab in the Herdr app (herdr-app
+0.1.21) launched one: launch's `lead_terminal.space` named the lead's space, the worker had a tab of its own
+there under its name, asked and was answered. One run each; each worker's file was read from its branch
+afterwards.
+
 Not run: a Codex session that ends without `SessionEnd`, a launch from a thread Codex started for a
-subagent, workers in a pane or a tab under a Codex lead, Codex leads with workers on macOS and Windows.
+subagent, Codex leads with workers on Windows.
+
+### Kiro, Antigravity and Grok Build as leads
+
+On 2027-01-01 on macOS, with a compiled build of `main` at `462e872d`, a scratch state folder with no decision-model key
+(so advice was the fallback), hc 0.1.23 and herdr-app 0.1.21. Each lead ran in a Herdr app tab in a fresh
+copy of a small Python project and was given one prompt that told it to orchestrate a piece of work with a
+worker and did not name routr. One run each.
+
+| Lead | What it did |
+|---|---|
+| Kiro 3.14.0 | Loaded the skill, launched a Codex worker in a tab, passed the worker's question to its person, took the answer, checked, recorded and cleaned up. It landed the work on the branch its checkout was on. |
+| Antigravity 1.6.7, started with `--dangerously-skip-permissions` | Loaded the skill, launched a Codex worker and an isolated Claude Code reviewer in tabs, passed on the builder's question, answered the reviewer's folder question itself with `hc keys`, sent one fix round, landed the work and cleaned up both workers. |
+| Grok Build 2.0.31 | Loaded the skill, launched a Codex worker in a tab and passed its question on. Its turn then stayed open on another tool's stop hook (the 2026-12-31 record under "Waking an idle lead"), and the subscription reached its weekly limit. Nothing past the question was run. |
+
+The Kiro and the Antigravity lead were then each told to ask a second lead in the project a question and
+wait. Each sent it, started `routr wait --mail` as a background command and ended its turn. The second
+lead's reply answered `wake: listener`, and each lead took a turn by itself and reported the answer.
+Whether a finished background command starts a turn in Grok Build was not measured.
+
+### A headless lead and worker on Windows
+
+On 2027-01-01 on Windows 11 (an x64 build of `main` at `462e872d` on an ARM machine), Claude Code signed in, a scratch
+state folder, the skill of that build installed. A Claude Code lead run with `claude -p` over SSH, told to
+orchestrate in words that did not name routr, launched a headless Claude Code worker in its own worktree,
+answered the worker's `routr ask`, checked, recorded, landed the commit and cleaned up, in about two
+minutes. One run. Codex is not installed on that machine. Started by hand from one SSH command and waited
+for from the next, a headless worker read as `lost` 17 seconds after launch: Windows OpenSSH appears to end
+a session's processes with the session (not verified further).
+
+### Codex and Claude Code leads on a Windows x64 machine
+
+On 2027-01-01 on a physical Windows 11 x64 machine: PowerShell 5.1, Codex CLI 0.177.4 installed by npm, Claude Code
+2.1.346, herdr 0.9.1, a build of `main` at `65c1627d` with a scratch state folder, so routr's hooks and local MCP
+entry were not registered there, and no decision-model key, so every advice was a fallback. One run of each.
+
+- **Codex from npm.** `routr doctor` said both harnesses were ready for work, and `routr usage` read Codex's room.
+- **A headless Codex lead** (`codex exec`), asked to use routr with a Codex worker, ran the loop: it described its
+  purpose to the team, dispatched, launched a headless Codex worker, answered the worker's question with
+  `routr message --reply`, recorded, landed the commit and cleaned up. The ledger holds the launch row with the
+  chosen level and its reason, the record row, and what the run used, read from Codex's thread.
+- **Two leads in herdr panes**, Claude Code and Codex. The Codex lead sent the Claude Code lead a question while
+  that one was in a turn: the answer was `wake: turn_end`, and routr's watcher process was running. When the turn
+  ended routr typed its notice line into the Claude Code pane; that lead read the question and replied. The idle
+  Codex lead then got the typed line (`wake: notice`) and read the reply.
+- **A Codex worker in a pane** did not start with that build ("Codex's `-c` strings in a PowerShell pane on
+  Windows" above); the lead relaunched it headless and finished. With the fix it started and did its task.
+
+Not run there: routr's hooks and local MCP entry for Codex on Windows, and Codex's queue as a way to reach a lead.
+
+### An extra account that was never signed in
+
+On 2027-01-01 on macOS, a build of `main` at `462e872d`, a scratch state folder whose settings list a second Claude
+Code account in a folder that was never signed in. `routr dispatch` and `routr usage` each said in their headline
+that the account is set up but getting no work, with a warning that gives the sign-in command for that folder and a
+`next` step to tell the user once in the session; `routr doctor` listed the same as a step. What this does not
+show: a harness signing an account out by itself after some days, which cannot be made to happen on demand.
 
 ### Codex's sandbox on Linux
 

@@ -60,19 +60,19 @@ If doctor says the key was refused, that token may lack the Workers AI permissio
 Workers AI Read.
 
 An OpenAI key in your shell (`OPENAI_API_KEY`, as OpenAI's own tools use) wins over the one `routr key set` saved,
-and the harnesses routr starts from that shell inherit it too (Codex 0.169 still reported its ChatGPT sign-in with
-the variable set; whether it changes what Codex bills is not measured). To keep a key to routr, save it with `routr key set openai` and leave the variable unset.
+and a headless worker routr starts from that shell inherits it too. Whether that changes what Codex charges is not
+known. To keep a key to routr, save it with `routr key set openai` and leave the variable unset.
 
-With Ollama, the first brief after the model was unloaded waits for it to load (5 to 17 s for Clef Flash on an M4
-Max, about 5 s on an NVIDIA laptop GPU); routr keeps it loaded for 15 minutes after each brief. `the local model is
+With Ollama, the first brief after the model was unloaded also waits for it to load; routr keeps it loaded for
+15 minutes after each brief. `the local model is
 not a decision model, or Ollama is too old` means to check the model and update Ollama to 0.40.1 or later, then restart
-it (0.40.0 fails this way on Windows). A brief that times
-out every time may be running on the CPU (`ollama ps` says): it took 36-41 s on a fast laptop CPU, and routr waits
-30 s.
+it. A brief that times
+out every time may be running on the CPU (`ollama ps` says), where an answer can take longer than the 30 s routr
+waits.
 
 ## Claude's usage shows as "unknown"
 
-routr reads Claude's usage by running `claude -p /usage` (no tokens for the built-in command, about 4 to 5 s) in
+routr reads Claude's usage by running `claude -p /usage` (a built-in command that spends no model turn) in
 its private temp folder. A user skill or command named `usage` replaces the built-in command and spends a model
 turn. `command_shadowed` means routr found such a name before starting, or refused a reply with a model turn
 already spent. Rename or remove your own usage skill or command, or pass `--headroom` from a number you already have.
@@ -118,7 +118,7 @@ fails. Until it reads again, pass `--headroom <name>=<share left>` yourself (0.9
 
 ## Kiro's usage is "unknown"
 
-Kiro's `/usage` command takes about 10 seconds, so routr runs it in the background about once per working session (and at once
+Kiro's `/usage` command is slow, so routr runs it in the background about once per working session (and at once
 after an update when the last try got no reading), in
 the system temp folder, and keeps the reading in `~/.cache/routr/usage/kiro.json`. Each run leaves an empty saved
 session in Kiro, which routr deletes with `kiro-cli chat --delete-session`; if that fails, `routr usage kiro` warns
@@ -131,12 +131,12 @@ routr's team tools in Claude Code or Codex could not show that a call came from 
 address. (A mistake in the call, such as text that is too long or an id this session has no message for, is
 answered with its reason instead. So is a clock that reads earlier than when the session was last seen (try
 again once it has caught up), and a team store that is busy or cannot be read, which the shell commands meet
-too: `routr doctor` says whether this project's team can be read.) For a call they cannot place, the
+too: `routr doctor --verbose` says whether this project's team can be read.) For a call they cannot place, the
 shell commands still work and
 have the session's address when run in the project where the session started: `routr team`, `routr inbox`,
 `routr message`. One refusal after a resume or a reconnect can pass on the next call. If it
 repeats, reconnect routr with `/mcp` in Claude Code (in Codex, run `routr team` once in the session's shell in
-the project where it started), or restart the session. `routr doctor` says whether routr's hooks and local MCP
+the project where it started), or restart the session. `routr doctor --verbose` says whether routr's hooks and local MCP
 entry are in place; with hooks missing, Claude Code's tools do not follow a resumed session.
 
 A refusal that says routr's program changed or was removed after the tools started is another case: the

@@ -103,7 +103,7 @@ worker still holds. Finish that worker first (`routr cleanup --worker <name>`), 
   setting for all subagents: either flag is refused with `error` before any harness, pane or worktree call. `start`
   and a dry run show what launch passes. `worker.md` has what each harness takes on a spawn.
 - `--task-file` holds your task alone (parts 2 and 3). Only a pane can be launched with no task (no `--task-file` or
-  `--task`): it is left ready and unprompted, and its first task goes through `routr launch --pane <pane>` again,
+  `--task`): it is left ready and unprompted (leave off `--level` and `--why`, which go with a task), and its first task goes through `routr launch --pane <pane>` again,
   with that task's advice (`routr workers --name <name>` gives the command). On an extra account that rerun is
   refused once its harness runs in the pane (launch cannot tell which account it is on): launch an extra account
   with its task. A headless or Herdr app launch with no task is refused.

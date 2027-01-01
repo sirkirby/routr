@@ -5,8 +5,12 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
+## v1.0.0 — 2027-01-01
+
+[Full notes](docs/releases/v1.0.0.md)
+
 - In Codex, a session you tell to orchestrate a piece of work can pick routr's orchestrate skill by its name and hand the work out through routr, without the word routr in your prompt (#417)
-- A Codex worker launched into a herdr pane in Windows PowerShell no longer times out at start when the double quotes of its folder-trust argument are lost (#416)
+- A Codex worker launched into a herdr pane in Windows PowerShell no longer times out at start: routr writes its folder-trust argument without the double quotes that did not reach Codex there (#416)
 - `routr launch` and `routr workers` show the advised and chosen work levels and the lead’s reason, and `routr record` keeps the launch choice unless you change it (#412)
 - routr's repository carries its plugin file for Myco (`integrations/myco-plugin.json`): added in Myco's settings, it lets a session's page say what the session did with routr in words. (#411)
 - In a herdr pane, `routr launch --worktree` works from a linked worktree of an ordinary repository: herdr makes worktrees only from a repository's main checkout, so routr names that checkout for it and starts the worker's branch, by default, at the commit your worktree is on; a `--base` such as `HEAD` means your worktree's (#409)
@@ -56,7 +60,7 @@ A short history of what changed in each routr release, one line per change. Each
 
 - `routr doctor` checks skills, hooks, local MCP entries and the project's team store. Setup, updates, doctor and Codex team commands tell you when routr's hooks need your review. (#380)
 
-- Local teams need no switch: install and every update place routr's skill and, for enabled, signed-in default Claude Code and Codex accounts, its hooks and local MCP entry, `routr setup` and `routr doctor --fix` repair them, and `routr uninstall` removes what routr wrote. `routr team enable`, `disable`, `status`, `exclude` and `include`, `--no-teams` and setup's Local teams menu are gone. (#379)
+- Local teams need no switch: install and every update place routr's skill and, for signed-in default Claude Code and Codex accounts you have not turned off, its hooks and local MCP entry, `routr setup` and `routr doctor --fix` repair them, and `routr uninstall` removes what routr wrote. `routr team enable`, `disable`, `status`, `exclude` and `include`, `--no-teams` and setup's Local teams menu are gone. (#379)
 
 - An idle lead is woken when mail arrives: with no listener that will start a turn, routr types one fixed line into its Herdr app tab or herdr pane (not for a Kiro lead, which takes no typed notice), and every send says how each lead was reached (`wake`). A worker waiting on a question retries the wake. (#377, #378)
 
@@ -74,6 +78,8 @@ A short history of what changed in each routr release, one line per change. Each
 - A worker a Claude Code or Codex lead launches joins that lead's team, in a pane, a tab or headless and on any harness: it asks its lead with `routr ask` and reads and answers its mail with `routr inbox` and `routr message`, the commands a lead uses, and the lead's `routr wait` returns when it asks. `routr launch --isolated` starts a worker outside the team, for a review. (#330, #357, #358, #391)
 - Let two workers exchange short notes once their lead allows that pair. The lead can read the notes. (#331)
 - Tell a lead at its next prompt that team mail is waiting or the leads listed changed, and tell leads in the skill to read each waiting message and how to wait for an answer. (#347, #351, #352)
+- A Claude Code lead's team tool `wait` can wait up to five seconds for new mail or a change in the leads listed. (#332)
+- The skill says to repeat `--isolated` when a reviewer's pane is launched again, and that an attempt count you recorded stays until you give another. (#363)
 - Keep a Claude Code lead's address and its workers across `/clear`, and tell a resumed session how to check existing work and join afresh. (#338, #343)
 - First and full setup check the hooks and local MCP server for enabled, signed-in default Claude Code and Codex accounts. (#339, #343)
 - Preview hook and server removal with `routr uninstall --dry-run`. Uninstall works signed out and lists any steps left for you when a harness command is missing. (#329, #337, #361)

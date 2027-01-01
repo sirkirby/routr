@@ -150,7 +150,8 @@ questions as numbered lines, for a screen reader.
 
 **Local teams.** Agents in the same Git project can exchange messages on this machine.
 Install, every update, first and full setup and `routr doctor --fix` refresh the skills and register
-hooks and a user MCP server for each supported, enabled, signed-in default account. This happens even
+hooks and a user MCP server for each supported, signed-in default account, also one your settings do not
+list, unless you turned it off there. This happens even
 when the installer skips guided setup. Turning off a subscription leaves existing registrations intact.
 Use the installed `routr skill install` to retry without prompts. Check `wiring` even on exit 0.
 A source checkout, `--config` or `ROUTR_HOME` skips hook and server changes.
