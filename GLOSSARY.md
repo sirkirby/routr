@@ -30,9 +30,9 @@ A lead's running `routr wait --mail` command. It ends on unread mail in the curr
 from a watched worker. Listing mail leaves it unread.
 
 **Wake route**
-How routr draws a lead's attention to saved mail. A matching wait can return, Codex can queue a
-reminder, a terminal can get a notice, a turn-end hook can continue the work, or the lead can see
-the mail at its next prompt or command.
+How routr draws a lead's attention to saved mail. A matching wait can return, a terminal can get a
+notice or a turn-end hook can continue the work. If none reaches the lead, routr can queue a reminder
+in Codex. The lead can also see the mail at its next prompt or command.
 
 **Turn-end hook**
 The harness's `Stop` event lets routr ask a working lead to continue for mail it has yet to hear about.

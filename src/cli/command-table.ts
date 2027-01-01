@@ -211,7 +211,7 @@ export const COMMANDS = {
   message: {
     name: "message",
     contract: { fields: ["message_id", "recipients", "reply_to", "state", "message", "wake", "wake_error"] },
-    description: "send team mail as this lead. Each send is new. Each recipient lead has wake (listener, queued, notice, turn_end or next). Check delivery with routr message status <id>. As a worker, answer your lead or send a note your lead can read to an allowed teammate",
+    description: "send team mail as this lead. Each send is new. Each recipient lead has wake (listener, notice, turn_end, queued or next). Check delivery with routr message status <id>. As a worker, answer your lead or send a note your lead can read to an allowed teammate",
     args: [{ name: "status|cancel <id>", description: "lead only: check delivery and answer ids or withdraw unanswered deliveries", required: false }],
     flags: [
       { name: "--task-file", arg: "<file>", description: "message or answer text, at most 4096 bytes", required: "required to send or reply" },
@@ -227,7 +227,7 @@ export const COMMANDS = {
   ask: {
     name: "ask",
     contract: { fields: ["state", "question", "correspondence", "wake", "wake_error"] },
-    description: "for a worker a team lead launched: ask your lead a question and wait for its answer inside your turn. While the question is unread, routr retries every ten seconds even after a turn-end reminder and reports wake (listener, queued, notice, turn_end or next). The answer is your lead's own text (correspondence), printed to you alone. With no answer in time it says so and gives the command that waits again. A worker with no team lead is told so and goes on",
+    description: "for a worker a team lead launched: ask your lead a question and wait for its answer inside your turn. While the question is unread, routr retries every ten seconds even after a turn-end reminder and reports wake (listener, notice, turn_end, queued or next). The answer is your lead's own text (correspondence), printed to you alone. With no answer in time it says so and gives the command that waits again. A worker with no team lead is told so and goes on",
     flags: [
       { name: "--question-file", arg: "<path>", description: "file with your question: text of at most 4096 bytes. The same question asked again the same day is the same question, never a second one", required: "required unless --question is given" },
       { name: "--question", arg: "<id>", description: "wait again for the answer to a question you asked, by the id ask gave it", required: false },

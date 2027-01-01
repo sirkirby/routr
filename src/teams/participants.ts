@@ -356,7 +356,8 @@ export const workerOf = (members: Member[], spec: Run) =>
 export const reachable = (m: Member) => m.status === "open" || m.status === "detached" && !m.pause && m.instance === null;
 export const defaultLease = 30 * 60_000;
 // Presence affects the roster and project broadcasts, never retained mail.
-export const listed = (m: Member, now: number) => !m.worker && m.status !== "ended" && now - m.seen < 24 * 60 * 60_000;
+export const rosterWindow = 24 * 60 * 60_000;
+export const listed = (m: Member, now: number) => !m.worker && m.status !== "ended" && now - m.seen < rosterWindow;
 function contact(m: Member, now: number, lease: number, live: boolean) {
   return {
     presence: !live || now < m.seen ? "unknown" : now - m.seen < lease ? "active" : "stale",

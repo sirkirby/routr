@@ -1252,10 +1252,12 @@ For a Codex lead, the lead's own hook or local tool server records the session U
 An unset variable means the default home. A session end removes this address. Older records without
 it still work. Routr never shows the address on the roster.
 
-With that address and less than 30 minutes since the lead was seen, routr first runs
-`codex queue --thread <session id> --message <fixed line>`, even in Herdr. It uses the lead's
-home and unsets `CODEX_HOME` for the default. Failure, including a missing command, a sandbox
-denial or a one-second timeout, releases the claim and leaves the terminal routes available.
+Routr tries the listener and terminal routes first. A typed notice or an expected turn-end
+reminder rules out queueing on that send. If no route is available or the terminal attempt fails
+or is refused, routr can run `codex queue --thread <session id> --message <fixed line>` with
+that address. The lead must have made direct contact in the last 24 hours, the roster's listing
+window. Routr uses the lead's home and unsets `CODEX_HOME` for the default. Failure, including
+a missing command, a sandbox denial or a one-second timeout, releases the queue claim.
 Routr skips a Windows wrapper that would require a shell.
 The queue leaves a draft alone. Success only confirms that Codex took the line. In the minute
 after the terminal closes, Codex can run a turn with no terminal attached. A line can also wait.
@@ -1323,7 +1325,9 @@ Concurrent senders claim one notice under the project guard. A notice suppresses
 further typing for 90 seconds or until the
 lead reads a message or dismisses a note or an answer, or another process takes its place in that terminal; listing mail
 or running another routr command does not end it. A refusal confirming nothing was typed releases it
-early. An uncertain result keeps the quiet period but leaves the mail eligible for the turn-end hook. If `hc send` is still running after a second, routr leaves
+early. An uncertain result keeps the quiet period for other sends. The same sender can still try
+the Codex queue. Unless that succeeds, the mail stays eligible for the turn-end hook.
+If `hc send` is still running after a second, routr leaves
 it running detached: the app may be holding the line for a person who is typing, or waiting to see the
 harness start. A later refusal can go unseen, and while a person types for longer than the claim lasts,
 further lines can be queued behind the first, one for each time the claim runs out. A wrapper that outlives its harness as the terminal's

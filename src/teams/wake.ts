@@ -13,7 +13,7 @@ import { run, spawnSelf } from "../platform/processes.ts";
 import { envOn } from "../platform/worker-env.ts";
 import { ownRoot } from "../platform/state-files.ts";
 import { announce, newMail, releaseNotice, savedReply, sent, submit, wakeable } from "./mail.ts";
-import { defaultLease, identifier, leadActivity, listed, listenerHeartbeat, listening, newId, reachable, watching, sessionKey, sessionMember, validPlace, type Member, type Origin, type Place } from "./participants.ts";
+import { identifier, leadActivity, listed, listenerHeartbeat, listening, newId, reachable, rosterWindow, watching, sessionKey, sessionMember, validPlace, type Member, type Origin, type Place } from "./participants.ts";
 import { mailboxHere, retryBusy, watcherMailbox, type Mailbox, type State } from "./store.ts";
 
 const notice = "You have routr mail. Run routr inbox.";
@@ -191,17 +191,13 @@ export async function wake(project: Mailbox, id: string, lead: Member, run: stri
     const h = HARNESSES[lead.harness], place = lead.place;
     if (h.wake.background === "yes" && listening(lead, now, { run })) return { wake: "listener" };
     const source = { id, run, retry };
-    // A notice in its quiet period leaves the hook available for new mail.
-    if (lead.queue?.seen === null) return next;
-    if (h.wake.queue && lead.queue && !recent(lead, now)) {
-      const result = await notify(project, lead, { env }, clients, source);
-      if (!result.wake_error || !place?.pid) return result;
-      const fallback = await terminal();
-      return { ...fallback, wake_error: true };
-    }
-    return await terminal();
+    // Codex accepts a line even after Esc, when it may wait for a later normal turn.
+    // Keep a terminal route that can reach that lead now (docs/harnesses.md).
+    const { uncertainUntil, ...route }: Attempt = await terminal().catch(() => failed);
+    if (route.wake !== "next" || !h.wake.queue || !lead.queue) return route;
+    return await notify(project, lead, { env, route, uncertainUntil }, clients, source);
 
-    async function terminal(): Promise<Wake> {
+    async function terminal(): Promise<Attempt> {
       if (!place?.pid || !h.wake.notice && !(h.wake.turnEnd && lead.turnEnd)) return next;
       // A command inside a different server of the same kind must not
       // interpret this address there. A headless caller has no socket hint.
@@ -215,33 +211,40 @@ export async function wake(project: Mailbox, id: string, lead: Member, run: stri
   } catch { return failed; }
 }
 
+// An uncertain terminal handoff keeps its quiet period. Only this sender's
+// queue fallback may use that claim, and only while it is still the same one.
+type Attempt = Wake & { uncertainUntil?: number };
+type Fallback = { env: NodeJS.ProcessEnv; route: Wake; uncertainUntil?: number };
+
 // Recheck and claim under the guard. Only a waiting worker can retry a question
 // the lead has already heard about. The watcher covers all still-new arrivals.
-async function notify(project: Mailbox, lead: Member, target: string | { env: NodeJS.ProcessEnv }, { hc = client, herdr = runHerdr }: Clients,
-  source: { id: string; run?: string; retry: boolean } | { watcher: string }): Promise<Wake> {
+async function notify(project: Mailbox, lead: Member, target: string | Fallback, { hc = client, herdr = runHerdr }: Clients,
+  source: { id: string; run?: string; retry: boolean } | { watcher: string }): Promise<Attempt> {
   const h = HARNESSES[lead.harness!], queue = typeof target !== "string";
+  const skipped = queue ? target.route : next;
   const claim = await retryBusy(() => project.edit((s, at) => {
     const me = current(s, lead, queue);
-    if (!me) return next;
+    if (!me) return skipped;
     let run;
     if ("watcher" in source) {
       if (!ownsWatcher(me, source.watcher)) return next;
       if (!canWatch(me, at) || !newMail(s, me)) { delete me.watcher; return next; }
     } else {
       const pending = wakeable(s, me, source.id);
-      if (!pending || pending !== "new" && !source.retry) return next;
+      if (!pending || pending !== "new" && !source.retry) return skipped;
       run = source.run;
     }
-    if (recent(me, at) || me.queue?.seen === null) return next;
+    const continuing = queue && target.uncertainUntil !== undefined && me.notified === target.uncertainUntil;
+    if (recent(me, at) && !continuing) return skipped;
     if (h.wake.background === "yes" && listening(me, at, { run })) return { wake: "listener" } as const;
     const address = queue && me.queue ? { ...me.queue } : undefined;
     if (queue) {
-      if (!me.queue || at < me.seen || at - me.queue.seen >= defaultLease) return next;
+      if (!me.queue || me.queue.seen === null || at < me.seen || at - me.queue.seen >= rosterWindow) return skipped;
       me.queue.seen = null;
       me.queue.sending = at + budget;
     }
     me.notified = at + quiet;
-    return { until: me.notified, sending: me.queue?.sending, address, mail: announce(s, me, "notice") };
+    return { until: me.notified, prior: continuing ? target.uncertainUntil : undefined, sending: me.queue?.sending, address, mail: announce(s, me, "notice") };
   }));
   if (claim.wake) return claim;
   const handoff = async () => {
@@ -291,12 +294,14 @@ async function notify(project: Mailbox, lead: Member, target: string | { env: No
     const me = current(s, lead, queue);
     if (!me || me.notified !== undefined && me.notified !== claim.until) return;
     if (claim.address && me.queue?.sending === claim.sending) me.queue = claim.address;
-    if (queue || outcome === "refused" || failedLook) delete me.notified;
+    if (claim.prior !== undefined && me.notified === claim.until) me.notified = claim.prior;
+    else if (queue || outcome === "refused" || failedLook) delete me.notified;
     if (claim.mail.length) releaseNotice(s, me, new Set(claim.mail));
   }));
   // A failed second look never attempted input. Count it with the watcher's other failed looks.
   if (failedLook) throw new Error("terminal unavailable");
-  return !queue && outcome === "refused" ? next : failed;
+  if (queue) return failed;
+  return outcome === "refused" ? next : { ...failed, uncertainUntil: claim.until };
 }
 
 // Neither waiting nor renewing the claim is activity by the lead. Its own roster

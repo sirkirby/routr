@@ -172,24 +172,44 @@ test("Codex takes one fixed line in the lead's home until that lead returns", as
   expect((await send()).wake).toBe("queued");
   advance(90_001);
   await leadCommand("inbox", [], here);
-  advance(30 * 60_000);
+  advance(60 * 60_000);
+  expect((await send()).wake).toBe("queued");
+  await hook("UserPromptSubmit");
+  advance(24 * 60 * 60_000);
   expect((await send()).wake).toBe("next");
-  expect(calls()).toHaveLength(3);
+  expect(calls()).toHaveLength(4);
 
   const tab = { ...LEAD, created_ms: 42, foreground: { name: "codex", pid: 33 }, reported: true, status: { app: "codex", state: "idle" } };
-  const hc = fakeHc({ lead: tab, over: { send: { code: 0, out: '{"turn":1}' } } });
+  const over = { send: { code: 0, out: '{"turn":1}' } };
+  const hc = fakeHc({ lead: tab, over });
   await leadCommand("team", [], { ...here, env: { ...here.env, HC_TERMINAL_ID: tab.address }, hc: hc.run });
-  expect((await send(sender, { hc: hc.run })).wake).toBe("queued");
-  expect(hc.calls.some(c => c.args[0] === "send")).toBe(false);
+  const terminal = (env = sender) => send(env, { hc: hc.run });
+  expect((await terminal()).wake).toBe("notice");
+  expect(hc.calls.filter(c => c.args[0] === "send").map(c => c.args[2])).toEqual([notice]);
+  expect((await terminal()).wake).toBe("next");
   advance(90_001);
+  await stop("codex", cwd, here.env, clock, session);
+  tab.status.state = "working";
+  expect((await terminal()).wake).toBe("turn_end");
+  expect(calls()).toHaveLength(4);
+  tab.status.state = "idle";
+  over.send = null;
+  const fallback = await terminal();
+  expect(fallback.wake).toBe("queued");
+  expect(fallback).not.toHaveProperty("wake_error");
   await hook("UserPromptSubmit");
-  expect(await send({ ...sender, FAIL: "1" }, { hc: hc.run })).toMatchObject({ wake: "notice", wake_error: true });
+  advance(90_001);
+  expect(await terminal({ ...sender, FAIL: "1" })).toMatchObject({ wake: "next", wake_error: true });
+  expect((await terminal()).wake).toBe("next"); // uncertain typing still keeps its quiet period
+  advance(90_001);
+  over.send = { code: 1, out: "", err: '{"error":{"kind":"status_mismatch"}}' };
+  expect((await terminal()).wake).toBe("queued");
   const worker = spec("writer", "a");
   start({ harness: "codex", session }, worker);
   await hook("SessionEnd");
   advance(90_001);
   expect(await shell(worker, { PATH: home }).ask("Are you there?")).toMatchObject({ wake: "next" });
-  expect(calls()).toHaveLength(5);
+  expect(calls()).toHaveLength(7);
 });
 
 test("a fingerprint-only Codex lead keeps its mail and gains a validated queue address on its next tool call", async () => {
