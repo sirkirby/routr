@@ -1068,7 +1068,7 @@ launch as before.
 - `start` is the harness's command as the runner will run it: `start.argv` ends with its first message, which says only
   where the task file is (after Antigravity's `-i`; Codex starts with `--no-daemon` in a pane too; Kiro's `--v3 chat --trust-all-tools`, where a pane has `--v2 chat --trust-tools=*`).
   A harness with a flag that trusts a folder for one run, saving nothing, gets it for the worker's folder, in a pane too:
-  Codex `-c "projects={'<folder>'={trust_level=\"trusted\"}}"` (a TOML literal string; a basic string when the path has a `'`), Kiro V3 `--trust-workspace` (Grok Build's `--trust` as before);
+  Codex `-c "projects={'<folder>'={trust_level='trusted'}}"` (TOML literal strings; the folder is a basic string when the path has a `'`), Kiro V3 `--trust-workspace` (Grok Build's `--trust` as before);
   a headless start never had the question. `start.env` lists
   the worker marker with the worker's name and record id, each trace-context carrier and config location passed as `"<forwarded>"`, plus any Claude Code subagent defaults. `ran` displays that
   command and the `hc run`, with the lead's space as `<lead's space>` and routr's own program as `routr`. `hc run` also carries the label

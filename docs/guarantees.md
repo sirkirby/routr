@@ -67,7 +67,7 @@ a failure.
   reads the options before sending keys because the default can exit the worker.
 - **Folder trust for one run.** A harness with a flag that trusts a folder for one run and saves nothing gets it for the
   worker's folder (its worktree, or `--cwd`), in a pane and in a herdr-core terminal: Codex `-c
-  "projects={'<folder>'={trust_level=\"trusted\"}}"`, Grok Build `--trust`, and Kiro `--trust-workspace` in a herdr-core terminal only (a pane runs Kiro V2, which has no such flag). That folder's own
+  "projects={'<folder>'={trust_level='trusted'}}"`, Grok Build `--trust`, and Kiro `--trust-workspace` in a herdr-core terminal only (a pane runs Kiro V2, which has no such flag). That folder's own
   settings, hooks and MCP servers then load for that run without the question, as for a headless worker, which is never
   asked; nothing in your harness settings changes (measured for Codex and Kiro, 2026-11-04). For that run Codex reads no
   other folder's trust. Claude Code and Antigravity have no such flag: they ask, and the rule above applies.
