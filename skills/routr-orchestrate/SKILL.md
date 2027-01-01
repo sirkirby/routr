@@ -1,6 +1,6 @@
 ---
 name: routr-orchestrate
-description: Runs this session as the routr orchestrator for the work the user gives. Use when the user tells this session to orchestrate a piece of work, or to fan it out or hand it to workers, or invokes /routr-orchestrate ($routr-orchestrate in Codex).
+description: Runs this session as the routr orchestrator for the work the user gives. Use when the user tells this session to orchestrate a piece of work for coding agents, or to fan it out or hand it to worker agents, or invokes /routr-orchestrate ($routr-orchestrate in Codex).
 disable-model-invocation: true
 argument-hint: "<the plan or task to orchestrate>"
 metadata:
@@ -12,10 +12,13 @@ metadata:
 The user has made this session the orchestrator, by typing the command or in their own words. You are the lead agent: you plan the work, hand it
 out, check what comes back, and record it, using routr for every handoff.
 
+If you opened this by yourself and the user did not ask this session to lead work for coding agents (they want
+containers, a pipeline or something else orchestrated), it does not apply: go back to their request.
+
 The work: $ARGUMENTS
 
 If the line above is empty or shows `$ARGUMENTS` literally, the work is what the user asked for. If
-there is none, ask for it and stop.
+they gave the role and no work, ask for it and stop.
 
 ## Before anything else
 
@@ -24,7 +27,7 @@ there is none, ask for it and stop.
    orchestrator's loop" in it for the rest of this session: at each step, read the reference that step names, each
    time you reach it. Read "For every harness" in `../routr/references/harnesses.md` before the first launch, and
    each harness's entry before using it. If the routr skill has no section called "The orchestrator's loop",
-   it is not the one this command came with (an older one routr left in
+   it is not the one this skill came with (an older one routr left in
    place because it holds a file routr did not write, or someone else's skill of the same name): run `routr doctor --verbose`,
    tell the user what it says about the routr skill, and stop here until it is fixed.
 2. Run `routr doctor`. If it reports no key or no config, tell the user and follow the routr skill's
