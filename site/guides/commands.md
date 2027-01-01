@@ -1,6 +1,6 @@
 # Command guide
 
-This guide covers the stable release. See [agent coordination](teams.md) for a preview of messaging between sessions.
+This guide covers the stable release. See [agent coordination](teams.md) for messaging between sessions.
 
 Use `routr <command> --help` for flags and required inputs. The [CLI contracts](../../docs/contracts.md) describe the fields that scripts and agents read.
 

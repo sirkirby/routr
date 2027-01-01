@@ -72,7 +72,7 @@ for(const r of releases){
  const html='<h1>'+r.version+'</h1><p class="releaseStamp">'+r.date+'</p><details class="changes"><summary>Changelog for this version</summary>'+markdown(r.changes,'CHANGELOG.md')+'</details>'+markdown(md,r.file);
  notes.push({group:'Releases',label:r.version,id:r.version,file:r.file,md,title,html,date:r.date});
 }
-const preview=new Set(['teams','team-help','review']);
+const preview=new Set<string>();
 const data:(Page & {edition:string})[]=[];
 for(const [group,id,label,file] of pages){
  const draft=file.startsWith('site/guides/');
