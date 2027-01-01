@@ -51,8 +51,8 @@ irm https://raw.githubusercontent.com/sirkirby/routr/main/install.ps1 | iex
 ```
 
 That puts `routr` in `~/.local/bin`, checks the download against the release checksums, and installs routr's skills
-for your agents, and then starts `routr setup` (run it yourself any time; an agent running the installer is not asked
-anything). If it says `~/.local/bin` is not on your PATH, add it and open a new terminal before you type `routr`:
+for your agents, and then starts `routr setup` (run it yourself any time; with no terminal, or with
+`ROUTR_NO_SETUP=1` set, the installer asks nothing). If it says `~/.local/bin` is not on your PATH, add it and open a new terminal before you type `routr`:
 
 ```sh
 routr setup
@@ -152,7 +152,7 @@ The agents working in one Git project on your machine can write to each other.
   messages as files in its state folder on your machine, where a notice expires after seven days and a question
   after thirty at most.
 
-Use `routr launch --isolated` for a blind review. That worker sees no team mail.
+Use `routr launch --isolated` for a blind review. A new worker launched that way sees no team mail.
 [Guarantees](docs/guarantees.md#local-team-connections) explains what routr stores and
 [local team settings](docs/contracts.md#local-team-settings) explains registration and repair.
 

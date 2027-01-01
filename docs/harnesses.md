@@ -1769,6 +1769,10 @@ Not measured: Codex's own sandbox on macOS and Windows, Claude Code's Bash sandb
 
 ### Claude Code auto mode and the approval a hook adds
 
+This records builds before hook-issued approvals were removed (#384). Since then routr's hook changes no
+call's input and a refused team tool call is not repeated on this ground; what the tools do now is under
+"Claude Code and Codex leads: tools without hooks, reconnect, clear and resume".
+
 On 2026-12-28, Claude Code 2.1.346 on Ubuntu in auto mode refused each team tool call once: routr's
 hook adds its approval to the call's input, and auto mode had reviewed the call before that. Claude
 Code told the model to issue the call again with the input it quoted. Repeated at once the call ran,

@@ -5,6 +5,8 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
+- The skill's guide to working with other leads and your workers is its own page, so the main page every agent reads stays short; the `/mcp` step is said to be Claude Code's, with Codex's beside it (#407)
+- An agent that installs routr for you says first that the install registers hooks and a local MCP entry, and no longer waits on setup's questions; the guides say where questions you read and did not answer are listed (#407)
 - A worker on a machine whose team folder is linked or not private is told to go on with its task, and a question it already asked keeps the step that waits for its answer (#408)
 - An uninstall during first setup or an update can no longer leave hooks or a local MCP entry pointing to a removed program (#405)
 - Team hooks stop waiting before their harness timeout, and the local MCP server answers discovery and initialization before looking up the Git project (#405)
@@ -49,9 +51,9 @@ A short history of what changed in each routr release, one line per change. Each
 
 - `routr doctor` checks skills, hooks, local MCP entries and the project's team store. Setup, updates, doctor and Codex team commands tell you when routr's hooks need your review. (#380)
 
-- Local teams need no switch: install and every update place routr's skill, hooks and local MCP entry for each signed-in harness, `routr setup` and `routr doctor --fix` repair them, and `routr uninstall` removes what routr wrote. `routr team enable`, `disable`, `status`, `exclude` and `include`, `--no-teams` and setup's Local teams menu are gone. (#379)
+- Local teams need no switch: install and every update place routr's skill and, for enabled, signed-in default Claude Code and Codex accounts, its hooks and local MCP entry, `routr setup` and `routr doctor --fix` repair them, and `routr uninstall` removes what routr wrote. `routr team enable`, `disable`, `status`, `exclude` and `include`, `--no-teams` and setup's Local teams menu are gone. (#379)
 
-- An idle lead is woken when mail arrives: with no listener that will start a turn, routr types one fixed line into its Herdr app tab or herdr pane, and every send says how each lead was reached (`wake`). A worker waiting on a question retries the wake. (#377, #378)
+- An idle lead is woken when mail arrives: with no listener that will start a turn, routr types one fixed line into its Herdr app tab or herdr pane (not for a Kiro lead, which takes no typed notice), and every send says how each lead was reached (`wake`). A worker waiting on a question retries the wake. (#377, #378)
 
 - Leads can listen for mail and worker news with `routr wait --mail`, see unread counts on command answers and wait without names for their own session's workers. (#376)
 
