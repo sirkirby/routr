@@ -3,7 +3,7 @@ import { terminal } from "./backends/terminal-adapter.ts";
 import { pane } from "./backends/backend-pane-worker.ts";
 import type { executionFor } from "../launch/backends.ts";
 import type { client } from "../platform/hc.ts";
-import type { recordStore, ManagedRecord } from "./worker-record.ts";
+import type { recordStore, ManagedRecord, Stored } from "./worker-record.ts";
 import type { notReady } from "../harnesses/harnesses.ts";
 import type { plan } from "../harnesses/start-plan.ts";
 import type { LaunchArgs, Options } from "../launch/launch.ts";
@@ -43,8 +43,9 @@ type Plan = ReturnType<typeof plan>;
 export type Start = Required<Pick<Options, "env" | "ready" | "settings" | "spawn" | "run" | "sleep" | "now" | "self">> & Pick<Options, "hc"> &
   { id: string; args: string[]; ledger: string | null; assigned: string | null; prompt: string | null; p: Plan; planFor(cwd: string): Plan; checkListed(): Promise<void>;
     // Called once the worker's record stands, with the id its shell has (null for a pane of the lead's own, whose
-    // shell routr gave none): the moment the worker can be known to anything else. Never throws.
-    recorded(shell: string | null): Promise<void> };
+    // shell routr gave none). A rerun also gives the original record, even when it sent a task but could
+    // not write the replacement, so the original membership can end. Never throws.
+    recorded(shell: string | null, prior?: Stored): Promise<void> };
 type Adapter<View> = {
   // Start a worker here. The launch's answer is filled in as it goes; a failure is reported in it, not thrown past
   // what the start had already done.

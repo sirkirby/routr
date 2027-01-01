@@ -346,17 +346,22 @@ async function launchBody(args: string[], { team, run = runHerdr, sleep = delay,
     if (!o.isolated || backend === "pane") try {
       team ??= shell.launchTeam(process.cwd(), { env, hc, herdr: run });
       o.teamProject = team?.project;
-    } catch {
-      if (o.isolated) kept = !!o.pane;
-      else unreached = true;
-    }
-    const recorded = async (shell: string | null) => {
-      if (!shell || !team) return;
-      mine = { name: o.name, run: shell };
-      try {
-        if (o.isolated) { if (o.pane) await team.leaveTeam(mine); }
-        else joined = await team.joinTeam(mine) ?? null;
-      } catch { if (o.isolated) kept = true; else unreached = true; }
+    } catch { unreached = !o.isolated; }
+    const recorded: import("../workers/adapters.ts").Start["recorded"] = async (run, prior) => {
+      if (!run) { if (prior?.pane_opened) kept = true; return; }
+      mine = { name: prior?.name ?? o.name, run };
+      // A reused shell cannot change projects. Only the same project's lead can enrol it.
+      // A legacy record without a project is checked against its folder by joinTeam.
+      const same = prior?.team_project === team?.project;
+      const failedRerun = prior && (!out.worker || out.state === "failed");
+      if (team && !o.isolated && !failedRerun && (same || prior?.team_project === undefined)) {
+        try { joined = await team.joinTeam(mine) ?? null; }
+        catch { unreached = true; }
+      }
+      if (prior && !joined) try {
+        if (same && team) await team.leaveTeam(mine);
+        else await shell.leaveRecorded(prior, run);
+      } catch { kept = true; }
     };
     outcome = await (await import("../workers/adapters.ts")).ADAPTERS[backend].start(o, out,
       { id, args, ledger, assigned, prompt, env, settings, ready, spawn, checkListed, recorded, hc, self, sleep, now, run, p, planFor });
@@ -366,12 +371,12 @@ async function launchBody(args: string[], { team, run = runHerdr, sleep = delay,
       joined = null;
     }
     // Taking a worker out can fail as adding one can, and is said the same way: never silently.
-    if (kept) out.unavailable.push({ part: "team", code: "unreachable", why: `${o.name} may still be in your team: routr could not read the team's mail to take it out. Check with routr team; cleaning the worker up takes it out.` });
+    if (kept) out.unavailable.push({ part: "team", code: "unreachable", why: `${o.name} may still be in its original team: routr could not read the team's mail to take it out. Check with routr team in the original project; cleaning the worker up takes it out.` });
     // Said once the start is over, and only of a worker it left.
     if (out.worker && out.state !== "failed") {
       out.team = joined;
       if (joined) out.next.push(doNext(`${o.name} is in your team: it can ask you a question with a command and wait for your answer inside its turn. A wait on it returns when it asks; read it with routr inbox read <id> and answer with routr message --reply <id> --task-file <path>.`));
-      else if (unreached) out.unavailable.push({ part: "team", code: "unreachable", why: `${o.name} was started outside your team: routr could not read the team's mail or your project. It works as any worker does, and cannot ask you a question through routr.` });
+      else if (unreached && !kept) out.unavailable.push({ part: "team", code: "unreachable", why: `${o.name} was started outside your team: routr could not read the team's mail or your project. It works as any worker does, and cannot ask you a question through routr.` });
     }
   } catch (e) {
     launchFailed(out, e, false);

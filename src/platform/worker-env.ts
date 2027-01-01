@@ -135,7 +135,16 @@ export function redactCarriers(text: string, values?: string[]) {
   }
   return text;
 }
-export const harnessEnv = (env = process.env) => Object.fromEntries(Object.entries(env).filter(([k]) => !LEAD_SESSION.test(k) && !CARRIER.test(k)));
+// git rev-parse --local-env-vars, less GIT_CONFIG_COUNT so settings such as safe.directory still reach Git. A hook's index or work tree
+// would direct even git -C and a worker's own commits to the wrong checkout.
+const GIT_OVERRIDES = new Set([
+  "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_COMMON_DIR", "GIT_CONFIG",
+  "GIT_CONFIG_PARAMETERS", "GIT_DIR", "GIT_GRAFT_FILE", "GIT_IMPLICIT_WORK_TREE", "GIT_INDEX_FILE",
+  "GIT_NO_REPLACE_OBJECTS", "GIT_OBJECT_DIRECTORY", "GIT_PREFIX", "GIT_REPLACE_REF_BASE",
+  "GIT_SHALLOW_FILE", "GIT_WORK_TREE",
+]);
+export const gitOverride = (key: string) => GIT_OVERRIDES.has(key.toUpperCase());
+export const harnessEnv = (env = process.env) => Object.fromEntries(Object.entries(env).filter(([k]) => !LEAD_SESSION.test(k) && !CARRIER.test(k) && !gitOverride(k)));
 // What every worker routr starts finds in its own shell: that it is one, its name, and the id of the record its launch
 // wrote. A routr command the worker runs (its mail) says who it is with these, and the command checks them against that
 // record. Kept outside trace context so a full BAGGAGE or missing lead id cannot crowd them out. No value is a secret:

@@ -5,9 +5,10 @@ import { COMMANDS } from "./command-table.ts";
 export const DESCRIPTION = "routr: quick, calibrated advice for an agent that is about to hand out work.";
 
 type Option = { name: string; description?: string; required?: boolean | string; default?: unknown; repeatable?: boolean; arg?: string | null };
-type Help = { name: string; description: string; args?: readonly Option[]; flags?: readonly Option[] };
+type Help = { name: string; word?: string; description: string; args?: readonly Option[]; flags?: readonly Option[] };
 export function formatCommandSynopsis(cmd: Help) {
   const parts = [`routr ${cmd.name}`];
+  if (cmd.word) parts.push(cmd.word);
   for (const flag of cmd.flags ?? []) {
     const str = flag.arg ? `${flag.name} ${flag.arg}` : flag.name;
     if (flag.required === true) {
@@ -20,6 +21,7 @@ export function formatCommandSynopsis(cmd: Help) {
   }
   if (cmd.args) {
     for (const arg of cmd.args) {
+      if (arg.name === cmd.word) continue;
       parts.push(arg.required === false && !arg.name.startsWith("[") ? `[${arg.name}]` : arg.name); // an optional word is bracketed, as a flag is
     }
   }

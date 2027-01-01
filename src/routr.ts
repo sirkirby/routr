@@ -47,7 +47,7 @@ const print: import("./cli/contexts.ts").First["print"] = async (r, indent) => {
   // Only the printed copy gets the reminder and unread count, after tracing and any writes of the answer.
   try {
     const shell = await import("./teams/shell.ts");
-    if (way.to === "run" && ["team", "inbox", "message", "launch", "wait"].includes(way.entry.name) &&
+    if (way.to === "run" && way.entry.teamWarning &&
       r && typeof r === "object" && "warnings" in r && Array.isArray(r.warnings)) {
       const note = shell.teamWarning();
       if (note) r = { ...r, warnings: [...r.warnings, note] };
@@ -73,8 +73,8 @@ const configAt = (path?: string) => {
   return reading;
 };
 const settings = { settings: () => configAt(undefined) }; // the commands reached first read the user's own file
-// The commands that name --headroom in their help, for the note of one that does not use it.
-const headroomFor = Object.values(COMMANDS).filter((c) => c.flags?.some((f) => f.name === "--headroom")).map((c) => c.name);
+// The commands that use --headroom, for the note of one that does not use it.
+const headroomFor = Object.values(COMMANDS).filter((c) => c.flags?.some((f) => f.name === "--headroom" && !("ignored" in f && f.ignored))).map((c) => c.name);
 
 // The entry's exit rule, applied to what its run answered.
 async function exited(entry: {exit: string; indent?: number}, out: number | null | void | {ok: boolean}) {
@@ -137,11 +137,11 @@ if (traced && way.to === "run") {
       lead: way.entry.flags?.some((f) => f.name === "--lead-session") ? takeLeadSession(argv).lead : null, cwd: value("--cwd"), explicitLevel: argv.includes("--level") }), main);
   } catch {} // Optional tracing must not prevent a command from starting.
 }
-// Team operations and the mail listener register their own place. Other
-// commands update an existing lead only, independently of their result.
-if (way.to === "run" && !endpointLine(argv) && !watcherLine(argv) && !runnerLine(argv) &&
-  !["doctor", "inbox", "message"].includes(way.entry.name) && !(way.entry.name === "wait" && argv.includes("--mail"))) {
-  try { await (await import("./teams/shell.ts")).refreshHere(); } catch { /* optional */ }
+// A command that locates the lead itself must not pay for a second host lookup.
+if (way.to === "run") {
+  const policy = way.entry.refresh;
+  const refresh = typeof policy === "function" ? policy(argv) : policy;
+  if (refresh !== "none") try { await (await import("./teams/shell.ts")).refreshHere(refresh); } catch { /* optional */ }
 }
 const code = await invoke();
 if (hook) process.exit(0);

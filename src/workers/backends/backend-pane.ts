@@ -18,10 +18,9 @@ import { warning } from "../../cli/warnings.ts";
 import { handingOver, inputNeeded, launchCarriers } from "../../observability/traces.ts";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { configOf, workerDisabled } from "../../setup/config.ts";
+import { refuseSettings } from "../worker-start.ts";
 import { HARNESSES } from "../../harnesses/harnesses.ts";
 import { displayCommand, doNext, runNext, templateCommand } from "../../cli/next.ts";
-import { OFF } from "../../cli/wording.ts";
 import { ACCOUNT_SHELL, accountTypable, clean, CMD_PATH, cmdTypable, FISH_PATH, fishTypable, HERDR_PS_QUOTE, herdrTypable, deadline, paneText, paneView, promptReadArgs, SHELLS, shellFamily, splitArgs, splitPane, waitForShell, worktreeArgs, worktreePane } from "../../platform/herdr.ts";
 import { agentOf, resultOf, textOf, callHerdr, processError, processSteps, stateWords } from "../../platform/process-boundary.ts";
 import { launchFailed, STARTUP_INPUT } from "../../launch/launch-answer.ts";
@@ -134,13 +133,7 @@ export async function launchPane(args: string[], o: LaunchArgs, out: LaunchResul
     const startArgs = (pane: string, timeout: number) => paneStartArgs(o, p, pane, timeout);
     const promptArgs = (pane: string, timeout: number) => panePromptArgs(prompt!, pane, timeout);
     const { carried, extraEnv, fallbacks: fallbackEnv } = paneEnvOf(o, out, env, p, id);
-    // The user turned this subscription off: it gets no work, launched by hand or not.
-    const loaded = settings(), config = configOf(loaded);
-    out.warnings.push(...("notes" in loaded ? loaded.notes : []));
-    if (workerDisabled(config, o)) throw new Error(OFF.launch(o.account ? o.subscription : HARNESSES[o.kind].label, o.subscription ?? o.kind));
-    // A harness that is not signed in would wait at its own sign-in in a pane nobody watches: refuse before any pane.
-    const signedOut = await ready(o.account ?? o.kind);
-    if (signedOut) throw new Error(`${HARNESSES[o.kind].label} cannot take work: ${signedOut}`);
+    await refuseSettings(o, out, { settings, ready });
     const remaining = deadline(o.timeout, now, "Launch readiness timeout");
     // `shown`: the command as the log may carry it, when it differs from what runs (a split's carriers).
     const call = async (a: string[], tolerate = false, shown = a) => {

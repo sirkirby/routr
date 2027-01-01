@@ -6,7 +6,7 @@ earlier output.
 
 Commands covered: `subagent`, `dispatch`, `check`, `launch` (dry run, in herdr, in a herdr-core terminal, and headless), `record`, `cleanup` (each mode),
 `wait`, `send`, `workers`, `stop`, `board`, `top`, `dash`, a lead's `team`, `inbox` and `message` for both roles, a team worker's `ask`, and
-`usage` (no name, `--level`, and each named reader: `claude`, `codex`, `agy`, `grok`, `kiro`). Setup, doctor and key output for decision models is covered below; other maintenance commands are not covered.
+`usage` (no name, `--level`, and each named reader: `claude`, `codex`, `agy`, `grok`, `kiro`). Setup, doctor and key output for decision models is covered below; maintenance inputs are listed separately below.
 The command table that drives help text marks these same commands; a test holds the two lists equal and runs every
 covered command's whole output through the field-map and no-private-text checks.
 
@@ -26,6 +26,11 @@ listed there, `setup`, `doctor` and `key` included, have answers of their own.)
 | `unread` | positive integer | when mail is waiting | The existing lead's unread mail in the current folder's Git project. Adds a `routr inbox` run step to `next` except on `inbox` itself. |
 | `error` | string | only on an error | Present exactly when the command stopped on an error: it refused its input (a required input missing or unusable), or something failed that the command does not report as one of its outcomes. `ok` is then false. An `ok: false` without `error` is an outcome routr reached on purpose (a worker that needs input, a refused removal, a report it could not read), described by `headline` and the command's own fields. |
 
+In a `next` step of kind `run`, `command` is a line for bash, PowerShell 5.1/7 and cmd, or null when the
+words cannot be quoted safely. In that case execute `argv` directly.
+A Git step can start with `env -u` to clear variables that select the repository, worktree, index or object store.
+If `env` is unavailable, run the Git command in a shell with the variables named by `-u` unset.
+
 The `unread` rule applies to every command's JSON answer, including refusals and maintenance commands.
 The count is taken at printing, after the command's own actions. It is absent for worker shells,
 unknown sessions, nonmembers, an empty inbox or an unavailable store. It changes no receipts or membership.
@@ -36,7 +41,10 @@ for the outcome, from a fixed list per command.
 
 A routr command that a `warnings` line, a `why` or a `next` entry names is written for the settings file routr reads by
 default. After a run given `--config <path>`, add the same flag to a `setup`, `doctor`, `usage`, `subagent`,
-`dispatch`, `check`, `record`, `board` or `top` it names, or that command reads, and `setup` writes, the default file.
+`dispatch`, `check`, `record`, `board`, `top`, `share`, `assess`, `key set`, `update` or `telemetry` it names.
+Otherwise the command uses the default file. The global `--headroom <subscription>=<share>` is repeatable.
+Only `dispatch` and `usage` use the reading. `subagent`, `check`, `record`, `board`, `top`, `dash`, `share`,
+`assess` and `doctor` accept it and ignore the reading.
 `launch`, `cleanup`, `wait`, `send`, `workers`, `stop` and `watch` take no `--config`, and refuse it.
 
 A line that routr can route to no command, and that holds no `--version`, prints one line on stderr, nothing on
@@ -101,6 +109,31 @@ Codes are the fixed lists routr already has (the decision-model failure codes, t
 launch picks a worker's backend with, so a lead does not test its own environment. `{ execution, lead, workers, wait,
 send }`: `execution` is `pane` (inside herdr), `terminal` (a herdr-core terminal) or `headless`; `lead` and `workers`
 say that in words; `wait` and `send` are the two command templates that follow a worker, the same in all three.
+
+## Maintenance inputs
+
+Use `routr --version` for the version and `routr <command> --help` or `-h` for syntax. Where a command
+requires a word such as `install` or `set`, put it immediately after the command name.
+
+| Command | Inputs |
+|---|---|
+| `skill install` | `--dry-run` previews destinations. |
+| `key set [typesafe\|cloudflare\|openai\|otel-headers]` | `--config <path>` selects the decision list. `--no-verify` skips the provider test. Headers always skip it. |
+| `update` | `--config <path>` selects settings. `--check` checks only. `--force` installs the channel's newest release even if already current or newer. |
+| `telemetry [status\|on\|off\|send]` | `--config <path>` selects the settings to read or change. Only `send` uses `--all`, which includes rows from before opt-in. |
+| `share` | `--config <path>`, `--ledger <path>` and `--out <file>` select settings, source and destination for a local preview. |
+| `assess` | `--config <path>` and `--ledger <path>` select settings and recorded outcomes. |
+| `doctor` | `--config <path>`, `--verbose`, `--json` and `--fix` select settings, detail, JSON output and repair. |
+| `uninstall` | `--dry-run` previews removal. `--purge` includes settings, keys and ledger. `--yes` skips confirmation. `--json` selects JSON output. |
+| `feedback "<text>"` | Sends the supplied note. |
+| `statusline` | No switches. |
+
+`setup` takes `--config <path>`, `--yes` for defaults without questions, `--force` to rewrite settings,
+`--show` to inspect them, and `--json` for JSON output. `--channel stable|beta` chooses the update channel.
+`--no-statusline` is accepted for compatibility and does nothing. Use `--enable <subscription>` or
+`--disable <subscription>` to change availability. Give `<subscription>=<value>` to `--model`, `--effort`,
+`--use`, `--share`, `--hardest` or `--reserve`. The settings below cover `--account`, `--remove-account`,
+`--basic`, `--standard`, `--strong`, `--decision`, `--otel-endpoint` and `--otel-off`.
 
 ## Ordered decision models
 
@@ -615,7 +648,7 @@ headless worker (both below), and sends it its task.
 Inputs:
 
 - Required: `--harness` or `--subscription` (one of them), `--name`; `--model` (real and dry run); `--advice <file>` whenever a task is given (matching
-  `dispatch` advice on that exact task, compared without the spaces and line ends around it; `subagent` advice ranks no accounts and is refused). Refused with `error` before any herdr call when missing or unusable; real launches
+  `dispatch` advice on that exact task, compared without the spaces and line ends around it; `subagent` advice ranks no accounts and is refused). Dry runs and refusals for missing or unusable inputs make no herdr or herdr-core call, including for the lead's location. A refusal gives `error`; real launches
   use `state: "failed"`, and dry runs follow the `ok` rule below, still planning when `--subscription` named the account and the arguments could be read.
 - `--harness <name>` takes the account from the advice, so it needs a task: of that harness's rows in
   `subscriptions.ranked`, the first with room (a positive `usable`, or an unknown one) in `first` use, then in `normal`, then
@@ -769,8 +802,8 @@ can be in another project or outside Git. With `--pane`
 it is null for a pane of the lead's own. A launch into the pane routr opened for the same worker (the rerun
 after `needs_input`, or a task given later) decides as a first launch does, by the id that pane's shell was
 given: without `--isolated` the worker is in the team and `team` is its address, the same one as before;
-with `--isolated` it is out of the team from then on. When the lead making that launch is not the lead whose
-team the worker is in, the worker leaves that team and `team` is null: its mail with the first lead does not
+with `--isolated` it is out of the team from then on. If the caller is in another project, has no lead session or is a different lead,
+the worker leaves its original team and `team` is null: its mail with the first lead does not
 follow it to another. A launch with `--pane` changes no other membership:
 an agent adopted under another name keeps the name and id its shell has, and with them that worker's team
 mail, until that worker is cleaned up. When the team's mail could not be reached, or the lead's project
@@ -1038,7 +1071,7 @@ launch as before.
 ## record
 
 Records the lead's judgement as one appended line. With a launch row, it judges that run. The full form can also
-record work with no launch row.
+record work with no launch row. `--config <path>` selects settings for resolving default effort.
 
 - Required: `--verdict <done|partial|blocked>`, `--check <pass|fail|none>`. `--launch <launch_id>` selects a run in
   `--ledger <file>` (default `~/.local/share/routr/ledger.jsonl`). Use the lowercase UUIDv4 `launch_id` from launch's
@@ -2169,6 +2202,10 @@ Shared fields that are new to a command are listed as added.
 | `headline`, `unavailable`, `warnings`, `next` | added | shared fields |
 
 ## Git readings in cleanup
+
+For a named folder routr ignores inherited variables that select Git's repository, worktree, index or
+object store. This includes worktree creation, wait, cleanup checks and removal. Git steps in `next` prefix
+the command with `env -u <name>` for each such variable present when the step was made. No values are printed.
 
 Git's status and file-flag output is used for safety checks, but refusal prose counts
 changed, untracked and unchecked files rather than copying their names. Those names are outside text; `next` offers
