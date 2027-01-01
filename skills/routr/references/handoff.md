@@ -32,9 +32,9 @@ given `--config <path>`, add the same flag to a `setup`, `doctor`, `usage`, `sub
 
 - `kind: "run"`: `why`, exact `argv`, and `command`, a line for bash, PowerShell 5.1/7 and cmd. If any word falls
   outside the safe set, `command` is null: execute `argv` directly. `stdout_to`, when present, names the file to save
-  stdout to; it is never a redirection token in `argv`. A Git step can start with `env -u` to clear
-  inherited Git overrides. If `env` is unavailable, run the Git command in a shell with all `GIT_*`
-  variables removed so you inspect the intended checkout.
+  stdout to; it is never a redirection token in `argv`.
+  A Git step can start with `env -u` to clear variables that select the repository, worktree, index or object store.
+  If `env` is unavailable, run the Git command in a shell with the variables named by `-u` unset.
 - `kind: "do"`: `why`, and optionally a `template` with placeholders for the lead to fill. It is an instruction,
   never a runnable command. Unsafe values become named placeholders instead of expanding shell text. Launch’s record
   template requires matching task advice, also in dry runs. A real launch includes it only after an attempt to start

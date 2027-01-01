@@ -10,7 +10,7 @@ the sequence launch performs.
 can run in another project and still reach you. Check the answer's `team` for its participant address,
 the one `routr team` lists and `routr team peers` takes. It is null when you have no team, with `--isolated`
 (pass it for a blind review), and for a pane of your own given with `--pane`. A second
-launch into the same worker’s pane can keep its address only for the same lead in the original project.
+launch into the same worker's pane can keep its address only for the same lead in the original project.
 Launching from another project, without a lead or with `--isolated` ends its original membership.
 Repeat `--isolated` for a reviewer you are keeping out. If routr could not add
 the worker, `unavailable` names `team` and says why: the worker runs all the same, without team mail. It names

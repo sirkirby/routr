@@ -104,7 +104,8 @@ a failure.
   when routr opened it. Closing a pane requires a known workspace and another pane if it is a linked worktree. See "Workers in a herdr pane" below. Before the run folder of a Claude Code, Codex or Grok Build
   worker that ran in a tab or headless goes, or of a Claude Code worker in a pane this cleanup closed, cleanup asks that harness what the worker's session used, when the run's
   row is still open and the harness is signed in: "What a run used", below.
-- Git commands for a named folder ignore inherited `GIT_*` variables, including a hook’s checkout and index.
+- Git commands for a named folder ignore inherited variables that select the repository, worktree, index
+  or object store.
   Cleanup refuses files Git is told to skip even when wait reported no uncommitted files.
 - Outside herdr, `cleanup --cwd`, `--worktree` and `--path` list and remove worktrees through git (`git worktree
   list`, `git worktree remove`, never `--force`). They do not close a herdr workspace open on that worktree: run cleanup
@@ -584,7 +585,8 @@ herdr's pane variables, herdr-core's terminal variables, the harness lead sessio
 carriers, preserving sign-in, provider and configuration settings; a headless turn gets the worker marker and the carriers
 saved at launch ("Trace context", below) and, for an extra account, its folder variable ("More than one account of a harness", above). A terminal worker's runner supplies the same filter first. A test inventories process starts: each supplies that filter or names an exact
 exception for a non-harness process. Herdr clients and routr's `hc` and `herdr-app` calls keep their environment to find
-their session.
+their session. The filter also removes variables that select Git's repository, worktree, index or object
+store so a worker's commits go to its own checkout. Git transport, author and global settings stay.
 In a pane, routr types commands for that pane's own shell (POSIX `sh`, PowerShell or cmd), as you would. A folder
 path typed into a shell reaches it exactly (in PowerShell, curly quotes as well as `'`), or is refused before anything
 is typed: cmd expands `%` and `!` even inside quotes, so a cmd shell is never given a path holding either, and routr
@@ -1377,7 +1379,7 @@ A lead's `routr launch` adds the worker it records to the lead's team on every b
 The worker can run in another Git project or outside Git. A launch with `--isolated` or from a shell
 without a lead adds no worker to a team. A launch whose
 start failed leaves no worker in the team, though its record stays for cleanup. A launch into a pane of your
-own named with `--pane` adds no one. Reusing the same worker’s pane with `--isolated`, from another project,
+own named with `--pane` adds no one. Reusing the same worker's pane with `--isolated`, from another project,
 without a lead or as another lead ends its membership in the original project. If removal fails, `unavailable`
 warns that the worker may still receive mail. An agent given a task under
 another name with `--pane` keeps the team mail of the worker it was started as, whatever that launch says:

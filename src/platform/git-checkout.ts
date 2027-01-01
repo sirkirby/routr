@@ -9,7 +9,7 @@ import { harnessEnv } from "./worker-env.ts";
 
 function read(cwd: string, args: string[], timeout = 1000) {
   try {
-    const r = startSync("git", ["-C", cwd, ...args], { env: harnessEnv(localGitEnv()), encoding: "utf8", timeout, maxBuffer: 16384, stdio: ["ignore", "pipe", "ignore"] });
+    const r = startSync("git", ["-C", cwd, ...args], { env: harnessEnv(), encoding: "utf8", timeout, maxBuffer: 16384, stdio: ["ignore", "pipe", "ignore"] });
     return r.status === 0 ? String(r.stdout).replace(/\r?\n$/, "") : null;
   } catch { return null; }
 }
@@ -27,10 +27,6 @@ export const gitBranch = (cwd: string) => read(cwd, ["symbolic-ref", "--quiet", 
 // by side, where they took up to 1.1 s (2026-12-28). Two seconds fits twice inside the five seconds a harness
 // gives a hook and once inside the three-second ones.
 const PROJECT_READ_MS = 2000;
-
-// Reads of a specific folder follow the checkout on disk even inside a Git hook.
-export const gitOverride = (key: string) => /^GIT_/i.test(key);
-export const localGitEnv = () => Object.fromEntries(Object.entries(process.env).filter(([k]) => !gitOverride(k)));
 
 // Neither the remote nor the path alone identifies a local project.
 export function localProject(cwd: string): string | null {

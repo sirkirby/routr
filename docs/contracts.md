@@ -26,6 +26,11 @@ listed there, `setup`, `doctor` and `key` included, have answers of their own.)
 | `unread` | positive integer | when mail is waiting | The existing lead's unread mail in the current folder's Git project. Adds a `routr inbox` run step to `next` except on `inbox` itself. |
 | `error` | string | only on an error | Present exactly when the command stopped on an error: it refused its input (a required input missing or unusable), or something failed that the command does not report as one of its outcomes. `ok` is then false. An `ok: false` without `error` is an outcome routr reached on purpose (a worker that needs input, a refused removal, a report it could not read), described by `headline` and the command's own fields. |
 
+In a `next` step of kind `run`, `command` is a line for bash, PowerShell 5.1/7 and cmd, or null when the
+words cannot be quoted safely. In that case execute `argv` directly.
+A Git step can start with `env -u` to clear variables that select the repository, worktree, index or object store.
+If `env` is unavailable, run the Git command in a shell with the variables named by `-u` unset.
+
 The `unread` rule applies to every command's JSON answer, including refusals and maintenance commands.
 The count is taken at printing, after the command's own actions. It is absent for worker shells,
 unknown sessions, nonmembers, an empty inbox or an unavailable store. It changes no receipts or membership.
@@ -114,7 +119,7 @@ requires a word such as `install` or `set`, put it immediately after the command
 |---|---|
 | `skill install` | `--dry-run` previews destinations. |
 | `key set [typesafe\|cloudflare\|openai\|otel-headers]` | `--config <path>` selects the decision list. `--no-verify` skips the provider test. Headers always skip it. |
-| `update` | `--config <path>` selects settings. `--check` checks only. `--force` installs the channel’s newest release even if already current or newer. |
+| `update` | `--config <path>` selects settings. `--check` checks only. `--force` installs the channel's newest release even if already current or newer. |
 | `telemetry [status\|on\|off\|send]` | `--config <path>` selects the settings to read or change. Only `send` uses `--all`, which includes rows from before opt-in. |
 | `share` | `--config <path>`, `--ledger <path>` and `--out <file>` select settings, source and destination for a local preview. |
 | `assess` | `--config <path>` and `--ledger <path>` select settings and recorded outcomes. |
@@ -643,7 +648,7 @@ headless worker (both below), and sends it its task.
 Inputs:
 
 - Required: `--harness` or `--subscription` (one of them), `--name`; `--model` (real and dry run); `--advice <file>` whenever a task is given (matching
-  `dispatch` advice on that exact task, compared without the spaces and line ends around it; `subagent` advice ranks no accounts and is refused). Dry runs and refusals for missing or unusable inputs make no herdr or herdr-core call, including for the lead’s location. A refusal gives `error`; real launches
+  `dispatch` advice on that exact task, compared without the spaces and line ends around it; `subagent` advice ranks no accounts and is refused). Dry runs and refusals for missing or unusable inputs make no herdr or herdr-core call, including for the lead's location. A refusal gives `error`; real launches
   use `state: "failed"`, and dry runs follow the `ok` rule below, still planning when `--subscription` named the account and the arguments could be read.
 - `--harness <name>` takes the account from the advice, so it needs a task: of that harness's rows in
   `subscriptions.ranked`, the first with room (a positive `usable`, or an unknown one) in `first` use, then in `normal`, then
@@ -2186,9 +2191,9 @@ Shared fields that are new to a command are listed as added.
 
 ## Git readings in cleanup
 
-For a named folder routr runs Git without inherited `GIT_*` variables. This includes worktree creation,
-wait, cleanup checks and removal. Git steps in `next` prefix the command with `env -u <name>` for each
-such variable present when the step was made. No values are printed.
+For a named folder routr ignores inherited variables that select Git's repository, worktree, index or
+object store. This includes worktree creation, wait, cleanup checks and removal. Git steps in `next` prefix
+the command with `env -u <name>` for each such variable present when the step was made. No values are printed.
 
 Git's status and file-flag output is used for safety checks, but refusal prose counts
 changed, untracked and unchecked files rather than copying their names. Those names are outside text; `next` offers
