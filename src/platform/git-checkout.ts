@@ -18,6 +18,14 @@ export function gitDirectories(cwd: string, timeout?: number) {
   const dirs = read(cwd, ["rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir"], timeout)?.split(/\r?\n/);
   return dirs?.length === 2 ? { root: dirs[0], common: dirs[1] } : null;
 }
+// For a folder in a linked worktree: the repository's main checkout and the commit the linked one is on. Null in the
+// main checkout itself, outside Git, and where no main checkout can be named (a bare repository, a submodule).
+export function linkedFrom(cwd: string): { main: string; head: string } | null {
+  const own = read(cwd, ["rev-parse", "--path-format=absolute", "--git-dir"]), common = gitDirectories(cwd)?.common;
+  if (!own || !common || own === common || !/[\\/]\.git$/.test(common)) return null;
+  const head = read(cwd, ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"]);
+  return head ? { main: dirname(common), head } : null;
+}
 export const gitOrigin = (cwd: string) => read(cwd, ["config", "--get", "remote.origin.url"]);
 export const gitBranch = (cwd: string) => read(cwd, ["symbolic-ref", "--quiet", "--short", "HEAD"]);
 

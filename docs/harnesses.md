@@ -768,6 +768,12 @@ and `worktree` when nothing is left (`feat/X_y` → `feat-x-y`). routr relies on
 worktree left detached from its branch, which `cleanup --worktree` keeps and names instead of calling absent; it
 never removes a folder on that name alone.
 
+On 2027-01-01, herdr 0.9.5 on Windows 11 refused `herdr worktree create --cwd <a linked worktree>` with
+`linked_worktree_source`, for a real Claude Code lead working in a linked worktree and again by hand. Given the
+repository's main checkout as `--cwd` and `--base <commit>`, it made the worktree on that commit (one run, with a
+build of the change that does so; wait, stop and cleanup of that worker ran from the linked worktree). Not run on
+macOS or Linux.
+
 ## Claude Code workers in herdr panes on Windows (measured 2026-12-16 and 2026-12-17, Windows 11 ARM64, herdr 0.9.5, Claude Code 2.1.330 and 2.1.351; routr-lab p80)
 
 `routr` run from source (Bun 1.4.3) in a private herdr session, model `haiku` at low effort, in PowerShell 5.1 panes

@@ -1113,8 +1113,22 @@ test("launch --base starts the worktree's branch at that commit, and every launc
   expect(parseLaunchArgs([...base, "--worktree", "review-x", "--base", "main~2"]).base).toBe("main~2");
   expect(() => parseLaunchArgs([...base, "--base", "main"])).toThrow("goes with --worktree");
   for (const bad of ["--upload-pack=x", "-x", "a..b", "a b", "main:x", "HEAD^@", "HEAD^-1", "HEAD^!"]) expect(() => parseLaunchArgs([...base, "--worktree", "b", "--base", bad])).toThrow();
-  const plan = await launch([...base, "--cwd", process.cwd(), "--worktree", "stacked", "--base", "feat/one", "--dry-run"], { run: () => { throw new Error("Dry run called Herdr"); } });
-  expect(plan.would_run[0]).toBe(displayCommand(["herdr", "worktree", "create", "--cwd", process.cwd(), "--branch", "stacked", "--base", "feat/one", "--no-focus"]));
+  const plain = scratch("base-plan");
+  const plan = await launch([...base, "--cwd", plain, "--worktree", "stacked", "--base", "feat/one", "--dry-run"], { run: () => { throw new Error("Dry run called Herdr"); } });
+  expect(plan.would_run[0]).toBe(displayCommand(["herdr", "worktree", "create", "--cwd", plain, "--branch", "stacked", "--base", "feat/one", "--no-focus"]));
+  // herdr makes a worktree only from the main checkout: from a linked one it is given that checkout, and the commit
+  // the linked one is on, unless the launch names a base.
+  const main = scratch("linked-main"), linked = join(scratch("linked-parent"), "tree");
+  fixtureGit(main, "init", "-q", "-b", "main"); fixtureGit(main, "commit", "-q", "--allow-empty", "-m", "one");
+  fixtureGit(main, "worktree", "add", "-q", "-b", "side", linked); fixtureGit(linked, "commit", "-q", "--allow-empty", "-m", "two");
+  const at = fixtureGit(linked, "rev-parse", "HEAD").trim(), top = fixtureGit(main, "rev-parse", "--path-format=absolute", "--show-toplevel").trim();
+  const made = (args) => ["worktree", "create", "--cwd", top, "--branch", "next", ...args, "--no-focus"];
+  for (const [given, args] of [[[], ["--base", at]], [["--base", "main"], ["--base", "main"]]]) {
+    const fromLinked = fakeHerdr({ reply: (a) => a[0] === "worktree" ? herdrOK({ root_pane: { pane_id: "w5:p1" }, worktree: { path: linked }, workspace: { workspace_id: "w5" } }) : undefined });
+    await launch([...launchArgs, "--cwd", linked, "--worktree", "next", ...given], fromLinked.deps);
+    expect(fromLinked.calls[0]).toEqual(made(args));
+    expect((await launch([...base, "--cwd", linked, "--worktree", "next", ...given, "--dry-run"], { run: () => { throw new Error("Dry run called Herdr"); } })).would_run[0]).toBe(displayCommand(["herdr", ...made(args)]));
+  }
   // A worktree launch: herdr gets --base as given, and the result names the one command that finishes the worker, by
   // its name, as for every worker: its record says where its worktree and its pane are.
   const f = fakeHerdr({ reply: (a) => a[0] === "worktree" ? herdrOK({ root_pane: { pane_id: "w5:p1" }, worktree: { path: process.cwd() }, workspace: { workspace_id: "w5" } }) : undefined });
@@ -1657,8 +1671,9 @@ test("a worktree launch whose agent never becomes ready fails without a carrier 
 });
 
 test("a worktree dry run plans the same steps, with no values and no pane ids", async () => {
-  const r = await launch([...launchArgs, "--worktree", "b", "--dry-run"], { run: () => { throw new Error("Dry run called Herdr"); }, env: { ...CARRIED } });
-  expect(r.would_run.slice(0, 3)).toEqual([displayCommand(["herdr", "worktree", "create", "--cwd", process.cwd(), "--branch", "b", "--no-focus"]),
+  const plain = scratch("dry-plan");
+  const r = await launch([...launchArgs, "--cwd", plain, "--worktree", "b", "--dry-run"], { run: () => { throw new Error("Dry run called Herdr"); }, env: { ...CARRIED } });
+  expect(r.would_run.slice(0, 3)).toEqual([displayCommand(["herdr", "worktree", "create", "--cwd", plain, "--branch", "b", "--no-focus"]),
     displayCommand(["herdr", "pane", "split", "<root-pane>", "--direction", "right", "--cwd", "<worktree-path>", "--no-focus", "--env", "TRACEPARENT=<forwarded>", "--env", "TRACESTATE=<forwarded>", "--env", "BAGGAGE=<forwarded>", ...markArgs("worker", "<record id>")]),
     displayCommand(["herdr", "pane", "close", "<root-pane>"])]);
   expect(r.would_run.find((c) => c.includes("agent start"))).toContain(displayCommand(["--pane", "<new-pane>"]));
