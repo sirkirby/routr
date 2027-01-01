@@ -5,11 +5,11 @@ import { answer, refusal } from "../cli/output.ts";
 import { answerNext, doNext, readMessageNext } from "../cli/next.ts";
 import { messageKey } from "./mail.ts";
 import { body, descriptionRule, MailInputError, Refused } from "./mail-input.ts";
-import { attempt, notSent, operation, questions } from "./operations.ts";
+import { attempt, idFrom, notSent, operation, questions, storeFailure, unreadStore } from "./operations.ts";
 import { findOrMake, identifier } from "./participants.ts";
 import { location, remember, type Clients } from "./wake.ts";
 import { leadShell, workerShell } from "./shell.ts";
-import { projectIfAny, retryBusy, TeamError } from "./store.ts";
+import { projectIfAny, retryBusy } from "./store.ts";
 
 type Command = "team" | "inbox" | "message";
 function request(cmd: Command, args: string[], now: number) {
@@ -18,8 +18,8 @@ function request(cmd: Command, args: string[], now: number) {
   if (args[1] === "peers" && (first === "--allow" || first === "--revoke") ||
     args[1] === "read" && first === "--peer") args = [...args.slice(1), first];
   const [verb, id, right, flag] = args;
-  const badId = "give a message id of 32 lowercase hexadecimal digits";
-  const byId = () => args.length === 2 && operation(verb, { message_id: id }) || badId;
+  const badId = (name: string) => "give a message id of 32 lowercase hexadecimal digits: " + idFrom(name);
+  const byId = () => args.length === 2 && operation(verb, { message_id: id }) || badId(verb);
   if (cmd === "team") {
     if (!args.length) return operation("roster", {});
     if (verb === "describe") {
@@ -34,7 +34,7 @@ function request(cmd: Command, args: string[], now: number) {
     if (!args.length) return operation("inbox", {});
     if (args.length === 1 && verb === "--open") return operation("requests", {});
     if (args.length === 1 && verb === "--peer") return operation("peer_history", {});
-    if (args.length === 3 && verb === "read" && right === "--peer") return operation("peer_history", { message_id: id }) ?? badId;
+    if (args.length === 3 && verb === "read" && right === "--peer") return operation("peer_history", { message_id: id }) ?? badId("peer_history");
     if (verb === "read" || verb === "ack") return byId();
     return;
   }
@@ -99,7 +99,6 @@ export async function leadCommand(cmd: Command, args: string[], { env = process.
     const headline = call.name === "read" && "note" in data ? "read the message; the session that asked has ended" : action;
     return answer({ ok: true, headline: "routr: " + headline, next, ...data });
   } catch (error) {
-    return refusal(cmd, notSent(error) ?? (error instanceof TeamError && error.message === "busy" ? "team busy. Try again" :
-      "could not complete this operation: the team's mail could not be read, or did not take it. Run the command again once, and if it says this again check any id or address in it with routr team and routr inbox"));
+    return refusal(cmd, notSent(error) ?? storeFailure(error) ?? unreadStore);
   }
 }

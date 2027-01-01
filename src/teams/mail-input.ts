@@ -10,7 +10,7 @@ export class Refused {
   constructor(readonly message: string) {}
 }
 export const textRule = (what: string) => `${what} must hold nonblank text without NUL, at most 4096 UTF-8 bytes`;
-export const descriptionRule = "give the description as one line of at most 200 UTF-8 bytes";
+export const descriptionRule = "give the description as one line of at most 200 UTF-8 bytes, without tabs or other control characters";
 export function body(path: string, flag: string) {
   let text: string;
   try { text = readFileSync(resolve(path), "utf8"); } catch { throw new MailInputError(`${flag} could not be read`); }

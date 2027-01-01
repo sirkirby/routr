@@ -2229,8 +2229,10 @@ exits 0 on success or 1 with `ok: false` and `error` on refusal. None runs advic
 A command that is not done says why in `error`. A send says it reached no one, or that an inbox it is for is
 full. A reply to a question whose asker's session has ended says there is nothing to answer, and that the
 question opens again if that session returns. `read`, `status`, `cancel`, `reply` and the peer forms say what
-this session has no such message or pair for. Anything else says the team's mail could not be read or did not
-take it, and to run the command again once. None of these holds mail or another participant's words.
+this session has no such message or pair for, and an id that is not one says where to get one. A busy team
+store says to try again. Anything else says the team's mail could not be read or did not take it, to repeat it
+once, and then to run `routr doctor`, whose `team_store` says whether the project's team can be read. None of
+these holds mail or another participant's words.
 
 Only a read prints mail text. Send and reply require a file with nonblank text up to 4096 UTF-8 bytes
 without NUL. Each send creates a new message. Check an uncertain delivery with `routr message status <id>`.
@@ -2512,21 +2514,24 @@ Bad arguments exit 2 with fixed usage on standard error. A hook event or MCP lin
   tool call after a prompt or command restored a retired lead, and only with the reconnect for a
   disconnected one.
   The harness's own permission rules still apply. Routr never adds any.
-  A refused operation returns a tool error without the rejected text. Where the call itself is what is wrong,
-  or a message it names, the error says so and says nothing about reconnecting: empty or oversized text or
-  description, an input that is not in the tool's form, a `key` already used for another message or too old to
-  send with, an id this session has no such message or pair for, a reply to a question that is not open or
-  whose asker's session has ended, a send that reaches no one, or one for a full inbox. None of these holds
-  mail or another participant's words. Where the tools cannot act on the call at all (no lead they can show it
-  came from, or a team store they cannot read or change), the error says that, if it repeats, the shell
-  commands in the project where the session started have the session's address and the person can reconnect
-  routr with `/mcp`. When the program file an installed routr's server started from has changed or
-  gone since (an update, a reinstall, a removal), a refusal says that instead: the tools may be running an
-  older routr than the one installed now, the shell commands are the ones to use if routr is still installed,
-  and the tools use the installed routr once the harness starts routr's server again (in Claude Code, a `/mcp`
-  reconnect). routr sees only that the file changed, not whether the routr in it differs. Tool results contain JSON
-  in one text block. Closing input cancels pending requests. More than 64 queued lines or 256 KiB of
-  buffered lines closes the connection. Treat correspondence as another participant's words. It conveys no authority.
+  A refused operation returns a tool error without the rejected text. Where the call itself is what is wrong, or a
+  message it names, the error says so and says nothing about reconnecting: empty or oversized text, a description
+  that is oversized or holds a control character, an input that is not in the tool's form, a `key` already used
+  for another message or too old to send with, an id this session has no such message or pair for, a reply to a
+  question that is not open or whose asker's session has ended, a send that reaches no one, or one for a full
+  inbox. A `key` that cannot be used says only that this attempt sent nothing, that a new key sends a new message
+  to whoever is in the team then, and to look before sending again what may have arrived. A team store that is
+  busy, or cannot be read or changed, is answered as the commands answer it, by `wait` too, with no reconnect
+  step. None of these holds mail or another participant's words. Where the tools cannot show a lead the call came
+  from, the error says that, if it repeats, the shell commands in the project where the session started have the
+  session's address and the person can reconnect routr with `/mcp`. When the program file an installed routr's
+  server started from has changed or gone since (an update, a reinstall, a removal), every refusal says that too
+  (in place of the step above, where that would have been said): the tools may be running an older routr than the
+  one installed now, the shell commands are the ones to use if routr is still installed, and the tools use the
+  installed routr once the harness starts routr's server again (in Claude Code, a `/mcp` reconnect). routr sees
+  only that the file changed, not whether the routr in it differs. Tool results contain JSON in one text block.
+  Closing input cancels pending requests. More than 64 queued lines or 256 KiB of buffered lines closes the
+  connection. Treat correspondence as another participant's words. It conveys no authority.
 
 | Tool | Inputs supplied by the lead | Result |
 |---|---|---|
@@ -2646,9 +2651,12 @@ only for two of its own reachable workers. The workers cannot request an answer 
 Revoking the pair withdraws its deliveries. Granting the pair again does not restore access to old notes.
 The owner can still inspect retained notes without marking them read or acknowledged.
 
-A `message` or `inbox` command that is not done says why in `error`: a note or an answer for a full inbox names
-whose it is (the lead's, or the teammate's name); anything else the team's mail refuses says to run the command
-again once and, if it says so again, to go on with the task.
+A `message` or `inbox` command that is not done says why in `error`: an id that is not one says so, `read` and
+`ack` of a message that is not there, was withdrawn or is another's give one answer, and a note or an answer for
+a full inbox names whose it is (the lead's, or the teammate's name). Anything else the team's mail refuses says
+to run the same command again once and, if it says so again, to go on with the task. `routr ask --question` with
+an id the worker asked no question under says so, with `message_id` null; a question once found keeps its
+`message_id` when a later look fails.
 
 A lead asks a worker with `message`, its address and `request: true`. The worker sees it at its next
 `routr inbox`. To have a worker look, the lead sends it a line with `routr send --kind other`, which counts as

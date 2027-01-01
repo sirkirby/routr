@@ -4,7 +4,7 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { fields } from "../platform/fields.ts";
 import { waitForMember } from "./wait.ts";
-import { askerEnded, peerHistory, setPeers, audience, inbox, messageKey, receive, savedReply, sent, validBody, validKey } from "./mail.ts";
+import { askerEnded, held, peerHistory, setPeers, audience, inbox, messageKey, receive, savedReply, sent, validBody, validKey } from "./mail.ts";
 import { descriptionRule, Refused, textRule } from "./mail-input.ts";
 import { defaultLease, describe, description, digest, exact, identifier, reachable, roster, type Member } from "./participants.ts";
 import { available, retireGone } from "./run.ts";
@@ -15,19 +15,31 @@ import { retryBusy, TeamError, type Project, type State } from "./store.ts";
 // and no other participant's words, and of a message only whether this lead has one by that id.
 const askerGone = "the session that asked has ended, so there is nothing to answer. The question opens again if that session returns";
 const noQuestion = "no open question you have read has that id. requests, or routr inbox --open, lists the open ones: read one before you reply";
-const noneReceived = "no message this session received has that id. The inbox lists unread mail with its ids";
+const noneReceived = "no message this session received has that id. inbox (routr inbox) lists unread mail and requests (routr inbox --open) open questions, each with its id";
 const noneSent = "no message this session sent has that id. Sending a message answers with its id";
 const answerStands = "that message is an answer, which cannot be withdrawn";
 const notPair = "nothing changed: give two different workers of yours that can be reached, by their addresses as the roster, or routr team, gives them";
 const noNote = "no note between your workers has that id. peer_history without one, or routr inbox --peer, lists them";
-const keyStale = "nothing was sent: that key is too old, or is not one roster gave. Call roster for a new key, then send";
+// A key that cannot be used says only what this attempt did: an earlier one under it may have arrived, and a
+// new key is a new message, to whoever is in the team by then.
+const newKey = ". A new key, from roster, sends a new message to whoever is in the team now. If you are repeating a send whose result you did not see, look first (status, or the inbox) rather than send it again";
+const keyStale = "this attempt sent nothing: that key is too old, or is not one roster gave" + newKey;
 const unsent: Record<string, string> = {
   "inbox full": "nothing was sent: an inbox it is for is full. Send it again once its owner has read or answered what waits there",
   nobody: "nothing was sent: no one it is addressed to can be reached. The roster, or routr team, lists who can be and their addresses",
-  "key used": "nothing was sent: that key was already used for another message, and a key is for one message. Call roster for a new key, then send",
+  "key used": "this attempt sent nothing: that key was already used for another message" + newKey,
   "key stale": keyStale,
 };
 export const notSent = (error: unknown) => error instanceof TeamError && Object.hasOwn(unsent, error.message) ? unsent[error.message] : undefined;
+// A team store that is busy or cannot be read, the same by tool and by command. The session and its connection
+// are as they were, so neither sends anyone to reconnect.
+export const unreadStore = "the team's mail could not be read, or did not take it. Repeat it once, unchanged, and if it says this again run routr doctor, whose team store line says whether this project's team can be read";
+export const storeFailure = (error: unknown) => !(error instanceof TeamError) ? undefined :
+  error.message === "busy" ? "team busy. Try again" : error.message === "unavailable" ? unreadStore : undefined;
+// Where a caller gets the id a call takes, by tool or by command.
+export const idFrom = (name: unknown) => name === "status" || name === "cancel" ? "the message_id your send answered with"
+  : name === "peer_history" ? "an id that peer_history without one, or routr inbox --peer, lists"
+    : "an id from inbox or requests (routr inbox, routr inbox --open)";
 // What is wrong with input no operation takes. It is about what the caller gave, so it says nothing of any
 // message. The command line has its own words for what it cannot parse.
 function inputMistake(name: unknown, args: Record<string, unknown>, held: number) {
@@ -40,7 +52,7 @@ function inputMistake(name: unknown, args: Record<string, unknown>, held: number
   }
   if (name === "reply" && !identifier(args.reply_to)) return "reply_to takes a question's message_id, as requests lists it";
   if ((name === "status" || name === "cancel" || name === "ack" || name === "read" || name === "peer_history" && "message_id" in args) &&
-    !identifier(args.message_id)) return "message_id takes an id as inbox, requests or peer_history gives it";
+    !identifier(args.message_id)) return "message_id takes " + idFrom(name);
   if (name === "peers" && !(identifier(args.left) && identifier(args.right) && typeof args.allow === "boolean")) return "peers takes two worker addresses from the roster as left and right, and allow as true or false";
   if (name === "wait") return "wait takes only roster_key, as wait returned it or null, and " +
     (held ? `timeout_ms as a whole number from 0 to ${held}` : "no timeout_ms: here it returns at once");
@@ -97,7 +109,7 @@ function barred(s: State, me: Member, call: Operation) {
   }
   if (call.name === "reply") return savedReply(s, me, id, call.text) || questions(s, me).some(m => m.message_id === id && m.read) ? undefined
     : askerEnded(s, me, id) ? askerGone : noQuestion;
-  return s.messages.some(m => m.id === id && m.text && m.recipients.some(r => r.participant === me.id && !r.withdrawn)) ? undefined : noneReceived;
+  return held(s, me, id) ? undefined : noneReceived;
 }
 
 // A lead's call inside the caller's edit of the store: done, or refused with its reason. Every operation here is
@@ -164,16 +176,17 @@ export async function invokeTool(project: Project, member: (s: State, now: numbe
   if (!input || typeof input !== "object" || Array.isArray(input)) return;
   const held = shared ? 0 : longestWait, call = operation(name, fields(input), held);
   if (!call) return new Refused(inputMistake(name, fields(input), held));
-  if (call.name === "wait")
-    return waitForMember(project, member, { ...call.options, pause: ms => sleep(ms, undefined, { signal }) }, defaultLease, live);
   try {
+    if (call.name === "wait")
+      return await waitForMember(project, member, { ...call.options, pause: ms => sleep(ms, undefined, { signal }) }, defaultLease, live);
     const result = await retryBusy(() => project.edit((s, now) => {
       const me = member(s, now);
       if (me) return attempt(project, s, me, now, call);
     }), "mail", live, signal);
     return typeof result === "function" ? await result({}, env) : result;
   } catch (error) {
-    const why = notSent(error);
+    // A lost connection raises the store's own error too: that session is told how to get it back, not of the store.
+    const why = notSent(error) ?? (await live() ? storeFailure(error) : undefined);
     if (why) return new Refused(why);
     throw error;
   }

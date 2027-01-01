@@ -61,9 +61,13 @@ test("sessions on one server exchange a private question and answer that a third
   // The addressed session hears of it at its next prompt. The other hears nothing.
   expect((await b.prompt()).hookSpecificOutput.additionalContext).toContain("inbox");
   expect(await c.prompt()).toBeUndefined();
-  for (const [name, input] of [["read", { message_id: asked.message_id }], ["ack", { message_id: asked.message_id }],
-    ["status", { message_id: asked.message_id }], ["reply", { reply_to: asked.message_id, text: "not mine" }]])
-    expect(await c.use(name, input)).toBeInstanceOf(Refused);
+  // Another's message is refused in the very words of one that does not exist, so a guess learns nothing.
+  const refusedAlike = async (name, input, id) => {
+    const theirs = await c.use(name, input(id));
+    expect([theirs instanceof Refused, theirs]).toEqual([true, await c.use(name, input("0".repeat(32)))]);
+  };
+  for (const name of ["read", "ack", "status"]) await refusedAlike(name, message_id => ({ message_id }), asked.message_id);
+  await refusedAlike("reply", reply_to => ({ reply_to, text: "not mine" }), asked.message_id);
   expect(await c.use("inbox")).toEqual([]);
   expect(await c.use("requests")).toEqual([]);
   expect(await b.use("requests")).toMatchObject([{ message_id: asked.message_id, read: false }]);
@@ -71,7 +75,7 @@ test("sessions on one server exchange a private question and answer that a third
   const answer = await b.use("reply", { reply_to: asked.message_id, text: "private fixture answer" });
   expect(answer).toMatchObject({ reply_to: asked.message_id });
   expect(await a.use("status", { message_id: asked.message_id })).toMatchObject({ recipients: [{ participant: to, answer: answer.message_id }] });
-  for (const name of ["read", "ack", "status"]) expect(await c.use(name, { message_id: answer.message_id })).toBeInstanceOf(Refused);
+  for (const name of ["read", "ack", "status"]) await refusedAlike(name, message_id => ({ message_id }), answer.message_id);
   expect((await a.prompt()).hookSpecificOutput.additionalContext).toContain("inbox");
   expect(await a.use("read", { message_id: answer.message_id })).toMatchObject({ correspondence: "private fixture answer" });
   expect(await c.use("inbox")).toEqual([]);

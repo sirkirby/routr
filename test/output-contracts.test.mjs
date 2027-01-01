@@ -350,9 +350,10 @@ else if (a.join(' ') === 'usage --json') {
   const split = join(f.dir, "split.json");
   const env = cliEnv(f.dir, { PATH: bin + delimiter + dirname(process.execPath), HERDR_ENV: "1", FAKE_CWD: f.dir, FAKE_SENT: sent, FAKE_REPO: repo, FAKE_WORKER: worker, FAKE_SPLIT: split, ...CARRIED, CLAUDE_CODE_SESSION_ID: LEAD });
   fixtureGit(f.dir, "init", "-q");
-  const seed = (session, ...args) => JSON.parse(Bun.spawnSync([process.execPath, SCRIPT, ...args], {
+  const runAs = (session, ...args) => Bun.spawnSync([process.execPath, SCRIPT, ...args], {
     cwd: f.dir, env: cliEnv(f.dir, { CLAUDE_CODE_SESSION_ID: session, ROUTR_WORKER: "" }),
-  }).stdout);
+  });
+  const seed = (session, ...args) => JSON.parse(runAs(session, ...args).stdout);
   const lead = seed(LEAD, "team");
   expect(lead).not.toHaveProperty("unread");
   const sentMail = seed(crypto.randomUUID(), "message", "--to", lead.participant, "--task-file", f.task);
@@ -466,9 +467,9 @@ else if (a.join(' ') === 'usage --json') {
   expect(invoke("ask", ["--question-file", f.task]).r).toMatchObject({ ok: false, state: "failed", error: expect.stringContaining("no team lead") });
   // A description and a team worker's own question are another participant's words: no answer here repeats them.
   // Both need the team's store, which the fake git above keeps `invoke` from finding.
-  const described = seed(LEAD, "team", "describe", MARK);
-  expect(described).toMatchObject({ ok: true, described: true });
-  expect(JSON.stringify(described)).not.toContain(MARK);
+  const described = runAs(LEAD, "team", "describe", MARK);
+  expect(JSON.parse(described.stdout)).toMatchObject({ ok: true, described: true });
+  expect(described.stdout.toString() + described.stderr.toString()).not.toContain(MARK);
   const mate = { name: "mate", run: "a".repeat(32) }, outer = process.env.ROUTR_HOME;
   try {
     process.env.ROUTR_HOME = f.dir;

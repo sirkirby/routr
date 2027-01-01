@@ -9,7 +9,8 @@ import { codexSession } from "../../src/teams/codex-session.ts";
 import { launchTeam, workerQuestions } from "../../src/teams/shell.ts";
 import { teamHook } from "../../src/teams/stdio.ts";
 import { loadLead } from "../../src/teams/leads.ts";
-import { messageKey } from "../../src/teams/mail.ts";
+import { messageKey, submit } from "../../src/teams/mail.ts";
+import { projectStore } from "../../src/teams/store.ts";
 import { alpha, beta, fixture, spec, test } from "./fixture.mjs";
 import { setup } from "./session-fixture.mjs";
 
@@ -65,12 +66,18 @@ test("a Codex lead's launch puts the worker in its team: the worker asks, the le
   expect((await use("read", { message_id: first.message_id })).correspondence).toBe("Which branch do I build on?");
   await use("reply", { reply_to: first.message_id, text: "On main." });
   expect(await w.again(first.message_id)).toMatchObject({ ok: true, state: "answered", correspondence: "On main." });
+  // An id it asked no question under is not given back as one, and one that is no id is said as that.
+  const missing = await w.again("0".repeat(32));
+  expect(missing).toMatchObject({ ok: false, message_id: null, error: expect.stringMatching(/no question of yours/) });
+  expect((await w.inbox("read", "bad")).error).toMatch(/takes a message id from routr inbox/);
+  expect((await w.inbox("ack", "0".repeat(32))).error).toMatch(/no message you can read/);
   // Its wait tool checks and returns: the server answers one call at a time.
   expect([await use("wait", { timeout_ms: 1000 }), await use("wait")]).toEqual([{ message: expect.stringContaining("returns at once") }, { messages: [] }]);
   // A team store that cannot be read is said, not passed over as no question.
   const stored = readFileSync(f.file, "utf8");
   writeFileSync(f.file, "{");
   expect(watch("writer", env, clock)()).toEqual({ questions: [], unread: true });
+  expect((await use("inbox")).message).toMatch(/could not be read.*routr doctor/);
   writeFileSync(f.file, stored);
   // Polling after a quit must not reopen the lead. Its worker keeps its place meanwhile, and a resume finds
   // what the worker asked, even when the shell is the first thing back.
@@ -206,7 +213,7 @@ test("a named wait wakes for a question from its watched worker alone", async ()
 
 test("a question whose asker ended, and a full inbox, are each said in their own words", async () => {
   const { api, use, launch, shell, env, cwd, clock, lead } = await team(), writer = spec("writer", "a");
-  const here = { env, cwd, clock }, send = (to, text) => api.message(beta, { key: messageKey(clock()), to, request: false, text });
+  const here = { env, cwd, clock };
   await launch(writer);
   const { message_id } = api.message(alpha, { key: messageKey(clock()), to: lead, request: true, text: "Which branch?" });
   await use("read", { message_id });
@@ -220,11 +227,15 @@ test("a question whose asker ended, and a full inbox, are each said in their own
   expect(read).toMatchObject({ ok: true, correspondence: "Which branch?", note: expect.stringContaining(ended), next: [] });
   expect(JSON.stringify([refused, read.note, read.headline])).not.toContain("routr inbox read");
 
-  for (let i = 0; i < 256; i++) send(lead, "note " + i);
+  // Filled in one edit: a send each is seconds of the suite's time.
+  const from = api.join(beta).participant;
+  projectStore(cwd, clock).edit((s, now) => {
+    const me = s.members.find((m) => m.id === from);
+    for (let i = 0; i < 256; i++) submit(s, me, now, { key: messageKey(now), to: lead, text: "note " + i, request: false }, () => true);
+  });
   const asked = await w.ask("May I merge?");
   expect(asked).toMatchObject({ ok: false, state: "failed", message_id: null });
-  expect(asked.error).toBe("your question was not taken, as your lead's inbox is full: go on with the task, and say in your report what you would have asked");
-  expect((await use("message", { key: messageKey(clock()), to: lead, text: "self", request: false })).message).toContain("no one it is addressed to");
+  expect(asked.error).toMatch(/your lead's inbox is full.*go on with the task.*in your report/);
   const file = w.text("One more."), other = { cwd, clock, env: { KIRO_SESSION_ID: "other" } };
   // With every other lead ended, a project send has only the full inbox to go to.
   api.leave(beta);

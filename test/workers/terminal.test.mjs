@@ -689,7 +689,8 @@ test("wait returns at a terminal question as needs input, with steps to read and
   const working = () => ({ settings: () => cfg(), env: { CLAUDE_CODE_SESSION_ID: crypto.randomUUID() }, hc: fakeHc({ sees: [{ status: { state: "working" }, turn: 1 }] }).run, asked });
   const q = await waitCommand(["--name", "w1", "--timeout", "60000ms"], working());
   expect([q.ok, q.state, q.headline, q.questions]).toEqual([true, "running", "routr: w1 asks you a question", [{ name: "w1", message_id: question }]]);
-  expect(q.next.map((n) => n.argv ?? n.why.slice(0, 40))).toEqual(["Read w1's question with routr inbox read", ["routr", "wait", "--name", "w1"]]);
+  expect(q.next.map((n) => n.argv)).toEqual([undefined, ["routr", "wait", "--name", "w1"]]);
+  for (const command of [`routr inbox read ${question}`, `routr message --reply ${question} --task-file`]) expect(q.next[0].why).toContain(command);
   expect((await waitCommand(["--name", "w1", "--timeout", "0"], working())).questions).toEqual([]);
   // A look that could not read the team's mail is said, not passed over as "no question".
   const blind = await waitCommand(["--name", "w1", "--timeout", "0"], { ...working(), asked: async () => ({ questions: [], unread: true }) });

@@ -155,10 +155,11 @@ export function status(s: State, m: Message, available: Available = () => true) 
 function resolved(m: Message, now: number) {
   if (m.recipients.every((r) => r.withdrawn || r.answer)) m.expires = Math.min(m.expires, now + 7 * day);
 }
+// A participant's own question, while it is kept.
+export const askedBy = (s: State, me: Member, question: string) => s.messages.some((m) => m.id === question && m.request && m.sender === me.id);
 // The answer a participant's own question got, while its text is kept.
 export function answerTo(s: State, me: Member, question: string) {
-  const asked = s.messages.find((m) => m.id === question && m.request && m.sender === me.id);
-  if (!asked) throw new Error("unknown question");
+  if (!askedBy(s, me, question)) throw new Error("unknown question");
   return s.messages.find((m) => m.reply_to === question && m.to === me.id && m.text);
 }
 // A lost reply receipt may be requested again with identical text. This
@@ -301,13 +302,19 @@ export function noticed(s: State, now: number, notice: Omit<NonNullable<ReturnTy
   if (projectLeads(s.members, me, now).roster_key === notice.roster_key) me.roster = notice.roster_key;
   if (notice.mail.length) inbox(s, me, "present", new Set(notice.mail));
 }
-export function receive(s: State, me: Member, id: string, action: "read" | "ack") {
+// A message this participant was sent and can still read or dismiss.
+export function held(s: State, me: Member, id: string) {
   const m = s.messages.find((m) => m.id === id), r = m && receipt(m, me.id);
-  if (!m?.text || !r || r.withdrawn) throw new Error("unavailable");
+  return m?.text && r && !r.withdrawn ? { m, r } : undefined;
+}
+export function receive(s: State, me: Member, id: string, action: "read" | "ack") {
+  const found = held(s, me, id);
+  if (!found) throw new Error("unavailable");
+  const { m, r } = found;
   // A lead that reads mail, or dismisses a note or an answer, has taken the notice: the next mail may type one
   // again. A dismissed question stays unread, and a worker waiting on it would type at once.
   if (action === "read" || !m.request) delete me.notified;
-  if (action === "read") { r.read = true; return { ...summary(m, r), text: m.text }; }
+  if (action === "read") { r.read = true; return { ...summary(m, r), text: m.text! }; }
   r.acknowledged = true;
   return summary(m, r);
 }

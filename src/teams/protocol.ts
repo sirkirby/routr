@@ -60,15 +60,16 @@ const error = (id: string | number | null, code: number, message: string, data?:
   ({ jsonrpc: "2.0", id, error: { code, message, ...data && { data } } });
 const object = (v: unknown) => !!v && typeof v === "object" && !Array.isArray(v);
 const failure = (text: string) => ({ isError: true, content: [{ type: "text", text }] });
-// A call the tools cannot act on at all: no lead they can show it came from, or a team store they cannot read.
-// A mistake in the call, or a message it cannot act on, is answered with its reason instead.
+// The program this server runs from changed on disk while it ran. Whatever a refusal's cause, a retry here may
+// meet an older routr: the shell runs the installed one, and these tools do once the server starts again.
+const older = (shared: boolean) => " routr's program on this machine changed or was removed after these tools started, so they may be running an older routr than the one installed now." +
+  " If routr is still installed, use routr team, routr inbox and routr message in the shell, in the project where this session started. These tools use the installed routr once " +
+  (shared ? "this harness starts routr's server again." : "your person reconnects routr with /mcp.");
+// A call the tools cannot act on at all: no lead they can show it came from. A mistake in the call, a message it
+// cannot act on, and a team store that is busy or cannot be read are answered with their reason instead.
 function refused(shared: boolean, outlived: boolean) {
   let text = "Local request unavailable.";
-  // The program this server runs from changed on disk while it ran. Whatever this refusal's cause, a retry here
-  // may meet an older routr: the shell runs the installed one, and these tools do once the server starts again.
-  if (outlived) text += " routr's program on this machine changed or was removed after these tools started, so they may be running an older routr than the one installed now." +
-    " If routr is still installed, use routr team, routr inbox and routr message in the shell, in the project where this session started. These tools use the installed routr once " +
-    (shared ? "this harness starts routr's server again." : "your person reconnects routr with /mcp.");
+  if (outlived) text += older(shared);
   // A server held by one session: these tools may have lost that session's address. The shell has it.
   else if (!shared) text += " If this repeats, use routr team, routr inbox and routr message in the shell, in the project where this session started, and tell your person they can reconnect routr with /mcp.";
   else text += " If this session is in the Git project where this server started, run routr team once in its shell and retry." +
@@ -144,7 +145,7 @@ export function protocol(server: Server, shared: boolean, outlived: () => boolea
       if (!catalog.some(t => t.name === args.name) || !object(given)) return invalid();
       const value = await connection?.invoke(args.name, given, args._meta, controller.signal);
       return complete(value === undefined ? refused(shared, outlived())
-        : value instanceof Refused ? failure(value.message) : { content: [{ type: "text", text: JSON.stringify(value) }] });
+        : value instanceof Refused ? failure(outlived() ? value.message + "." + older(shared) : value.message) : { content: [{ type: "text", text: JSON.stringify(value) }] });
     },
   };
 }
