@@ -1802,6 +1802,25 @@ ended when that turn ended and the new hook ran; doctor then read `allowed`. In 
 five waiting, allowing them with `/hooks` and leaving that session ended the reminder before the next
 session started. One run each.
 
+On 2026-12-31 on macOS arm64, Codex CLI 0.180.0 had no flag or subcommand to open the hook browser.
+The [Hooks reference](https://developers.openai.com/codex/hooks/#review-and-trust-hooks) gives the
+in-session `/hooks` command. `codex --help` lists the optional positional argument as a user prompt.
+The help for `debug`, `app-server`, `features` and `review` offered no hook browser entry point.
+The tagged [CLI arguments](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/tui/src/cli.rs#L18-L32)
+pass its text as a prompt. The [TUI startup input](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/tui/src/chatwidget/input_restore.rs#L222-L274)
+bypasses the composer, while the [in-session slash command](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/tui/src/chatwidget/slash_dispatch.rs#L626-L628)
+opens the hook browser. The [startup prompt](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/tui/src/startup_hooks_review.rs#L125-L132)
+opens it after the person chooses “Review hooks”.
+
+In a scratch terminal with disposable `HOME` and `CODEX_HOME` and an unauthenticated loopback model
+provider, `codex --no-daemon '/hooks'` put `/hooks` in the conversation and prompt history and
+showed “Reconnecting…” when the local model endpoint did not answer. Running Codex without a
+positional prompt and typing `/hooks` at the composer displayed “Lifecycle hooks from config and
+enabled plugins.” With a separate untrusted `Stop` fixture, normal startup showed “Hooks need review”.
+Choosing “Review hooks” displayed `Stop` and “1 hook needs review before it can run.”
+The [browser's event labels](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/tui/src/bottom_pane/hooks_browser_view.rs#L672-L686)
+use the spelling of the configured events, such as `Stop` and `SessionStart`.
+
 On 2026-12-26, PowerShell on macOS rejected a quoted executable followed by the two hook arguments
 without a call operator. Its parser accepted the generated Windows command with a literal path
 containing spaces and both straight and typographic apostrophes. Codex CLI 0.180.0 derives its

@@ -1124,7 +1124,10 @@ or updating a lead's presence. The usual sign-in and usage bookkeeping still app
 For hook trust routr asks the Codex app server for `hooks/list`. It compares user hooks from the recorded file
 with routr's verified events and commands. Only a complete set of enabled, trusted matches counts as allowed.
 Routr never consults or edits Codex's trust records, stores its hashes or prints its hook list.
-Only a person can allow the hooks. Wiring can leave a review reminder in routr's private team
+Doctor and setup name only routr's own events waiting for review and tell you how to open the hook
+browser. You open it in Codex and decide what to allow. After you allow the waiting hooks,
+doctor reads their new status without a repair.
+Wiring can leave a review reminder in routr's private team
 folder with only routr's event names, up to 64 names of 64 characters each. A direct Codex lead
 hook removes it only when its own event is one that waited: that shows the person has reviewed
 since. Wiring drops each event it finds allowed, turned off or removed and keeps an event that

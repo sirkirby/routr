@@ -124,7 +124,7 @@ export async function configureCodex(action: Action, { binary = standalone() ? p
   try {
     const review = await trust();
     if (action === "wire") rememberHookReview(review);
-    return { ...result, hook_trust: review.trust };
+    return { ...result, hook_trust: review.trust, ...(review.waiting.length && { hooks_waiting: review.waiting }) };
   } catch {
     return { ...result, ok: false, hook_trust: "unknown" as const, text: "Codex did not answer the hook trust check.",
       next: "Run routr doctor --fix to try again." };

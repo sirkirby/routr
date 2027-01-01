@@ -159,7 +159,7 @@ export function nextSteps(r: Inspection): string[] {
     const reason = [label, row.why].filter(Boolean).join(" · ");
     if (row.next.startsWith(fix)) {
       const review = row.next.slice(fix.length).trim();
-      const waits = review && (row.hook_trust === "not_allowed" || row.hook_trust === "changed") ? reviewWhy[row.hook_trust] : "";
+      const waits = review && reviewWhy(row);
       repairs.push(waits ? [label, row.why?.replace(waits, "").trim()].filter(Boolean).join(" · ") : reason);
       if (review) manual.push([label, waits, review].filter(Boolean).join(" · "));
     } else if (row.next.includes("routr doctor --fix")) {
@@ -475,9 +475,10 @@ export function render(r: Report, { verbose = false, unfinished = false } = {}) 
     if (row.checked.includes("hooks")) {
       const unsaid = !row.next || row.state === "skipped"; // no step speaks for this row
       line(row.hooks === "current" ? "ok" : row.state === "skipped" ? "absent" : "need", `${n} hooks · ${row.hooks ?? "not verified"}`, unsaid && row.hooks !== "current" && row.state !== "skipped");
-      if (row.hook_trust) line(row.hook_trust === "allowed" ? "ok" : row.hook_trust === "unknown" || row.hook_trust === "turned_off" ? "absent" : "need",
-        `${n} hook trust · ${({ allowed: "allowed", not_allowed: "not yet allowed", changed: "changed", turned_off: "a routr hook is turned off in Codex", unknown: "routr cannot tell" })[row.hook_trust]}`,
-        unsaid && (row.hook_trust === "not_allowed" || row.hook_trust === "changed"));
+      const waits = reviewWhy(row);
+      if (row.hook_trust) line(row.hook_trust === "allowed" ? "ok" : waits ? "need" : "absent",
+        `${n} hook trust · ${waits ?? (row.hook_trust === "allowed" ? "allowed" : row.hook_trust === "turned_off" ? "a routr hook is turned off in Codex" : "routr cannot tell")}`,
+        unsaid && Boolean(waits));
       line(row.mcp === "present" ? "ok" : row.state === "skipped" ? "absent" : "need", `${n} local MCP entry · ${row.mcp ?? "not verified"}`, unsaid && row.mcp !== "present" && row.state !== "skipped");
     }
     if (row.why && row.state === "skipped") line("absent", n + " · " + row.why);
