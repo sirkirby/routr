@@ -19,6 +19,10 @@ type Receipt = { participant: string; presented: boolean | "notice" | "stop"; re
 export type Message = { id: string; sender: string; keys: string[]; to: string; request: boolean; reply_to: string | null;
   created: number; expires: number; text: string | null; retryDigest?: string; recipients: Receipt[] };
 type Outgoing = { key: string; text: string } & ({ to: string; request: boolean } | { reply_to: string });
+// The sends a caller is told apart from every other failure. Their words name no mail and no participant.
+export class NotSent extends Error {
+  constructor(why: "inbox full" | "nobody" | "key used" | "key stale") { super(why); }
+}
 type State = { prunedThrough?: number; members: Member[]; messages: Message[]; pairs: Pair[] };
 export const validBody = (v: unknown): v is string => typeof v === "string" && !!v.trim() && !v.includes("\0") && Buffer.byteLength(v) <= 4096;
 export const audience = (v: unknown): v is string => identifier(v) || v === "project" || v === "team";
@@ -124,6 +128,11 @@ const departed = (s: State, m: Message, r: Receipt) => {
   const sender = s.members.find((p) => p.id === m.sender);
   return sender?.status === "ended" && !s.members.some((w) => w.id === r.participant && w.worker?.owner === sender.id);
 };
+// A question a participant holds that its asker's end has closed: still there to read, with nobody to answer.
+export function askerEnded(s: State, me: Member, id: string) {
+  const m = s.messages.find((m) => m.id === id && m.request), r = m && receipt(m, me.id);
+  return !!m && !!r && !r.answer && !r.withdrawn && departed(s, m, r);
+}
 const open = (s: State, m: Message, r: Receipt) => !r.withdrawn && (m.request
   ? !r.answer && !departed(s, m, r)
   : !r.read && !r.acknowledged);
@@ -171,12 +180,12 @@ export function submit(s: State, me: Member, now: number, action: Outgoing, elig
   const prior = s.messages.find((m) => m.sender === me.id && m.keys.includes(key));
   if (prior) {
     if (!sameText(prior, text) || prior.request !== request || prior.to !== target ||
-      prior.reply_to !== (reply ? action.reply_to : null)) throw new Error("different operation");
+      prior.reply_to !== (reply ? action.reply_to : null)) throw new NotSent("key used");
     return status(s, prior, recheck);
   }
   // The age and pruning fences prevent new deliveries. An unanswered
   // question can still prove the original operation for up to 30 days.
-  if (keyDay(key) <= (s.prunedThrough ?? -1) || keyDay(key) > now || now >= keyDay(key) + 8 * day) throw new Error("invalid key");
+  if (keyDay(key) <= (s.prunedThrough ?? -1) || keyDay(key) > now || now >= keyDay(key) + 8 * day) throw new NotSent("key stale");
   const responding = parent && receipt(parent, me.id);
   if (reply) {
     if (!responding?.read || responding.withdrawn) throw new Error("cannot answer");
@@ -190,6 +199,7 @@ export function submit(s: State, me: Member, now: number, action: Outgoing, elig
   }
   if (!target) throw new Error("unknown recipient");
   const peer = !request && !reply && pair(s.pairs, me.id, target)?.active;
+  let full = false;
   const recipients = s.members.filter((p) => {
     if (target === "project" && !listed(p, now)) return false;
     // A worker's own lead takes its mail while its session is away: it can come back as the same lead.
@@ -200,14 +210,14 @@ export function submit(s: State, me: Member, now: number, action: Outgoing, elig
       return m.text && prior && open(s, m, prior);
     });
     // One full inbox must not block a notice to the rest of the project.
-    if (target === "project" && outstanding.length >= 256) return false;
-    if (peer && outstanding.filter(m => m.sender !== me.worker?.owner).length >= 32) throw new Error("peer inbox full");
-    if (outstanding.length >= 256) throw new Error("inbox full");
+    if (target === "project" && outstanding.length >= 256) { full = true; return false; }
+    if (peer && outstanding.filter(m => m.sender !== me.worker?.owner).length >= 32 || outstanding.length >= 256)
+      throw new NotSent("inbox full");
     return true;
   }).map(p => ({
     participant: p.id, presented: false, read: false, acknowledged: false, withdrawn: false, answer: null,
   }));
-  if (!recipients.length) throw new Error("no recipients");
+  if (!recipients.length) throw new NotSent(full ? "inbox full" : "nobody");
   const m: Message = { id: newId(), keys: [key], sender: me.id, to: target, request, text, reply_to: parent?.id ?? null,
     created: now, expires: now + (request ? 30 : 7) * day, recipients };
   if (responding && parent) { responding.answer = m.id; resolved(parent, now); }

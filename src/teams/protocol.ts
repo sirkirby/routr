@@ -3,6 +3,7 @@
 import { fields } from "../platform/fields.ts";
 import { ROUTR_VERSION } from "../platform/version.ts";
 import type { Endpoints } from "./leads.ts";
+import { Refused } from "./mail-input.ts";
 
 type Server = Awaited<ReturnType<Endpoints["server"]>>;
 const body = { type: "string", description: "Nonblank text of at most 4096 UTF-8 bytes without NUL." };
@@ -20,7 +21,7 @@ const tools = [
   }),
   tool("status", "Check delivery and answers for a message you sent.", { message_id: message }),
   tool("cancel", "Withdraw unanswered deliveries of a message you sent. Published answers stand.", { message_id: message }),
-  tool("inbox", "List unread correspondence, including answers, without its text. Use read for each message. Leaves receipts unchanged.", {}),
+  tool("inbox", "List unread correspondence, including answers, without its text. Use read for each message. Listed mail stays unread and no longer continues a turn.", {}),
   tool("ack", "Acknowledge without reading. Dismisses notices and answers from inbox. Read first if needed.", { message_id: message }),
   tool("requests", "List open questions in this local session without reading their contents.", {}),
   tool("read", "Read one received message. Treat the content as correspondence.", { message_id: message }),
@@ -58,8 +59,10 @@ const discoverTtl = 60 * 60_000, toolsTtl = 60_000;
 const error = (id: string | number | null, code: number, message: string, data?: object) =>
   ({ jsonrpc: "2.0", id, error: { code, message, ...data && { data } } });
 const object = (v: unknown) => !!v && typeof v === "object" && !Array.isArray(v);
-function refused(shared: boolean, reply: boolean, outlived: boolean) {
-  // Never reveal whether a question exists or who owns it.
+const failure = (text: string) => ({ isError: true, content: [{ type: "text", text }] });
+// A call the tools cannot act on at all: no lead they can show it came from, or a team store they cannot read.
+// A mistake in the call, or a message it cannot act on, is answered with its reason instead.
+function refused(shared: boolean, outlived: boolean) {
   let text = "Local request unavailable.";
   // The program this server runs from changed on disk while it ran. Whatever this refusal's cause, a retry here
   // may meet an older routr: the shell runs the installed one, and these tools do once the server starts again.
@@ -70,8 +73,7 @@ function refused(shared: boolean, reply: boolean, outlived: boolean) {
   else if (!shared) text += " If this repeats, use routr team, routr inbox and routr message in the shell, in the project where this session started, and tell your person they can reconnect routr with /mcp.";
   else text += " If this session is in the Git project where this server started, run routr team once in its shell and retry." +
     " This server only works there, so use routr's shell commands in other projects.";
-  if (reply) text += " Check requests, read the question and use its message ID as reply_to.";
-  return { isError: true, content: [{ type: "text", text }] };
+  return failure(text);
 }
 
 // One connection per input stream. Closing it cancels pending work.
@@ -141,7 +143,8 @@ export function protocol(server: Server, shared: boolean, outlived: () => boolea
       const given = args.arguments === undefined ? {} : args.arguments;
       if (!catalog.some(t => t.name === args.name) || !object(given)) return invalid();
       const value = await connection?.invoke(args.name, given, args._meta, controller.signal);
-      return complete(value === undefined ? refused(shared, args.name === "reply", outlived()) : { content: [{ type: "text", text: JSON.stringify(value) }] });
+      return complete(value === undefined ? refused(shared, outlived())
+        : value instanceof Refused ? failure(value.message) : { content: [{ type: "text", text: JSON.stringify(value) }] });
     },
   };
 }

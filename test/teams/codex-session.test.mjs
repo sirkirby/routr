@@ -5,6 +5,7 @@ import { expect } from "bun:test";
 import { leadCommand } from "../../src/teams/lead-command.ts";
 import { codexSession } from "../../src/teams/codex-session.ts";
 import { alpha, beta, fixture, test } from "./fixture.mjs";
+import { Refused } from "../../src/teams/mail-input.ts";
 
 function client(f, session = crypto.randomUUID(), env = {}, server = codexSession(f.peer, { env, clock: f.clock })) {
   const { peer: cwd } = f;
@@ -62,7 +63,7 @@ test("sessions on one server exchange a private question and answer that a third
   expect(await c.prompt()).toBeUndefined();
   for (const [name, input] of [["read", { message_id: asked.message_id }], ["ack", { message_id: asked.message_id }],
     ["status", { message_id: asked.message_id }], ["reply", { reply_to: asked.message_id, text: "not mine" }]])
-    expect(await c.use(name, input)).toBeUndefined();
+    expect(await c.use(name, input)).toBeInstanceOf(Refused);
   expect(await c.use("inbox")).toEqual([]);
   expect(await c.use("requests")).toEqual([]);
   expect(await b.use("requests")).toMatchObject([{ message_id: asked.message_id, read: false }]);
@@ -70,7 +71,7 @@ test("sessions on one server exchange a private question and answer that a third
   const answer = await b.use("reply", { reply_to: asked.message_id, text: "private fixture answer" });
   expect(answer).toMatchObject({ reply_to: asked.message_id });
   expect(await a.use("status", { message_id: asked.message_id })).toMatchObject({ recipients: [{ participant: to, answer: answer.message_id }] });
-  for (const name of ["read", "ack", "status"]) expect(await c.use(name, { message_id: answer.message_id })).toBeUndefined();
+  for (const name of ["read", "ack", "status"]) expect(await c.use(name, { message_id: answer.message_id })).toBeInstanceOf(Refused);
   expect((await a.prompt()).hookSpecificOutput.additionalContext).toContain("inbox");
   expect(await a.use("read", { message_id: answer.message_id })).toMatchObject({ correspondence: "private fixture answer" });
   expect(await c.use("inbox")).toEqual([]);

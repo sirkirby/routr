@@ -12,6 +12,7 @@ import { COMMANDS } from "../src/cli/command-table.ts";
 import { sendCommand, stopCommand, waitCommand, workersCommand } from "../src/workers/workers.ts";
 import { workers as workersOf } from "../src/workers/worker.ts";
 import { newRecord, recordStore } from "../src/workers/worker-record.ts";
+import { launchTeam } from "../src/teams/shell.ts";
 
 const MARK = "OUTSIDE_TEXT_MARKER_9c61";
 const TAG_MARK = "lead-tag-marker-9c61"; // a cause detail is a slug, so it cannot carry MARK
@@ -304,7 +305,7 @@ test("dispatch and usage show per-level choices without changing everyday defaul
 });
 
 // Run the entry point itself: isolated home and PATH, real source parsing/printing, only fake external processes.
-test("source CLI outputs match the field maps in a throwaway home with fake herdr and git", () => {
+test("source CLI outputs match the field maps in a throwaway home with fake herdr and git", async () => {
   const f = adviceFixture(), bin = join(f.dir, "bin"), repo = join(f.dir, "repo"), worker = join(f.dir, "worker"), sent = join(f.dir, "sent");
   for (const dir of [bin, join(repo, ".git"), worker, join(f.dir, ".config/routr")]) mkdirSync(dir, { recursive: true });
   writeFileSync(join(worker, ".git"), `gitdir: ${join(repo, ".git/worktrees/worker")}\n`);
@@ -463,6 +464,26 @@ else if (a.join(' ') === 'usage --json') {
   invoke("team"); invoke("inbox"); invoke("message", ["--project", "--task-file", f.task]);
   // Outside a worker shell, ask refuses without revealing the question.
   expect(invoke("ask", ["--question-file", f.task]).r).toMatchObject({ ok: false, state: "failed", error: expect.stringContaining("no team lead") });
+  // A description and a team worker's own question are another participant's words: no answer here repeats them.
+  // Both need the team's store, which the fake git above keeps `invoke` from finding.
+  const described = seed(LEAD, "team", "describe", MARK);
+  expect(described).toMatchObject({ ok: true, described: true });
+  expect(JSON.stringify(described)).not.toContain(MARK);
+  const mate = { name: "mate", run: "a".repeat(32) }, outer = process.env.ROUTR_HOME;
+  try {
+    process.env.ROUTR_HOME = f.dir;
+    const store = recordStore(), folder = store.runDir(mate.name);
+    mkdirSync(folder, { recursive: true });
+    store.write(folder, newRecord({ id: mate.run, name: mate.name, kind: "codex", cwd: f.dir, model: "fixture" }, { backend: "headless" }));
+    expect(await launchTeam(f.dir, { env: { CLAUDE_CODE_SESSION_ID: LEAD } }).joinTeam(mate)).toBeDefined();
+  } finally { if (outer === undefined) delete process.env.ROUTR_HOME; else process.env.ROUTR_HOME = outer; }
+  const shell = cliEnv(f.dir, { ROUTR_WORKER: "1", ROUTR_WORKER_NAME: mate.name, ROUTR_WORKER_RUN: mate.run });
+  delete shell.ROUTR_TEAM_PROJECT; // a test run inside a worker's shell has its lead's
+  const asked = Bun.spawnSync([process.execPath, SCRIPT, "ask", "--question-file", f.task, "--timeout", "0"], { cwd: f.dir, env: shell });
+  const question = JSON.parse(asked.stdout.toString());
+  expect(question).toMatchObject({ ok: true, state: "waiting", message_id: expect.any(String) });
+  expect(Object.keys(question).filter((k) => !["ok", "headline", "unavailable", "warnings", "next", ...fields.ask].includes(k))).toEqual([]);
+  expect(asked.stdout.toString() + asked.stderr.toString()).not.toContain(MARK);
   expect([...invoked].sort()).toEqual(Object.keys(COMMANDS).filter((n) => COMMANDS[n].contract).sort());
 }, 60000); // dozens of CLI runs: the Windows CI job takes about 5 s, past bun's default limit
 

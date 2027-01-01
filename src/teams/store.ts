@@ -8,7 +8,7 @@ import { fields } from "../platform/fields.ts";
 import { localProject, outsideGit, projectOnDisk, stillInProject } from "../platform/git-checkout.ts";
 import { folderId, ownRoot, readJsonFile, realPath, STATE_DIR, underGuard, writeJsonAtomic } from "../platform/state-files.ts";
 import { validPairs, type Pair } from "./peers.ts";
-import { expire, mailReserve, validMail, type Message } from "./mail.ts";
+import { expire, mailReserve, NotSent, validMail, type Message } from "./mail.ts";
 import { digest, exact, expirePaused, memberReserve, takeRetired, timestamp, validMembers, type Archived, type Member } from "./participants.ts";
 
 export type State = { format: 1; archive?: string; prunedThrough?: number; project: string; members: Member[]; messages: Message[]; pairs: Pair[] };
@@ -179,13 +179,6 @@ function mailbox(project: string, clock: () => number, path?: string, create = t
         if (present) check(file, false);
         const state: unknown = present ? readJsonFile(file).value : { format: 1, project, members: [], messages: [], pairs: [] };
         const now = clock();
-        // Drop obsolete top-level fields from development snapshots before checking the current shape.
-        const record = fields(state);
-        let migrated = false;
-        for (const key of ["excluded", "leads", "permits"]) if (Object.hasOwn(record, key)) {
-          delete record[key];
-          migrated = true;
-        }
         if (!valid(state, project) || !timestamp(now)) throw new Error("invalid team state");
         const before = readOnly ? "" : JSON.stringify(state);
         // An older full mailbox can lack room for /clear. Never increase that shortfall.
@@ -231,7 +224,7 @@ function mailbox(project: string, clock: () => number, path?: string, create = t
           if (!fits()) throw new Error("cannot publish");
         }
         verify();
-        if (migrated || before !== after) {
+        if (before !== after) {
           if (stat(file + ".tmp." + process.pid)) throw new Error("cannot publish");
           if (batch) {
             const path = join(dir, state.archive + ".retired");
@@ -251,8 +244,9 @@ function mailbox(project: string, clock: () => number, path?: string, create = t
       else if (!underGuard(file, transaction)) throw new TeamError("busy");
     } catch (error) {
       // Never include a path, JSON fragment or a caller-supplied value in a failure.
+      // A send that reached nobody keeps its reason, which is fixed words.
       if (error instanceof TeamError) throw error;
-      throw new TeamError("unavailable");
+      throw new TeamError(error instanceof NotSent ? error.message : "unavailable");
     }
     return result;
   }

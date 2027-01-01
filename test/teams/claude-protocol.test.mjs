@@ -98,6 +98,24 @@ test("a Claude server joins without hooks and keeps the shell's address when the
   const denied = (await server.respond(reply)).result;
   expect(denied.isError).toBe(true);
   for (const privateValue of ["held", message_id]) expect(JSON.stringify(denied)).not.toContain(privateValue);
+  // A mistake in the caller's own input is said, as the command says it, and sends no one to reconnect routr.
+  const key = () => messageKey(clock()), to = "f".repeat(32), text = "x".repeat(4097);
+  const other = api.join(alpha).participant, once = key();
+  expect((await server.respond(request("message", { key: once, to: other, text: "first", request: false }))).result.isError).toBeUndefined();
+  for (const [name, args, why] of [["message", { key: key(), to, text, request: false }, "text must hold nonblank text"],
+    ["reply", { reply_to: message_id, text: " " }, "text must hold nonblank text"],
+    ["describe", { description: text }, "give the description as one line of at most 200 UTF-8 bytes"],
+    ["message", { key: key(), to, text: "hi", request: false }, "no one it is addressed to can be reached"],
+    ["message", { key: key(), to: "nobody", text: "hi", request: false }, "to takes a participant address"],
+    // A key is for one message, and for a week.
+    ["message", { key: once, to: other, text: "second", request: false }, "already used for another message"],
+    ["message", { key: "2000-01-01." + "a".repeat(32), to: other, text: "hi", request: false }, "Call roster for a new key"],
+    ["read", { message_id: to }, "no message this session received has that id"],
+    ["wait", { timeout_ms: 9000 }, "timeout_ms as a whole number"]]) {
+    const told = (await server.respond(request(name, args))).result;
+    expect([told.isError, told.content[0].text]).toEqual([true, expect.stringContaining(why)]);
+    expect(told.content[0].text).not.toContain("/mcp");
+  }
   await hook({ hook_event_name: "SessionEnd" });
   expect((await server.respond(list)).result.tools).toEqual([]);
   expect(api.status(alpha, message_id).recipients[0].answer).toBeNull();
@@ -124,9 +142,9 @@ test("tools whose program changed on disk since they started say so when they re
   // An update puts a new file where the program was.
   renameSync(program + ".new", program);
   expect(await refusal()).toBe(changed);
-  // A removal leaves none. A refused reply keeps its own step.
+  // A removal leaves none.
   unlinkSync(program);
-  expect(await refusal("reply", { reply_to: "0".repeat(32), text: "an answer" })).toBe(changed + " Check requests, read the question and use its message ID as reply_to.");
+  expect(await refusal("reply", { reply_to: "0".repeat(32), text: "an answer" })).toBe(changed);
   pipe.end();
   await running;
 });

@@ -4,14 +4,52 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { fields } from "../platform/fields.ts";
 import { waitForMember } from "./wait.ts";
-import { peerHistory, setPeers, audience, inbox, messageKey, receive, savedReply, sent, validBody, validKey } from "./mail.ts";
-import { defaultLease, describe, description, digest, exact, identifier, roster, type Member } from "./participants.ts";
+import { askerEnded, peerHistory, setPeers, audience, inbox, messageKey, receive, savedReply, sent, validBody, validKey } from "./mail.ts";
+import { descriptionRule, Refused, textRule } from "./mail-input.ts";
+import { defaultLease, describe, description, digest, exact, identifier, reachable, roster, type Member } from "./participants.ts";
 import { available, retireGone } from "./run.ts";
 import { sendMail } from "./wake.ts";
 import { retryBusy, TeamError, type Project, type State } from "./store.ts";
 
+// What a lead is told when a call is not done, by tool or by command, so each sentence is true of both. No mail
+// and no other participant's words, and of a message only whether this lead has one by that id.
+const askerGone = "the session that asked has ended, so there is nothing to answer. The question opens again if that session returns";
+const noQuestion = "no open question you have read has that id. requests, or routr inbox --open, lists the open ones: read one before you reply";
+const noneReceived = "no message this session received has that id. The inbox lists unread mail with its ids";
+const noneSent = "no message this session sent has that id. Sending a message answers with its id";
+const answerStands = "that message is an answer, which cannot be withdrawn";
+const notPair = "nothing changed: give two different workers of yours that can be reached, by their addresses as the roster, or routr team, gives them";
+const noNote = "no note between your workers has that id. peer_history without one, or routr inbox --peer, lists them";
+const keyStale = "nothing was sent: that key is too old, or is not one roster gave. Call roster for a new key, then send";
+const unsent: Record<string, string> = {
+  "inbox full": "nothing was sent: an inbox it is for is full. Send it again once its owner has read or answered what waits there",
+  nobody: "nothing was sent: no one it is addressed to can be reached. The roster, or routr team, lists who can be and their addresses",
+  "key used": "nothing was sent: that key was already used for another message, and a key is for one message. Call roster for a new key, then send",
+  "key stale": keyStale,
+};
+export const notSent = (error: unknown) => error instanceof TeamError && Object.hasOwn(unsent, error.message) ? unsent[error.message] : undefined;
+// What is wrong with input no operation takes. It is about what the caller gave, so it says nothing of any
+// message. The command line has its own words for what it cannot parse.
+function inputMistake(name: unknown, args: Record<string, unknown>, held: number) {
+  if ((name === "message" || name === "reply") && !validBody(args.text)) return textRule("text");
+  if (name === "describe" && !description(args.description)) return descriptionRule;
+  if (name === "message") {
+    if (!validKey(args.key)) return keyStale;
+    if (!audience(args.to)) return "to takes a participant address from routr team, or project or team";
+    if (typeof args.request !== "boolean") return "request takes true or false";
+  }
+  if (name === "reply" && !identifier(args.reply_to)) return "reply_to takes a question's message_id, as requests lists it";
+  if ((name === "status" || name === "cancel" || name === "ack" || name === "read" || name === "peer_history" && "message_id" in args) &&
+    !identifier(args.message_id)) return "message_id takes an id as inbox, requests or peer_history gives it";
+  if (name === "peers" && !(identifier(args.left) && identifier(args.right) && typeof args.allow === "boolean")) return "peers takes two worker addresses from the roster as left and right, and allow as true or false";
+  if (name === "wait") return "wait takes only roster_key, as wait returned it or null, and " +
+    (held ? `timeout_ms as a whole number from 0 to ${held}` : "no timeout_ms: here it returns at once");
+  return "this tool takes only the inputs its description lists";
+}
+
 // A shared server answers one call at a time, so it cannot hold a wait open.
-export function operation(name: unknown, args: Record<string, unknown>, held = 5000) {
+const longestWait = 5000;
+export function operation(name: unknown, args: Record<string, unknown>, held = longestWait) {
   if (name === "wait") {
     const { roster_key, timeout_ms: timeout = 0 } = args;
     if (Object.keys(args).some(k => !["roster_key", "timeout_ms"].includes(k)) ||
@@ -39,22 +77,42 @@ export function operation(name: unknown, args: Record<string, unknown>, held = 5
     return { name, key: args.reply_to, text: args.text } as const;
 }
 export type Operation = NonNullable<ReturnType<typeof operation>>;
-const questions = (s: State, me: Member) => inbox(s, me, "open").filter(m => m.request);
-// Every operation here is a lead's. A worker has commands of its own (worker-mail).
-export function eligible(s: State, me: Member, call: Operation) {
-  if (me.worker) return false;
-  if (call.name === "message" || !("key" in call) || !call.key) return true;
-  if (call.name === "peers" || call.name === "peer_history") return true;
-  if (call.name === "status" || call.name === "cancel") return s.messages.some(m => m.id === call.key && m.sender === me.id);
-  if (call.name === "reply") return !!savedReply(s, me, call.key, call.text) ||
-    questions(s, me).some(m => m.message_id === call.key && m.read);
-  return s.messages.some(m => m.id === call.key && m.text && m.recipients.some(r => r.participant === me.id && !r.withdrawn));
+export const questions = (s: State, me: Member) => inbox(s, me, "open").filter(m => m.request);
+// Why this lead cannot do this, in the words it is told; nothing where it can.
+function barred(s: State, me: Member, call: Operation) {
+  if (call.name === "message") return;
+  if (call.name === "peers") {
+    const mine = [call.key, call.to].map(id => s.members.find(m => m.id === id && m.worker?.owner === me.id));
+    return call.key !== call.to && mine.every(m => m && (!call.request || reachable(m))) ? undefined : notPair;
+  }
+  if (!("key" in call) || !call.key) return;
+  const id = call.key;
+  if (call.name === "peer_history") {
+    const history = peerHistory(s, me);
+    return Array.isArray(history) && history.some(m => m.message_id === id) ? undefined : noNote;
+  }
+  if (call.name === "status" || call.name === "cancel") {
+    const m = s.messages.find(m => m.id === id && m.sender === me.id);
+    return !m ? noneSent : call.name === "cancel" && m.reply_to ? answerStands : undefined;
+  }
+  if (call.name === "reply") return savedReply(s, me, id, call.text) || questions(s, me).some(m => m.message_id === id && m.read) ? undefined
+    : askerEnded(s, me, id) ? askerGone : noQuestion;
+  return s.messages.some(m => m.id === id && m.text && m.recipients.some(r => r.participant === me.id && !r.withdrawn)) ? undefined : noneReceived;
+}
+
+// A lead's call inside the caller's edit of the store: done, or refused with its reason. Every operation here is
+// a lead's; a worker has commands of its own (worker-mail).
+export function attempt(project: Project, s: State, me: Member, now: number, call: Exclude<Operation, { name: "wait" }>) {
+  if (me.worker) return;
+  // A worker cleaned up has ended, whether or not anything has noticed yet.
+  retireGone(project, s.members);
+  const why = barred(s, me, call);
+  return why ? new Refused(why) : perform(project, s, me, now, call);
 }
 
 // One operation inside the caller's edit of the store. A wait is not one: it holds no edit open.
-export function perform(project: Project, s: State, me: Member, now: number, call: Exclude<Operation, { name: "wait" }>) {
+function perform(project: Project, s: State, me: Member, now: number, call: Exclude<Operation, { name: "wait" }>) {
   me.seen = now;
-  retireGone(project, s.members);
   const delivery = (m: Member) => available(project, m);
   const recipient = (m: Member) => available(project, m, { strict: true });
   switch (call.name) {
@@ -89,7 +147,8 @@ export function perform(project: Project, s: State, me: Member, now: number, cal
       return receive(s, me, call.key, "ack");
     case "read": {
       const letter = receive(s, me, call.key, "read");
-      if ("text" in letter) return { message_id: call.key, sender: letter.sender, correspondence: letter.text };
+      if ("text" in letter) return { message_id: call.key, sender: letter.sender, request: letter.request,
+        ...(askerEnded(s, me, call.key) && { note: askerGone }), correspondence: letter.text };
       return;
     }
     case "reply": {
@@ -103,13 +162,19 @@ export function perform(project: Project, s: State, me: Member, now: number, cal
 export async function invokeTool(project: Project, member: (s: State, now: number) => Member | undefined,
   live: () => Promise<boolean>, name: unknown, input: unknown, signal: AbortSignal | undefined, { shared = false, env = process.env } = {}) {
   if (!input || typeof input !== "object" || Array.isArray(input)) return;
-  const call = operation(name, fields(input), shared ? 0 : undefined);
-  if (!call) return;
+  const held = shared ? 0 : longestWait, call = operation(name, fields(input), held);
+  if (!call) return new Refused(inputMistake(name, fields(input), held));
   if (call.name === "wait")
     return waitForMember(project, member, { ...call.options, pause: ms => sleep(ms, undefined, { signal }) }, defaultLease, live);
-  const result = await retryBusy(() => project.edit((s, now) => {
-    const me = member(s, now);
-    if (me && eligible(s, me, call)) return perform(project, s, me, now, call);
-  }), "mail", live, signal);
-  return typeof result === "function" ? result({}, env) : result;
+  try {
+    const result = await retryBusy(() => project.edit((s, now) => {
+      const me = member(s, now);
+      if (me) return attempt(project, s, me, now, call);
+    }), "mail", live, signal);
+    return typeof result === "function" ? await result({}, env) : result;
+  } catch (error) {
+    const why = notSent(error);
+    if (why) return new Refused(why);
+    throw error;
+  }
 }

@@ -1452,7 +1452,7 @@ test("a pane worker asks its lead from another checkout with the split's environ
   writeFileSync(file, "Which branch?");
   const asked = await askCommand(["--question-file", file, "--timeout", "0"], { env: worker });
   expect(asked.state).toBe("waiting");
-  expect((await leadCommand("inbox", ["--open"], { env })).messages).toMatchObject([{ message_id: asked.question, sender: launched.team.participant }]);
+  expect((await leadCommand("inbox", ["--open"], { env })).messages).toMatchObject([{ message_id: asked.message_id, sender: launched.team.participant }]);
 });
 
 // The BAGGAGE a launch splits a pane with: the worker named first, then what it inherited (worker-env's launchFound).

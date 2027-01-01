@@ -61,7 +61,7 @@ export function validPlace(value: unknown): value is Place {
 // sending bounds the handoff if the sender dies before recording its result.
 type Queue = { session: string; home: string | null; seen: number | null; sending: number | null };
 export type Member = { queue?: Queue; watcher?: Watcher; place?: Place; notified?: number; turnEnd?: true; listeners?: Listener[]; id: string; route?: string; hook?: string; pause?: string; harness?: string; roster?: string; cleared?: string; session: string; instance: string | null; retired: string[]; seen: number;
-  description: string; status: "open" | "detached" | "conflict" | "ended"; worker: Worker | null };
+  description: string; status: "open" | "detached" | "ended"; worker: Worker | null };
 export const identifier = (v: unknown): v is string => typeof v === "string" && /^[a-f0-9]{32}$/.test(v);
 export const newId = () => randomUUID().replaceAll("-", "");
 export const timestamp = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
@@ -106,7 +106,6 @@ function validMember(value: unknown): value is Member {
   if (Object.hasOwn(m, "place") && (!validPlace(m.place) || m.status === "ended" || m.pause)) return false;
   if (Object.hasOwn(m, "watcher") && (!fields(m.place).pid || !validListener(m.watcher) || m.watcher.runs || m.watcher.tool)) return false;
   if (Object.hasOwn(m, "turnEnd") && (m.turnEnd !== true || !leadHarness(m.harness) || m.status === "ended" || m.pause)) return false;
-  if (m.notified === true) delete m.notified; // An undated mark cannot prove a recent notice.
   if (Object.hasOwn(m, "notified") && (!timestamp(m.notified) || m.status === "ended" || m.pause)) return false;
   if (Object.hasOwn(m, "listeners") && (!Array.isArray(m.listeners) || !m.listeners.length ||
     !m.listeners.every(validListener) || !unique(m.listeners.map(l => l.id)) || m.status === "ended" || m.pause)) return false;
@@ -116,7 +115,7 @@ function validMember(value: unknown): value is Member {
   return exact(m, ["id", "harness", ...(m.queue ? ["queue"] : []), ...(m.place ? ["place"] : []), ...(m.watcher ? ["watcher"] : []), ...(m.turnEnd ? ["turnEnd"] : []), ...(m.notified !== undefined ? ["notified"] : []), ...(m.listeners ? ["listeners"] : []), ...(m.hook ? ["hook"] : []), ...(m.cleared ? ["cleared"] : []), ...(m.pause ? ["pause"] : []), ...(m.route ? ["route"] : []), ...(m.roster ? ["roster"] : []), "session", "instance", "retired", "seen", "description", "status", "worker"]) &&
     identifier(m.id) && digest(m.session) && (unbound || digest(m.instance)) &&
     Array.isArray(m.retired) && m.retired.every(digest) && unique(m.retired) && (!digest(m.instance) || !m.retired.includes(m.instance)) &&
-    timestamp(m.seen) && description(m.description) && (m.status === "open" || m.status === "detached" && digest(m.route) || m.status === "conflict" || m.status === "ended");
+    timestamp(m.seen) && description(m.description) && (m.status === "open" || m.status === "detached" && digest(m.route) || m.status === "ended");
 }
 export function validMembers(value: unknown): value is Member[] {
   if (!Array.isArray(value) || !value.every(validMember)) return false;
@@ -136,7 +135,7 @@ export function memberReserve(members: Member[], archive?: string, { clear = tru
   let bytes = archive ? 0 : archiveSize;
   for (const m of members) {
     if (m.status === "ended") continue;
-    bytes += "conflict".length - m.status.length + digits - String(m.seen).length;
+    bytes += "detached".length - m.status.length + digits - String(m.seen).length;
     if (m.queue) bytes += digits + "null".length - String(m.queue.sending).length - String(m.queue.seen).length;
     if (m.place || m.queue) bytes += digits + (m.notified === undefined ? ',"notified":'.length : -String(m.notified).length);
     if (m.watcher) bytes += digits - String(m.watcher.at).length;

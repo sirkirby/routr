@@ -9,7 +9,8 @@ import { codexSession } from "../../src/teams/codex-session.ts";
 import { launchTeam, workerQuestions } from "../../src/teams/shell.ts";
 import { teamHook } from "../../src/teams/stdio.ts";
 import { loadLead } from "../../src/teams/leads.ts";
-import { alpha, fixture, spec, test } from "./fixture.mjs";
+import { messageKey } from "../../src/teams/mail.ts";
+import { alpha, beta, fixture, spec, test } from "./fixture.mjs";
 import { setup } from "./session-fixture.mjs";
 
 const watch = (name, env, clock) => workerQuestions([{ record: recordStore().read(name).worker }], { env, clock });
@@ -33,13 +34,13 @@ test("a worker its lead launched asks a question and gets the answer inside its 
   expect(first).toMatchObject({ ok: true, state: "waiting", wake: "next" });
   expect(JSON.stringify(first)).not.toContain("branch");
   // The same question asked again is the same question: a lost answer sends no second.
-  expect((await w.ask("Which branch do I build on?")).question).toBe(first.question);
+  expect((await w.ask("Which branch do I build on?")).message_id).toBe(first.message_id);
   // The lead's wait hears of it by id; only the lead reads it.
-  expect(asked(writer)).toEqual([{ name: "writer", question: first.question }]);
-  expect(() => api.read(alpha, first.question)).toThrow();
-  expect((await use("read", { message_id: first.question })).correspondence).toBe("Which branch do I build on?");
-  await use("reply", { reply_to: first.question, text: "On main." });
-  expect(await w.again(first.question)).toMatchObject({ ok: true, state: "answered", question: first.question, correspondence: "On main." });
+  expect(asked(writer)).toEqual([{ name: "writer", message_id: first.message_id }]);
+  expect(() => api.read(alpha, first.message_id)).toThrow();
+  expect((await use("read", { message_id: first.message_id })).correspondence).toBe("Which branch do I build on?");
+  await use("reply", { reply_to: first.message_id, text: "On main." });
+  expect(await w.again(first.message_id)).toMatchObject({ ok: true, state: "answered", message_id: first.message_id, correspondence: "On main." });
   expect(asked(writer)).toEqual([]);
 });
 
@@ -60,12 +61,12 @@ test("a Codex lead's launch puts the worker in its team: the worker asks, the le
   const id = (await joinTeam(peer, writer, { env, clock })).participant;
   expect((await use("roster")).members.find((m) => m.participant === id)).toMatchObject({ role: "worker", name: "writer", delivery: "inbox" });
   const w = f.shell(writer), first = await w.ask("Which branch do I build on?");
-  expect(watch("writer", env, clock)()).toEqual({ questions: [{ name: "writer", question: first.question }], unread: false });
-  expect((await use("read", { message_id: first.question })).correspondence).toBe("Which branch do I build on?");
-  await use("reply", { reply_to: first.question, text: "On main." });
-  expect(await w.again(first.question)).toMatchObject({ ok: true, state: "answered", correspondence: "On main." });
+  expect(watch("writer", env, clock)()).toEqual({ questions: [{ name: "writer", message_id: first.message_id }], unread: false });
+  expect((await use("read", { message_id: first.message_id })).correspondence).toBe("Which branch do I build on?");
+  await use("reply", { reply_to: first.message_id, text: "On main." });
+  expect(await w.again(first.message_id)).toMatchObject({ ok: true, state: "answered", correspondence: "On main." });
   // Its wait tool checks and returns: the server answers one call at a time.
-  expect([await use("wait", { timeout_ms: 1000 }), await use("wait")]).toEqual([undefined, { messages: [] }]);
+  expect([await use("wait", { timeout_ms: 1000 }), await use("wait")]).toEqual([{ message: expect.stringContaining("returns at once") }, { messages: [] }]);
   // A team store that cannot be read is said, not passed over as no question.
   const stored = readFileSync(f.file, "utf8");
   writeFileSync(f.file, "{");
@@ -85,19 +86,21 @@ test("a Codex lead's launch puts the worker in its team: the worker asks, the le
   expect((await w.inbox()).messages).toMatchObject([{ message_id: due.message_id, request: true }]);
   await w.inbox("read", due.message_id);
   expect((await w.message("--reply", due.message_id, "--task-file", w.text("Not yet."))).state).toBe("answered");
-  expect(await w.again(next.question)).toMatchObject({ ok: true, state: "waiting" });
+  expect(await w.again(next.message_id)).toMatchObject({ ok: true, state: "waiting" });
   const meanwhile = await w.ask("Still there?");
   expect(meanwhile).toMatchObject({ ok: true, state: "waiting" });
-  expect((await leadCommand("inbox", ["--open"], here)).messages).toMatchObject([{ message_id: next.question, sender: id }, { message_id: meanwhile.question, sender: id }]);
-  await leadCommand("inbox", ["read", next.question], here);
-  await leadCommand("message", ["--reply", next.question, "--task-file", w.text("No.")], here);
-  expect(await w.again(next.question)).toMatchObject({ state: "answered", correspondence: "No." });
+  expect((await leadCommand("inbox", ["--open"], here)).messages).toMatchObject([{ message_id: next.message_id, sender: id }, { message_id: meanwhile.message_id, sender: id }]);
+  // A lead's read of a question says it is one, and how to answer it.
+  expect(await leadCommand("inbox", ["read", next.message_id], here)).toMatchObject({ request: true, next: [{ template: `routr message --reply ${next.message_id} --task-file <path>` }] });
+  await leadCommand("message", ["--reply", next.message_id, "--task-file", w.text("No.")], here);
+  expect(await w.again(next.message_id)).toMatchObject({ state: "answered", correspondence: "No." });
   const later = await w.ask("What next?");
-  expect((await leadCommand("inbox", [], here)).messages).toMatchObject([{ reply_to: due.message_id, sender: id }, { message_id: meanwhile.question, sender: id }, { message_id: later.question, sender: id }]);
+  expect((await leadCommand("inbox", [], here)).messages).toMatchObject([{ reply_to: due.message_id, sender: id }, { message_id: meanwhile.message_id, sender: id }, { message_id: later.message_id, sender: id }]);
 });
 
 test("a lead's question reaches its worker's mail, and two workers write to each other only while their lead allows it", async () => {
-  const { use, launch, shell, env, cwd, clock } = await team(), a = spec("left", "a"), b = spec("right", "b");
+  // A worker is written to by its name, whatever the name looks like: this one has the shape of an address.
+  const { use, launch, shell, env, cwd, clock } = await team(), a = spec("left", "a"), b = spec("b".repeat(32), "b");
   const left = await launch(a), right = await launch(b, "grok"), l = shell(a), r = shell(b);
   const { key } = await use("roster");
   const asked = await use("message", { to: left, request: true, key, text: "Is the index built?" });
@@ -114,9 +117,9 @@ test("a lead's question reaches its worker's mail, and two workers write to each
   expect(asked.recipients[0]).not.toHaveProperty("wake");
   expect((await use("status", { message_id: asked.message_id })).recipients[0].answer).toBe(answer.message.message_id);
 
-  expect((await l.message("--to", "right", "--task-file", l.text("The schema is v3."))).ok).toBe(false);
+  expect((await l.message("--to", b.name, "--task-file", l.text("The schema is v3."))).ok).toBe(false);
   expect((await leadCommand("team", ["peers", left, right, "--allow"], { env, cwd, clock })).allowed).toBe(true);
-  const note = await l.message("--to", "right", "--task-file", l.text("The schema is v3."));
+  const note = await l.message("--to", b.name, "--task-file", l.text("The schema is v3."));
   expect(note).not.toHaveProperty("wake");
   expect(note).toMatchObject({ ok: true, state: "sent" });
   const history = await leadCommand("inbox", ["--peer"], { env, cwd, clock });
@@ -150,7 +153,7 @@ test("team mail is only for the worker a team lead's launch recorded, for as lon
   expect(rows).toEqual([]);
 
   // Cleanup ends it: its open question closes, and a new worker of the same name is another worker.
-  const { question } = await w.ask("Can I delete the old index?");
+  const { message_id: question } = await w.ask("Can I delete the old index?");
   const poll = watch(writer.name, env, clock);
   cleanup(writer);
   expect(poll().questions).toEqual([]);
@@ -196,7 +199,35 @@ test("a named wait wakes for a question from its watched worker alone", async ()
       return null;
     } }) };
   const result = await waitCommand(["--name", watched.name, "--timeout", "0"], { workers, env, now: clock });
-  expect(result.questions).toEqual([{ name: watched.name, question: question.question }]);
+  expect(result.questions).toEqual([{ name: watched.name, message_id: question.message_id }]);
   expect([question.wake, unrelated.wake]).toEqual(["listener", "next"]);
   expect((await shell(watched).ask("After the wait?")).wake).toBe("next");
 });
+
+test("a question whose asker ended, and a full inbox, are each said in their own words", async () => {
+  const { api, use, launch, shell, env, cwd, clock, lead } = await team(), writer = spec("writer", "a");
+  const here = { env, cwd, clock }, send = (to, text) => api.message(beta, { key: messageKey(clock()), to, request: false, text });
+  await launch(writer);
+  const { message_id } = api.message(alpha, { key: messageKey(clock()), to: lead, request: true, text: "Which branch?" });
+  await use("read", { message_id });
+  api.leave(alpha);
+  const ended = "the session that asked has ended";
+  expect((await use("reply", { reply_to: message_id, text: "main" })).message).toContain(ended);
+  const w = shell(writer);
+  const refused = await leadCommand("message", ["--reply", message_id, "--task-file", w.text("main")], here);
+  expect(refused.error).toContain(ended);
+  const read = await leadCommand("inbox", ["read", message_id], here);
+  expect(read).toMatchObject({ ok: true, correspondence: "Which branch?", note: expect.stringContaining(ended), next: [] });
+  expect(JSON.stringify([refused, read.note, read.headline])).not.toContain("routr inbox read");
+
+  for (let i = 0; i < 256; i++) send(lead, "note " + i);
+  const asked = await w.ask("May I merge?");
+  expect(asked).toMatchObject({ ok: false, state: "failed", message_id: null });
+  expect(asked.error).toBe("your question was not taken, as your lead's inbox is full: go on with the task, and say in your report what you would have asked");
+  expect((await use("message", { key: messageKey(clock()), to: lead, text: "self", request: false })).message).toContain("no one it is addressed to");
+  const file = w.text("One more."), other = { cwd, clock, env: { KIRO_SESSION_ID: "other" } };
+  // With every other lead ended, a project send has only the full inbox to go to.
+  api.leave(beta);
+  for (const audience of [["--to", lead], ["--project"]])
+    expect((await leadCommand("message", [...audience, "--task-file", file], other)).error).toContain("an inbox it is for is full");
+}, 60000);

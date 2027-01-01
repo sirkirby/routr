@@ -2,10 +2,10 @@
 // returns correspondence. Never echo rejected arguments, paths or file text.
 import { parseArgs } from "node:util";
 import { answer, refusal } from "../cli/output.ts";
-import { doNext, readMessageNext } from "../cli/next.ts";
+import { answerNext, doNext, readMessageNext } from "../cli/next.ts";
 import { messageKey } from "./mail.ts";
-import { body, MailInputError } from "./mail-input.ts";
-import { eligible, operation, perform } from "./operations.ts";
+import { body, descriptionRule, MailInputError, Refused } from "./mail-input.ts";
+import { attempt, notSent, operation, questions } from "./operations.ts";
 import { findOrMake, identifier } from "./participants.ts";
 import { location, remember, type Clients } from "./wake.ts";
 import { leadShell, workerShell } from "./shell.ts";
@@ -24,7 +24,7 @@ function request(cmd: Command, args: string[], now: number) {
     if (!args.length) return operation("roster", {});
     if (verb === "describe") {
       const call = args.length === 2 ? operation(verb, { description: id }) : undefined;
-      return call ?? "give the description as one line of at most 200 UTF-8 bytes";
+      return call ?? descriptionRule;
     }
     if (verb === "peers" && args.length === 4 && (flag === "--allow" || flag === "--revoke"))
       return operation(verb, { left: id, right, allow: flag === "--allow" }) ?? "give two worker addresses from routr team";
@@ -71,14 +71,19 @@ export async function leadCommand(cmd: Command, args: string[], { env = process.
     const project = projectIfAny(cwd, clock);
     if (!project) return refusal(cmd, "no Git project here. Run this in your project's checkout");
     const place = await location(env, origin, clients);
+    // Whether the message just read is a question still waiting for this lead's answer.
+    let open = false;
     const saved = await retryBusy(() => project.edit((s, now) => {
       const me = findOrMake(s, origin, now);
       if (me) remember(s.members, me, place);
-      if (me && eligible(s, me, call)) return perform(project, s, me, now, call);
+      if (!me) return;
+      const done = attempt(project, s, me, now, call);
+      if (call.name === "read") open = questions(s, me).some(m => m.message_id === call.key);
+      return done;
     }), "mail");
+    if (saved instanceof Refused) return refusal(cmd, saved.message);
     const result = typeof saved === "function" ? await saved(clients, env) : saved;
-    if (!result) return refusal(cmd, call.name === "reply" ? "check --reply and read the open question with routr inbox read <id> before replying" :
-      "key" in call && call.key ? "check the message id for this session" : "could not find this lead. Check routr team");
+    if (!result) return refusal(cmd, "could not find this lead. Check routr team");
     const data = Array.isArray(result) ? { messages: result } :
       "members" in result ? { participant: result.participant, members: result.members } : result;
     const action = { roster: "listed your team", describe: "updated your description", inbox: "listed unread mail",
@@ -88,11 +93,13 @@ export async function leadCommand(cmd: Command, args: string[], { env = process.
     // A lead with no description is a blank line in every other lead's roster: the roster says so once it is read.
     const blank = call.name === "roster" && "members" in result && result.members?.find(m => m.participant === result.participant)?.description === "";
     const next = Array.isArray(result) && (call.name === "inbox" || call.name === "requests") ? result.map(readMessageNext) :
+      open && "key" in call && call.key ? [answerNext(call.key)] :
       blank ? [doNext("Other leads in this project see no description for you. Say in one line what this session is working on.",
         'routr team describe "<what you are working on>"')] : [];
-    return answer({ ok: true, headline: "routr: " + action, next, ...data });
+    const headline = call.name === "read" && "note" in data ? "read the message; the session that asked has ended" : action;
+    return answer({ ok: true, headline: "routr: " + headline, next, ...data });
   } catch (error) {
-    return refusal(cmd, error instanceof TeamError && error.message === "busy" ? "team busy. Try again" :
-      "could not complete this operation. Check the project, addresses and mail with routr team and routr inbox");
+    return refusal(cmd, notSent(error) ?? (error instanceof TeamError && error.message === "busy" ? "team busy. Try again" :
+      "could not complete this operation: the team's mail could not be read, or did not take it. Run the command again once, and if it says this again check any id or address in it with routr team and routr inbox"));
   }
 }
