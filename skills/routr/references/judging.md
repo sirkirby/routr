@@ -22,8 +22,9 @@ result against the project's own standards, not just the brief.
   Keep it running while you wait where completion starts a turn. If `where.listener` warns otherwise,
   check `routr inbox` even if no reminder arrives. Check the worker rows even when unread mail ends the wait. Read each of the
   `messages` with `routr inbox read <id>` before listening again, or the same unread mail will return at once.
-  A wait that fails because what started it has ended marked nothing as said: run it again, held by your harness
-  rather than sent to the background by the shell (`&`), which leaves it with no one to answer.
+  A wait that fails because what started it has ended marked nothing as said: if your session still runs, run it again.
+  Let your harness hold the wait in the background, not the shell (`&`): routr cannot tell that such a wait, or one under
+  a shell that outlived its harness, still reaches you, and after a while stops telling senders that it does.
 - Give a worker a message with `routr send --name <worker> --kind <fix|other> --task-file <file>`
   (to a pane worker, at most 30,000 bytes with the reminder routr adds; `state: "unknown"` means routr cannot
   tell whether it arrived: read the pane before you send anything again); a turn a pane worker took another

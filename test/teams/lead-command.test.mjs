@@ -138,22 +138,32 @@ test("a lead's listeners and its inbox all see the same unread mail across workt
   } finally { for (const child of children) if (child.exitCode === null) child.kill(); }
 });
 
-// A harness killed outright leaves the shell of its background command, and the command, running.
-if (process.platform !== "win32") test("a listener ends once its session is killed and leaves the mail unread and unannounced", async () => {
-  const { cwd, lead, other, listening, roster, file } = listenerFixture(), out = join(cwd, "..", "listener.json");
+// A harness killed outright leaves the shell of its background command, and the command, running. The mail here
+// arrives in between: the wait is stopped while its harness is killed, and finds both when it goes on.
+if (process.platform !== "win32") test("a listener ends once its session is killed and leaves waiting mail unread and unannounced", async () => {
+  const { cwd, lead: shared, other, snapshot, listening, roster, file } = listenerFixture(), out = join(cwd, "..", "listener.json");
+  const session = crypto.randomUUID(), lead = { ...shared, KIRO_SESSION_ID: "", CLAUDE_CODE_SESSION_ID: session, CLAUDE_CODE_ENTRYPOINT: "cli" };
   const shell = `/bin/sh -c '"$0" "$1" wait --mail > "$2"; :' "$0" "$1" "$2" & wait`;
   // A group of its own, so that whatever is left of it ends with the test.
   const harness = Bun.spawn(["/bin/sh", "-c", shell, process.execPath, SCRIPT, out], { cwd, env: lead, detached: true, stderr: "ignore" });
   try {
     const to = await listening();
+    const wait = JSON.parse(readFileSync(snapshot, "utf8")).members.find(m => m.id === to).listeners[0].pid;
+    process.kill(wait, "SIGSTOP");
     harness.kill("SIGKILL");
+    await harness.exited;
+    const sent = await leadCommand("message", ["--to", to, "--task-file", file], other);
+    expect(sent.recipients).toMatchObject([{ participant: to, wake: "listener" }]);
+    process.kill(wait, "SIGCONT");
     for (let i = 0; i < 400 && await roster(); i++) await Bun.sleep(25);
     expect(await roster()).toBeUndefined();
     for (let i = 0; i < 400 && !readFileSync(out, "utf8"); i++) await Bun.sleep(25);
-    expect(JSON.parse(readFileSync(out, "utf8"))).toMatchObject({ ok: false, error: expect.stringContaining("what started this wait has ended") });
-    const sent = await leadCommand("message", ["--to", to, "--task-file", file], other);
-    expect(sent.recipients).toMatchObject([{ participant: to, wake: "next" }]);
-    expect((await leadCommand("inbox", [], { cwd, env: lead })).messages).toHaveLength(1);
+    const ended = JSON.parse(readFileSync(out, "utf8"));
+    expect(ended).toMatchObject({ ok: false, error: expect.stringContaining("what started this wait has ended") });
+    expect(ended).not.toHaveProperty("messages");
+    // The turn-end hook names only mail that nothing has announced.
+    expect(JSON.parse(await stop("claude", cwd, lead, Date.now, session)).decision).toBe("block");
+    expect((await leadCommand("inbox", [], { cwd, env: lead })).messages).toMatchObject([{ message_id: sent.message_id }]);
   } finally { try { process.kill(-harness.pid, "SIGKILL"); } catch { /* all gone */ } }
 });
 

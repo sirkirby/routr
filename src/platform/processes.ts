@@ -274,10 +274,10 @@ export function spawnSelf(args: string[], { onExit, onStart, terminalClient, cwd
 // The command line that runs routr again; null from a source checkout it cannot locate.
 export const selfCommand = (args: string[]) => standalone() ? [process.execPath, ...args] : ROUTR_ENTRY ? [process.execPath, ROUTR_ENTRY, ...args] : null;
 
-// The processes above this one, nearest first, up to the system's first: one that ends is seen as a change in this
+// The processes above this one (or above `from`), nearest first, up to the system's first, process 1: one that ends is seen as a change in this
 // list, since the system hands what it started to another process. A process id used again cannot hide that. It stops
-// at a process it cannot read. Null where the system does not say: Windows, or a sandbox that refuses `ps` (on macOS).
-export function ancestors(platform = process.platform): number[] | null {
+// short of process 1 at a process it cannot read, or whose parent is outside this process namespace. Null where the system does not say: Windows, or a sandbox that refuses `ps` (on macOS).
+export function ancestors(from = process.pid, platform = process.platform): number[] | null {
   let above: (pid: number) => number | undefined;
   if (platform === "linux") above = (pid) => {
     // The name, in brackets, can hold spaces and brackets of its own.
@@ -290,7 +290,7 @@ export function ancestors(platform = process.platform): number[] | null {
     above = (pid) => rows.get(pid);
   } else return null;
   const list: number[] = [];
-  for (let pid = process.pid; pid > 1 && list.length < 100;) {
+  for (let pid = from; pid > 1 && list.length < 100;) {
     const up = above(pid);
     if (up === undefined || !Number.isInteger(up)) break;
     list.push(pid = up);

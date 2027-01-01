@@ -1311,8 +1311,8 @@ turn when the loop ended and whether it answered. These were short trials with a
 On 2026-12-31 with Claude Code 2.1.346 on Linux, one run: a session ran `routr wait --mail` as a background command,
 as `claude`, then `bash -c …`, then `routr wait --mail`. After `kill -9` of `claude` the shell stayed alive with
 process 1 as its parent, and the listener stayed alive under that shell, its own parent unchanged. A minute later
-the roster still said `listening` and the dead lead's last-seen time kept advancing. A listener now ends when
-any process above it has gone. On macOS the same day, with two nested shells standing in for the harness, a build from before the
+the roster still said `listening` and the dead lead's last-seen time kept advancing. A listener now ends once
+it sees that a process above its launcher has gone. On macOS the same day, with two nested shells standing in for the harness, a build from before the
 change kept its listener for 35 seconds after the outer shell was killed, and a build with it ended within three.
 What other harnesses leave behind when killed, and whether the process that starts a background command
 stays while it runs on Antigravity and Kiro, was not measured.

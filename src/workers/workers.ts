@@ -117,8 +117,8 @@ async function waitCommandBody(args: string[], { now = () => Date.now(), pause =
     const timeout = o.timeout == null ? o.mail ? Infinity : 90000 : milliseconds(o.timeout, { zero: true });
     const shell = await import("../teams/shell.ts");
     const origin = shell.leadShell(env);
-    // A lead's wait is registered with its team, and tells senders that mail reaches the lead through it. Once what
-    // started this command has gone it reaches no one: it ends before it hands over any mail or news.
+    // A lead's wait is registered with its team, and tells senders that mail reaches the lead through it. Once its
+    // session has gone it reaches no one: it ends before it hands over any mail or news.
     const starter = typeof origin === "string" ? () => "unseen" as const : startedBy();
     const reaches = (again = false) => { if ((listener || close.length) && starter(again) === "gone") throw new Error("what started this wait has ended, so its answer may reach no one. Nothing was marked as said. If your session still runs, wait again"); };
     const place = typeof origin === "string" ? undefined : await (await import("../teams/wake.ts")).location(env, origin, opts);

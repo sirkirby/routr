@@ -1366,13 +1366,18 @@ process id, machine start and process namespace where available, as for a headle
 look live until the heartbeat expires. A listener in a different process namespace cannot be confirmed.
 
 A harness that is killed can leave its listener running. So the listener reads the processes above it when it
-starts and ends soon after any of them has gone, before it hands over mail or worker news and without
-marking either as said. It reads only process ids, from `/proc` on Linux and `ps` on macOS. While all of them are there, its
-renewals keep the lead present. Where they cannot be read (Windows, a sandbox that refuses `ps`), it runs on but its
-renewals do not count as the lead having been seen: after 30 minutes without activity by the lead itself,
-it stops renewing and senders are no longer told that it covers their mail. A worker wait registered with the lead's
-team follows the same rule, though it never keeps the lead present. A shell that hands the command to the background
-and exits at once has gone too, so the command ends.
+starts and ends once it sees that one above its direct launcher has gone, before it hands over mail or worker
+news and without marking either as said. Until it sees this, a sender can still be told of it. It reads only process
+ids, from `/proc` on Linux and `ps` on macOS. Its renewals keep the lead present only while it can see every process
+above it, up to the system's first, and there are at least two before that one.
+
+Otherwise the wait is unverified: where the processes cannot all be read (Windows, a sandbox that refuses `ps`, a
+container's boundary), under a lone shell, which may have lost its harness before the wait began, or when only its
+direct launcher has exited, as a shell does that put it in the background. It runs on and answers as usual, and still
+ends if it sees a process above its launcher go. But its renewals do not count as the lead having been seen: after
+30 minutes without activity by the lead itself it stops renewing, and within another 90 seconds senders are no
+longer told that it covers their mail. A worker wait registered with the lead's team follows the same rules, though
+it never keeps the lead present.
 
 Each command's JSON answer can show `unread`. Other commands point to `routr inbox`, and the inbox
 listing points to the command that reads each message. This optional count checks only

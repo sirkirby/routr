@@ -1363,13 +1363,17 @@ After registration it retries a temporary mailbox read failure for up to two sec
 deadline, whichever comes first. One that lasts longer ends the listener with `ok: false` and an `error` that
 says the team's mail could not be read and to check `routr team`, then listen again. Ending or clearing the session revokes the registration.
 
-A listener ends with `ok: false` and an `error` soon after a process above it at the start has ended: the
-harness, the shell it ran the command in, or whatever started those. Its answer could reach no one, so it
-lists no mail, reports no worker news and marks neither as said. A lead whose session still runs listens again.
-So does a worker wait registered with this lead's team. Where the system does not say what is above the
-command (Windows, a sandbox that refuses `ps` on macOS), the wait runs on, but its renewals do not count as activity by the
-lead: `last_seen` stays, and once the lead shows as stale the roster drops `listening` and senders no longer
-get `listener` until the lead's next command, tool call or hook.
+A listener ends with `ok: false` and an `error` once it sees that a process above the one that launched it has
+gone: the harness, or whatever started that. Until it sees this, a sender can still be told `listener`. Its answer
+could reach no one, so it lists no mail, reports no worker news and marks neither as said. A lead whose session
+still runs listens again. A worker wait registered with this lead's team follows the same rules.
+
+Some waits cannot tell whether their session still runs. The system may not say what is above the command
+(Windows, a sandbox that refuses `ps` on macOS, a container's boundary). There may be a single process between it and the
+system's first, such as a shell whose harness had already gone. Or the process that launched it may have exited
+while those above it stay. Such a wait runs on and answers as usual, but its renewals do not count as activity by
+the lead: `last_seen` stays, and once the lead shows as stale the wait stops renewing. Within 90 seconds
+the roster drops `listening` and senders no longer get `listener`, until the lead's next command, tool call or hook.
 
 When background completion is known not to start a turn or its effect is unknown,
 `where.listener` warns that the listener may not start a turn. Where routr could confirm this lead's
@@ -2250,7 +2254,7 @@ Worker recipients and subsequent status and cancel results omit it.
 
 | `wake` | What the sender can expect |
 |---|---|
-| `listener` | A live listener or wait covers this mail on a harness where completion starts a turn. Expect attention soon. One whose session has ended is not counted ([when](#wait)). |
+| `listener` | A live listener or wait covers this mail on a harness where completion starts a turn. Expect attention soon. One that saw its session end is not counted ([when](#wait)). |
 | `notice` | Routr handed the fixed notice to the idle lead's terminal client. The app may still be waiting for quiet. |
 | `turn_end` | The verified terminal shows the lead working. A turn-end watcher is running or this session has run its turn-end hook. Routr expects a reminder when the turn ends but cannot confirm it. Where it relies on the hook, the hook may already have run for this turn, and it does not run for a turn the person interrupts. |
 | `queued` | Codex accepted the reminder. An idle open session takes it at once, a working one when its turn ends. It can wait if the last turn was interrupted or the session is closed, and routr cannot tell. |
@@ -2285,7 +2289,7 @@ failure. See the [local team guarantees](guarantees.md#local-team-connections) f
 Only a failure of the last route tried adds `wake_error: true`. A successful queue handoff after
 a terminal error gives `queued` without that field. A queue timeout gives `next` with `wake_error: true`
 and leaves the line marked as waiting. On Windows, `next` with `wake_error: true` for a Codex lead can also mean
-that its `codex` command is a wrapper that needs a shell, which routr does not queue through: every send
+that its `codex` command is a wrapper that needs a shell, which routr does not queue through: each queue attempt
 says so until Codex is installed as a program or by npm. Without a queue attempt, a confirmed terminal
 refusal gives `next`, and an unclassified lookup or send failure or a watcher start failure with
 no hook evidence gives `next` with `wake_error: true`.
