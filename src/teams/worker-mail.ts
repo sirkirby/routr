@@ -27,7 +27,9 @@ const NO_TEAM = `this worker has no team lead to write to: ${GO_ON}`;
 class Refusal extends TeamError {}
 class NoTeam extends Refusal { constructor() { super(NO_TEAM); } }
 // `mail` words a failure of the team's mail for the command that met it.
-const said = (e: unknown, mail: (why: string) => string) => e instanceof Refusal || e instanceof TeamFolderError ? e.message
+// A team folder that is linked or open to others is the person's to put right, from doctor and a lead's commands:
+// a worker gets the words for mail that could not be read, and its kept question.
+const said = (e: unknown, mail: (why: string) => string) => e instanceof Refusal ? e.message
   : e instanceof TeamError ? mail(e.message)
   : e instanceof Error ? e.message : String(e);
 

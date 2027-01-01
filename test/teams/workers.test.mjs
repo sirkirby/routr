@@ -1,6 +1,7 @@
 // A team worker, from both ends: the lead's team tools and the worker's own routr commands.
 import { expect } from "bun:test";
-import { readFileSync, renameSync, writeFileSync } from "node:fs";
+import { chmodSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 import { Readable } from "node:stream";
 import { waitCommand } from "../../src/workers/workers.ts";
 import { recordStore } from "../../src/workers/worker-record.ts";
@@ -141,8 +142,14 @@ test("a lead's question reaches its worker's mail, and two workers write to each
   expect(guessed).toMatchObject({ ok: false, message_id: null });
   expect(guessed).toEqual(await l.again("0".repeat(32)));
   // A look that fails once the question is kept names it to wait for: the same file again could ask a second one.
-  const lost = await r.ask("Still there?", "5s", { pause: async () => writeFileSync(f.file, "{") });
-  expect([lost.ok, lost.next.map((n) => n.argv)]).toEqual([false, [["routr", "ask", "--question", lost.message_id, "--timeout", "90s"]]]);
+  // So does a team folder that stops being private: a worker is not told to rearrange its person's folders.
+  const kept = (a) => expect([a.ok, a.next.map((n) => n.argv)]).toEqual([false, [["routr", "ask", "--question", a.message_id, "--timeout", "90s"]]]);
+  if (process.platform !== "win32") {
+    const folder = dirname(f.file);
+    kept(await r.ask("And now?", "5s", { pause: async () => chmodSync(folder, 0o755) }));
+    chmodSync(folder, 0o700);
+  }
+  kept(await r.ask("Still there?", "5s", { pause: async () => writeFileSync(f.file, "{") }));
 });
 
 test("team mail is only for the worker a team lead's launch recorded, for as long as both are there", async () => {
