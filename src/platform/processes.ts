@@ -24,7 +24,7 @@ export const standalone = () => COMPILED;
 // before every start came through here. Off Windows the option does nothing. It is forced, never left to the caller.
 // The one exception asks for it by `visible: true`: a harness run for a person in a terminal of its own (a terminal
 // worker's runner) keeps that terminal's console, which a hidden start would take from it. Not measured on Windows.
-type Options = (SpawnOptions | SpawnSyncOptions) & { visible?: boolean; cwd?: string };
+type Options = (SpawnOptions | SpawnSyncOptions) & { visible?: boolean; direct?: boolean; cwd?: string };
 type Start = { via?: typeof spawn; platform?: NodeJS.Platform; account?: Overlay | null };
 type Limits = { timeoutMs?: number; cwd?: string; account?: Overlay | null; maxBytes?: number; via?: typeof spawn };
 // `lost`: what a runner answers for a child the runtime ended inside its start (see `held` below). Unsaid: no answer,
@@ -32,16 +32,16 @@ type Limits = { timeoutMs?: number; cwd?: string; account?: Overlay | null; maxB
 // the time the first start left. Only for a command that changes nothing and that nothing counts: a harness's usage
 // read is not one (Kiro's makes a session, Grok's is promised once a call, Claude's is checked before each start).
 // "code", from probe: the exit code with no output, for a command that acts and whose caller uses only that.
-type Run = Limits & { strictUtf8?: boolean; input?: string; until?: (text: string) => boolean; env?: NodeJS.ProcessEnv; status?: boolean; exitZero?: boolean; lost?: "again" };
+type Run = Limits & { direct?: boolean; strictUtf8?: boolean; input?: string; until?: (text: string) => boolean; env?: NodeJS.ProcessEnv; status?: boolean | "timed"; exitZero?: boolean; lost?: "again" };
 type Probe = Limits & { env?: NodeJS.ProcessEnv; separate?: boolean; lost?: "again" | "code" };
 export type Result = { out: string; err?: string; code: number | null };
 export const startOptions = ({ visible = false, ...opts }: Options = {}) => ({ ...opts, windowsHide: !visible });
 // Start a process with those defaults: `start` as node's spawn, `startSync` as spawnSync, the command resolved on
 // Windows as below. `via` and `platform` are test seams.
 // `account`: an extra account's variables, over the environment given (the worker-environment module's accountEnv).
-const prepare = (cmd: string, args: string[] = [], opts: Options = {}, platform = process.platform): [string, string[], ReturnType<typeof startOptions>] => {
+const prepare = (cmd: string, args: string[] = [], { direct, ...opts }: Options = {}, platform = process.platform): [string, string[], ReturnType<typeof startOptions>] => {
   if (platform !== "win32") return [cmd, args, startOptions(opts)];
-  const w = windowsCommand(cmd, args, { env: opts.env ?? process.env, cwd: opts.cwd ?? process.cwd() });
+  const w = windowsCommand(cmd, args, { direct, env: opts.env ?? process.env, cwd: opts.cwd ?? process.cwd() });
   return [w.cmd, w.args, startOptions(w.verbatim ? { ...opts, windowsVerbatimArguments: true } : opts)];
 };
 export const start = (cmd: string, args: string[], opts?: Options, { via = spawn, platform, account }: Start = {}): ChildProcess => {
@@ -164,15 +164,16 @@ export const cmdArg = (arg: string) => {
 export const cmdLine = (file: string, args: string[]) => [file.replace(CMD_META, "^$1"), ...args.map(cmdArg)].join(" ");
 
 // What to start for `cmd args` on Windows: { cmd, args, verbatim } (verbatim: hand the line to cmd.exe as it is).
-export function windowsCommand(cmd: string, args: string[] = [], { env = process.env, cwd = process.cwd(), exists = isFile, read = readSmall, depth = 0 } = {}): { cmd: string; args: string[]; verbatim?: boolean } {
+export function windowsCommand(cmd: string, args: string[] = [], { env = process.env, cwd = process.cwd(), exists = isFile, read = readSmall, direct = false, depth = 0 } = {}): { cmd: string; args: string[]; verbatim?: boolean } {
   const file = resolveCommand(cmd, { env, cwd, exists });
   if (!file) throw Object.assign(new Error(`spawn ${cmd} ENOENT`), { code: "ENOENT", errno: -4058, syscall: `spawn ${cmd}`, path: cmd });
   if (!/\.(cmd|bat)$/i.test(file)) return { cmd: file, args };
   const script = npmShimScript(read(file)), dir = win32.dirname(file);
   if (script && depth < 2 && exists(win32.join(dir, script))) {
     const local = win32.join(dir, "node.exe");
-    return windowsCommand(exists(local) ? local : "node", [win32.join(dir, script), ...args], { env, cwd, exists, read, depth: depth + 1 });
+    return windowsCommand(exists(local) ? local : "node", [win32.join(dir, script), ...args], { env, cwd, exists, read, direct, depth: depth + 1 });
   }
+  if (direct) throw new Error("command requires a shell");
   const comspec = envGet(env, "ComSpec") || win32.join(envGet(env, "SystemRoot") || "C:\\Windows", "System32", "cmd.exe");
   return { cmd: comspec, args: ["/d", "/s", "/c", `"${cmdLine(file, args)}"`], verbatim: true };
 }
@@ -273,21 +274,24 @@ export function spawnSelf(args: string[], { onExit, onStart, terminalClient, cwd
 // The command line that runs routr again; null from a source checkout it cannot locate.
 export const selfCommand = (args: string[]) => standalone() ? [process.execPath, ...args] : ROUTR_ENTRY ? [process.execPath, ROUTR_ENTRY, ...args] : null;
 
-// Run a harness command read-only, in harnessEnv (of `env`, the environment a worker's harness runs with, when given), and collect stdout; resolve null on any failure or timeout, never
+// Run a harness command in harnessEnv (of `env`, the environment a worker's harness runs with, when given), and collect stdout; resolve null on any failure or timeout, never
 // throw.
-// `status: true` resolves the exit code instead, for a command whose only answer is on stderr. `exitZero: true` resolves
+// `direct` refuses a Windows wrapper that requires cmd.exe.
+// `status: true` resolves the exit code instead. `status: "timed"` also distinguishes a timeout
+// from a failed start for a command that may already have acted. `exitZero: true` resolves
 // null for a command that printed and then exited non-zero: what it printed is not taken as its answer.
 // `account`: as start takes it. `maxBytes`: more output than this (bytes) is no answer: null, and the process stopped.
+export function run(cmd: string, args: string[], opts: Run & { status: "timed"; until?: never }): Promise<number | "timeout" | null>;
 export function run(cmd: string, args: string[], opts: Run & { status: true; until?: never }): Promise<number | null>;
 export function run(cmd: string, args: string[], opts?: Run & { status?: false }): Promise<string | null>;
-export function run(cmd: string, args: string[], { input, strictUtf8 = false, timeoutMs = 8000, until, cwd, env, status = false, exitZero = false, account, maxBytes = 16 * 1024 * 1024, via, lost }: Run = {}): Promise<string | number | null> {
+export function run(cmd: string, args: string[], { direct, input, strictUtf8 = false, timeoutMs = 8000, until, cwd, env, status = false, exitZero = false, account, maxBytes = 16 * 1024 * 1024, via, lost }: Run = {}): Promise<string | number | null> {
   return new Promise((resolve) => {
     let out = "", bytes = 0, done = false, exited = false;
     const finish = (v: string | number | null) => { if (done) return; done = true; clearTimeout(timer); if (!exited) stop(child); resolve(v); };
     const began = Date.now();
     let child: ChildProcess;
-    try { child = start(cmd, args, { stdio: ["pipe", "pipe", "ignore"], env: harnessEnv(env), ...(cwd ? { cwd } : {}) }, { account, via }); } catch { return resolve(null); }
-    const timer = setTimeout(() => finish(null), timeoutMs);
+    try { child = start(cmd, args, { direct, stdio: ["pipe", "pipe", "ignore"], env: harnessEnv(env), ...(cwd ? { cwd } : {}) }, { account, via }); } catch { return resolve(null); }
+    const timer = setTimeout(() => finish(status === "timed" ? "timeout" : null), timeoutMs);
     child.on("error", () => finish(null));
     child.on("exit", () => { exited = true; });
     // Its exit code is still true; what it printed is not there to give.
@@ -296,7 +300,7 @@ export function run(cmd: string, args: string[], { input, strictUtf8 = false, ti
       const left = timeoutMs - (Date.now() - began);
       if (status || lost !== "again" || left <= 0) return finish(status ? child.exitCode : null);
       done = true; clearTimeout(timer);
-      resolve(run(cmd, args, { input, strictUtf8, timeoutMs: left, until, cwd, env, exitZero, account, maxBytes, via }));
+      resolve(run(cmd, args, { direct, input, strictUtf8, timeoutMs: left, until, cwd, env, exitZero, account, maxBytes, via }));
     });
     // Pipe chunks can split a character. Settings returned to a harness
     // must also refuse invalid or truncated bytes instead of rewriting them.

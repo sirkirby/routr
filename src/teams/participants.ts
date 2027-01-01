@@ -2,10 +2,13 @@
 // A worker is the run launch recorded for its lead: its name and that record's id, which launch
 // puts in the worker's environment and every worker command checks against the record.
 import { createHash, randomUUID } from "node:crypto";
+import { HARNESSES } from "../harnesses/harnesses.ts";
+import { routrHomeDir } from "../platform/state-files.ts";
+import { sessionId } from "./session-event.ts";
 import { isAddress, terminalId } from "../platform/herdr-ids.ts";
 import { fields } from "../platform/fields.ts";
 import { claimant, type processClaim } from "../platform/process-claim.ts";
-import { shellHarness } from "../platform/worker-env.ts";
+import { envOn, shellHarness } from "../platform/worker-env.ts";
 import { held, leadHarness } from "./leads.ts";
 import { WORKER_NAME } from "../workers/worker-record.ts";
 
@@ -51,7 +54,13 @@ export function validPlace(value: unknown): value is Place {
 // A lead holding its own tool server can keep its address through a /clear.
 // Until the names are settled, cleared names the successor and hook is its current route.
 // A worker has no session of its own here, and no harness: its key is its run.
-export type Member = { watcher?: Watcher; place?: Place; notified?: number; turnEnd?: true; listeners?: Listener[]; id: string; route?: string; hook?: string; pause?: string; harness?: string; roster?: string; cleared?: string; session: string; instance: string | null; retired: string[]; seen: number;
+// Only the lead's own hook or tool server supplies a queue address. No address on older
+// snapshots until one runs. A null home explicitly removes the sender's account override.
+// seen is the last direct contact, independent of listener heartbeats. Null while a
+// line may be waiting, even after the terminal notice quiet period expires.
+// sending bounds the handoff if the sender dies before recording its result.
+type Queue = { session: string; home: string | null; seen: number | null; sending: number | null };
+export type Member = { queue?: Queue; watcher?: Watcher; place?: Place; notified?: number; turnEnd?: true; listeners?: Listener[]; id: string; route?: string; hook?: string; pause?: string; harness?: string; roster?: string; cleared?: string; session: string; instance: string | null; retired: string[]; seen: number;
   description: string; status: "open" | "detached" | "conflict" | "ended"; worker: Worker | null };
 export const identifier = (v: unknown): v is string => typeof v === "string" && /^[a-f0-9]{32}$/.test(v);
 export const newId = () => randomUUID().replaceAll("-", "");
@@ -87,6 +96,13 @@ function validMember(value: unknown): value is Member {
   if (Object.hasOwn(m, "cleared") && (!m.hook || !digest(m.cleared) || m.cleared === m.session)) return false;
   if (Object.hasOwn(m, "pause") && (!lead || m.status !== "detached" || !digest(m.pause))) return false;
   if (Object.hasOwn(m, "roster") && !digest(m.roster)) return false;
+  if (Object.hasOwn(m, "queue")) {
+    const q = fields(m.queue);
+    if (!HARNESSES[m.harness].wake.queue || m.status !== "open" || !exact(q, ["session", "home", "seen", "sending"]) ||
+      !sessionId(q.session) || sessionKey({ harness: m.harness, session: q.session }) !== m.session ||
+      q.home !== null && !routrHomeDir(q.home) || q.sending !== null && (!timestamp(q.sending) || q.seen !== null) ||
+      q.seen !== null && (!timestamp(q.seen) || !timestamp(m.seen) || q.seen > m.seen)) return false;
+  }
   if (Object.hasOwn(m, "place") && (!validPlace(m.place) || m.status === "ended" || m.pause)) return false;
   if (Object.hasOwn(m, "watcher") && (!fields(m.place).pid || !validListener(m.watcher) || m.watcher.runs || m.watcher.tool)) return false;
   if (Object.hasOwn(m, "turnEnd") && (m.turnEnd !== true || !leadHarness(m.harness) || m.status === "ended" || m.pause)) return false;
@@ -97,7 +113,7 @@ function validMember(value: unknown): value is Member {
   // Commands and start hooks can arrive before any tool server.
   const unbound = m.instance === null && (m.status === "open" || m.status === "ended" || lead);
   if (!leadHarness(m.harness) && !unbound) return false;
-  return exact(m, ["id", "harness", ...(m.place ? ["place"] : []), ...(m.watcher ? ["watcher"] : []), ...(m.turnEnd ? ["turnEnd"] : []), ...(m.notified !== undefined ? ["notified"] : []), ...(m.listeners ? ["listeners"] : []), ...(m.hook ? ["hook"] : []), ...(m.cleared ? ["cleared"] : []), ...(m.pause ? ["pause"] : []), ...(m.route ? ["route"] : []), ...(m.roster ? ["roster"] : []), "session", "instance", "retired", "seen", "description", "status", "worker"]) &&
+  return exact(m, ["id", "harness", ...(m.queue ? ["queue"] : []), ...(m.place ? ["place"] : []), ...(m.watcher ? ["watcher"] : []), ...(m.turnEnd ? ["turnEnd"] : []), ...(m.notified !== undefined ? ["notified"] : []), ...(m.listeners ? ["listeners"] : []), ...(m.hook ? ["hook"] : []), ...(m.cleared ? ["cleared"] : []), ...(m.pause ? ["pause"] : []), ...(m.route ? ["route"] : []), ...(m.roster ? ["roster"] : []), "session", "instance", "retired", "seen", "description", "status", "worker"]) &&
     identifier(m.id) && digest(m.session) && (unbound || digest(m.instance)) &&
     Array.isArray(m.retired) && m.retired.every(digest) && unique(m.retired) && (!digest(m.instance) || !m.retired.includes(m.instance)) &&
     timestamp(m.seen) && description(m.description) && (m.status === "open" || m.status === "detached" && digest(m.route) || m.status === "conflict" || m.status === "ended");
@@ -121,7 +137,8 @@ export function memberReserve(members: Member[], archive?: string, { clear = tru
   for (const m of members) {
     if (m.status === "ended") continue;
     bytes += "conflict".length - m.status.length + digits - String(m.seen).length;
-    if (m.place) bytes += digits + (m.notified === undefined ? ',"notified":'.length : -String(m.notified).length);
+    if (m.queue) bytes += digits + "null".length - String(m.queue.sending).length - String(m.queue.seen).length;
+    if (m.place || m.queue) bytes += digits + (m.notified === undefined ? ',"notified":'.length : -String(m.notified).length);
     if (m.watcher) bytes += digits - String(m.watcher.at).length;
     for (const l of m.listeners ?? []) bytes += digits - String(l.at).length;
     if (clear && m.route && !m.worker && held(m)) {
@@ -184,10 +201,39 @@ export function sessionMember(members: Member[], origin: Origin) {
     members.find(m => m.session === key && m.harness === origin.harness && !m.cleared);
 }
 
+type Contact = { env: NodeJS.ProcessEnv; source: "SessionStart" | "UserPromptSubmit" | "Stop" | "tool" };
+// A listener can renew presence after the terminal has gone. Only the lead's
+// direct activity renews its queue address.
+export function leadActivity(me: Member, now: number, origin?: Origin, contact?: Contact) {
+  if (now < me.seen) return;
+  me.seen = now;
+  // A Codex start binds the route, a prompt records the roster and Stop marks turnEnd.
+  const hadHook = me.route || me.roster || me.turnEnd;
+  if (origin && contact) {
+    const h = HARNESSES[origin.harness];
+    if (!h.wake.queue || !h.folder || !sessionId(origin.session)) return;
+    // Codex can omit the account variable from the tool server's environment.
+    const supplied = envOn(contact.env, h.folder.variable);
+    const home = contact.source === "tool" && me.queue && (hadHook || supplied === undefined) ? me.queue.home : supplied ?? null;
+    if (home !== null && !routrHomeDir(home)) { delete me.queue; return; }
+    if (me.queue) me.queue.home = home;
+    else me.queue = { session: origin.session, home, seen: now, sending: null };
+  }
+  if (!me.queue) return;
+  if (me.queue.seen === null && contact?.source !== "UserPromptSubmit") {
+    // Once any hook runs, only a prompt signals a new turn.
+    if (hadHook || contact && contact.source !== "tool") return;
+    // A tool-only lead's read can race the child before it accepts the line.
+    if (me.queue.sending !== null && now < me.queue.sending) return;
+  }
+  me.queue.seen = now;
+  me.queue.sending = null;
+}
+
 // All entry points resolve the same address inside their guarded edit. Compaction
 // retains only replay digests, never an address with mail or a worker still referring to it.
 // A /clear alias wins over the ended placeholder kept for that name by older versions.
-export function findOrMake(s: { members: Member[] }, origin: Origin, now: number) {
+export function findOrMake(s: { members: Member[] }, origin: Origin, now: number, contact?: Contact) {
   if (!shellHarness(origin.harness)) return;
   const key = sessionKey(origin);
   const original = s.members.find(m => m.session === key && m.harness === origin.harness);
@@ -209,7 +255,7 @@ export function findOrMake(s: { members: Member[] }, origin: Origin, now: number
     // shell is back and mail can reach it, but the old connection is gone.
     if (me.status !== "detached") me.status = "open";
   }
-  if (now >= me.seen) me.seen = now;
+  leadActivity(me, now, origin, contact);
   return me;
 }
 
@@ -289,6 +335,7 @@ export function end(members: Member[], me: Member) {
   delete me.watcher;
   delete me.notified;
   delete me.turnEnd;
+  delete me.queue;
   me.status = "ended";
 }
 // The worker a lead's launch left a record of. A name is free again only once the
@@ -320,7 +367,8 @@ export const workerOf = (members: Member[], spec: Run) =>
 export const reachable = (m: Member) => m.status === "open" || m.status === "detached" && !m.pause && m.instance === null;
 export const defaultLease = 30 * 60_000;
 // Presence affects the roster and project broadcasts, never retained mail.
-export const listed = (m: Member, now: number) => !m.worker && m.status !== "ended" && now - m.seen < 24 * 60 * 60_000;
+export const rosterWindow = 24 * 60 * 60_000;
+export const listed = (m: Member, now: number) => !m.worker && m.status !== "ended" && now - m.seen < rosterWindow;
 function contact(m: Member, now: number, lease: number, live: boolean) {
   return {
     presence: !live || now < m.seen ? "unknown" : now - m.seen < lease ? "active" : "stale",

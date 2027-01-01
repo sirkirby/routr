@@ -184,8 +184,9 @@ Local MCP tools use the same address without waiting for hooks. Claude Code join
 after a resume its tools follow the session where routr's hooks run; without them, the person reconnects
 routr with `/mcp`.
 In Codex, run `routr team` once in the session's shell in this project if the session has yet to join.
-Tell the person that routr can type a notice into an idle lead's terminal. For a working Claude Code or
-Codex lead, the Stop hook can continue a turn once for new mail. Neither notice includes mail text.
+Tell the person that routr can type a notice into an idle terminal. For Claude Code or Codex, the
+Stop hook can continue a turn once for new mail. As a fallback, routr can queue a reminder in Codex,
+even outside Herdr. A turn can run shortly after the terminal closes. No reminder includes mail text.
 Use `routr launch --isolated` to keep a worker out of team mail.
 
 Use the installed `routr skill install` to refresh skills and registrations without questions.

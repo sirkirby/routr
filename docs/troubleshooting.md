@@ -138,6 +138,8 @@ the project where it started), or restart the session. `routr doctor` says wheth
 entry are in place; with hooks missing, Claude Code's tools do not follow a resumed session.
 
 A refusal that says routr's program changed or was removed after the tools started is another case: the
-session's tools may still be running the routr from before an update or a reinstall. The shell commands run the
+session's tools may still be running the routr from before an update or a reinstall. A routr process started
+before the Codex queue update refuses the whole project while a Codex lead's record holds a queue address,
+even for Claude Code, until you reconnect or restart that process. The shell commands run the
 installed one. The tools use it once the harness starts routr's server again: in Claude Code reconnect routr with
 `/mcp`, or restart the session. A server that starts again needs routr installed.

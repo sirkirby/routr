@@ -9,7 +9,7 @@ tests in the same pull request.
 The advice commands (`subagent`, `dispatch`, `check`, `doctor`, `assess`, and `usage` but for `usage kiro`) change nothing of
 yours (`doctor --fix` is `setup` without its questions). What they do besides answering:
 
-- except for doctor, refresh an existing lead's wake state after a move or a change of pane process, as described below.
+- except for doctor, refresh an existing lead's queue eligibility or terminal location as described below.
 - read your harnesses in the foreground, through each harness's own CLI (its status command, Claude's `/usage`);
 - keep routr's own bookkeeping under `~/.cache/routr` (which harnesses are signed in, and in `usage/`, one file per
   subscription, its last good usage reading and its last try: windows, class and note, as the harness reported them,
@@ -1218,7 +1218,7 @@ A lead chooses the description that other local leads can see. A worker sees no 
 contains no roster or mail. At its next prompt, in Claude Code and in Codex, a hook
 can report a change of leads or unread mail still open, without a description or a message's text.
 The mail note covers messages that no earlier prompt or foreground wait tool has reported.
-Listing mail, a finished shell wait, acknowledging a question, a typed notice and a turn-end reminder leave that note available.
+Listing mail, a finished shell wait, acknowledging a question, a queued or typed notice and a turn-end reminder leave that note available.
 The hook is given the prompt by the harness and uses none of it. A message addresses a participant or an explicit group. The first successful
 submission freezes its audience. A tool retry with the same key cannot reach later arrivals.
 Each `routr message` send is new. Project broadcasts skip full inboxes. Acknowledging a notice, reading its
@@ -1234,18 +1234,46 @@ announced inbox, a missing or invalid continuation flag and errors all get silen
 Routr records the messages under the project guard before returning the reminder. Even if the output
 is lost, each message can continue a turn at most once. Later mail gets its own chance even if a
 hook already continued the turn. Mail the lead listed or acknowledged, or that a prompt hook,
-terminal notice or wait reaching the lead covered, cannot continue the turn. The foreground wait
+queued reminder, terminal notice or wait reaching the lead covered, cannot continue the turn. The foreground wait
 tool counts. A shell wait can finish in the background, so it counts only where that starts a turn.
-A sender sees `turn_end` for a verified working terminal when a turn-end watcher is running or
+On the terminal route a sender sees `turn_end` for a verified working terminal when a turn-end watcher is running or
 this session has run the hook. Routr cannot confirm the reminder.
 
 Mail is saved before routr tries to wake a lead. A failed route never undoes delivery. On a harness where
 background completion starts a turn, a live listener or a wait covering the message suffices. A worker wait
-covers only questions from watched runs. Otherwise routr may submit exactly one line to the lead's idle
-terminal, `You have routr mail. Run routr inbox.` It contains no message, brief, description or other outside
+covers only questions from watched runs. Otherwise routr may give the harness or the idle terminal
+one fixed line, `You have routr mail. Run routr inbox.` It contains no message, brief, description or other outside
 text. Routr never prompts a worker for mail. It never waits for a recipient to take a turn. It types no line
 for a Kiro lead: herdr has read one of Kiro's questions as idle and ready, and Kiro reports nothing to the app
 at it, so a line submitted there could answer one. A Kiro lead is woken by its listener while one runs.
+
+For a Codex lead, the lead's own hook or local tool server records the session UUID and
+`CODEX_HOME` on its member record in the private project mailbox under `~/.local/state/routr/teams`.
+The hook's value takes precedence, including an unset variable for the default home.
+The tool server can identify the session but may lack `CODEX_HOME`. In that case it keeps the
+recorded home, or assumes the default if there is no address yet. A lead on an extra account
+is reachable this way once its hook has run. A session end removes this address. Older records
+without it still work. A routr process started before this update refuses the whole project
+while any Codex lead has a queue address, so reconnect or restart that process.
+Routr never shows the address on the roster.
+
+Routr tries the listener and terminal routes first. A typed notice or an expected turn-end
+reminder rules out queueing on that send. If no route is available or the terminal attempt fails
+or is refused, routr can run `codex queue --thread <session id> --message <fixed line>` with
+that address. The lead must have made direct contact in the last 24 hours, the roster's listing
+window. Routr uses the lead's home and unsets `CODEX_HOME` for the default. A failed start or
+nonzero exit releases the queue claim. At the one-second timeout routr reports a wake error
+and keeps the claim because Codex may already have taken the line.
+Routr skips a Windows wrapper that would require a shell.
+The queue leaves a draft alone. Success only confirms that Codex took the line. In the minute
+after the terminal closes, Codex can run a turn with no terminal attached. A line can also wait.
+routr shares the terminal notice claim among senders and queues at most one line for a closed
+session. Once a Codex hook has run in the session, only its next `UserPromptSubmit` hook, or a
+resume after the session ended, allows another line. Reading mail, running routr commands, calling
+tools and the `Stop` hook cannot do so, even after the quiet period. If the prompt hook is off or
+stops running, the lead gets no further queued reminder in that session. Without a hook, a new routr command or local tool call suffices,
+so the lead can get a reminder for each round of mail it reads within one turn.
+A listener renewing its registration does not count.
 
 Where routr may type a notice, it can also start a **turn-end watcher** for a working lead whose
 session has not run the turn-end hook. A hook reports the end of its own turn. The watcher can
@@ -1307,7 +1335,9 @@ Concurrent senders claim one notice under the project guard. A notice suppresses
 further typing for 90 seconds or until the
 lead reads a message or dismisses a note or an answer, or another process takes its place in that terminal; listing mail
 or running another routr command does not end it. A refusal confirming nothing was typed releases it
-early. An uncertain result keeps the quiet period but leaves the mail eligible for the turn-end hook. If `hc send` is still running after a second, routr leaves
+early. An uncertain result keeps the quiet period for other sends. The same sender can still try
+the Codex queue. Unless that succeeds, the mail stays eligible for the turn-end hook.
+If `hc send` is still running after a second, routr leaves
 it running detached: the app may be holding the line for a person who is typing, or waiting to see the
 harness start. A later refusal can go unseen, and while a person types for longer than the claim lasts,
 further lines can be queued behind the first, one for each time the claim runs out. A wrapper that outlives its harness as the terminal's
@@ -1330,7 +1360,8 @@ Each command's JSON answer can show `unread`. Other commands point to `routr inb
 listing points to the command that reads each message. This optional count checks only
 the current project's bounded snapshot, without starting Git, taking a lock, creating folders, joining or
 updating presence. Separately, even a read-only command can refresh routr's internal wake state for an
-existing lead after a move or a change of pane process. That update tries the guard once. Unavailable mail leaves the answer alone. The count and the step are added after tracing
+existing lead. It records activity for a lead with a queue address and checks for a move or a change
+of pane process. That update tries the guard once. Unavailable mail leaves the answer alone. The count and the step are added after tracing
 and go to neither the ledger nor telemetry.
 
 ### Worker participation

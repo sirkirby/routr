@@ -8,6 +8,7 @@ import { fixture, spec, test } from "./fixture.mjs";
 import { waitCommand } from "../../src/workers/workers.ts";
 import { askCommand } from "../../src/teams/worker-mail.ts";
 import { leadCommand } from "../../src/teams/lead-command.ts";
+import { listen } from "../../src/teams/shell.ts";
 import { claudeSession } from "../../src/teams/claude-session.ts";
 import { codexSession } from "../../src/teams/codex-session.ts";
 import { teamHook } from "../../src/teams/stdio.ts";
@@ -138,6 +139,129 @@ test("a lead's listeners and its inbox all see the same unread mail across workt
 });
 
 const notice = "You have routr mail. Run routr inbox.";
+
+test("Codex takes one fixed line in the lead's home until that lead returns", async () => {
+  const { home, cwd, clock, advance, shell, start } = fixture(), log = join(home, "calls");
+  const session = crypto.randomUUID(), account = join(home, "extra account");
+  const here = { cwd, clock, env: { CODEX_THREAD_ID: session, CODEX_HOME: account } };
+  const hook = (hook_event_name, extra = {}) => codexSession(cwd, here).hook({ cwd, session_id: session, hook_event_name, ...extra });
+  await hook("SessionStart", { source: "startup" });
+  const to = (await leadCommand("team", [], here)).participant;
+  const server = codexSession(cwd, { clock, env: {} });
+  const meta = { "x-codex-turn-metadata": { session_id: session, thread_id: session } };
+  await server.invoke("roster", {}, meta); // The tool server has no CODEX_HOME.
+  const task = shell({ name: "sender" }).text("private mail"), ready = join(home, "accept");
+  fakeExecutable(home, "codex", `
+    import { appendFileSync, existsSync } from "node:fs";
+    while (!existsSync(${JSON.stringify(ready)})) await Bun.sleep(5);
+    appendFileSync(${JSON.stringify(log)}, JSON.stringify([process.argv.slice(2), process.env.CODEX_HOME]) + "\\n");
+    if (process.env.FAIL) process.exit(1);
+  `);
+  const calls = () => readFileSync(log, "utf8").trim().split("\n").map(line => JSON.parse(line));
+  const argv = ["queue", "--thread", session, "--message", notice];
+  const sender = { PATH: home, CODEX_HOME: join(home, "sender"), KIRO_SESSION_ID: "other" };
+  const send = async (env = sender, clients = {}) => (await leadCommand("message", ["--to", to, "--task-file", task],
+    { cwd, clock, env, ...clients })).recipients[0];
+  const pair = [send(), send({ ...sender, KIRO_SESSION_ID: "another" })];
+  // The second sender sees the claim. A command before acceptance cannot rearm it.
+  expect((await Promise.race(pair)).wake).toBe("next");
+  expect((await leadCommand("inbox", [], here)).messages).toHaveLength(2);
+  writeFileSync(ready, "");
+  expect((await Promise.all(pair)).map(r => r.wake).sort()).toEqual(["next", "queued"]);
+  advance(90_001);
+  expect((await send()).wake).toBe("next");
+  expect(calls()).toEqual([[argv, account]]);
+  expect((await hook("UserPromptSubmit")).hookSpecificOutput.additionalContext).toContain("inbox");
+  expect(await send({ ...sender, FAIL: "1" })).toMatchObject({ wake: "next", wake_error: true });
+  const wakes = [];
+  for (let i = 0; i < 3; i++) {
+    wakes.push((await send()).wake);
+    const { message_id } = (await leadCommand("inbox", [], here)).messages.at(-1);
+    await server.invoke("read", { message_id }, meta);
+    if (i === 1) await stop("codex", cwd, here.env, clock, session);
+    advance(90_001);
+  }
+  await hook("UserPromptSubmit");
+  advance(60 * 60_000);
+  expect([...wakes, (await send()).wake]).toEqual(["queued", "next", "next", "queued"]);
+  await hook("UserPromptSubmit");
+  advance(24 * 60 * 60_000);
+  expect((await send()).wake).toBe("next");
+  expect(calls()).toHaveLength(4);
+
+  const tab = { ...LEAD, created_ms: 42, foreground: { name: "codex", pid: 33 }, reported: true, status: { app: "codex", state: "idle" } };
+  const over = { send: { code: 0, out: '{"turn":1}' } };
+  const hc = fakeHc({ lead: tab, over });
+  await leadCommand("team", [], { ...here, env: { ...here.env, HC_TERMINAL_ID: tab.address }, hc: hc.run });
+  const terminal = (env = sender) => send(env, { hc: hc.run });
+  expect((await terminal()).wake).toBe("notice");
+  expect(hc.calls.filter(c => c.args[0] === "send").map(c => c.args[2])).toEqual([notice]);
+  expect((await terminal()).wake).toBe("next");
+  advance(90_001);
+  await stop("codex", cwd, here.env, clock, session);
+  tab.status.state = "working";
+  expect((await terminal()).wake).toBe("turn_end");
+  expect(calls()).toHaveLength(4);
+  tab.status.state = "idle";
+  over.send = null;
+  const fallback = await terminal();
+  expect(fallback.wake).toBe("queued");
+  expect(fallback).not.toHaveProperty("wake_error");
+  await hook("UserPromptSubmit");
+  advance(90_001);
+  expect(await terminal({ ...sender, FAIL: "1" })).toMatchObject({ wake: "next", wake_error: true });
+  expect((await terminal()).wake).toBe("next"); // uncertain typing still keeps its quiet period
+  advance(90_001);
+  over.send = { code: 1, out: "", err: '{"error":{"kind":"status_mismatch"}}' };
+  expect((await terminal()).wake).toBe("queued");
+  const worker = spec("writer", "a");
+  start({ harness: "codex", session }, worker);
+  await hook("SessionEnd");
+  advance(90_001);
+  expect(await shell(worker, { PATH: home }).ask("Are you there?")).toMatchObject({ wake: "next" });
+  expect(calls()).toHaveLength(7);
+});
+
+test("a fingerprint-only Codex lead keeps its mail and gains a validated queue address on its next tool call", async () => {
+  const { home, cwd, clock, advance, shell, file } = fixture(), session = crypto.randomUUID();
+  const env = { CODEX_THREAD_ID: session };
+  const to = (await leadCommand("team", [], { cwd, clock, env })).participant;
+  const other = { cwd, clock, env: { PATH: home, KIRO_SESSION_ID: "sender", CODEX_HOME: join(home, "sender") } };
+  const task = shell({ name: "sender" }).text("private mail");
+  const send = () => leadCommand("message", ["--to", to, "--task-file", task], other);
+  fakeExecutable(home, "codex", `
+    if (process.env.CODEX_HOME !== undefined) process.exit(1);
+    if (process.env.SLOW) await Bun.sleep(3000);
+  `);
+  const first = await send();
+  expect(first.recipients[0]).toMatchObject({ participant: to, wake: "next" });
+  const server = codexSession(cwd, { clock, env: {} });
+  const meta = { "x-codex-turn-metadata": { session_id: session, thread_id: session } };
+  expect(await server.invoke("inbox", {}, meta)).toMatchObject([{ message_id: first.message_id }]);
+  const before = process.cwd();
+  try {
+    process.chdir(cwd);
+    const listener = await listen(env, clock);
+    expect((await send()).recipients[0]).toMatchObject({ participant: to, wake: "queued" });
+    advance(90_001);
+    await listener.poll(Infinity);
+    expect((await send()).recipients[0].wake).toBe("next");
+    await listener.close(new Set());
+  } finally { process.chdir(before); }
+  await server.invoke("inbox", {}, meta);
+  other.env.SLOW = "1";
+  const slow = (await send()).recipients[0];
+  delete other.env.SLOW;
+  advance(90_001);
+  expect([slow, (await send()).recipients[0].wake]).toMatchObject([{ wake: "next", wake_error: true }, "next"]);
+  const saved = JSON.parse(readFileSync(file, "utf8"));
+  for (const bad of ["--other", crypto.randomUUID()]) {
+    saved.members.find(m => m.id === to).queue.session = bad;
+    writeFileSync(file, JSON.stringify(saved));
+    expect((await send()).ok).toBe(false);
+  }
+});
+
 for (const harness of ["claude", "codex"]) test(harness + " listener stays listed past an ordinary wait and covers mail only where it starts a turn", async () => {
   const { cwd, clock, advance, file, shell } = fixture(), before = process.cwd();
   const session = crypto.randomUUID();
@@ -188,7 +312,8 @@ async function stop(harness, cwd, env, clock, session_id, extra = {}) {
 }
 
 test("without a watcher, a working lead still hears new mail once through its turn-end hook", async () => {
-  const { cwd, clock, shell, file, start, advance } = fixture(), session = crypto.randomUUID();
+  const { home, cwd, clock, shell, file, start, advance } = fixture(), session = crypto.randomUUID();
+  fakeExecutable(home, "codex", "process.exit(0);");
   const tab = { ...LEAD, created_ms: 42, foreground: { name: "codex", pid: 33 }, reported: true, status: { app: "codex", state: "working" } };
   const hc = fakeHc({ lead: tab, over: { send: { code: 0, out: '{"turn":1}' } } });
   const env = { CODEX_THREAD_ID: session, HC_TERMINAL_ID: tab.address }, here = { cwd, clock, env, hc: hc.run };
@@ -201,7 +326,7 @@ test("without a watcher, a working lead still hears new mail once through its tu
   expect(await stop("codex", cwd, env, clock, crypto.randomUUID())).toBe("");
   const worker = spec("writer", "a");
   start({ harness: "codex", session }, worker);
-  const ask = (...args) => askCommand([...args, "--timeout", "0"], { env: shell(worker).env, clock, hc: hc.run, startWatcher: () => undefined });
+  const ask = (...args) => askCommand([...args, "--timeout", "0"], { env: shell(worker, { PATH: home }).env, clock, hc: hc.run, startWatcher: () => undefined });
   const first = await ask("--question-file", task);
   expect(first.wake).toBe("next");
   expect(await stop("codex", cwd, { ...env, ROUTR_WORKER: "1" }, clock, session)).toBe("");
@@ -210,6 +335,7 @@ test("without a watcher, a working lead still hears new mail once through its tu
   expect((await ask("--question", first.question)).wake).toBe("next");
   expect(await end()).toBe(block);
   expect(await end()).toBe("");
+  expect((await ask("--question", first.question)).wake).toBe("next");
   const second = await ask("--question-file", shell(worker).text("second question"));
   expect(second.wake).toBe("turn_end");
   expect((await ask("--question", second.question)).wake).toBe("turn_end");

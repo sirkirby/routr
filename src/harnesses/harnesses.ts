@@ -6,6 +6,7 @@
 //     names it ("Grok Build (grok)": the command, where the name does not already say it). shortLabel: its name in a
 //     sentence that names several, or names it again ("Claude", where the label is "Claude Code").
 //   wake: does a background command ending start a turn? May routr prompt an idle terminal? Can a hook continue a turn for mail?
+//     queue: where the harness can take the notice itself, its arguments for that session.
 //   app: the name it gives itself in program status, which herdr-core shows.
 //   herdrAlso: other kinds herdr's agent get gives it besides routr's id, which is the kind routr starts it as (herdr
 //     0.9.5 calls Grok Build started by its `cursor-agent` link `cursor`).
@@ -108,7 +109,7 @@ type Source = { source: string; windows: string[]; byHand(name?: string): string
     { read?: never; check(o?: ReadContext & { cwd?: string }): Promise<unknown>; reading(raw: unknown, at: number): Promise<unknown>;
       fields: string[]; used(r: Record<string, unknown>): string; left: { warning(): string; next: string } });
 type Entry = Harness & Auth & {
-  wake: { background: "yes" | "no" | "unknown"; notice: boolean; turnEnd: boolean };
+  wake: { background: "yes" | "no" | "unknown"; notice: boolean; turnEnd: boolean; queue?(session: string, notice: string): string[] };
   shortLabel: string; app: string; installAs: string; otelProvider: string; suggested: { hardest_work: string; reserve: number; default_model?: string; default_effort?: string };
   skills?: string; folder?: { variable: string; default: string; unnamed?: boolean; firstRun?: boolean };
   session?: { assign?: string; find?: string }; core?: { startup?: string; interactive?: string[] };
@@ -204,7 +205,7 @@ export const HARNESSES: Record<string, Entry> = {
       // Its /usage, or its statusline after a prompt, showed no windows: routr does not guess which plan that is.
       unexplainedNoWindows: true } },
   codex: { label: "Codex", executable: "codex", app: "codex", installAs: "Codex", shortLabel: "Codex", otelProvider: "openai",
-    wake: { background: "no", notice: true, turnEnd: true },
+    wake: { background: "no", notice: true, turnEnd: true, queue: (session, notice) => ["queue", "--thread", session, "--message", notice] },
     // A shared server can run hooks with another terminal's environment (docs/harnesses.md).
     // Both screen backends need the worker's own environment. Headless starts its own app-server.
     interactive: ["--no-daemon"],

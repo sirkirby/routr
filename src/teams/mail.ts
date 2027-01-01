@@ -4,7 +4,7 @@
 import { createHash } from "node:crypto";
 import { pair, peers, type Pair } from "./peers.ts";
 import { fields } from "../platform/fields.ts";
-import { hookRoute, digest, exact, findOrMake, identifier, listed, newId, projectLeads, reachable, timestamp, type Member, type Origin } from "./participants.ts";
+import { bind, hookRoute, digest, exact, findOrMake, identifier, listed, newId, projectLeads, reachable, timestamp, type Member, type Origin } from "./participants.ts";
 import { readMail } from "./session-event.ts";
 
 const day = 86_400_000;
@@ -14,7 +14,7 @@ export const validKey = (key: unknown): key is string => typeof key === "string"
 export const messageKey = (now = Date.now()) => new Date(now).toISOString().slice(0, 10) + "." + newId();
 // Only true consumes the prompt note (a prompt or the foreground wait tool).
 // "stop" consumes the continuation and turn-end watcher, including when the lead listed the mail.
-// "notice" does the same, but can be released if the terminal refuses the handoff.
+// "notice" does the same, but can be released if the terminal or queue refuses the handoff.
 type Receipt = { participant: string; presented: boolean | "notice" | "stop"; read: boolean; acknowledged: boolean; withdrawn: boolean; answer: string | null };
 export type Message = { id: string; sender: string; keys: string[]; to: string; request: boolean; reply_to: string | null;
   created: number; expires: number; text: string | null; retryDigest?: string; recipients: Receipt[] };
@@ -271,9 +271,12 @@ export function inbox(s: State, me: Member, mode: "unread" | "open" | "present" 
 // What a lead is told at a prompt, on every harness: that the leads listed changed or that mail is waiting, never a
 // description or a message's text. `noticed` records it once the harness has taken the line, so a short write or a
 // closed hook stream leaves the signal for the next prompt, and mail arriving meanwhile keeps its own.
-export function promptNotice(s: State, origin: Origin, now: number) {
-  const me = findOrMake(s, origin, now);
+export function promptNotice(s: State, origin: Origin, now: number, hook?: { env: NodeJS.ProcessEnv; route: string }) {
+  const me = findOrMake(s, origin, now, hook && { env: hook.env, source: "UserPromptSubmit" });
   if (!me || !reachable(me) || me.seen > now) return;
+  // A prompt can be the first hook. Record that even if the roster changes
+  // during delivery and noticed() cannot mark it as shown.
+  if (hook && !me.route) bind(me, hook.route);
   const { roster_key } = projectLeads(s.members, me, now);
   const changed = me.roster !== roster_key, mail = inbox(s, me, "pending").map(item => item.message_id);
   if (!changed && !mail.length) return;

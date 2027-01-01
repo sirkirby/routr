@@ -9,7 +9,7 @@ import { shellRun, type Stored } from "../workers/worker-record.ts";
 import { hookReviewPending } from "./codex-trust.ts";
 import { codexReviewWarning, leadHarness } from "./leads.ts";
 import { inbox } from "./mail.ts";
-import { end, enrol, findOrMake, forgetListener, listenerHeartbeat, newId, reachable, registerListener, sessionKey, sessionMember, workerOf, type Member, type Origin, type Place, type Run } from "./participants.ts";
+import { end, enrol, findOrMake, forgetListener, leadActivity, listenerHeartbeat, newId, reachable, registerListener, sessionKey, sessionMember, workerOf, type Member, type Origin, type Place, type Run } from "./participants.ts";
 import { recorded, retireGone } from "./run.ts";
 import { projectIfAny, mailboxHere, retryBusy, TeamError, TeamFolderError, workerProject, type Mailbox, type State } from "./store.ts";
 
@@ -66,12 +66,17 @@ export async function refreshHere() {
     if (me && !me.pause && me.status !== "ended") return me;
   };
   const me = project.read(current), here = leadPlace(process.env);
-  if (!me || (here ? here.in !== "pane" && samePlace(me.place, here) : !me.place)) return;
-  const place = await entryLocation(origin);
-  if (sameOccupant(me.place, place)) return;
-  project.edit(s => {
+  if (!me) return;
+  const moved = here ? here.in === "pane" || !samePlace(me.place, here) : !!me.place;
+  const place = moved ? await entryLocation(origin) : me.place;
+  const changed = moved && !sameOccupant(me.place, place);
+  if (!changed && !me.queue) return;
+  project.edit((s, now) => {
     const live = current(s);
-    if (live?.id === me.id && live.seen === me.seen) remember(s.members, live, place);
+    if (live?.id !== me.id || live.seen !== me.seen) return;
+    // A queue claimed during the terminal lookup must still cover this command.
+    if (me.queue && live.queue?.seen === me.queue.seen && live.queue.sending === me.queue.sending) leadActivity(live, now);
+    if (changed) remember(s.members, live, place);
   });
 }
 
@@ -156,7 +161,9 @@ export async function listen(env: NodeJS.ProcessEnv, clock: () => number, place?
     if (!me || !listener) throw new TeamError("this session is no longer listening. Check routr team");
     if (!renew && (now < listener.at || now - listener.at >= listenerHeartbeat || !reachable(me))) return;
     if (renew) {
-      if (!findOrMake(s, origin, now)) throw new TeamError("lead unavailable");
+      // Keep roster presence without treating a heartbeat as a new lead command.
+      if (!reachable(me) && !findOrMake(s, origin, now)) throw new TeamError("lead unavailable");
+      me.seen = Math.max(me.seen, now);
       listener.at = now;
     }
     return inbox(s, me, "unread");

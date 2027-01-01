@@ -213,6 +213,14 @@ function mailbox(project: string, clock: () => number, path?: string, create = t
             batch = compact(state, 1);
             after = JSON.stringify(state);
           }
+          // Learning a queue address must not cost an older, full mailbox its reads.
+          // Drop only a new or changed address. Never discard another lead's waiting line.
+          if (!fits() && state.members.some(m => m.queue)) {
+            const old: State = JSON.parse(before);
+            const homes = new Map(old.members.map(m => [m.id, m.queue?.home]));
+            for (const m of state.members) if (m.queue && homes.get(m.id) !== m.queue.home) delete m.queue;
+            after = JSON.stringify(state);
+          }
           // Apply the smaller fallback under the same guard so another edit
           // cannot change the member between the two attempts.
           if (onFull && !fits()) {

@@ -232,7 +232,7 @@ export async function claudeSession(cwd: string, { env = process.env, clock = Da
             try {
               if (closed) return;
               if (!await mine(meta)) return;
-              return await invokeTool(project, member, connected, name, input, signal);
+              return await invokeTool(project, member, connected, name, input, signal, { env });
             } catch { return; }
           },
         };

@@ -31,7 +31,7 @@ const USAGE = strict({ source: plain(str), read: plain(fn), byHand: plain(fn), w
   left: strict({ warning: plain(fn), next: plain(str) }, ["warning", "next"]),
   unexplainedNoWindows: plain(bool) }, ["source", "byHand", "windows"]);
 const FIELDS = {
-  wake: [true, strict({ background: plain(v => ["yes", "no", "unknown"].includes(v)), notice: plain(bool), turnEnd: plain(bool) }, ["background", "notice", "turnEnd"])],
+  wake: [true, strict({ background: plain(v => ["yes", "no", "unknown"].includes(v)), notice: plain(bool), turnEnd: plain(bool), queue: plain(fn) }, ["background", "notice", "turnEnd"])],
   label: [true, plain(str)], executable: [true, plain(str)], app: [true, plain(str)], installAs: [true, plain(str)], shortLabel: [true, plain(str)],
   otelProvider: [true, plain(str)], permissions: [true, plain(strs)], model: [true, plain(str)], models: [true, plain(fn)],
   auth: [true, strict({ check: plain(strs), login: plain(strs), signedIn: plain(fn), signIn: plain(str), billing: plain(fn) }, ["check", "signedIn", "signIn"])],

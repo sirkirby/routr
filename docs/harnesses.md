@@ -1253,6 +1253,40 @@ The runs did not establish repeated blocks for later mail in the same turn, the 
 or interactions with other hooks. No signed-in Codex turn-end run on macOS and no run on Windows
 was measured here.
 
+### Queuing a reminder for a Codex lead
+
+On 2026-12-31 with Codex CLI 0.180.0 on macOS, by hand in a signed-in home and with a stand-in
+model in a throwaway home, one run per case. Linux and Windows were not tested.
+`codex queue --thread <session id> --message <text>` used the session's `CODEX_HOME`, unset for
+the default home. It started no background server itself. It returned in about 0.03 seconds with
+exit 0 and `Queued message <id> for thread <id>.` for a known session.
+
+| Session | What happened |
+|---|---|
+| Idle at the prompt after a normal turn | The message ran as a turn at once. |
+| Working | It ran as the next turn when the current one ended. |
+| A draft in the input box | The draft stayed intact. |
+| Last turn interrupted with Esc | The line waited until the next turn ended normally. |
+| Terminal closed within about 60 seconds | Codex still had the thread loaded and ran the turn without a terminal. |
+| Terminal closed longer | The line waited in the queue. A later resume was not tested. |
+| Unknown session UUID | Nonzero exit with `failed to queue session message: … no rollout found for thread id …`. |
+
+The exit status could not tell whether the lead took a turn. Codex offered no command to check
+for an attached terminal or remove a waiting line.
+
+On 2026-12-31 with Codex CLI 0.180.0 on macOS, one real session in a throwaway home with a
+stand-in model and a logging hook trusted there showed each of the following once. A queued
+line fired `UserPromptSubmit` with the queued text as its prompt, then `Stop`. The local tool
+server's environment lacked `CODEX_HOME` while the hook's environment carried it.
+
+The same day, a build of this route ran once against a real session in a throwaway home outside
+Herdr (a detached `tmux` terminal, the stand-in model, routr's four hooks registered and trusted
+there). The session's own hooks recorded its id and home. A note from another lead answered
+`queued` and the session took a turn with the reminder. A send right after answered `next`, and
+one after the quiet period `queued` again with a second turn. Killing the terminal fired no
+`SessionEnd` hook within a minute: the lead's record stayed open. Not run: a signed-in Codex,
+closing with Codex's own quit, Linux, Windows.
+
 ### Waking an idle lead
 
 On 2026-12-30 on macOS, leads in the command prototype ran a loop checking `routr inbox` as a
