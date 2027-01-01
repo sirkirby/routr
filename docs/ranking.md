@@ -71,7 +71,7 @@ whose usage cannot be read and a metered seat with no window. Both stay offered.
    as one is used, another has more. A metered account takes turns (below). One whose own harness has a subscription
    in the same use waits while that subscription has room: the same models run on what you already paid for.
 5. **Dispatch names the account.** `subscriptions.advised` is the account that comes first, `subscriptions.note` says why
-   and who comes after, and the last step in `next` is the launch command, filled in with its harness and your model and
+   and who comes after, and `next` has the launch command, filled in with its harness and your model and
    effort for that level when you set them. The accounts come in this order in `subscriptions.ranked`, then those without
    room. The candidate lists are alphabetical permissions, not recommendations about model quality.
 6. **The lead chooses the harness, model and effort.** `routr launch --harness <name>` takes that harness's first

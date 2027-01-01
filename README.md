@@ -152,7 +152,7 @@ The agents working in one Git project on your machine can write to each other.
   messages as files in its state folder on your machine, where a notice expires after seven days and a question
   after thirty at most.
 
-Use `routr launch --isolated` for a blind review. That worker sees no team mail.
+Use `routr launch --isolated` for a blind review. A new worker launched that way sees no team mail.
 [Guarantees](docs/guarantees.md#local-team-connections) explains what routr stores and
 [local team settings](docs/contracts.md#local-team-settings) explains registration and repair.
 

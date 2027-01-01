@@ -17,8 +17,9 @@ consistent starting point every time, so the decision is not made from habit.
 routr is one standalone command, `routr`, normally at `~/.local/bin/routr` (`routr.exe` on Windows). If it is not on
 your PATH, call it by that full path.
 
-**If `routr` is not installed:** tell the user routr needs its command, ask whether you may install it, and run the
-installer for their system. It needs no Node or Bun, verifies the download's checksum, and installs to `~/.local/bin`.
+**If `routr` is not installed:** tell the user routr needs its command, and that installing it also places routr's
+skills and, for their signed-in Claude Code and Codex accounts, its hooks and local MCP entry. Ask whether you may
+install it, and run the installer for their system. It needs no Node or Bun, verifies the download's checksum, and installs to `~/.local/bin`.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/sirkirby/routr/main/install.sh | sh
@@ -52,8 +53,8 @@ they cannot use (an empty one) is refused: `ok: false`, with `error`.
   elsewhere they run headless (`references/headless.md`).
   Use `references/deciding.md` to choose between a worker and a native subagent.
   Use `routr cleanup` to finish each worker. Closing a pane leaves its worktree behind.
-- **Mail waits for you** (a line from routr says so, or an answer carries `unread`), or another lead works in
-  this Git project → "Your team" below, whatever else you are doing.
+- You are a lead and **mail waits for you** (a line from routr says so, or an answer carries `unread`), or
+  another lead works in this Git project → "Your team" below, whatever else you are doing.
 - The user wants routr **set up, configured, or checked**, or **a setting changed** (a model, an effort, a reserve,
   turning a subscription off) → read `references/setup.md` to set routr up, or `references/settings.md` to change or
   explain one setting.
@@ -161,7 +162,7 @@ failures can justify stronger initial execution; a larger model needs a reason t
    quality requirements. Choosing a larger model does not itself change the work's level. Judge effort separately:
    an unknown cause or a long chain of dependent changes may call for more reasoning; size alone does not.
 3. **Account:** the user's settings order the accounts, across harnesses: `first`, then `normal`, then `fallback`, each
-   while any in it has room. `subscriptions.advised` is the one whose turn it is, `note` says why, and dispatch's last step
+   while any in it has room. `subscriptions.advised` is the one whose turn it is, `note` says why, and among dispatch's `next` steps
    is its launch command, to which you add the repository and the worktree. Start there, unless you changed the level (step 1). Any room counts: the reserve is how the user holds some back, what an included plan
    has left is lost at its reset, and one shut for its 5-hour window is not used up, so go by each new dispatch.
    Take another harness when the work has a reason to go there: give it in `--account-why`, and in the launch line.
