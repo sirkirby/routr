@@ -60,15 +60,15 @@ If doctor says the key was refused, that token may lack the Workers AI permissio
 Workers AI Read.
 
 An OpenAI key in your shell (`OPENAI_API_KEY`, as OpenAI's own tools use) wins over the one `routr key set` saved,
-and the harnesses routr starts from that shell inherit it too. Whether that changes what Codex charges is not
+and a headless worker routr starts from that shell inherits it too. Whether that changes what Codex charges is not
 known. To keep a key to routr, save it with `routr key set openai` and leave the variable unset.
 
-With Ollama, the first brief after the model was unloaded waits for it to load, which takes longer than a
-brief does; routr keeps it loaded for 15 minutes after each brief. `the local model is
+With Ollama, the first brief after the model was unloaded also waits for it to load; routr keeps it loaded for
+15 minutes after each brief. `the local model is
 not a decision model, or Ollama is too old` means to check the model and update Ollama to 0.40.1 or later, then restart
-it (0.40.0 fails this way on Windows). A brief that times
-out every time may be running on the CPU (`ollama ps` says), which takes longer than the 30 s routr waits: a local
-model needs a GPU or Apple Silicon.
+it. A brief that times
+out every time may be running on the CPU (`ollama ps` says), where an answer can take longer than the 30 s routr
+waits.
 
 ## Claude's usage shows as "unknown"
 
