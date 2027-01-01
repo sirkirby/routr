@@ -4,8 +4,11 @@
 declare const ROUTR_BUILD_VERSION: string | undefined;
 const BASE = "0.0.0-dev";
 export const ROUTR_VERSION = typeof ROUTR_BUILD_VERSION === "string" ? ROUTR_BUILD_VERSION : BASE;
-// A build no release made: a source checkout, or a binary someone compiled from one.
-export const unreleased = (v: unknown) => v === BASE;
+// A build no release made: a source checkout, or a binary someone compiled from one. Its own constant, never BASE:
+// the release build stamps the tag's version into BASE, so a comparison with BASE called every release a
+// development build, and 1.0.0 and 1.0.1 refused to update themselves.
+const DEV = "0.0.0-dev";
+export const unreleased = (v: unknown) => v === DEV;
 // The release a version belongs to: a pre-release (0.2.0-rc.1) and a source checkout (0.0.0-dev) carry a suffix that the
 // skill's version line does not.
 export const baseVersion = (v: unknown) => String(v ?? "").split("-")[0];

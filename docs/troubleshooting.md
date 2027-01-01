@@ -32,7 +32,20 @@ set `"auto_update": false` in `~/.config/routr/config.json`; `routr doctor --ver
 `routr update --check` looks by hand. Versions before
 0.1.7 do not update themselves: run the install command once more.
 
-Both follow your update channel, which `routr doctor --verbose` shows: stable releases, unless you chose beta builds with
+**1.0.0 and 1.0.1 do not update themselves either.** Each takes itself for a development build: `routr update`
+answers "this routr is a development build, which no release replaces", and `routr doctor --verbose` says
+automatic updates are off for that reason. Run the install command once more; it
+keeps your settings, and later versions update themselves again:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/sirkirby/routr/main/install.sh | sh
+```
+
+```powershell
+irm https://raw.githubusercontent.com/sirkirby/routr/main/install.ps1 | iex
+```
+
+The automatic update and `routr update` follow your update channel, which `routr doctor --verbose` shows: stable releases, unless you chose beta builds with
 `routr setup --channel beta`. Back on stable after a beta, routr stays on that beta until a stable release is newer;
 `routr update --force` installs the newest stable now.
 
