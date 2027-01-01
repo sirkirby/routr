@@ -5,6 +5,7 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
+- `routr launch` and `routr workers` show the advised and chosen work levels and the lead’s reason, and `routr record` keeps the launch choice unless you change it (#NNN)
 - In a herdr pane, `routr launch --worktree` works from a linked worktree of an ordinary repository: herdr makes worktrees only from a repository's main checkout, so routr names that checkout for it and starts the worker's branch, by default, at the commit your worktree is on; a `--base` such as `HEAD` means your worktree's (#409)
 - The skill's guide to working with other leads and your workers is its own page, so the main page every agent reads stays short; the `/mcp` step is said to be Claude Code's, with Codex's beside it (#407)
 - An agent that installs routr for you says first that the install registers hooks and a local MCP entry, and no longer waits on setup's questions; the guides say where questions you read and did not answer are listed (#407)

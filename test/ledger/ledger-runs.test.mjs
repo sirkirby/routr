@@ -19,7 +19,7 @@ test("a launch's row holds the reading and the choice, no judgement, and nothing
   const e = launched();
   expect(e).toMatchObject({ launch_id: LAUNCH, project: "routr", id: "ab12cd34", brief_sha: "0123456789ab", outcome: null,
     advised: { level: "standard", work_type: "implement", facts: { tiny: 0.1 } },
-    chose: { subscription: "codex", model: "gpt-6.2-sol", effort: "medium", effort_from: "given", level: null },
+    chose: { subscription: "codex", model: "gpt-6.2-sol", effort: "medium", effort_from: "given", level: "standard" },
     observed: { backend: "pane", name: "builder", launched_at: "2026-12-04T10:01:00.000Z", sends: [], turns: [], ended_at: null, end: null } });
   expect(e.run_id).toMatch(/^[0-9a-f-]{36}$/);
   expect(isJudged(e)).toBe(false);
@@ -80,7 +80,7 @@ test("the judgement takes routr's count where the lead gives none, and the lead'
   const j = judgeEntry(open, { verdict: "partial", check: "fail", causes: ["execution"], cause_details: ["copied-existing-code"], rounds: 3 });
   expect(j.outcome).toMatchObject({ verdict: "partial", check: "fail", attempts: 3, attempts_from: "counted", causes: ["execution"], cause_details: ["copied-existing-code"], note: null });
   expect(j.outcome.seconds).toBeGreaterThan(0);
-  expect(j.chose.level).toBe("standard"); // not given: the advised level, as record always did
+  expect(j.chose.level).toBe("standard");
   expect(judgeEntry(open, { verdict: "done", check: "pass", attempts: 1, seconds: 60, rounds: 3 }).outcome).toMatchObject({ attempts: 1, attempts_from: "given", seconds: 60 });
   expect(judgeEntry(open, { verdict: "done", check: "pass", rounds: null }).outcome).toMatchObject({ attempts: null, attempts_from: null });
   expect(run.observed.sends).toHaveLength(0); // each launched() is its own run: the closing line above belongs to another

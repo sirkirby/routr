@@ -22,7 +22,7 @@ const board = (over = {}) => ({ ok: true, headline: "", unavailable: [], warning
     { subscription: "codex", class: "included", use: "fallback", usable: 0.1, windows: [win(0.1, 5), win(0.5, 90)], usage: "assumed", age_sec: 7200 },
     { subscription: "grok", class: "metered", use: "normal", usable: null, windows: [], usage: "live", age_sec: 10 }],
   excluded: [{ subscription: "kiro", why: "turned off in your settings: routr setup --enable kiro" }, { subscription: "agy", why: "not signed in: run agy login" }] },
-  decisions: [decision(), decision({ launch_id: "cccc", run_id: null, name: "impl", recorded_at: null, outcome: null, chose: { subscription: "claude", model: "opus", effort: "medium", level: null } }),
+  decisions: [decision(), decision({ launch_id: "cccc", run_id: null, name: "impl", recorded_at: null, outcome: null, chose: { subscription: "claude", model: "opus", effort: "medium", level: "basic" } }),
     decision({ launch_id: null, run_id: "dddd", name: null, backend: null, launched_at: null, outcome: { verdict: "partial", check: "fail", attempts: 1, causes: ["execution"], seconds: null } })],
   outcomes: { launches: 2, recorded: 2, unjudged: 1, done_first_time: 1, level_changed: 1, check_failed: 1 }, ...over });
 const draw = (b, o = {}) => renderTop(b, { width: 80, height: 30, g: UNI, c: styler(false), now: NOW, selected: 0, scope: "project", project: "myco", ...o });
@@ -64,7 +64,8 @@ test("the narrow screen: room per account, decisions with their level and outcom
 test("wide: room and decisions side by side, a decision to a line", () => {
   const lines = draw(board(), { width: 140 });
   expect(lines[1]).toMatch(/^Room +Decisions {2}1\/3$/);
-  expect(lines[2]).toMatch(/Claude Code .+ 87% .+›rev +review +standard~… risk Codex · gpt-x · high +1h done$/);
+  expect(lines[2]).toMatch(/Claude Code .+ 87% .+›rev +review +standard~ → strong risk Codex · gpt-x · high +1h done$/);
+  expect(lines[3]).toMatch(/impl +review +standard~ → basic risk Claude Code .+2h open$/);
   expect(lines.join("\n")).toContain("7 days: 2 launched · 2 recorded · 1 awaiting judgement · 1 done first time · 1 level changed · 1 check failed");
 });
 
@@ -74,7 +75,7 @@ test("the detail: board's fields for one decision, and nothing it does not have"
     "chose      Codex · gpt-x · high · level strong", "outcome    done · check pass · 2 attempts · extra work: review · 40s", "ids        launch aaaa1111 · run bbbb2222 · advice ab12cd34", "esc back · q quit"]) expect(s).toContain(want);
   const open = draw(board(), { open: true, selected: 1 }).join("\n");
   expect(open).toContain("recorded   not yet");
-  expect(open).toContain("level not recorded yet");
+  expect(open).toContain("level basic");
   expect(draw(board(), { open: true, selected: 2 }).join("\n")).toContain("launched   not started with routr launch");
   // A launch without its name or advice says so, never that it was recorded.
   const bare = board({ decisions: [decision({ name: null, advised: null, recorded_at: null, run_id: null, outcome: null })] });

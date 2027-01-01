@@ -127,9 +127,10 @@ function decisionItem(d: Decision, picked: boolean, { width, g, c, now, wide, sn
   const mark = snapshot ? "" : picked ? g.pick : " ", strong = picked ? c.bold : null;
   const [verdict, tone] = verdictOf(d, c), age = ageOf(d, now), risk = d.advised?.high_risk ? " risk" : "";
   if (wide) {
-    const rest = width - mark.length - 13 - 11 - 16 - 5 - 12, level = levelOf(d, g);
-    const shown = columns(level) + risk.length > 15 ? cut(level, 15 - risk.length, g.more) : level;
-    return [fit([[mark], [`${cell(nameOf(d), 12, g.more)} `, strong ?? (d.name ? null : c.dim)], [`${cell(t(d.advised?.work_type ?? ""), 10, g.more)} `], [shown], [risk, c.yellow], [" ".repeat(Math.max(0, 16 - columns(shown) - risk.length))],
+    // Leave both levels visible even with the uncertainty and risk marks.
+    const level = levelOf(d, g), used = columns(level) + risk.length, levelWidth = Math.max(16, used + 1);
+    const rest = width - mark.length - 13 - 11 - levelWidth - 5 - 12;
+    return [fit([[mark], [`${cell(nameOf(d), 12, g.more)} `, strong ?? (d.name ? null : c.dim)], [`${cell(t(d.advised?.work_type ?? ""), 10, g.more)} `], [level], [risk, c.yellow], [" ".repeat(levelWidth - used)],
       [`${cell(choiceOf(d, g), Math.max(1, rest), g.more)} `, c.dim], [`${age.padStart(4)} `], [verdict, tone]], width, g.more)];
   }
   const right = `${age.padStart(3)}  ${verdict}`, left = titleOf(d, g);

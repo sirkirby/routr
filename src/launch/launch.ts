@@ -19,10 +19,11 @@ import { BRANCH, runHerdr } from "../platform/herdr.ts";
 import { answer } from "../cli/output.ts";
 import { openRun, takenOver } from "../ledger/observed.ts";
 import { countsTowardShare, newLaunchId } from "./launch-identity.ts";
-import { projectName, WHY_MAX, whyOf } from "../ledger/ledger.ts";
+import { LEVELS } from "../advice/questions.ts";
+import { launchLevel, projectName, WHY_MAX, whyOf } from "../ledger/ledger.ts";
 import { accountFor, rankSubscriptions } from "../advice/pick.ts";
 import { executionFor, whereOf } from "./backends.ts";
-import { launchFailed } from "./launch-answer.ts";
+import { launchFailed, levelClause } from "./launch-answer.ts";
 import { paneDryRunPlan } from "../workers/backends/backend-pane.ts";
 import { client } from "../platform/hc.ts";
 import { home } from "../platform/state-files.ts";
@@ -48,7 +49,7 @@ export function composePrompt(task: string, guide = WORKER_GUIDE(), rules: strin
 // of one. `account(name)`: the extra account it names, when it names one (harnesses' accountOf). `o.kind` is the
 // harness it runs on, and `o.account` what an extra account's processes carry. `--harness` names the harness alone, and
 // `pick(o)` answers the account: the one the task's advice gives for it.
-const values = ["subscription", "harness", "account-why", "name", "cwd", "model", "effort", "subagent-model", "subagent-effort", "pane", "worktree", "base", "direction", "task", "task-file", "rules-file", "timeout", "advice", "ledger", "takes-over"] as const;
+const values = ["subscription", "harness", "account-why", "level", "why", "name", "cwd", "model", "effort", "subagent-model", "subagent-effort", "pane", "worktree", "base", "direction", "task", "task-file", "rules-file", "timeout", "advice", "ledger", "takes-over"] as const;
 type Account = NonNullable<ReturnType<typeof launchAccount>> & { own?: boolean; named?: boolean };
 type Flags = Partial<Record<typeof values[number], string>> & { timeout: string; dryRun: boolean; isolated?: boolean; copy?: string[]; continue?: boolean;
   "lead-session"?: string; leadWarnings?: string[] };
@@ -86,6 +87,14 @@ export function parseLaunchArgs(args: string[], account: (name: string) => Accou
     if (o.subscription != null) throw new Error("Use only one of --harness (the advice gives its account) and --subscription (you name the account)");
     if (!Object.hasOwn(HARNESSES, o.harness)) throw new Error(`--harness must be one of ${KINDS.join(", ")}; an extra account goes in --subscription`);
     if (!hasTask) throw new Error("--harness takes its account from the task's advice: pass --task-file (or --task) and --advice too, or name the account with --subscription");
+  }
+  if (o.level != null) {
+    if (!hasTask) throw new Error("--level goes with a task and its advice");
+    if (!LEVELS.includes(o.level)) throw new Error(`--level takes ${LEVELS.join("|")}`);
+  }
+  if (o.why != null) {
+    if (!hasTask) throw new Error("--why goes with a task and its advice");
+    if (!whyOf(o.why)) throw new Error(`--why takes a short reason, at most ${WHY_MAX} characters`);
   }
   if (o["account-why"] != null) {
     if (!hasTask) throw new Error("--account-why goes with a task and its advice: it says why the work goes to another account than the advised one");
@@ -148,7 +157,7 @@ function checkAccount(o: LaunchArgs, rows: Ranked[], { named, config, env, out, 
     // A reason answers the warning: the lead saw the order and says why, for one that it raised the work to a level the
     // advised account does not take, which launch cannot see.
     if (fallback && advised.use !== "fallback" && !why) out.warnings.push(warning("fallback_early", `${o.subscription} is a fallback account in the user's settings, to be used only when no other account has room, and the advice offers ${advised.subscription} at the level it read`));
-    out.next.push(doNext(`Tell the user in the launch line that this work goes to ${o.subscription} and not ${advised.subscription}, and why${why ? "" : ". --account-why \"<reason>\" on a launch keeps the reason with its run; for this one, say it in the record's --note"}`));
+    out.next.push(doNext(`Tell the user that this work goes to ${o.subscription} and not ${advised.subscription}, and why${why ? "" : ". --account-why \"<reason>\" on a launch keeps the reason with its run; for this one, say it in the record's --note"}`));
     return null;
   }
   out.next.push(doNext(`Launch it on ${first.subscription}: give \`--harness ${o.kind}\` in place of --subscription, and the advice's account is taken${o.pane && config?.subscriptions?.[first.subscription]?.harness ? " (leave --pane off: an extra account starts in a pane of its own)" : ""}. Only when something the advice cannot know rules that account out, keep --subscription and say what.`,
@@ -173,7 +182,8 @@ async function launchBody(args: string[], { team, run = runHerdr, sleep = delay,
       attempted: outcome.attempted, planned, submitted: outcome.submitted, failed: out.state === "failed" });
   };
   let assigned: string | null = null, ledger: string | null = null;
-  const done = () => ({ out, backend, finish, adopted: outcome.adopted, advised, subscription, assigned, ledger });
+  let choice: Pick<LaunchArgs, "level" | "why"> = {};
+  const done = () => ({ out, backend, finish, adopted: outcome.adopted, advised, subscription, assigned, ledger, choice });
   try {
     // The task and the advice on it, read once. `problem`: why the advice is not one this launch can act on.
     let given: Given | null = null;
@@ -297,6 +307,10 @@ async function launchBody(args: string[], { team, run = runHerdr, sleep = delay,
       if (problem) dispatchAgain(o);
       else {
         out.advice!.matches = true; adviceForLaunch(advice.id); advised = advice;
+        // Older advice can lack a level. Keep an explicit choice even when there is no comparison to show.
+        choice = { level: o.level, why: o.why };
+        const level = launchLevel(advice.level, o.level ?? advice.level, o.why);
+        if (level) out.level = level;
         out.unavailable.push(...savedDecisionFailures(advice));
         recordOptions = { ...o, advice: resolve(o.advice!), ...(o["task-file"] ? { "task-file": resolve(o["task-file"]) } : {}) };
         problem = checkAccount(o, accountsOf(o.kind, advice), { named: namedIn(advice), config: config(), env, out, stale: staleFor(o.kind, advice), again: () => dispatchAgain(o) });
@@ -387,6 +401,7 @@ async function launchBody(args: string[], { team, run = runHerdr, sleep = delay,
       : out.state === "ready" ? `routr: ${out.name} is ready in pane ${out.pane}; no task sent`
       : out.state === "needs_input" ? `routr: ${out.name} needs input ${inTerminal ?? `in pane ${out.pane}`}: ${out.needs_input!.why}`
       : `routr: launch failed: ${out.error}`;
+    if (out.level && !out.error) out.headline += levelClause(out.level) + (out.level.why ? ` because ${out.level.why}` : "");
     if (out.account && !out.error) out.headline += `; on ${out.account.chosen}, where the advice gives ${out.account.advised}`;
     // Return paths share this finally block: put the envelope first even for early refusals and planned launches.
     out.where = whereOf(env);
@@ -404,7 +419,7 @@ async function launchBody(args: string[], { team, run = runHerdr, sleep = delay,
 export function launch(args: string[], opts: Options = {}) {
   const lead = takeLeadSession(args); args = [...lead.args, ...(lead.lead ? ["--lead-session", lead.lead] : [])];
   const settings = oneReading(opts.settings), made = openLaunchId() ?? newLaunchId();
-  return commandTrace("launch", () => ({ config: configOf(settings()), ...opts, cwd: args.includes("--cwd") ? args[args.indexOf("--cwd") + 1] : undefined, lead: lead.lead, launchId: made }), async () => { const { out: r, backend, finish, adopted, advised, subscription, assigned, ledger } = await launchBody(args, { ...opts, settings }); r.warnings.push(...lead.warnings);
+  return commandTrace("launch", () => ({ config: configOf(settings()), ...opts, cwd: args.includes("--cwd") ? args[args.indexOf("--cwd") + 1] : undefined, lead: lead.lead, launchId: made }), async () => { const { out: r, backend, finish, adopted, advised, subscription, assigned, ledger, choice } = await launchBody(args, { ...opts, settings }); r.warnings.push(...lead.warnings);
     // Whether it counts toward the user's launch share, and so gets its launch_id and row (launch-identity.ts).
     const took = countsTowardShare({ state: r.state, backend });
     // Its ledger row: the decision as checked fields, never the task. An adopted pane's agent kept its own model and
@@ -415,7 +430,7 @@ export function launch(args: string[], opts: Options = {}) {
     if (took && r.name && subscription) {
       r.launch_id = made;
       const row = openRun(advised, { launch_id: made, subscription, model: adopted ? null : r.model, effort: adopted ? null : r.effort,
-        project: projectName(r.worktree?.path ?? r.cwd), backend, name: r.name, takes_over: r.takes_over, account: r.account }, { ledger, dir: r.worker?.run });
+        project: projectName(r.worktree?.path ?? r.cwd), backend, name: r.name, takes_over: r.takes_over, ...choice, account: r.account }, { ledger, dir: r.worker?.run });
       r.run_id = row?.run_id ?? null;
     }
     try { await completeLaunch(r, opts.run ?? runHerdr, { rerun: args.includes("--pane"), backend, adopted, assigned, sleep: opts.sleep, now: opts.now }); } catch {}

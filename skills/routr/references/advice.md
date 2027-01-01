@@ -19,7 +19,7 @@ Ask about the exact text the worker will get, not a summary of it: for a launch,
   `provider`, the attempted `model`, a fixed failure `code` and its recovery action in `why` (`status` also records a provider error's HTTP status). A `usage` entry names `subscription`, `source`,
   `code` and `why`. Fresh usable readings stay available even after a failed refresh. Otherwise `reading` says
   `unknown` or `kept`; a kept older reading adds `reading_source` and `age_sec`. An internal usage-ranking error
-  names `source: "routr"` with no subscription. Read these before deciding, tell the user in the launch line when advice was a fallback, and
+  names `source: "routr"` with no subscription. Read these before deciding, tell the user before launch when advice was a fallback, and
   judge the missing part yourself. `check` uses the same field, adding `brief` or `report` for unreadable files.
   A later model's answer is ordinary advice: its headline names that model, and earlier failures in `unavailable`
   do not make it fallback advice. Tell the user the backup answered and why the first choice could not answer.

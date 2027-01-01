@@ -10,7 +10,7 @@
 // changes what the command it rides on answers, and a file that cannot be read is no observation, never an empty one.
 import { appendFileSync, readFileSync, rmSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
-import { appendRow, closeEntry, countFixes, FIX_CALLS, fixesOf, launchEntry, LEDGER_PATH, lineStart, read, roundsOf, runOfLaunch, SEND_KINDS, takesOver, taskRounds, whyOf } from "./ledger.ts";
+import { appendRow, closeEntry, countFixes, FIX_CALLS, fixesOf, launchEntry, launchLevel, LEDGER_PATH, lineStart, read, roundsOf, runOfLaunch, SEND_KINDS, takesOver, taskRounds, whyOf } from "./ledger.ts";
 import { isLaunchId } from "../launch/launch-identity.ts";
 import { readJsonFile, writeJsonAtomic } from "../platform/state-files.ts";
 import { recordStore, WORKER_NAME, runDir } from "../workers/worker-record.ts";
@@ -93,15 +93,26 @@ export function rowLink(dir: string) {
   return { launch_id: v.launch_id, run_id: v.run_id, ...(over ? { takes_over: over } : {}), ledger: typeof v.ledger === "string" && isAbsolute(v.ledger) ? v.ledger : null };
 }
 
+// Workers shows the decision at launch, even if the ledger write failed or a later judgement changed the level.
+export function workerLevel(dir: string) {
+  const saved = fields(fields(readJsonFile(join(dir, ROW_FILE)).value).level);
+  return launchLevel(saved.advised, saved.chosen, saved.why);
+}
+
 // The launch's line: the row is appended, then the run folder (when the worker has one) is told which row it is.
 // `ledger`: the file launch was given (`--ledger`, absolute), or none for the user's own. Answers the row written, or
 // null: a row that could not be written never changes the launch.
 export function openRun(advice: unknown, fields: Parameters<typeof launchEntry>[1], { ledger = null, dir = null, config = null }: { ledger?: string | null; dir?: string | null; config?: Parameters<typeof launchEntry>[2] } = {}) {
   try {
     const entry = launchEntry(advice, { ...fields, followed: Boolean(dir) }, config);
-    if (!appendRow(entry, ledger ?? LEDGER_PATH())) return null;
-    if (dir) try { writeJsonAtomic(join(dir, ROW_FILE), { launch_id: entry.launch_id, run_id: entry.run_id, ...(entry.observed?.takes_over ? { takes_over: entry.observed.takes_over } : {}), ...(ledger ? { ledger } : {}) }, { mkdir: false, mode: 0o600 }); } catch {}
-    return entry;
+    const written = appendRow(entry, ledger ?? LEDGER_PATH());
+    const level = launchLevel(entry.advised?.level, entry.chose.level, entry.chose.why);
+    if (dir && (written || level)) try {
+      const link = written ? { launch_id: entry.launch_id, run_id: entry.run_id,
+        ...(entry.observed?.takes_over ? { takes_over: entry.observed.takes_over } : {}), ...(ledger ? { ledger } : {}) } : {};
+      writeJsonAtomic(join(dir, ROW_FILE), { ...link, level }, { mkdir: false, mode: 0o600 });
+    } catch {}
+    return written ? entry : null;
   } catch { return null; }
 }
 
