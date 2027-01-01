@@ -153,6 +153,10 @@ test("only a release tag replaces the development version in all four files", as
     const stamp = (v) => Bun.spawnSync(["bun", join(import.meta.dir, "../../scripts/stamp-version.mjs"), v, root]);
     expect(stamp("0.3.0-rc.2").exitCode).toBe(0);
     expect(readFileSync(join(root, "src/platform/version.ts"), "utf8")).toContain('const BASE = "0.3.0-rc.2";');
+    // A release build still tells itself from a development build: 1.0.0 and 1.0.1 did not, and refused to update.
+    const stamped = await import(join(root, "src/platform/version.ts"));
+    expect(stamped.ROUTR_VERSION).toBe("0.3.0-rc.2");
+    expect([stamped.unreleased(stamped.ROUTR_VERSION), stamped.unreleased("0.0.0-dev")]).toEqual([false, true]);
     expect(JSON.parse(readFileSync(join(root, "package.json"), "utf8")).version).toBe("0.3.0");   // the base version
     expect(readFileSync(join(root, "skills/routr/SKILL.md"), "utf8")).toContain('  version: "0.3.0"'); // what doctor compares
     expect(readFileSync(join(root, "skills/routr-orchestrate/SKILL.md"), "utf8")).toContain('  version: "0.3.0"');
