@@ -5,10 +5,13 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
-- [routr.build](https://routr.build/docs/install/) explains hook registration, Codex review, messaging and upgrades, and includes the checks run after 1.0.0 shipped (#419)
+## v1.0.1 — 2027-01-01
 
-- [routr.build](https://routr.build/) describes messaging between leads and workers as released, no longer as a preview (#413)
+[Full notes](docs/releases/v1.0.1.md)
+
 - `routr doctor`, setup and update say what stopped a registration, and for a settings file routr edits which one and what about it, where 1.0.0 said only "Routr could not verify the registration."; a `~/.claude.json` over 8 MB no longer stops one (#420)
+- [routr.build](https://routr.build/docs/install/) explains hook registration, Codex review, messaging and upgrades, and includes the checks run after 1.0.0 shipped (#419)
+- [routr.build](https://routr.build/) describes messaging between leads and workers as released, no longer as a preview (#413)
 
 ## v1.0.0 — 2027-01-01
 
