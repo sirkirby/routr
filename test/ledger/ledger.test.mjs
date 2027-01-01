@@ -13,7 +13,7 @@ test("record --launch judges and revises the selected run, checking optional inp
   writeFileSync(task, text); writeFileSync(adviceFile, JSON.stringify(advice));
   writeFileSync(report, "Private report text from the worker\nSUBAGENTS: verify fixture → basic → small → low\n");
   const at = Date.now() - 60000;
-  const start = launchEntry(advice, { launch_id: randomUUID(), project: "launch-project", subscription: "codex", model: "worker", effort: "high", at });
+  const start = launchEntry(advice, { launch_id: randomUUID(), project: "launch-project", subscription: "codex", model: "worker", effort: "high", level: "basic", at });
   const closed = closeEntry(start, { end: "cleaned_up", ended_at: at + 45000, sends: [at + 10000] });
   const open = launchEntry({ id: "ab12cd34" }, { launch_id: randomUUID(), project: "launch-project", subscription: "codex", at });
   for (const r of [start, closed, open]) expect(appendRow(r, ledger)).toBe(true);
@@ -29,7 +29,7 @@ test("record --launch judges and revises the selected run, checking optional inp
   const first = cli([...base, "--verdict", "partial", "--check", "none"]);
   expect(first).toMatchObject({ ok: true, id: advice.id, run_id: start.run_id, ledger, unjudged: 1 });
   expect(first.next.find((n) => n.template)?.template).toContain(`routr record --launch ${start.launch_id} --verdict <done|partial|blocked> --check <pass|fail|none> --note <note> --ledger`);
-  expect(runOfLaunch(read(ledger), start.launch_id)).toMatchObject({ project: "launch-project", outcome: { attempts: 2, seconds: expect.any(Number) } });
+  expect(runOfLaunch(read(ledger), start.launch_id)).toMatchObject({ project: "launch-project", chose: { level: "basic" }, outcome: { attempts: 2, seconds: expect.any(Number) } });
   const successful = [...base, "--verdict", "done", "--check", "pass"];
   for (const [flag, value, reason] of [
     ["--subscription", "claude", "different subscription"], ["--model", "other", "different model"],

@@ -34,7 +34,8 @@ there is none, ask for it and stop.
 
 ## For the rest of this session
 
-- Every piece that goes to a routr worker goes through `routr dispatch` on its brief. Use `routr launch --advice <that worker’s saved advice>`.
+- Every piece that goes to a routr worker goes through `routr dispatch` on its brief. Use
+  `routr launch --advice <that worker’s saved advice> --level <chosen> --why "<reason>"`.
   Check `routr team` and `routr inbox` in your project. A worker in your team can ask you questions, as
   `../routr/references/launch.md` says. Add `--isolated` for a blind review.
   Research, exploration and reviews can be such pieces, read-only ones included. Do not skip routr for a piece that looks small: its `worker` field
@@ -59,7 +60,7 @@ there is none, ask for it and stop.
   says.
 - Read each result’s `next`. Verify any `check` flags before sending work back or changing the assignment.
   Fill the record template, keeping its launch id and any
-  ledger path. Give the worker's verdict, your check, level, cause, note and report, and a cause detail for extra
+  ledger path. Give the worker's verdict, your check, any level change, cause, note and report, and a cause detail for extra
   work. Revise with the same launch id and ledger. If you need the full form, use the advice saved for that exact
   task. See `../routr/references/recording.md` in the routr skill.
 - Before you finish, check remaining worktrees as `../routr/references/cleanup.md` says. Finish a recorded

@@ -7,7 +7,7 @@ import { until, BRIEF, SENT, written, world, removedOnce, noBriefInFiles, rpcs, 
 test("a headless Antigravity worker: its stream-json mode, a message queued as its next turn, a follow-up that continues its conversation", async () => {
   const w = world(), file = w.task(`${BRIEF} HOLD`);
   const l = w.launch("a1", file, [], undefined, "agy");
-  expect([l.ok, l.state, l.headline]).toEqual([true, "prompted", "routr: a1 (agy) took its task, running headless"]);
+  expect([l.ok, l.state, l.headline]).toEqual([true, "prompted", "routr: a1 (agy) took its task, running headless; advised standard → chose standard"]);
   expect(l.worker.session).toBe("a67fd46b-3c80-4ed3-bf70-dc822b03ba83");
   // As in a pane: its permissions, the worker's folder, the model id; the brief only on stdin.
   expect(l.start.argv).toEqual(["--print=", "--input-format", "stream-json", "--output-format", "stream-json", "--dangerously-skip-permissions", "--add-dir", l.cwd, "--model", "gemini-3.8-flash-low"]);
@@ -76,7 +76,7 @@ test("Antigravity's stream as routr reads it: the conversation, turns it starts 
 test("a headless Kiro worker: its ACP mode, a message held for its next turn, a follow-up that loads its session", async () => {
   const w = world(), file = w.task(`${BRIEF} HOLD ASK`);
   const l = w.launch("k1", file, [], undefined, "kiro");
-  expect([l.ok, l.state, l.headline]).toEqual([true, "prompted", "routr: k1 (kiro) took its task, running headless"]);
+  expect([l.ok, l.state, l.headline]).toEqual([true, "prompted", "routr: k1 (kiro) took its task, running headless; advised standard → chose standard"]);
   expect([l.worker.session, l.start.argv]).toEqual(["b7cad7ce-3a91-46bd-8a45-3af4a23b39b5", ["acp", "--trust-tools=*", "--model", "auto"]]);
   expect(l.steps.find((s) => s.step === "model")).toMatchObject({ ok: true });
   expect(await until(() => w.state("k1").last_tool === "execute")).toBe(true);
@@ -149,7 +149,7 @@ test("Kiro's ACP output as routr reads it: replies, its own requests, fixed tool
 test("a headless Grok Build worker resumes queued corrections in order", async () => {
   const w = world();
   const l = w.launch("u1", w.task(`${BRIEF} HOLD TRAIL`), [], undefined, "grok");
-  expect([l.ok, l.state, l.headline, l.worker.session]).toEqual([true, "prompted", "routr: u1 (grok) took its task, running headless", "680aee64-2595-41b4-8d06-f7bfd483dab9"]);
+  expect([l.ok, l.state, l.headline, l.worker.session]).toEqual([true, "prompted", "routr: u1 (grok) took its task, running headless; advised standard → chose standard", "680aee64-2595-41b4-8d06-f7bfd483dab9"]);
   expect(l.start.argv).toEqual(["-p", "--output-format", "stream-json", "--yolo", "--trust", "--model", "grok-4.7-medium-fast"]);
   expect(await until(() => w.state("u1").last_tool === "shell")).toBe(true);
   // Mid-turn: the holder keeps both messages; each runs as a turn of its own, resuming the session, in order.

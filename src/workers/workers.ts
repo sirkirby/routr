@@ -21,7 +21,8 @@ import { readJsonFile, writeJsonAtomic } from "../platform/state-files.ts";
 import { startedBy } from "../platform/process-claim.ts";
 import { uncommittedFiles } from "../platform/worktree-status.ts";
 import { NAME_RULE, WORKER_NAME } from "./worker-record.ts";
-import { note, observedIn } from "../ledger/observed.ts";
+import { levelClause } from "../launch/launch-answer.ts";
+import { note, observedIn, workerLevel } from "../ledger/observed.ts";
 
 import type { WaitView, Worker } from "./adapters.ts";
 import type { Step } from "../cli/next.ts";
@@ -337,23 +338,24 @@ async function sendCommandBody(args: string[], { env = process.env, settings = (
 
 // ---- workers ---------------------------------------------------------------------------------------------------------
 async function workersCommandBody(args: string[], { env = process.env, ...opts }: Setup = {}) {
-  const out: Common & { workers: Pick<Waiting, "name" | "state">[]; where: ReturnType<typeof whereOf> } = { ok: false, headline: "", unavailable: [], warnings: sandboxNote(env), next: [], workers: [], where: whereOf(env) };
+  type Listed = Pick<Waiting, "name" | "state"> & { level?: ReturnType<typeof workerLevel> };
+  const out: Common & { workers: Listed[]; where: ReturnType<typeof whereOf> } = { ok: false, headline: "", unavailable: [], warnings: sandboxNote(env), next: [], workers: [], where: whereOf(env) };
   try {
     const o = parseNamed(args, "workers", ["name"]), ws = workersFor({ env, ...opts });
     const list = o.names.length ? o.names.map((n) => ws.find(n) ?? (() => { throw new Error(`no worker named ${n}`); })()) : ws.all();
     // Every worker at once, in order: a terminal worker's hc question (each bounded) never holds up the others.
-    const looks = await Promise.all(list.map((w) => w.look({ ms: 3000 })));
+    const looks = await Promise.all(list.map(async (w) => ({ level: workerLevel(w.dir), look: await w.look({ ms: 3000 }) })));
     // A worker named here that was cleaned up, or replaced, before it was looked at is not there; unnamed, it is left out.
-    if (o.names.length) looks.forEach((l, i) => { if (!l) throw new Error(`no worker named ${o.names[i]}`); });
-    for (const l of looks.filter((l) => l?.view != null)) {
+    if (o.names.length) looks.forEach(({ look }, i) => { if (!look) throw new Error(`no worker named ${o.names[i]}`); });
+    for (const { level, look: l } of looks) {
       // What a wait follows turns by is not shown here.
       if (!l?.view) continue;
       const { turns: _turns, gen: _gen, ...row } = l.view;
-      out.workers.push(row); out.next.push(...l.next);
+      out.workers.push(level ? { ...row, level } : row); out.next.push(...l.next);
       out.warnings.push(...("warnings" in l ? l.warnings ?? [] : []).filter((w) => !out.warnings.includes(w)));
     }
     out.ok = true;
-    out.headline = out.workers.length ? `routr: ${out.workers.map((v) => `${v.name} ${v.state}`).join(", ")}` : "routr: no workers";
+    out.headline = out.workers.length ? `routr: ${out.workers.map((v) => `${v.name} ${v.state}${v.level ? ` (${levelClause(v.level)})` : ""}`).join(", ")}` : "routr: no workers";
   } catch (e) { return failed(out, e, "workers"); }
   return answer(out);
 }

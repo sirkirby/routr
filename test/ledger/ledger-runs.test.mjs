@@ -19,7 +19,7 @@ test("a launch's row holds the reading and the choice, no judgement, and nothing
   const e = launched();
   expect(e).toMatchObject({ launch_id: LAUNCH, project: "routr", id: "ab12cd34", brief_sha: "0123456789ab", outcome: null,
     advised: { level: "standard", work_type: "implement", facts: { tiny: 0.1 } },
-    chose: { subscription: "codex", model: "gpt-6.2-sol", effort: "medium", effort_from: "given", level: null },
+    chose: { subscription: "codex", model: "gpt-6.2-sol", effort: "medium", effort_from: "given", level: "standard" },
     observed: { backend: "pane", name: "builder", launched_at: "2026-12-04T10:01:00.000Z", sends: [], turns: [], ended_at: null, end: null } });
   expect(e.run_id).toMatch(/^[0-9a-f-]{36}$/);
   expect(isJudged(e)).toBe(false);
@@ -55,19 +55,19 @@ test("each kind of line owns its part: a closing line holds what routr saw and n
 });
 
 test("a run is its lines joined, in every order they can be written", () => {
-  const start = launched();
+  const start = launched({ why: "changes span two modules" });
   const closed = at(closeEntry(start, { sends: ["2026-12-04T10:20:00Z"], turns: [{ at: "2026-12-04T10:15:00Z" }], ended_at: "2026-12-04T10:40:00Z", end: "cleaned_up" }), "2026-12-04T10:40:00.000Z");
   const judged = at(judgeEntry(start, { verdict: "done", check: "pass", causes: ["none"], level: "strong", note: "ok", subagents: ["check → basic → model"], attempts: 2 }), "2026-12-04T10:32:00.000Z");
   for (const order of [[start, closed, judged], [start, judged, closed]]) {
     const runs = latestRuns(order);
     expect(runs).toHaveLength(1);
-    expect(runs[0]).toMatchObject({ ts: judged.ts, outcome: { verdict: "done", check: "pass", note: "ok", attempts: 2 }, chose: { level: "strong", model: "gpt-6.2-sol" }, subagents: judged.subagents,
+    expect(runs[0]).toMatchObject({ ts: judged.ts, outcome: { verdict: "done", check: "pass", note: "ok", attempts: 2 }, chose: { level: "strong", model: "gpt-6.2-sol", why: start.chose.why }, subagents: judged.subagents,
       advised: start.advised, observed: { end: "cleaned_up", ended_at: "2026-12-04T10:40:00.000Z", sends: ["2026-12-04T10:20:00.000Z"] } });
   }
   expect(roundsOf(joined(start, closed))).toBe(2);
   // A revision replaces the judgement: a cleared note, cleared subagents, a changed level.
   const revised = at(judgeEntry(joined(start, judged, closed), { verdict: "partial", check: "fail", level: "basic", note: null, subagents: [] }), "2026-12-04T11:00:00.000Z");
-  expect(joined(start, judged, closed, revised)).toMatchObject({ ts: revised.ts, outcome: { verdict: "partial", note: null }, chose: { level: "basic" }, subagents: [], observed: { end: "cleaned_up" } });
+  expect(joined(start, judged, closed, revised)).toMatchObject({ ts: revised.ts, outcome: { verdict: "partial", note: null }, chose: { level: "basic", why: start.chose.why }, subagents: [], observed: { end: "cleaned_up" } });
   // Omitting both preserves the note and subagents.
   expect(judgeEntry(joined(start, judged), { verdict: "done", check: "pass" })).toMatchObject({ outcome: { note: "ok" }, subagents: judged.subagents });
   // An unjudged line cannot take a judgement away, and a line of another kind of thing is not a run's.
@@ -80,7 +80,7 @@ test("the judgement takes routr's count where the lead gives none, and the lead'
   const j = judgeEntry(open, { verdict: "partial", check: "fail", causes: ["execution"], cause_details: ["copied-existing-code"], rounds: 3 });
   expect(j.outcome).toMatchObject({ verdict: "partial", check: "fail", attempts: 3, attempts_from: "counted", causes: ["execution"], cause_details: ["copied-existing-code"], note: null });
   expect(j.outcome.seconds).toBeGreaterThan(0);
-  expect(j.chose.level).toBe("standard"); // not given: the advised level, as record always did
+  expect(j.chose.level).toBe("standard");
   expect(judgeEntry(open, { verdict: "done", check: "pass", attempts: 1, seconds: 60, rounds: 3 }).outcome).toMatchObject({ attempts: 1, attempts_from: "given", seconds: 60 });
   expect(judgeEntry(open, { verdict: "done", check: "pass", rounds: null }).outcome).toMatchObject({ attempts: null, attempts_from: null });
   expect(run.observed.sends).toHaveLength(0); // each launched() is its own run: the closing line above belongs to another

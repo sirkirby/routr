@@ -409,8 +409,8 @@ writes only:
   existing state folder and stop during uninstall. The sender alone removes queue files or changes delivery totals;
   secrets stay in the secrets file;
 - one ledger line for each launch ending `prompted` or `ready`, and for a terminal launch ending `needs_input`:
-  the launch and run ids, launch time, project, what was advised and chosen, the worker's backend and name and an
-  empty judgement. A pane launch stopped at a question is counted when its rerun takes the task. The default ledger
+  the launch and run ids, launch time, project, what was advised and chosen, the lead's reason when given (which
+  routr never sends), the worker's backend and name and an empty judgement. A pane launch stopped at a question is counted when its rerun takes the task. The default ledger
   is `~/.local/share/routr/ledger.jsonl`. An explicit `launch --ledger` sends the run there instead. The default
   ledger supplies the launch share and the board. Dispatch and unnamed usage read it for the share only
   if a metered account shares its use with another account that has room or room unknown. Dispatch also reads it, whenever it gives advice (a refusal reads nothing), for how long workers' first
@@ -418,7 +418,8 @@ writes only:
   best effort for launch and cleanup. A failed append costs the line, and the
   worker command still reports its own result. In particular, a launch that returned a launch id but could not
   append its row returns a null run id;
-- the launch's row link in the worker's run folder (`row.json`), with the explicit ledger path when given.
+- the launch's level decision and the lead's reason when given, in the worker's run folder (`row.json`).
+  A successful ledger append adds the row link there, with the explicit ledger path when given.
   The ledger itself carries no path. A pane launch that wrote no worker record can still open a row, but it has
   no run folder with which routr can close it. A row whose folder link could not be written has the same limit;
 - the worker's observations in that folder (`observed.jsonl`): times of accepted sends, new terminal or pane

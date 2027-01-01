@@ -12,7 +12,7 @@ import { until, BRIEF, SENT, written, world, noBriefInFiles, rpcs } from "./head
 test("a headless Claude worker: launch, a message mid-turn, wait, a follow-up that resumes its session, stop and cleanup", async () => {
   const w = world(), file = w.task(`${BRIEF} HOLD`), ledger = join(w.home, "trial.jsonl");
   const l = w.launch("w1", file, ["--ledger", ledger]);
-  expect([l.ok, l.state, l.headline]).toEqual([true, "prompted", "routr: w1 (claude) took its task, running headless"]);
+  expect([l.ok, l.state, l.headline]).toEqual([true, "prompted", "routr: w1 (claude) took its task, running headless; advised standard → chose standard"]);
   expect(l.worker).toEqual({ name: "w1", backend: "headless", run: w.runDir("w1"), session: "11111111-2222-3333-4444-555555555555" });
   // Its answer, record template and ledger row share the launch id.
   expect(isLaunchId(l.launch_id)).toBe(true);
@@ -84,7 +84,7 @@ test("a headless Claude worker: launch, a message mid-turn, wait, a follow-up th
 test("a headless Codex worker: its app-server, a message steered into the running turn, wait, a follow-up that resumes its thread", async () => {
   const w = world(), file = w.task(`${BRIEF} HOLD CHILD`);
   const l = w.launch("c1", file, ["--effort", "low"], undefined, "codex");
-  expect([l.ok, l.state, l.headline]).toEqual([true, "prompted", "routr: c1 (codex) took its task, running headless"]);
+  expect([l.ok, l.state, l.headline]).toEqual([true, "prompted", "routr: c1 (codex) took its task, running headless; advised standard → chose standard"]);
   expect(l.worker).toEqual({ name: "c1", backend: "headless", run: w.runDir("c1"), session: "0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b" });
   expect(l.start.argv).toEqual(["app-server", "-c", "check_for_update_on_startup=false"]);
   // Its settings go in the protocol: the worker's folder, what --yolo is in a pane, the model, the effort; the brief

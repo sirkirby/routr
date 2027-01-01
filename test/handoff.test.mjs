@@ -64,7 +64,7 @@ test("matching fallback advice yields one worker record template on dry and real
   const args = [...base, "--task-file", f.task, "--advice", f.advice];
   const dry = await launch([...args, "--dry-run"], noCalls);
   expect(recordStep(dry)).toEqual({ kind: "do", why: expect.stringContaining("Verify"), template: expect.stringContaining("routr record --advice ") });
-  for (const part of [templateCommand([resolve(f.advice)]), "--task-file", templateCommand([resolve(f.task)]), "--subscription claude", "--model sonnet", "--effort low", "--level <level>", "--verdict <done|partial|blocked>", "--check <pass|fail|none>", `--cause ${CAUSE}`]) expect(recordStep(dry).template).toContain(part);
+  for (const part of [templateCommand([resolve(f.advice)]), "--task-file", templateCommand([resolve(f.task)]), "--subscription claude", "--model sonnet", "--effort low", "--level standard", "--verdict <done|partial|blocked>", "--check <pass|fail|none>", `--cause ${CAUSE}`]) expect(recordStep(dry).template).toContain(part);
   for (const extra of [["--pane", "w1:p9"], []]) {
     const noModel = args.filter((_, i) => ![base.indexOf("--model"), base.indexOf("--model") + 1].includes(i));
     const r = await launch([...noModel, ...extra, "--dry-run"], noCalls);
@@ -95,10 +95,10 @@ function adopted(status, error = false) {
 test("whole launch results withhold the brief in prompted, failed and needs-input paths", async () => {
   const f = fixture();
   for (const [status, error, state] of [["working", false, "prompted"], ["blocked", false, "needs_input"], ["unknown", false, "needs_input"], ["idle", true, "failed"]]) {
-    const r = await launch([...base, "--task-file", f.task, "--advice", f.advice, "--pane", "w1:p9"], adopted(status, error));
+    const r = await launch([...base, "--task-file", f.task, "--advice", f.advice, "--level", "strong", "--pane", "w1:p9"], adopted(status, error));
     expect(r.state).toBe(state);
-    if (r.launch_id) expect(recordStep(r).template).toContain(`routr record --launch ${r.launch_id} --level <level> --verdict`);
-    else expect(recordStep(r).template).toContain("--model <model> --effort <effort>");
+    if (r.launch_id) expect(recordStep(r).template).toContain(`routr record --launch ${r.launch_id} --verdict`);
+    else expect(recordStep(r).template).toContain("--model <model> --effort <effort> --level strong");
     expect(JSON.stringify(r)).not.toContain(MARKER);
     if (state === "needs_input") {
       for (const argv of [["herdr", "agent", "read", "w1:p9"], ["herdr", "agent", "send-keys", "w1:p9", "enter"]]) {

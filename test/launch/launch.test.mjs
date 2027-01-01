@@ -9,6 +9,7 @@ import { composePrompt, launch as rawLaunch, parseLaunchArgs, WORKER_GUIDE } fro
 import { paneText, promptSettled, quote, runHerdr, shellPrompt } from "../../src/platform/herdr.ts";
 import { briefSha, read } from "../../src/ledger/ledger.ts";
 import { closeRun, note, rowLink } from "../../src/ledger/observed.ts";
+import { workersCommand } from "../../src/workers/workers.ts";
 import { isLaunchId } from "../../src/launch/launch-identity.ts";
 import { displayCommand, templateCommand } from "../../src/cli/next.ts";
 import { EventEmitter } from "node:events";
@@ -446,6 +447,11 @@ test("a launch that takes over earlier work carries its count of fixes in its an
   expect(wrong.error).toContain("so its count of fixes cannot be taken over");
 });
 
+test("launch refuses an unknown level or a level without a task", () => {
+  expect(() => parseLaunchArgs([...launchArgs, "--task", "Task", "--advice", "advice.json", "--level", "hard"])).toThrow("--level takes basic|standard|strong");
+  expect(() => parseLaunchArgs([...launchArgs, "--level", "strong"])).toThrow("--level goes with a task and its advice");
+});
+
 test("a pane launch writes one linked row to its custom ledger without the task, paths or free text from saved advice", async () => {
   const ledger = join(scratch("launch-row"), "ledger.jsonl");
   const repo = scratch("history-repo"); mkdirSync(join(repo, ".git")); mkdirSync(join(repo, "sub"));
@@ -457,22 +463,30 @@ test("a pane launch writes one linked row to its custom ledger without the task,
   // The pane's shell opens in the worker's folder, a subfolder of the repository.
   const inRepo = fakeHerdr({ reply: (a) => (a[1] === "process-info" ? herdrOK({ process_info: { shell_pid: 1, foreground_processes: [{ pid: 1, cwd: join(repo, "sub") }] } }) : undefined) });
   const args = [...launchArgs, "--cwd", join(repo, "sub"), "--task", brief, "--advice", advice, "--ledger", relative(process.cwd(), ledger)];
-  const r = await launch(args, inRepo.deps);
+  const level = { advised: "standard", chosen: "strong", why: "several dependent changes" };
+  const r = await launch([...args, "--level", "strong", "--why", "  several\n dependent changes "], inRepo.deps);
+  expect(r.level).toEqual(level);
+  expect(r.headline).toEndWith("; advised standard → chose strong because several dependent changes");
   expect(r.state).toBe("prompted");
   expect(isLaunchId(r.launch_id)).toBe(true);
   expect(read(ledger)).toEqual([expect.objectContaining({ launch_id: r.launch_id, run_id: r.run_id, id: "ab12cd34", outcome: null,
     asked_at: null, question_set: null, brief_chars: null, provider: null,
     advised: { level: "standard", sure: false, between: ["basic", "standard"], work_type: "refactor", high_risk: false, fallback: false, facts: {} },
-    chose: { subscription: "claude", model: "sonnet", effort: null, effort_from: null, level: null },
+    chose: { subscription: "claude", model: "sonnet", effort: null, effort_from: null, level: "strong", why: level.why },
     headroom: { claude: { usable: null, usage: null } }, project: basename(repo),
     observed: expect.objectContaining({ backend: "pane", name: "worker", launched_at: expect.any(String) }) })]);
   expect(rowLink(r.worker.run)).toEqual({ launch_id: r.launch_id, run_id: r.run_id, ledger });
+  const listed = await workersCommand(["--name", r.name], { env: inRepo.deps.env, herdr: inRepo.deps.run });
+  expect(listed.workers[0].level).toEqual(level);
+  expect(listed.headline).toBe(`routr: worker ${listed.workers[0].state} (advised standard → chose strong)`);
   for (const file of [ledger, join(r.worker.run, "row.json")]) expect(readFileSync(file, "utf8")).not.toContain("7f3a-distinctive-brief");
   expect(readFileSync(ledger, "utf8")).not.toContain(repo);
   expect(readFileSync(ledger, "utf8")).not.toContain(ledger);
   const template = r.next.find((n) => n.template?.startsWith("routr record"))?.template;
   expect(template).toContain(`--launch ${r.launch_id}`);
   const planned = await launch([...args, "--dry-run"], { run: () => { throw new Error("Dry run called Herdr"); } });
+  expect(planned.level).toEqual({ advised: "standard", chosen: "standard", why: null });
+  expect(planned.headline).toBe("routr: planned claude launch, nothing ran; advised standard → chose standard");
   const failed = await launch(args, { run: () => { throw new Error("herdr is gone"); } });
   expect([planned.launch_id, planned.run_id, failed.launch_id, failed.run_id, read(ledger).length]).toEqual([null, null, null, null, 1]);
   expect(planned.next.find((n) => n.template?.startsWith("routr record"))?.template).not.toContain("--launch");
@@ -504,10 +518,14 @@ test("launch refuses a missing or repeated --ledger before contacting a backend,
 test("a ledger write failure costs the row and leaves the launch answer intact", async () => {
   const file = join(scratch("unwritable-ledger"), "file");
   writeFileSync(file, "still here");
-  const args = [...launchArgs, "--task", "A private task"];
-  const ready = await launch([...args, "--ledger", join(file, "ledger.jsonl")], fakeHerdr().deps);
+  const task = "A private task", advice = join(scratch("fallback-advice"), "advice.json"), { deps } = fakeHerdr();
+  writeFileSync(advice, JSON.stringify({ mode: "dispatch", id: "ab12cd34", brief_sha: briefSha(task), level: "basic", fallback: true }));
+  const args = [...launchArgs, "--task", task, "--advice", advice, "--why", "one edit"];
+  const ready = await launch([...args, "--ledger", join(file, "ledger.jsonl")], deps);
   expect(ready).toMatchObject({ ok: true, state: "prompted", launch_id: expect.any(String), run_id: null });
   expect(rowLink(ready.worker.run)).toBeNull();
+  expect(ready.level).toEqual({ advised: "basic", chosen: "basic", why: "one edit" });
+  expect((await workersCommand(["--name", ready.name], { env: deps.env, herdr: deps.run })).workers[0].level).toEqual(ready.level);
   expect(readFileSync(file, "utf8")).toBe("still here");
 });
 

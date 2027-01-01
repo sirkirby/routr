@@ -37,7 +37,7 @@ The advice commands change nothing of the user's and fail open: they exit 0 (onl
 without `..` stops them first, with exit 2), and if no decision model answers they
 still print advice, with a `no reading` headline and `unavailable` naming what failed.
 Fallback advice has a level and no `worker` suggestion, which needs a reading. It is valid for launch: tell the user
-in the launch line that the advice was a fallback and what was unavailable, and judge that part yourself. A brief
+before launch that the advice was a fallback and what was unavailable, and judge that part yourself. A brief
 they cannot use (an empty one) is refused: `ok: false`, with `error`.
 
 ## Which part applies to you
@@ -109,13 +109,12 @@ first tells you `where.execution` is `terminal`, verify before launch and dispat
    Check the brief each time against three rules in `references/task.md`: "Say what the worker may touch as a rule,
    not as a list of files", "A fix brief says how its cause is known" and "A fix brief quotes the finding it
    closes".
-   Then follow "Deciding" below. Before launch, state the advised and chosen level, model, effort and account, with
-   a short reason for each, and the `ROUTR:` line ("Deciding" below).
+   Follow "Deciding" below. Tell the user in your own words what you chose and why.
 3. **Launch** (`references/launch.md` and `references/task.md`). In Git, give each worker its own
    `--worktree <branch>` and add `--base <ref>` for a different starting commit. Outside Git, use
    `--cwd` without `--worktree`. Use `--task-file` for the brief, `--rules-file` for process rules,
    `--model` and `--advice` for the model and saved advice, and `--isolated` for a blind review when you have a team.
-   Follow the CLI's `next` and decide any `needs_input`.
+   Pass `--level <chosen>` and `--why "<reason>"`. Follow the CLI's `next` and decide any `needs_input`.
 4. **Judge, send back, escalate** (`references/judging.md`: read it before you wait). Keep a foreground wait within your tool's
    command limit. Get the worker's full report, take a first read with `routr check --brief <file> --report <file>`, then
    run your own check: a `VERDICT` is the worker's claim. Work that falls short goes back to the same worker with
@@ -123,7 +122,7 @@ first tells you `where.execution` is `terminal`, verify before launch and dispat
    correct missing context or changed requirements first, then use the evidence to change model, effort or harness.
    Before any send-back, read two rules in `references/judging.md` again: "One send-back for one review" and
    "Question a fix before you repeat it".
-5. **Record** (`references/recording.md`). Record the verdict, your check, level and cause.
+5. **Record** (`references/recording.md`). Record the verdict, your check, cause and any change of level.
    Fill in the record template, keeping its `--launch` and any `--ledger` so your judgement reaches that run.
    If record cannot find the launch row, use the full form in `references/recording.md`.
 6. **Integrate and clean up** (`references/cleanup.md`). Once you have verified a worker's work and it has nothing
@@ -168,21 +167,12 @@ failures can justify stronger initial execution; a larger model needs a reason t
    while any in it has room. `subscriptions.advised` is the one whose turn it is, `note` says why, and when it advises one, dispatch's `next`
    has its launch command, to which you add the repository and the worktree. Start there, unless you changed the level (step 1). Any room counts: the reserve is how the user holds some back, what an included plan
    has left is lost at its reset, and one shut for its 5-hour window is not used up, so go by each new dispatch.
-   Take another harness when the work has a reason to go there: give it in `--account-why`, and in the launch line.
+   Take another harness when the work has a reason to go there: tell the user why and pass `--account-why`.
    Within one harness, launch takes the first account. Name a `fallback` one yourself while that has room and launch needs the reason too.
    We advise against keeping accounts, their room or roles, or default models in your own notes or a repository guide:
    the user can change these settings at any time, and a copy does not follow. Ask routr at each launch instead.
 
-The level, the model, the effort and which harness are yours to choose; which of its accounts pays is the user's. Before launch, state the advised and chosen level, model, effort
-and account, with separate reasons for model and effort; keep those reasons in the record's `--note`. After inspecting
-the result, you may change model, effort or harness when the evidence warrants it. Steps 4 and 5 of the loop cover
-verification, recovery and recording.
-
-At every launch, say the level where the user will see it, also when you took the advised one:
-
-    ROUTR: <advised> → <chosen> on <account> because <reason>
-
-`<advised>` and `<chosen>` are levels. When launch's answer has `account` and a worker was started, the work is on another account than the advised one: add `instead of <advised account>` and why.
-
-When the line is printed only on a change, a missing line can mean no change or a skipped line. Record
-the chosen level explicitly so the original assessment and your decision remain distinguishable.
+You choose the level, model, effort and harness. The user decides which account pays. Explain your choices before
+launch, including any change from the advised level or account. Give separate reasons for model and effort in
+`--why`, along with the reason for the level. Launch's headline shows the advised and chosen levels and your reason.
+After checking the result, change model, effort or harness when the evidence warrants it (steps 4 and 5).

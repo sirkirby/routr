@@ -6,12 +6,13 @@ Use the record entry in launch's `next` after you check the work, while its repo
 Keep the launch id and the ledger from the template so your judgement lands on the worker's own row.
 When the template asks for advice and worker choice, follow the full form below.
 
-    routr record --launch <launch_id> --level <level> --verdict <done|partial|blocked> \
+    routr record --launch <launch_id> [--level <level>] --verdict <done|partial|blocked> \
         --check <pass|fail|none> --cause <cause> [--report <file>] [--note "<reasons and result>"]
 
-The launch id selects the run. The command needs a verdict and check. Pass `--level` explicitly, even when unchanged.
-Use `--note` for the reasons for model, effort and account, any level override, and what you verified. A larger model
-alone does not change the work's difficulty. Take `--verdict` from the worker's report and supply your own `--check`.
+The launch id selects the run. The command needs a verdict and check. Omit `--level` to keep the launch choice
+or, on a revision, the last recorded level. Give it to change the level. Use `--note` for why you changed it
+and what you verified. A larger model alone does not change the work's difficulty.
+Take `--verdict` from the worker's report and supply your own `--check`.
 A pass means you verified and accepted the result. Give the saved `--report` so routr can read its subagent
 choices. Use repeatable `--subagent "<subtask> → <level> → <model> → <effort>"` for choices you supply yourself.
 
@@ -51,6 +52,8 @@ using the full form so you judge the original row when it exists. Keep `--launch
 
     routr record --advice <file> --task-file <task file> --subscription <s> --model <m> --effort <e> \
         --level <level> --verdict <done|partial|blocked> --check <pass|fail|none> --cause <cause>
+
+This form has no flag for the reason you gave launch in `--why`: put it in `--note`, or it is lost at cleanup.
 
 Use the dispatch advice for that exact task. If record reports an invalid subscription ranking, dispatch the task
 again for fresh advice. A preflight

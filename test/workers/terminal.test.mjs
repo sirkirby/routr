@@ -796,7 +796,7 @@ test("terminal send and wait are closed into the launch's custom ledger at clean
   expect(finished.next).toContainEqual(expect.objectContaining({ kind: "do",
     // The launch's own template, with the ledger that launch named: the verdict goes where the row is.
     // (Quoted as every command routr hands back is, for the shell it will be typed into.)
-    template: templateCommand(["routr", "record", "--launch", l.launch_id, "--level", "<level>", "--verdict", "<done|partial|blocked>", "--check", "<pass|fail|none>",
+    template: templateCommand(["routr", "record", "--launch", l.launch_id, "--verdict", "<done|partial|blocked>", "--check", "<pass|fail|none>",
       "--cause", "<execution|brief|scope|review|launch|unknown|none>", "--ledger", ledger]) }));
   const rows = ledgerRows(ledger);
   expect(rows).toHaveLength(2);

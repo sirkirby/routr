@@ -26,7 +26,7 @@ const receiver = join(import.meta.dir, "../fixtures", "argv.mjs");
 test("the launch's record template carries a selected ledger and falls back to the full inputs without a launch id", () => {
   const launchId = "aaaa1111-0000-4000-8000-000000000000", ledger = join(import.meta.dir, "ledger fixture.jsonl");
   const o = { advice: "advice.json", "task-file": "task.md", subscription: "claude", model: "m", effort: "low" };
-  expect(recordNext({ ...o, ledger }, { launchId }).template).toBe(`routr record --launch ${launchId} --level <level> --verdict <done|partial|blocked> --check <pass|fail|none> --cause <execution|brief|scope|review|launch|unknown|none> --ledger "${ledger}"`);
+  expect(recordNext({ ...o, ledger }, { launchId }).template).toBe(`routr record --launch ${launchId} --verdict <done|partial|blocked> --check <pass|fail|none> --cause <execution|brief|scope|review|launch|unknown|none> --ledger "${ledger}"`);
   expect(recordNext(o, { undelivered: true }).template).toBe("routr record --advice advice.json --task-file task.md --subscription claude --model m --effort low --level <level> --verdict blocked --check none --cause launch");
 });
 const line = () => commandLine(["bun", receiver, ...words]);

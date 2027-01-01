@@ -615,8 +615,9 @@ Own fields:
   `share`, metered accounts follow the subscriptions, and `note` says so. Launches are in order of launch time. `usage <subscription>` shows
   one row, has no share, and names no advised account.
 - `next` in `dispatch`, when an account has room: a step that names `advised`, with the user's model for the level when they
-  set one, then the launch command as a template, with `--harness` filled in, and `--model` and `--effort` from that
-  `by_level` entry (`--effort` is left out where the harness or the model id carries it).
+  set one, and asks the lead to give its choice in `--level` and its reasons in `--why`. The launch template has
+  `--level <basic|standard|strong> --why "<reason>"`, with `--harness` filled in and `--model` and `--effort` from
+  that `by_level` entry (`--effort` is left out where the harness or the model id carries it).
 
 ## check
 
@@ -659,6 +660,10 @@ Inputs:
 - Required: `--harness` or `--subscription` (one of them), `--name`; `--model` (real and dry run); `--advice <file>` whenever a task is given (matching
   `dispatch` advice on that exact task, compared without the spaces and line ends around it; `subagent` advice ranks no accounts and is refused). Dry runs and refusals for missing or unusable inputs make no herdr or herdr-core call, including for the lead's location. A refusal gives `error`; real launches
   use `state: "failed"`, and dry runs follow the `ok` rule below, still planning when `--subscription` named the account and the arguments could be read.
+- With a task and its advice, `--level <basic|standard|strong>` gives the chosen work level, defaulting to the
+  advised level. It leaves the saved account ranking alone. `--why <reason>` explains the choice of level, model
+  and effort. As with `--account-why`, whitespace runs become one space and the trimmed line must have 1 to 500
+  characters. Both flags are optional and independent. Neither may be given without a task.
 - `--harness <name>` takes the account from the advice, so it needs a task: of that harness's rows in
   `subscriptions.ranked`, the first with room (a positive `usable`, or an unknown one) in `first` use, then in `normal`, then
   in `fallback`. Room comes from the advice (`left`, `usable` and `headroom` are whole percents, 0.01 while anything less is left). Refused with `error`, also on a dry run
@@ -752,11 +757,13 @@ that later launch says.
 A launch ending `prompted` or `ready`, or a herdr-core terminal launch ending `needs_input`, gets a
 `launch_id` and attempts one ledger append. The launch's line holds the advice when there was a task, the
 subscription, model and effort, the project, the worker's backend and name, `observed.launched_at` and
-`outcome: null`. The chosen level is initially null. An adopted agent's model and effort are unknown. The default
+`outcome: null`. `chose.level` holds the choice from launch, or null if neither the lead nor the advice gave a
+level. `chose.why` holds the reason when given. The reason stays local, outside telemetry and OpenTelemetry export. An adopted agent's model and effort are unknown. The default
 ledger supplies the launch share. A dry run, refusal, failed start or pane launch ending `needs_input` writes no
 launch line. A pane recovery rerun writes its own line if it reaches `prompted` or `ready`. A failed append
-leaves the launch result intact and `run_id` null. When the worker has a run folder, launch attempts to save the
-link to that row and any explicit ledger path in `row.json` there. Later worker commands use that link.
+leaves the launch result intact and `run_id` null. In a worker's run folder, launch attempts to save the level decision
+in `row.json` even if the append failed. Only a successful append adds the link to the row and any explicit
+ledger path. Later worker commands use that link.
 
 `ok`:
 
@@ -885,14 +892,19 @@ running there, started with, and routr never types a carrier into a shell". Inva
 `headline`: `routr: <name> (<subscription>) took its task in pane <pane>`; `routr: <name> is ready in pane <pane>; no task
 sent`; `routr: <name> needs input in pane <pane>: <why>`; `routr: launch failed: <error>`; `routr: planned <subscription>
 launch, nothing ran` (adding `; a real launch would refuse: <error>`).
+On every backend and in a dry run, when there is no `error`, a launch with `level` adds
+`; advised <advised> → chose <chosen>` and, when given, ` because <why>`. The account clause
+`; on <chosen account>, where the advice gives <advised account>` follows when `account` is present.
 
 Shared fields: all six. `unavailable`: the saved advice's `decision model` entries, a `model list` entry, a `team` entry when the worker could not be added to the lead's team. `warnings`:
 config warnings (a setting it could not use), harness notes (an effort the harness remembers, one routr could not check, or one an existing pane was not given), a skipped `--copy`, a pane left behind, a prompt
 that may have been submitted, a rename that failed, a trace-context carrier withheld, replaced or not passed, or a `BAGGAGE` too full to name the worker (above), each as a
   fact. `next` supplies recovery, recording and cleanup when applicable. With matching task advice and a non-null `run_id`,
-the record template is `routr record --launch <launch_id> --level <level> --verdict <done|partial|blocked> --check
-<pass|fail|none> --cause <cause>`. With a null `run_id` the template uses the full advice and worker-choice form,
-including effort, and starts with `--launch <launch_id>` when the answer has a launch id. Either form carries the
+the record template is `routr record --launch <launch_id> --verdict <done|partial|blocked> --check
+<pass|fail|none> --cause <cause>`, keeping the launch's level. With a null `run_id` the template uses the full
+advice and worker-choice form, including effort, and starts with `--launch <launch_id>` when the answer has a
+launch id. It fills `--level` with the lead's choice or, when omitted, the advised level, leaving `<level>`
+only when neither is known. Either form carries the
 absolute `--ledger` when given. A startup question uses its
 answer-then-continue steps without a competing inspect-before-retry step. The startup instruction is the guide's
 exact rule, embedded from that single source: read the pane and its options before sending keys (the default can be
@@ -903,7 +915,8 @@ the record step says no task was delivered and uses `--verdict blocked --check n
 never reach `steps[].detail`, `error` or `headline`: a failed herdr call is said by its classified code ("Text from
 outside routr").
 
-Own fields: `state`, `kind`, `subscription`, `account` (when it is not the advised one), `name`, `pane`, `cwd`, `model`, `effort`, `start` `{ executable, argv, env }`, `steps`
+Own fields: `state`, `kind`, `subscription`, `level` (when matching advice has a level, including fallback advice
+and dry runs, `{ advised, chosen, why }` with `why` null if omitted), `account` (when it is not the advised one), `name`, `pane`, `cwd`, `model`, `effort`, `start` `{ executable, argv, env }`, `steps`
 (each `{ step, ok, detail }`), `ran`, `would_run` (dry run only), `prompt_chars`, `advice` `{ file, matches }` (when a
 task was given), `worktree` `{ branch, base?, path, workspace }` (when one was made), `needs_input` `{ why, herdr?,
 note? }` (only in `needs_input`; `herdr` is `{ state, rule?, explained?, rules? }`), `screen` (when launch stopped at
@@ -1008,7 +1021,8 @@ plans the pane launch as before: it does not check the environment.
   conversation id; Kiro: its `session/prompt` written, and the session is its ACP session id; Grok Build: written to its input, which is then closed, not proven read, and the session is its session id; Codex: its app-server started the turn, and the session is its thread id),
   or, with the task in, 30 seconds passed without a session. A harness still starting at 30 seconds, the task not yet
   in, is a failure saying whether it took it is not known (`not_started_in_time`). `wait` says how the turn went.
-- `headline`: `routr: <name> (<subscription>) took its task, running headless`, or the failure as for a pane launch.
+- `headline` starts with `routr: <name> (<subscription>) took its task, running headless`. The level and account
+  clauses and failures follow the same rules as in a pane.
 - Own fields as a pane launch, with `pane: null` and `worker` `{ name, backend: "headless", run, session }` (`run`:
   the run folder; `session`: the harness's session id (Codex: its thread id; Antigravity: its conversation id; Kiro: its ACP session id), or null).
   `start.argv` is the harness's headless command line (Codex: `app-server` with its update check at startup off; its
@@ -1074,8 +1088,8 @@ launch as before.
     <t> --lines 200` and `routr cleanup --worker`. `hc` refusing the new terminal (after one more try under `<name>-<id>`, as a name may be taken): the run
     folder and worktree are removed and `worker` is null. `hc` not answering it, or an answer routr cannot read: they are
     kept, `worker.terminal` is null, and `next` adds `hc ls`.
-- `headline`: `routr: <name> (<subscription>) took its task in terminal <t>`; `routr: <name> needs input in terminal <t>: <why>`;
-  the failure as for a pane launch.
+- `headline` starts with `routr: <name> (<subscription>) took its task in terminal <t>` or
+  `routr: <name> needs input in terminal <t>: <why>`. The level and account clauses and failures follow the same rules as in a pane.
 - Own fields as a pane launch, with `pane: null` and `worker` `{ name, backend: "terminal", run, terminal, session,
   session_missing? }` (`run`: the run folder; `terminal`: its address; once it took its task, `session`: its harness's
   session id, or null with `session_missing` saying why, as `workers` says them). `steps`: `reserve`, `terminal`, `prompt` (Kiro: `model` first, when its list was read).
@@ -1111,8 +1125,9 @@ record work with no launch row. `--config <path>` selects settings for resolving
   identity, project, worker choice and launch link, and is refused, as `--launch` is, in another ledger than the
   one a worker's run folder names for that row's launch. For a new full-form run, `--project` supplies the project,
   otherwise it is the repository name, or the current folder's name outside a repository.
-- Optional judgement inputs: `--level` (defaults to the previously judged level, then the advised level for a
-  launch row, or to the advised level in the full form), `--report` (a UTF-8 report, or UTF-16LE with a byte-order mark, whose `SUBAGENTS:` line goes into the row), repeatable
+- Optional judgement inputs: `--level` overrides the level on a launch row. Omit it to keep the last recorded
+  level or, at first judgement, the launch choice. Older launches with no choice and new full-form records
+  default to the advised level. Other optional inputs include `--report` (a UTF-8 report, or UTF-16LE with a byte-order mark, whose `SUBAGENTS:` line goes into the row), repeatable
   `--subagent "<subtask> → <level> → <model> → <effort>"` (effort optional and
   local), `--note`, repeatable `--cause` and `--cause-detail` (up to 40 characters of lowercase letters or digits
   with single hyphens between words, requires a cause other than `none`), `--attempts` (a positive whole number) and
@@ -1677,7 +1692,12 @@ terminal was finished or gone, hc send was not called: `state` is `refused` and 
 Each headless worker as its holder last recorded it, checked against whether its channel answers. With export off,
 changes nothing but the kept session id of a terminal worker, once found. The exit status is 0 also when `ok` is false.
 
-Inputs: used when given: `--name` (repeatable). Own fields: `where` ("What every answer says") and `workers`, each `{ name, kind, model, effort, cwd, state,
+On every backend, a worker whose run folder holds its launch decision has `level` with the same
+`{ advised, chosen, why }` as at launch. A worker whose pane launch ended `needs_input` has no `level`
+until the rerun takes the task. The headline adds `(advised <advised> → chose <chosen>)` after that worker's state.
+A later `record --level` changes the judgement only.
+
+Inputs: used when given: `--name` (repeatable). Own fields: `where` ("What every answer says") and `workers`, each `{ name, kind, model, effort, level?, cwd, state,
 turn, seconds_since_event, last_tool, tasks, queued, session, report, carriers_withheld?, harness_group? }`.
 `carriers_withheld`: the names of trace-context carriers its holder last withheld from the harness, because those
 saved with the worker are now outside routr's limits; present only then, never a value. `state` is `starting`,
@@ -1886,7 +1906,8 @@ it. A reading command: it changes nothing of the user's, calls no harness, and a
   `launch_id`, `run_id`, `id` (the advice's), `name`, `backend`, `project`, `launched_at`, `recorded_at`
   (latest judgement), `advised` and `chose`. Legacy runs can lack launch observations. The advised shape is
   `{ level, sure, between, work_type, high_risk, fallback, facts }`; the chosen shape is
-  `{ subscription, model, effort, effort_from, level }`. The chosen level is null before judgement. Each field is its
+  `{ subscription, model, effort, effort_from, level }`. Before judgement, the chosen level is the launch
+  choice or null if unknown. Each field is its
   documented scalar or null: a level is `basic`, `standard` or `strong`, `between` a list of at most two levels, and
   `facts` holds short names and finite probabilities. Display strings are capped at 32 characters for a work type and
   128 for a choice. `fixes` is `{ count, calls, all }`, the fixes the run's work was
@@ -1910,7 +1931,7 @@ the board's count awaiting judgement.
   no value, given twice, not a folder, or taken as the value of `--config` or `--headroom`; any other flag or
   argument. A given `--headroom` is not used, and says so as board does.
 - In a terminal: the alternate screen, board read again every 5 seconds and drawn to the terminal's size: Room and
-  Decisions one above the other, side by side from 120 columns. Keys: up/down (or j/k) pick a decision, Enter opens
+  Decisions one above the other, side by side from 128 columns. Keys: up/down (or j/k) pick a decision, Enter opens
   its detail (board's fields for it), Esc closes it, `a` switches between the project and every project, `u` starts
   one detached `routr usage` (with the `--config` given) to refresh live readers such as Grok Build and draws again when it ends, `q`, Esc or Ctrl+C quits with
   exit 0. Raw mode and the screen are restored on quit, SIGINT, SIGTERM and SIGHUP (exit 0), and when the screen
@@ -1987,7 +2008,8 @@ a valid run id are kept individually.
   becomes `chose.level`.
 
 The joined row takes `observed` from the latest launch or closing line, retaining the launch's backend, name and
-launch time when present. It takes the judgement, chosen level, subagents and run `ts` from the latest judgement.
+launch time when present. It keeps the launch choice until the first judgement, then takes the judgement,
+chosen level, subagents and run `ts` from the latest judgement. It keeps the launch line's `chose.why` when given.
 Each kind writes its own fields, so a line based on an earlier reading cannot undo the other kind's work. A revision of a run recorded without launch observations
 takes the place of its earlier judgement.
 

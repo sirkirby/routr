@@ -1,5 +1,6 @@
 // What a launch says, whichever backend ran it: launch and each backend write its answer through these.
 import type { Step } from "../cli/next.ts";
+import type { launchLevel } from "../ledger/ledger.ts";
 import type { takenOver } from "../ledger/observed.ts";
 import type { whereOf } from "./backends.ts";
 import { fields } from "../platform/fields.ts";
@@ -8,6 +9,8 @@ import orchestratorGuide from "../../skills/routr/references/launch.md" with { t
 // The guide is the source of this instruction, embedded at build time just like the installed skills.
 export const STARTUP_INPUT = orchestratorGuide.match(/<!-- startup-input -->\s*([\s\S]*?)\s*<!-- \/startup-input -->/)![1].replace(/\s*\n\s*/g, " ");
 
+export const levelClause = (level: NonNullable<ReturnType<typeof launchLevel>>) => `advised ${level.advised} → chose ${level.chosen}`;
+
 export type Outcome = { attempted: boolean; submitted: boolean; adopted: boolean; cleanup: string[] | null; created?: boolean; started?: boolean; refused?: boolean };
 export type LaunchResult = {
   ok: boolean; state: "failed" | "planned" | "prompted" | "ready" | "needs_input"; kind: string | null; subscription: string | null;
@@ -15,7 +18,7 @@ export type LaunchResult = {
   ran: string[]; next: Step[]; start: { executable: string | null; argv: string[]; env: Record<string, string | null> };
   steps: { step: string; ok: boolean; detail: string }[]; warnings: string[]; unavailable: { part: string; code: string; why: string; subscription?: string }[];
   launch_id?: string | null; run_id?: string | null; advice?: { file: string; matches: boolean }; error?: string;
-  account?: { advised: string; chosen: string; why: string | null }; takes_over?: ReturnType<typeof takenOver>;
+  level?: ReturnType<typeof launchLevel>; account?: { advised: string; chosen: string; why: string | null }; takes_over?: ReturnType<typeof takenOver>;
   lead_terminal?: { address: string; space: string | null };
   where?: ReturnType<typeof whereOf>; would_run?: string[]; screen?: string | null;
   needs_input?: { why: string; note?: string; hc?: { state: string | null; kind?: string; reported?: boolean };

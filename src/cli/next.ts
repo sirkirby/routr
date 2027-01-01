@@ -45,7 +45,7 @@ export const takeOverNext = (launchId: string, ledger: string | null = null) => 
 const CAUSE_PLACEHOLDER = "<execution|brief|scope|review|launch|unknown|none>";
 const CAUSE_HINT = "--cause none when there was no extra work; otherwise each cause, and --cause-detail <tag> in your own words for what kind it was.";
 type Outcome = { causes?: string[] | null; cause_details?: string[] | null };
-type RecordOptions = { dryRun?: boolean; pane?: string | boolean; model?: string; advice?: string; "task-file"?: string; subscription?: string; kind?: string; effort?: string; ledger?: string | null };
+type RecordOptions = { level?: string; dryRun?: boolean; pane?: string | boolean; model?: string; advice?: string; "task-file"?: string; subscription?: string; kind?: string; effort?: string; ledger?: string | null };
 type RecordFlags = { adopted?: boolean; undelivered?: boolean; launchId?: string | null; row?: boolean };
 export type Step = ReturnType<typeof runNext | typeof doNext>;
 const causeWords = (o: Outcome) => !Array.isArray(o.causes) ? ["--cause", CAUSE_PLACEHOLDER] : !o.causes.length ? ["--cause", "none"]
@@ -54,12 +54,12 @@ const causeWords = (o: Outcome) => !Array.isArray(o.causes) ? ["--cause", CAUSE_
 // row could not be written, or there was no launch) it is the full form, which names the launch when there was one.
 export function recordNext(o: RecordOptions, { adopted = false, undelivered = false, launchId = null, row = Boolean(launchId) }: RecordFlags = {}) {
   const unknown = adopted || (o.dryRun && o.pane) || !o.model;
-  // The level is the lead's to say, so the template asks for it: a flag a template leaves out is a flag leads skip.
-  const start = launchId && row ? ["--launch", launchId, "--level", "<level>"] : [...(launchId ? ["--launch", launchId] : []), "--advice", o.advice,
+  // The short form keeps the row's level. The full form needs the choice from launch.
+  const start = launchId && row ? ["--launch", launchId] : [...(launchId ? ["--launch", launchId] : []), "--advice", o.advice,
     ...(o["task-file"] ? ["--task-file", o["task-file"]] : []), "--subscription", o.subscription ?? o.kind,
     "--model", unknown ? "<model>" : o.model,
     "--effort", unknown ? "<effort>" : o.effort ?? "default",
-    "--level", "<level>"];
+    "--level", o.level ?? "<level>"];
   const argv = ["routr", "record", ...start, "--verdict", undelivered ? "blocked" : "<done|partial|blocked>", "--check", undelivered ? "none" : "<pass|fail|none>",
     "--cause", undelivered ? "launch" : CAUSE_PLACEHOLDER, ...(o.ledger != null ? ["--ledger", resolve(o.ledger)] : [])];
   return doNext(undelivered ? "No task was delivered. Record this launch as blocked with --check none and explain the launch failure in --note." : `Verify this worker's result, then fill this record template; add --note and --report. ${CAUSE_HINT}`, templateCommand(argv));

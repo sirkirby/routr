@@ -105,9 +105,10 @@ test("dispatch's launch command, filled in, is one launch takes on every harness
     ["agy", { model: "a-own-high" }], ["kiro", { model: "auto", effort: "auto" }], ["claude", null], ["agy", null]];
   for (const [name, choice] of cases) {
     const { template } = await step(name, choice);
-    const words = template.replace("<name>", "w").replace("<model>", "m-own").replace("<effort>", "high").replace("<task-file>", "t.md").replace("<advice-file>", "a.json").split(" ").slice(2);
+    const words = template.replace("<name>", "w").replace("<model>", "m-own").replace("<effort>", "high").replace("<task-file>", "t.md").replace("<advice-file>", "a.json")
+      .replace("<basic|standard|strong>", "strong").replace('"<reason>"', "concurrency").split(" ").slice(2);
     expect(template.includes("--effort")).toBe(name !== "agy" && choice?.model !== "g-own-high");
-    expect(parseLaunchArgs(words, undefined, (o) => o.harness)).toMatchObject({ harness: name, name: "w" });
+    expect(parseLaunchArgs(words, undefined, (o) => o.harness)).toMatchObject({ harness: name, name: "w", level: "strong", why: "concurrency" });
     expect(() => plan({ kind: name, model: flag(words, "--model"), effort: flag(words, "--effort"), cwd: "/tmp" })).not.toThrow();
   }
   // With the model still to choose, a Grok Build id may carry its effort: the step says when the flag is left out.
@@ -129,7 +130,7 @@ test("dispatch and subagent answer from a function: the decision model's reading
   expect(d.headline).toEndWith("; account: grok");
   // The command to launch with is filled in with the account the settings put first, and the user's model for the level.
   const launchOf = (x) => x.next.find((n) => n.template?.startsWith("routr launch")).template;
-  expect(launchOf(d)).toBe("routr launch --harness grok --name <name> --model <model> --effort <effort> --task-file <task-file> --advice <advice-file>");
+  expect(launchOf(d)).toBe('routr launch --harness grok --name <name> --model <model> --effort <effort> --task-file <task-file> --advice <advice-file> --level <basic|standard|strong> --why "<reason>"');
   const by = cfg(); by.subscriptions.codex = { ...by.subscriptions.codex, use: "first", by_level: { standard: { model: "m-own", effort: "high" } } };
   const chosen = await adviseCommand("dispatch", "Fix the parser", { config: by, notes: [] }, {}, { askFn: jev, read });
   expect(launchOf(chosen)).toContain("--harness codex --name <name> --model m-own --effort high --task-file");

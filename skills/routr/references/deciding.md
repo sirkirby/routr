@@ -58,7 +58,7 @@ the summary: routr's facts then describe text the worker never sees. `launch --a
 reviews (`subagent` advice ranks no accounts and is refused). A standing choice of your own (reviewers on a fixed model and effort, for example) is no reason to skip dispatch: you can still choose it after
 reading the advice. Dispatch answers even when its decision model is unavailable; matching fallback advice is valid.
 Read `unavailable` before deciding: it names the missing part, the attempted decision model or usage source, and
-its fixed failure code and reason. Tell the user in the launch line when advice was a fallback and what was
+its fixed failure code and reason. Tell the user before launch when advice was a fallback and what was
 unavailable, and judge that part yourself. A later decision model's answer is ordinary advice: `decision_model` names
 who answered and earlier failures in `unavailable` do not mean fallback. Tell the user the backup answered and why
 the first choice could not answer; judge the missing level yourself only on true fallback, and missing usage separately. The list tries local Ollama after hosted entries because it may need to load,
@@ -103,9 +103,10 @@ hold the launch until you can establish eligibility. Keep the original dispatch 
 Ask about each worker's exact brief before launch. If selection is delayed or intervening work changes capacity,
 dispatch the exact task again: launch reads room from the saved advice, not from `routr usage`. A changed brief needs new dispatch advice.
 
-Before launch, state the advised and chosen level, model, effort and account with a short reason for each choice.
-Include the `ROUTR:` line from the skill at every launch, also when the level is the advised one. Name model and
-effort explicitly in the launch (for Antigravity the effort is part of the model id: give no `--effort`).
+Before launch, tell the user in your own words which level, model, effort and account you chose and why.
+Add `--level <chosen>` and `--why "<reason>"` to the launch even when you agree with the advice. Explain the level,
+model and effort in that reason. The headline shows both levels and your reason. Name model and effort explicitly
+in the launch (for Antigravity the effort is part of the model id, so give no `--effort`).
 
 routr reads usage for each subscription itself; you pass nothing. `routr usage` shows the ranked view without a brief, and
 `routr usage <subscription>` narrows it to one account. Grok Build is read in the call. Kiro's reading is refreshed

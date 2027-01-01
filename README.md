@@ -237,8 +237,8 @@ routr prints this as one JSON object; the listing shows the parts that matter, b
 - **notes**: your standing preferences and any risk warning. Advice, never an override.
 
 The lead decides how much intelligence and reasoning the work needs. It starts at the advice and at your default
-model, and goes higher only when a fact calls for it. At every launch it says the level advised and the one it chose
-(`ROUTR: <advised> → <chosen> on <account> because <reason>`), and the chosen level goes in the ledger when it records the run.
+model, and goes higher only when a fact calls for it. The lead explains its decision in its own words.
+`routr launch` shows the advised and chosen levels and the lead's reason in its headline and saves them in the local ledger.
 
 ## Commands
 

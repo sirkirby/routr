@@ -30,7 +30,7 @@ type View = Partial<Omit<Board, "ok">> & { ok?: boolean };
 type Options = { configPath?: string; warnings?: string[]; input?: NodeJS.ReadStream; output?: NodeJS.WriteStream; errors?: NodeJS.WriteStream; env?: NodeJS.ProcessEnv;
   platform?: NodeJS.Platform; cwd?: string; board?: typeof boardCommand; load?: typeof loadConfig; spawn?: typeof spawnSelf; every?: number; now?: () => number };
 export const REFRESH_MS = 5000; // board answers in ~30 ms from kept readings: a redraw this often costs nothing
-export const WIDE = 120; // from this many columns, Room and Decisions side by side: below it a decision's choice would be cut
+export const WIDE = 128; // from this many columns, Room and Decisions side by side: below it a decision's choice would be cut
 const LEFT = 36; // Room's column when wide
 
 // What a board holds is the user's own (names, models), never routr's prose: no control or format character reaches
@@ -123,20 +123,19 @@ const nameOf = (d: Decision) => (d.name ? t(d.name) : d.launched_at ? "launch" :
 const titleOf = (d: Decision, g: Glyphs) => (d.name ? `${t(d.name)}${d.advised?.work_type ? `${g.sep}${t(d.advised.work_type)}` : ""}` : t(d.advised?.work_type ?? nameOf(d)));
 
 // Two lines a decision in a narrow pane, one when wide.
-function decisionItem(d: Decision, picked: boolean, { width, g, c, now, wide, snapshot }: Layout) {
+function decisionItem(d: Decision, picked: boolean, { width, g, c, now, wide, snapshot }: Layout, level: string, risk: string, levelWidth: number) {
   const mark = snapshot ? "" : picked ? g.pick : " ", strong = picked ? c.bold : null;
-  const [verdict, tone] = verdictOf(d, c), age = ageOf(d, now), risk = d.advised?.high_risk ? " risk" : "";
+  const [verdict, tone] = verdictOf(d, c), age = ageOf(d, now);
   if (wide) {
-    const rest = width - mark.length - 13 - 11 - 16 - 5 - 12, level = levelOf(d, g);
-    const shown = columns(level) + risk.length > 15 ? cut(level, 15 - risk.length, g.more) : level;
-    return [fit([[mark], [`${cell(nameOf(d), 12, g.more)} `, strong ?? (d.name ? null : c.dim)], [`${cell(t(d.advised?.work_type ?? ""), 10, g.more)} `], [shown], [risk, c.yellow], [" ".repeat(Math.max(0, 16 - columns(shown) - risk.length))],
+    const rest = width - mark.length - 13 - 11 - levelWidth - 5 - 12;
+    return [fit([[mark], [`${cell(nameOf(d), 12, g.more)} `, strong ?? (d.name ? null : c.dim)], [`${cell(t(d.advised?.work_type ?? ""), 10, g.more)} `], [level], [risk, c.yellow], [" ".repeat(levelWidth - columns(level) - risk.length)],
       [`${cell(choiceOf(d, g), Math.max(1, rest), g.more)} `, c.dim], [`${age.padStart(4)} `], [verdict, tone]], width, g.more)];
   }
   const right = `${age.padStart(3)}  ${verdict}`, left = titleOf(d, g);
   const room = Math.max(1, width - mark.length - columns(right) - 1);
   return [
     fit([[mark], [cell(left, room, g.more), strong], [` ${age.padStart(3)}  `], [verdict, tone]], width, g.more),
-    fit([[`${" ".repeat(mark.length)}  ${levelOf(d, g)}`], [risk, c.yellow], ["  "], [choiceOf(d, g), c.dim]], width, g.more),
+    fit([[`${" ".repeat(mark.length)}  ${level}`], [risk, c.yellow], ["  "], [choiceOf(d, g), c.dim]], width, g.more),
   ];
 }
 
@@ -146,7 +145,10 @@ function decisionLines(b: View, o: Layout, rows: number) {
   if (!ds.length) return [fit([[` no decision yet in ${o.scope === "project" && o.project ? t(o.project) : "any project"}`, o.c.dim]], o.width, o.g.more)];
   const n = o.snapshot ? ds.length : Math.max(1, Math.floor(rows / per)), sel = Math.min(Math.max(0, o.selected ?? 0), ds.length - 1);
   const from = Math.min(Math.max(0, sel - Math.floor(n / 2)), Math.max(0, ds.length - n));
-  return ds.slice(from, from + n).flatMap((d, i) => decisionItem(d, !o.snapshot && from + i === sel, o));
+  const shown = ds.slice(from, from + n).map(d => ({ d, level: levelOf(d, o.g), risk: d.advised?.high_risk ? " risk" : "" }));
+  // Align choices after the widest visible level pair, including uncertainty and risk marks.
+  const levelWidth = o.wide ? Math.max(16, ...shown.map(({ level, risk }) => columns(level) + risk.length + 1)) : 0;
+  return shown.flatMap(({ d, level, risk }, i) => decisionItem(d, !o.snapshot && from + i === sel, o, level, risk, levelWidth));
 }
 
 // Everything board says about one decision: its fields, nothing more.

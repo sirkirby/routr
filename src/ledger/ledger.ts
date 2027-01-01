@@ -28,7 +28,7 @@ type Settings = { subscriptions?: Partial<Record<string, { harness?: string; def
 type Judgement = { level?: string | null; verdict?: string; check?: string; seconds?: string | number; attempts?: string | number;
   causes?: string[]; cause_details?: string[]; note?: string | null; subagents?: unknown[]; rounds?: number | null };
 type RecordInput = Choice & Judgement & { run_id?: string; launch_id?: string | null; project?: string | number | null };
-type Launch = Choice & { launch_id: string; project?: string; backend: string; name: string; takes_over?: unknown; account?: unknown; followed?: boolean; at?: number };
+type Launch = Choice & { level?: string; why?: string | null; launch_id: string; project?: string; backend: string; name: string; takes_over?: unknown; account?: unknown; followed?: boolean; at?: number };
 export type Row = Data & { run_id?: string; launch_id?: string | null; ts?: string; project?: string | number | null;
   chose?: Data; observed?: Data | null; advised?: Data | null; outcome?: Data | null; subagents?: Data[] };
 const member = (names: readonly string[], value: unknown): value is string => typeof value === "string" && names.includes(value);
@@ -226,13 +226,14 @@ function joinRun(earlier: Row, later: Row) {
   const closing = isClosing(later);
   const lead = closing ? earlier : isJudged(later) || !isJudged(earlier) ? later : earlier;
   const chose = closing ? earlier.chose : later.chose ?? earlier.chose;
+  const why = earlier.observed && whyOf(earlier.chose?.why);
   // What routr saw is the later launch or closing line's, but when and where the run was launched is its launch's to
   // say: a closing line cannot lose it.
   // Only a closing line adds to it: the launch's line repeated (no command writes it twice) cannot reopen a closed run.
   const seen = (closing || !isObject(earlier.observed)) && !isJudged(later) && isObject(later.observed) ? later.observed : null, was = isObject(earlier.observed) ? earlier.observed : {};
   const observed = seen ? { ...seen, backend: was.backend ?? seen.backend ?? null, name: was.name ?? seen.name ?? null, launched_at: was.launched_at ?? seen.launched_at ?? null, ...(was.takes_over ?? seen.takes_over ? { takes_over: was.takes_over ?? seen.takes_over } : {}), ...(was.account ?? seen.account ? { account: was.account ?? seen.account } : {}), ...(was.followed === true || seen.followed === true ? { followed: true } : {}) } : earlier.observed;
   const run: Row = { ...earlier, ...(closing ? {} : later), ts: lead.ts, outcome: lead.outcome ?? null,
-    ...(isObject(chose) ? { chose: { ...chose, level: lead.chose?.level ?? null } } : {}),
+    ...(isObject(chose) ? { chose: { ...chose, level: lead.chose?.level ?? null, ...(why ? { why } : {}) } } : {}),
     ...(lead.subagents !== undefined ? { subagents: lead.subagents } : {}) };
   if (isObject(observed)) run.observed = observed; else delete run.observed;
   return run;
@@ -296,6 +297,10 @@ export const FIX_CALLS = Object.freeze(["design", "edge-case", "defect"]);
 export const FIX_CHECKPOINT = 3; // the fix from which `routr send` asks for a call and a reason first
 export const WHY_MAX = 500; // characters of the reason beside it, which is one line
 export const whyOf = (v: unknown) => { const s = typeof v === "string" ? v.replace(/\s+/g, " ").trim() : ""; return s && s.length <= WHY_MAX ? s : null; };
+// A launch decision, also read back from the worker's row link. Never echo unchecked advice or a damaged link.
+export function launchLevel(advised: unknown, chosen: unknown, why: unknown) {
+  return member(LEVELS, advised) && member(LEVELS, chosen) ? { advised, chosen, why: whyOf(why) } : undefined;
+}
 // One fix as a note or a row keeps it: its time, and the lead's call and reason when it gave them.
 const fixOf = (value: unknown) => { const f = fields(value); const at = isoTime(f?.at), why = whyOf(f?.why); return at ? [{ at, ...(member(FIX_CALLS, f.call) ? { call: f.call } : {}), ...(why ? { why } : {}) }] : []; };
 // How many fixes a piece of work was sent, as every command and row says it: those routr knows of, the lead's calls on
@@ -407,10 +412,11 @@ export const hadTask = (e: Row) => isObject(e?.advised);
 export const taskRounds = (e: Row) => (hadTask(e) ? 1 : 0);
 
 // The row a launch writes: what was advised (null for a launch with no task, which has no advice) and what was chosen,
-// with no judgement yet. The level chosen is the lead's to say when it records; until then it is null.
-export function launchEntry(advice: unknown, { launch_id, project, subscription, model, effort, backend, name, takes_over, account, followed = false, at = Date.now() }: Launch, config: Settings = null) {
+// with no judgement yet. The lead can revise the chosen level when it records.
+export function launchEntry(advice: unknown, { launch_id, project, subscription, model, effort, level, why, backend, name, takes_over, account, followed = false, at = Date.now() }: Launch, config: Settings = null) {
   if (!isLaunchId(launch_id)) throw new Error("a launch's row needs its launch_id");
   const a = isObject(advice) ? advice : null, sub = shaped(subscription, SUBSCRIPTION), m = word(model), e = word(effort);
+  const reason = a && whyOf(why);
   const { provider, decision_model } = decisionOf(a ?? {});
   const ranked = fields(a?.subscriptions).ranked;
   const headroom = rankedHeadroom(Array.isArray(ranked) ? ranked : []);
@@ -425,7 +431,8 @@ export function launchEntry(advice: unknown, { launch_id, project, subscription,
     // An adopted pane's agent kept its own model and effort, which launch cannot know: both null then.
     // The effort is the one launch passed, or the one its model id carries. With neither, what the harness ran at is
     // its own to know: null, never the user's everyday default, which launch did not pass.
-    chose: { subscription: sub, model: m, ...effortOf(resolveEffort({ subscription: sub, model: m, effort: e }, config)), level: null },
+    chose: { subscription: sub, model: m, ...effortOf(resolveEffort({ subscription: sub, model: m, effort: e }, config)),
+      level: a && asLevel(level ?? a.level), ...(reason ? { why: reason } : {}) },
     outcome: null,
     observed: observedOf({ backend, name, launched_at: at, takes_over, account, followed }),
   };
@@ -446,8 +453,8 @@ export function closeEntry(prior: Row, observed: Data) {
 // routr saw (`rounds`: as counted now, from the worker's run folder while it is still there, since the row has them
 // only once the run is finished; null when they could not be read), and seconds run from the launch to this record (the
 // handoff through the lead's own check). The count is the judgement's: the rounds when the lead judged. A message sent
-// afterwards is in the closed row's `observed`, and in the judgement only when the lead revises it. A level not given
-// is the advised one, as before.
+// afterwards is in the closed row's `observed`, and in the judgement only when the lead revises it. An omitted level
+// keeps the latest choice, falling back to advice for older launches.
 const scalar = (v: unknown) => (typeof v === "string" || (typeof v === "number" && Number.isFinite(v)) ? v : null);
 export function judgeEntry(prior: Row, { level, verdict, check, seconds, attempts, causes, cause_details, note, subagents, rounds }: Judgement) {
   if (verdict != null && !VERDICTS.includes(verdict)) throw new Error(`--verdict takes ${VERDICTS.join("|")}`);
