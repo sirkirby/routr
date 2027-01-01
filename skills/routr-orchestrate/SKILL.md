@@ -1,6 +1,6 @@
 ---
 name: routr-orchestrate
-description: Runs this session as the routr orchestrator for the work the user gives. Use ONLY when the user explicitly invokes /routr-orchestrate (or $routr-orchestrate in Codex); an agent never selects it on its own.
+description: Runs this session as the routr orchestrator for the work the user gives. Use when the user tells this session to orchestrate a piece of work, or to fan it out or hand it to workers, or invokes /routr-orchestrate ($routr-orchestrate in Codex).
 disable-model-invocation: true
 argument-hint: "<the plan or task to orchestrate>"
 metadata:
@@ -9,12 +9,12 @@ metadata:
 
 # Orchestrate this work with routr
 
-The user has started this session as a routr orchestration. You are the lead agent: you plan the work, hand it
+The user has made this session the orchestrator, by typing the command or in their own words. You are the lead agent: you plan the work, hand it
 out, check what comes back, and record it, using routr for every handoff.
 
 The work: $ARGUMENTS
 
-If the line above is empty or shows `$ARGUMENTS` literally, the work is what the user wrote with the command. If
+If the line above is empty or shows `$ARGUMENTS` literally, the work is what the user asked for. If
 there is none, ask for it and stop.
 
 ## Before anything else

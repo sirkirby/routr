@@ -183,13 +183,14 @@ test("routr skill install writes both skills and links each into every harness f
   const all = installSkill({ home });
   expect(all.installed.filter((x) => x.skill === "routr-orchestrate").map((x) => x.how.replace("copied", "linked"))).toEqual(["unchanged", "unchanged for Claude Code", "linked for Antigravity", "linked for Kiro"]);
   for (const s of SKILLS) for (const f of SKILL_FOLDERS) expect(readFileSync(`${home}/${f}/${s}/SKILL.md`, "utf8")).toContain(`name: ${s}`);
-  // routr-orchestrate is only for the user to start: the documented fields, the same frontmatter everywhere, no setting.
+  // routr-orchestrate: the user types it, and Codex, whose model sees skill names only, may pick it when told to
+  // orchestrate. The documented fields, the same frontmatter everywhere, no setting.
   const md = readFileSync(`${home}/.kiro/skills/routr-orchestrate/SKILL.md`, "utf8");
   expect(md).toBe(readFileSync(join(import.meta.dir, "../../skills/routr-orchestrate/SKILL.md"), "utf8"));
-  expect(md).toMatch(/^---\r?\nname: routr-orchestrate\r?\ndescription: [^\n]*Use ONLY when the user explicitly invokes \/routr-orchestrate[^\n]*\n(?:[^\n]*\n)*?disable-model-invocation: true\r?\n[\s\S]*?\n---\r?\n/);
+  expect(md).toMatch(/^---\r?\nname: routr-orchestrate\r?\ndescription: [^\n]*Use when the user tells this session to orchestrate[^\n]*invokes \/routr-orchestrate[^\n]*\n(?:[^\n]*\n)*?disable-model-invocation: true\r?\n[\s\S]*?\n---\r?\n/);
   expect(md).toContain("The work: $ARGUMENTS");
   expect(readFileSync(`${home}/.agents/skills/routr-orchestrate/agents/openai.yaml`, "utf8").replace(/\r\n/g, "\n")).toBe(
-    'interface:\n  display_name: "routr orchestrate"\n  short_description: "Run this session as the routr orchestrator"\npolicy:\n  allow_implicit_invocation: false\n');
+    'interface:\n  display_name: "routr orchestrate"\n  short_description: "Run this session as the routr orchestrator"\npolicy:\n  allow_implicit_invocation: true\n');
   expect(existsSync(`${home}/.kiro/prompts`)).toBe(false); // one mechanism: no prompt file
   expect(installSkill({ home, dryRun: true }).installed.length).toBe(8); // the plan names every place, and writes nothing new
   expect(installSkill({ home }).ok).toBe(true);            // installing again replaces routr's own, never fails

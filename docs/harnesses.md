@@ -238,16 +238,16 @@ output; nothing is written or removed through a link inside a skill folder. Whil
 not write, `routr skill install` leaves it as it is and says what to remove (doctor too); uninstall removes only the
 files the manifest lists and reports the rest. Known limit: routr trusts its manifest, so one the user copies into
 another folder makes routr treat that folder as its own. One canonical copy, linked into each agent's folder with its frontmatter unchanged, is the layout the `skills`
-npm CLI uses. `routr-orchestrate` should run only when the user types it. Where a harness documents a field for that,
-the skill carries it; elsewhere its description ("Use ONLY when the user explicitly invokes /routr-orchestrate …") is
-the only guard. routr adds none in the text. The pair of `disable-model-invocation: true` in `SKILL.md` and Codex's
+npm CLI uses. `routr-orchestrate` is for the user to type, and in Codex also for the model to pick when the user tells the session
+to orchestrate (below, 2027-01-01). Where a harness documents a field that keeps a skill from its model, the skill
+carries it, Codex's excepted; its description says when it applies. The pair of `disable-model-invocation: true` in `SKILL.md` and Codex's
 `agents/openai.yaml` policy is the widely used community layout (for example the skills installed at
 `~/.agents/skills/*/agents/openai.yaml`).
 
 | Harness | Skills folder | Typed as | Kept from the model by |
 |---|---|---|---|
 | Claude Code | `~/.claude/skills` (linked) | `/routr-orchestrate <plan>`, `$ARGUMENTS` filled in | documented field: `disable-model-invocation: true` ("prevent Claude from automatically loading this skill", https://code.claude.com/docs/en/skills) |
-| Codex | `~/.agents/skills` (it reads the shared folder) | `$routr-orchestrate <plan>` | documented field: `agents/openai.yaml`, `policy: allow_implicit_invocation: false` (explicit `$name` still works, https://learn.chatgpt.com/docs/build-skills) |
+| Codex | `~/.agents/skills` (it reads the shared folder) | `$routr-orchestrate <plan>` | documented field: `agents/openai.yaml`, `policy: allow_implicit_invocation`; `false` until 2027-01-01 (explicit `$name` still worked, https://learn.chatgpt.com/docs/build-skills), `true` since (below) |
 | Grok Build | `~/.agents/skills` (its bundled guide: it reads `~/.grok`, `~/.agents`, `~/.claude` and `~/.cursor`) | `/routr-orchestrate <plan>` (its guide: each skill is a slash command; not typed in this record) | documented field: `disable-model-invocation: true` (its bundled guide: "only your slash command runs the skill"); measured, below |
 | Older Cursor CLI (historical) | `~/.agents/skills` (it also reads `~/.cursor/skills`) | `/routr-orchestrate <plan>` | documented field: `disable-model-invocation: true` (https://cursor.com/docs/context/skills; the page described the editor, not `cursor-agent`; on 2026-12-18 it redirected to Grok Build's own) |
 | Kiro | `~/.kiro/skills` (linked; it reads no other, measured) | `/routr-orchestrate <plan>`; `$ARGUMENTS` "currently CLI-only" (https://kiro.dev/docs/skills/) | description only: its docs name no field that keeps the model from choosing a skill |
@@ -269,6 +269,28 @@ skills behaved the same way (absent from Codex's list, present in Kiro's).
 
 Where `/routr-orchestrate` is missing, the user can say the same in a prompt: "You're an orchestrator; use routr to
 manage the following work: …".
+
+### Codex shows its model skill names only, so it may pick `routr-orchestrate` (2027-01-01)
+
+Codex's skills page (https://learn.chatgpt.com/docs/build-skills, read 2027-01-01): "Starting in 0.176.0, the
+default list includes only names and locations." A user brings descriptions back with `omit_skill_descriptions =
+false` under `[features]`; routr does not set it. So in Codex the model never sees the routr skill's description,
+which is what says to use it when asked to orchestrate: it sees the name `routr`.
+
+Measured on Windows 11 x64, codex-cli 0.177.4 (npm), `codex exec`, the model and effort of that machine's Codex
+settings, routr's hooks not registered, one run each. The prompt told the session it is the orchestrator, gave a
+small task in a scratch repository, asked for a Codex worker, and did not name routr.
+
+| What Codex was given | What the session did |
+|---|---|
+| The skills as released until now: `routr-orchestrate` kept from the model | Used Codex's own subagent. No routr command ran. Asked to list its skills, it named 41, `routr` among them, none with a description, and not `routr-orchestrate`. |
+| `allow_implicit_invocation: true`, the description unchanged ("Use ONLY when the user explicitly invokes …") | Opened `routr-orchestrate`, said "The routr skill requires an explicit invocation", and used its own subagent. |
+| `allow_implicit_invocation: true` and the description "Use when the user tells this session to orchestrate a piece of work, or to fan it out or hand it to workers, or invokes …" | Followed it, twice: `routr dispatch`, a headless Codex worker by `routr launch`, the worker's question answered through routr, the result recorded and landed, the worker cleaned up. No subagent of its own. |
+
+So the skill now ships the third form. The other harnesses keep `disable-model-invocation: true`: they show their
+model the routr skill's description. Not measured: a prompt that says "orchestrate" about something else, Codex with
+routr's hooks reviewed and this skill (on 2026-12-31 a Codex lead with reviewed hooks, told only to orchestrate,
+loaded the routr skill with the earlier files), and Kiro, which lists this skill with its description.
 
 ## Usage shapes (measured unless marked claimed)
 

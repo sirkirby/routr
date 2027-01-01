@@ -100,12 +100,11 @@ routr installs beside the routr skill:
     /routr-orchestrate <your plan or task>
 
 In Codex it is `$routr-orchestrate <your plan>`. The session becomes the routr orchestrator: the agent loads the routr
-skill, runs `routr doctor`, and hands out every piece through routr. It is meant for you to type, not for an agent to
-pick by itself: it carries `disable-model-invocation: true` (Claude Code, Grok Build) and Codex's
-`allow_implicit_invocation: false`. Measured by asking each harness to list the skills available to it (2026-10-05;
-Grok Build 2026-12-10): Claude Code, Codex, Grok Build and Antigravity left it out of the list, and Kiro, which
-documents no such setting, listed it, so there its description is the only guard. Anywhere, the same works as a plain
-prompt: "You're an orchestrator; use routr to manage the following work: …".
+skill, runs `routr doctor`, and hands out every piece through routr. Telling a session in your own words that it
+is the orchestrator does the same. Claude Code, Grok Build and Antigravity show their model the routr skill's
+description, so the command is only yours to type there (`disable-model-invocation: true`). Codex shows its model
+skill names alone, so there the model may pick `routr-orchestrate` by its name (`allow_implicit_invocation: true`).
+What each harness lists, and the runs behind this, are in [docs/harnesses.md](docs/harnesses.md).
 
 ### Where workers appear
 
