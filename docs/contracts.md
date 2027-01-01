@@ -2266,8 +2266,9 @@ to it disappeared is replaced on return. Lead commands work without hooks or a t
 Missing or conflicting session names or no project prevent lead commands. In a worker shell,
 `team` is refused and `inbox` and `message` use the [worker forms](#team-workers).
 `--lead-session` does not supply team identity. Each command prints the five shared JSON fields and
-exits 0 on success or 1 with `ok: false` and `error` on refusal. An operation or flag routr does not know is a usage
-error, as for any command: usage on standard error, nothing on standard output, exit 2. None runs advice, updates or tracing.
+exits 0 on success or 1 with `ok: false` and `error` on refusal. `routr team` with an operation
+or flag it does not know is a usage error: usage on standard error, nothing on standard output, exit 2. Other
+arguments a lead command rejects get its JSON refusal. None runs advice, updates or tracing.
 
 | Command and inputs | Additional fields on success |
 |---|---|

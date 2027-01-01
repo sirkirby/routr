@@ -18,8 +18,9 @@ routr is one standalone command, `routr`, normally at `~/.local/bin/routr` (`rou
 your PATH, call it by that full path.
 
 **If `routr` is not installed:** tell the user routr needs its command, and that installing it also places routr's
-skills and, for their signed-in Claude Code and Codex accounts, its hooks and local MCP entry. Ask whether you may
-install it, and run the installer for their system. It needs no Node or Bun, verifies the download's checksum, and installs to `~/.local/bin`.
+skills and, for their enabled, signed-in default Claude Code and Codex accounts, its hooks and local MCP entry. Ask
+whether you may install it, and run the installer for their system with `ROUTR_NO_SETUP=1` set: where your shell
+tool has a terminal, the installer otherwise starts setup's questions and waits. It needs no Node or Bun, verifies the download's checksum, and installs to `~/.local/bin`.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/sirkirby/routr/main/install.sh | sh
@@ -63,7 +64,9 @@ they cannot use (an empty one) is refused: `ok: false`, with `error`.
 
 The other leads working in this Git project, and the workers you launch there, are your team. There is nothing
 to turn on. Run `routr team` and `routr inbox` when your session starts or resumes, at each new request and
-before you land work: another lead may be on the same files, or waiting on your answer. Say what you are working
+before you land work: another lead may be on the same files, or waiting on your answer. Reading a question
+leaves it open, and out of that list: `routr inbox --open` has those, so look there too when you resume and
+before you land. Say what you are working
 on with `routr team describe "<one line>"`. When all you can do is wait, listen with `routr wait --mail` in the
 background, also when you have no workers.
 
@@ -162,8 +165,8 @@ failures can justify stronger initial execution; a larger model needs a reason t
    quality requirements. Choosing a larger model does not itself change the work's level. Judge effort separately:
    an unknown cause or a long chain of dependent changes may call for more reasoning; size alone does not.
 3. **Account:** the user's settings order the accounts, across harnesses: `first`, then `normal`, then `fallback`, each
-   while any in it has room. `subscriptions.advised` is the one whose turn it is, `note` says why, and among dispatch's `next` steps
-   is its launch command, to which you add the repository and the worktree. Start there, unless you changed the level (step 1). Any room counts: the reserve is how the user holds some back, what an included plan
+   while any in it has room. `subscriptions.advised` is the one whose turn it is, `note` says why, and when it advises one, dispatch's `next`
+   has its launch command, to which you add the repository and the worktree. Start there, unless you changed the level (step 1). Any room counts: the reserve is how the user holds some back, what an included plan
    has left is lost at its reset, and one shut for its 5-hour window is not used up, so go by each new dispatch.
    Take another harness when the work has a reason to go there: give it in `--account-why`, and in the launch line.
    Within one harness, launch takes the first account. Name a `fallback` one yourself while that has room and launch needs the reason too.

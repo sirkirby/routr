@@ -50,9 +50,9 @@ A short history of what changed in each routr release, one line per change. Each
 
 - `routr doctor` checks skills, hooks, local MCP entries and the project's team store. Setup, updates, doctor and Codex team commands tell you when routr's hooks need your review. (#380)
 
-- Local teams need no switch: install and every update place routr's skill and, for signed-in Claude Code and Codex accounts, its hooks and local MCP entry, `routr setup` and `routr doctor --fix` repair them, and `routr uninstall` removes what routr wrote. `routr team enable`, `disable`, `status`, `exclude` and `include`, `--no-teams` and setup's Local teams menu are gone. (#379)
+- Local teams need no switch: install and every update place routr's skill and, for enabled, signed-in default Claude Code and Codex accounts, its hooks and local MCP entry, `routr setup` and `routr doctor --fix` repair them, and `routr uninstall` removes what routr wrote. `routr team enable`, `disable`, `status`, `exclude` and `include`, `--no-teams` and setup's Local teams menu are gone. (#379)
 
-- An idle lead is woken when mail arrives: with no listener that will start a turn, routr types one fixed line into its Herdr app tab or herdr pane, and every send says how each lead was reached (`wake`). A worker waiting on a question retries the wake. (#377, #378)
+- An idle lead is woken when mail arrives: with no listener that will start a turn, routr types one fixed line into its Herdr app tab or herdr pane (not for a Kiro lead, which takes no typed notice), and every send says how each lead was reached (`wake`). A worker waiting on a question retries the wake. (#377, #378)
 
 - Leads can listen for mail and worker news with `routr wait --mail`, see unread counts on command answers and wait without names for their own session's workers. (#376)
 

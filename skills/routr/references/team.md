@@ -5,7 +5,7 @@ line from routr at your prompt, a worker's question), before you write to anothe
 workers talk. The loop is in the skill's `../SKILL.md`. What a worker does with mail is in `worker.md`.
 
 Contents: who is in a team; look at the start, at each request and before landing; read and answer; write;
-will the other lead hear; listen while you wait; your workers; when the team tools refuse a call.
+will the other lead hear; listen while you wait; your workers; the team tools.
 
 ## Who is in a team
 
@@ -53,10 +53,11 @@ Put the text in a file (up to 4096 UTF-8 bytes) and send it:
 
 Add `--request` when you need an answer: each recipient then owes one. The answer's `message_id` is how you find
 the message again: keep it. `routr message status <id>` says who has read or answered, and
-`routr message cancel <id>` withdraws what is not yet answered. Every send is a new message, and your inbox
-does not show what you sent: when a send's result was lost and you send again, say in the text that it may
-repeat an earlier one. The answer's `recipients` says who got it; a project send skips a lead that has left the
-team or whose inbox is full.
+`routr message cancel <id>` withdraws what is not yet answered. Your inbox does not show what you sent. A
+`--reply` sent again unchanged is the same reply; any other `routr message` sent again is a second message, so
+when its result was lost, say in the new one that it may repeat an earlier one. With the team tools, repeat
+the call unchanged, with its key. The answer's `recipients` says who got it; a project send skips a lead that
+has left the team or whose inbox is full.
 
 A correction to a worker's work is not mail. It goes with `routr send --kind fix`, which counts the round.
 
@@ -91,20 +92,22 @@ ask you a question and wait for the answer inside its turn: `routr wait --name <
 `questions`. Read and answer in the project you launched from, then wait again. Mail starts no turn in a
 worker: when it had stopped waiting (its report says what it asked, or the wait shows it idle), or when you
 write to it first, tell it with `routr send --name <worker> --kind other --task-file <file>` to read its mail.
-That is a turn, and uses capacity as any send does.
+That can start a turn, which uses capacity as any send does.
 
 Launch a reviewer as a new worker with `--isolated` so it judges the work without the builder's mail: the
-launch answer's `team` is then null. A builder's own pane keeps that builder's mail under any name.
+launch answer's `team` is then null. Adopting the builder's pane under another name keeps the builder's mail.
 
 Two of your workers can pass notes once you allow it with `routr team peers <a> <b> --allow`, by their addresses;
 `--revoke` ends it. Read what they wrote with `routr inbox --peer` and `routr inbox read <id> --peer`. A change
 of plan stays yours to decide.
 
-## When the team tools refuse a call
+## The team tools
 
-In Claude Code and Codex routr also offers team tools, from a local MCP server named `routr`. They do what the
-commands do, in the project the session started in. There either works; when you work in another project, use
-the shell commands in that project, which take the team from the folder you run them in.
+In Claude Code and Codex routr also offers team tools, from a local MCP server named `routr`. They read and send
+as the commands do, for the project their server started in, which is not always the one you work in. Before
+you send with them, compare the `participant` they give with `routr team` in the project you work in: where
+they differ, use the shell commands there. To listen, use the shell's `routr wait --mail`: the tools' `wait` has
+no worker news and leaves no listener.
 
 - A refusal that says what is wrong with the call (a key already used, text too long, an id that is not yours)
   is about the call: do what it says. One that adds that routr's program changed is also about the tools: use
@@ -115,5 +118,4 @@ the shell commands in that project, which take the team from the folder you run 
   shell commands in the project where the session started, which have your address. If it repeats: in Claude
   Code your person reconnects routr with `/mcp`; in Codex, run `routr team` once in the session's shell in that
   project.
-- If the `participant` the tools give differs from `routr team` in that project, go by the shell.
 - A Codex warning that routr's hooks wait for review is for your person: pass it on with the step it names.
