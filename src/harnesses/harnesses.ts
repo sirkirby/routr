@@ -224,12 +224,15 @@ export const HARNESSES: Record<string, Entry> = {
     // table), naming only the worker's folder. Measured 0.166.0, 2026-11-04: a new repository, and a worktree of one,
     // started at its input box, and ~/.codex/config.toml was unchanged; the dotted form (`projects."<dir>".trust_level`)
     // still asked. For that run its other `projects` entries (other folders' trust) are not read.
-    trust: (dir) => ["-c", `projects={${tomlText(dir)}={trust_level="trusted"}}`],
+    // The folder key and the trust value are TOML literal strings where the text allows: in a PowerShell pane on
+    // Windows the double quotes of "trusted" did not reach Codex, which then refused the whole table and never
+    // started (0.177.4 from npm, herdr 0.9.1, 2027-01-01). The subagent defaults below follow the same rule.
+    trust: (dir) => ["-c", `projects={${tomlText(dir)}={trust_level='trusted'}}`],
     startup: "routr starts Codex trusting the worker's folder for this run only, saving nothing, so it asks no folder-trust question; a question it asks at start is another one, for you or the user to answer.",
     permissions: ["--yolo", "--dangerously-bypass-hook-trust", "-c", "check_for_update_on_startup=false"], model: "-m", effort: "-c", effortValue: (level) => `model_reasoning_effort=${level}`, list: "codex debug models",
     // Measured 0.166.0, 2026-11-02: these must be TOML strings, including for ids with punctuation (docs/harnesses.md).
-    subagents: ({ model, effort }) => ({ argv: [...(model ? ["-c", `agents.default_subagent_model=${tomlString(model)}`] : []),
-      ...(effort ? ["-c", `agents.default_subagent_reasoning_effort=${tomlString(effort)}`] : [])] }),
+    subagents: ({ model, effort }) => ({ argv: [...(model ? ["-c", `agents.default_subagent_model=${tomlText(model)}`] : []),
+      ...(effort ? ["-c", `agents.default_subagent_reasoning_effort=${tomlText(effort)}`] : [])] }),
     // "Logged in using ChatGPT" / "Not logged in" (exit 1), both on stderr. Signed in with an API key
     // (`codex login --with-api-key`) it says "API key configured - sk-***" instead (exit 0, measured 0.172.0, 2026-11-29).
     auth: { check: ["login", "status"], login: ["login"], signedIn: (out, code) => code === 0 && /^\s*(Logged in|API key configured)\b/m.test(out), billing: (out) => codexBilling(out), signIn: "run `codex login`" },

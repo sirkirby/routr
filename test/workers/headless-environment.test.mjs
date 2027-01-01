@@ -69,7 +69,7 @@ test("headless subagent defaults reach fixture harnesses unchanged, on launch an
           const defaultsEnv = Object.fromEntries(Object.entries(row.env).filter(([k]) => k.startsWith("CLAUDE_CODE_SUBAGENT_")));
           expect(defaultsEnv).toEqual(expected);
           const extra = row.argv.filter((a) => a.startsWith("agents.default_subagent_"));
-          expect(extra).toEqual(kind === "codex" ? [...(hasModel ? [`agents.default_subagent_model=${JSON.stringify(child)}`] : []), ...(hasEffort ? [`agents.default_subagent_reasoning_effort=${JSON.stringify(child)}`] : [])] : []);
+          expect(extra).toEqual(kind === "codex" ? [...(hasModel ? [`agents.default_subagent_model='${child}'`] : []), ...(hasEffort ? [`agents.default_subagent_reasoning_effort='${child}'`] : [])] : []);
           if (kind === "codex") expect(l.start.argv.filter((a) => a.startsWith("agents.default_subagent_"))).toEqual(extra);
         }
         expect(w.run(["cleanup", "--worker", "defaults"]).ok).toBe(true);
