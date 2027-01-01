@@ -42,9 +42,9 @@ type Lead = {
   installer(): Promise<Installer>;
 };
 
-const reviewCodex = "Run `codex`, then type `/hooks` to review routr's hooks. If Codex shows \"Hooks need review\" first, choose \"Review hooks\". Start a fresh Codex session after allowing them.";
+const reviewCodex = "Run `codex`, then type `/hooks`. If Codex shows \"Hooks need review\" first, choose \"Review hooks\". Start a fresh Codex session after allowing them.";
 // Shown to a lead already inside Codex: its person reviews there, so it is not told to run codex.
-export const codexReviewWarning = "Codex needs permission to run routr's hooks. Ask your person to type `/hooks` in Codex, review routr's hooks there and start a fresh session.";
+export const codexReviewWarning = "routr's Codex hooks may still wait for review: ask your person to type `/hooks` in Codex, and to start a fresh session after allowing them.";
 const LEADS: Record<string, Lead> = {
   claude: {
     server: "held",

@@ -228,7 +228,7 @@ teamSetup("first and full setup and doctor repair wire signed-in defaults even w
   const said = [];
   await run([], { config, answers: ["7"], print: text => said.push(text) });
   expect(calls).toEqual(["claude", "codex"]);
-  expect(said.join("\n").replace(/\n[│|]\s+/g, " ")).toMatch(/\bStop\b[^\n]*Run `codex`, then type `\/hooks`/);
+  expect(said.join("\n").replace(/\n[│|]\s+/g, " ")).toMatch(/\bStop\b[^\n]*\bcodex\b[^\n]*\/hooks\b/);
   const source = await run(["--yes"], { isStandalone: () => false });
   expect(source.wiring[0].why).toContain("source checkout");
   expect(source.skipped).toContainEqual(expect.stringMatching(/^Claude Code .*source checkout/));

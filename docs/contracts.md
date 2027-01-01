@@ -2286,8 +2286,9 @@ checkout and `skill install --dry-run`. Skills still follow the usual folder rul
 optional `kept` and `failed`, and its exit status (1 for a failed skill write, 0 otherwise).
 Check `wiring` even on exit 0. It is the same array in setup's JSON and, after a swap, in the
 update result and background update log. Each shared skill placement appears once in `installed`.
-An updater keeps unfamiliar part, state and hook trust names. An unreadable `wiring` section is omitted without
-changing the swap or skill result. Older updaters may only report the skills.
+An updater keeps unfamiliar part, state and hook trust names and the optional `hooks_waiting` list of event
+names. An unreadable `wiring` section is omitted without changing the swap or skill result. Older updaters
+may omit `hooks_waiting` or report only the skills.
 Each row names the `harness`, `checked` parts (`skill`, and where applicable `hooks`, `mcp` and `hook_trust`),
 and one `state`:
 
@@ -2319,8 +2320,9 @@ Codex's `hook_trust` checks all four recorded groups, including Stop. `allowed` 
 Codex has not been allowed to run them yet. `changed` means a previously allowed hook needs review
 again. Either makes the row `needs_you`, even on repeat installation. A changed hook takes precedence.
 For either state, `hooks_waiting` lists routr's enabled events Codex reported as new or changed, using the
-names in Codex's hook browser. Setup names them in its wiring notes and tells the person to run `codex`
-and type `/hooks`. If Codex asks for review on startup, the person chooses “Review hooks” there.
+names in Codex's hook browser. Setup names them in its wiring notes and tells the person to run `codex`,
+then type `/hooks`. If Codex shows "Hooks need review" first, the person chooses "Review hooks".
+After allowing the hooks, the person starts a fresh Codex session.
 Setup and `doctor --fix` leave opening the browser and reviewing the hooks to the person.
 `turned_off` means you disabled one or more of routr's hooks in Codex and none of the others waits
 for review: it asks for nothing, and the row's state says whether anything else was done or needs you.
