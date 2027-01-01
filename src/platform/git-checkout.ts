@@ -26,7 +26,8 @@ export function linkedFrom(cwd: string, ref: string | null = null): { main: stri
   const dirs = read(cwd, ["rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir"])?.split(/\r?\n/);
   if (dirs?.length !== 2 || dirs[0] === dirs[1] || !/[\\/]\.git$/.test(dirs[1])) return null;
   const main = gitDirectories(dirname(dirs[1]));
-  if (!main || realPath(main.root) !== realPath(dirname(dirs[1])) || realPath(main.common) !== realPath(dirs[1])) return null;
+  // A folder that cannot be read now is not a checkout Git named: nothing changes.
+  try { if (!main || realPath(main.root) !== realPath(dirname(dirs[1])) || realPath(main.common) !== realPath(dirs[1])) return null; } catch { return null; }
   const start = read(cwd, ["rev-parse", "--verify", "--quiet", `${ref ?? "HEAD"}^{commit}`]);
   return start ? { main: main.root, start } : null;
 }

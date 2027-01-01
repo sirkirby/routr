@@ -784,10 +784,10 @@ A `--worktree` launch opens the worker's pane itself. herdr makes a worktree onl
 and resolves `--base` there. When the launch's folder is in a linked worktree and Git names the repository's main
 checkout and the commit to start at, `herdr worktree create` is given that checkout as `--cwd`, and as `--base` the
 commit the launch's `--base` names in the launch's folder, or with no `--base` the commit the linked worktree is on:
-the branch starts where a headless launch from that folder starts it, and `ran` shows that commit. Where Git names
-neither (a worktree of a bare repository, a linked worktree with no commit, a base that is no commit there), herdr
-is asked as the launch was given and its refusal is the launch's error. The answer's `worktree.base` is the launch's
-`--base` as given. `ran` shows, in order: `herdr worktree create`, then (after any
+the branch starts where a headless launch from that folder starts it, and `ran` shows that commit. If routr cannot
+verify the main checkout (a worktree of a bare repository) or resolve the requested start commit (`HEAD` by default),
+it passes the original folder and base, if any, to herdr, whose refusal is then the launch's error. The answer's
+`worktree.base` is the launch's `--base` as given. `ran` shows, in order: `herdr worktree create`, then (after any
 `--copy`) `herdr pane split <root pane> --direction right --cwd <worktree path> --no-focus --env …`, a split of the
 pane herdr opened with the worktree, then `herdr pane close <root pane>`; the agent starts in the new pane, which is
 `pane`. A dry run's `would_run` shows the same three with `<root-pane>` and `<worktree-path>`. A harness whose command
