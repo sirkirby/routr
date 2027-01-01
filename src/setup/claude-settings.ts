@@ -2,7 +2,7 @@
 // The caller supplies only the named MCP entry and the saved Routr receipt.
 // Even identical entries without a receipt belong to the person.
 import { basename, isAbsolute, normalize } from "node:path";
-import { eventList, sameEvents, events as shared, hookConflict, originalEvents, Problem, referencesHook, unknownRecord, Unverified, unusualBinary, verifyServer } from "./team-files.ts";
+import { eventList, sameEvents, events as shared, hookConflict, originalEvents, Problem, binaryStep, movedRecord, referencesHook, unknownRecord, Unverified, unusualBinary, verifyServer } from "./team-files.ts";
 import { hookLimit } from "../teams/leads.ts";
 import { isDeepStrictEqual } from "node:util";
 
@@ -15,7 +15,7 @@ type Input = { binary: string; settings: unknown; server?: unknown; receipt?: un
 const object = (x: unknown): x is Data => !!x && typeof x === "object" && Object.getPrototypeOf(x) === Object.prototype;
 function refuse(why: string, step?: string, whole = false): never { throw new Unverified(why, step, whole); }
 const noObject = "~/.claude/settings.json does not hold a JSON object.", badRecord = "Routr's record of what it registered for Claude Code is not one this version wrote.";
-const hooksShape = "The hooks section of ~/.claude/settings.json is not in the shape Claude Code documents: each event holds a list of groups, and each group a list of hooks.";
+const hooksShape = "The hooks section of ~/.claude/settings.json is not in the shape Claude Code documents: a table of events, each a list of groups, each group with a list of hooks that are tables.";
 function group(binary: string, event: string) {
   return { ...(event === "PreToolUse" ? { matcher: "^mcp__routr__" } : {}),
     hooks: [{ type: "command", command: binary, args: ["team", "claude-hook"], timeout: hookLimit.seconds }] };
@@ -46,7 +46,8 @@ function proof(value: unknown, binary: string): Receipt {
   const created = eventList(value.events);
   const managed = value.managed === undefined ? undefined : eventList(value.managed);
   const receipt: Receipt = { version: 2, binary, root: value.root, events: created, ...(managed && { managed }) };
-  if (value.binary !== binary) refuse("Routr registered for Claude Code from another place than the routr that is running now.", "Run the routr that registered it, or run routr uninstall with it and install again.", true);
+  if (typeof value.binary !== "string" || !value.binary) throw unknownRecord(badRecord);
+  if (value.binary !== binary) throw movedRecord("Claude Code");
   if (!isDeepStrictEqual(receipt, value) || created.some(e => !(managed ?? originalEvents).includes(e))) throw unknownRecord(badRecord);
   if (!managed && !sameEvents(created, originalEvents.filter(e => value.root || created.includes(e)))) throw unknownRecord(badRecord);
   return receipt;
@@ -55,7 +56,7 @@ function proof(value: unknown, binary: string): Receipt {
 function serverPlan(input: Input) {
   const { binary } = input;
   if (!isAbsolute(binary) || normalize(binary) !== binary || /[\x00-\x1f\x7f]|\$\{/.test(binary) ||
-    basename(binary) !== (process.platform === "win32" ? "routr.exe" : "routr")) refuse(unusualBinary, "Install routr with its install script");
+    basename(binary) !== (process.platform === "win32" ? "routr.exe" : "routr")) refuse(unusualBinary + " For Claude Code it may not hold ${ either.", binaryStep);
   const server = { type: "stdio", command: binary, args: ["team", "claude-mcp"], env: {} };
   const prior = input.receipt === undefined ? undefined : proof(input.receipt, binary);
   verifyServer(input.server, server, !!prior);

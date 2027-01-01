@@ -165,7 +165,7 @@ export function nextSteps(r: Inspection): string[] {
       const waits = review && reviewWhy(row);
       repairs.push(waits ? [label, row.why?.replace(waits, "").trim()].filter(Boolean).join(" · ") : reason);
       if (review) manual.push([label, waits, review].filter(Boolean).join(" · "));
-    } else if (row.next.includes("routr doctor --fix")) {
+    } else if (/^Run (the installed )?routr doctor --fix\b/.test(row.next)) { // only a step that is that command: a correction that ends in it stays with its own reason
       repairs.push(reason);
       if (!r.from_source) command = row.next;
     } else manual.push([reason, row.next].join(" · "));

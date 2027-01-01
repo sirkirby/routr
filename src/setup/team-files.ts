@@ -51,10 +51,13 @@ export function requireSafe(ok: unknown, why: string, step?: string, whole = fal
 export const changedMeanwhile = (file: string) => `${file} changed while routr was working on it.`;
 export const retryStep = "Let any other routr run finish";
 export const unknownRecord = (why: string) => new Unverified(why, undefined, false, true);
+// The record names another executable than the one running: routr was installed somewhere else when it registered.
+export const movedRecord = (harness: string) => unknownRecord(`Routr registered for ${harness} from another place than the routr that is running now, and only that one can change its entries.`);
 export function requireRecord(ok: unknown, harness: string): asserts ok {
   if (!ok) throw unknownRecord(`Routr's record of what it registered for ${harness} is not one this version wrote.`);
 }
-export const unusualBinary = "The routr executable is not at a path routr can register: it needs an absolute path to a file named routr.";
+export const unusualBinary = "Routr cannot register the path of its executable: it has to be absolute and normalized, hold no control character, and end in routr (routr.exe on Windows).";
+export const binaryStep = "Install routr in a folder whose path meets that";
 
 // The harness can store per-tool permissions and other preferences alongside the launch command.
 export function matchesServer(entry: unknown, expected: { command: string; args: string[] }) {
@@ -76,7 +79,8 @@ export function verifyServer(entry: unknown, expected: { command: string; args: 
 // A renamed or copied server is evidence of a reference, never ownership.
 // Without an executable path (source checkout), check the Routr basename.
 export function teamServer(servers: unknown, endpoint: string, binary: string, original?: unknown) {
-  requireSafe(servers === undefined || object(servers), "The MCP servers in the harness's own settings are not a table of servers.");
+  requireSafe(servers === undefined || object(servers), endpoint === "claude-mcp" ? "mcpServers in ~/.claude.json is not a table of servers."
+    : "mcp_servers in one of Codex's settings files is not a table of servers.");
   for (const [name, entry] of Object.entries(fields(servers))) {
     const { command, args } = fields(entry);
     if (name === "routr" || typeof command !== "string" || !Array.isArray(args) ||
@@ -90,13 +94,14 @@ export function teamServer(servers: unknown, endpoint: string, binary: string, o
 // Reject duplicate keys (including escaped spellings), comments, lossy
 // numbers and invalid UTF-8 before serializing someone else's settings.
 const maxFileBytes = 8 * 1024 * 1024;
-export function checkSettingsSize(value: unknown) {
-  requireSafe(Buffer.byteLength(JSON.stringify(value, null, 2) + "\n") <= maxFileBytes, "The settings file would grow past 8 MB with routr's hooks.");
+export function checkSettingsSize(value: unknown, name: string) {
+  requireSafe(Buffer.byteLength(JSON.stringify(value, null, 2) + "\n") <= maxFileBytes, `${name} is too large for routr to rewrite: over 8 MB as formatted JSON.`, "Make the file smaller");
 }
 // One JSON file read whole: a harness's own settings file, by the name its installer gives it for what a person
 // is told, or with no name routr's private registration receipt. `reading`: a file routr reads and never writes
-// (Claude Code's registry, which only its CLI changes). The size limit and the as-written check protect a write,
-// so they are not asked of it: a registry grows with use, and the harness reads it whole at every start.
+// (Claude Code's registry, which only its CLI changes). The size limit protects a write, so it is not asked of
+// it: a registry grows with use, and the harness reads it whole at every start. The as-written check stays: a key
+// written twice could hide the server table routr has to judge.
 export function snapshot(path: string, name?: string, reading = false): { raw: string | undefined; data: Record<string, unknown> } {
   const s = stat(path);
   if (!s) return { raw: undefined, data: {} };
@@ -117,8 +122,8 @@ export function snapshot(path: string, name?: string, reading = false): { raw: s
   try { data = JSON.parse(raw); } catch { need(false, "is not strict JSON: a comment or a trailing comma is enough."); }
   need(object(data), "does not hold a JSON object.");
   const tokens = (text: string) => text.replace(/"(?:[^"\\]|\\.)*"/g, '""').replace(/\s/g, "");
-  need(reading || tokens(raw) === tokens(JSON.stringify(data)),
-    "repeats a key, or writes a number in a form routr cannot keep as written (30.0 for 30, or one too large to be exact).");
+  need(tokens(raw) === tokens(JSON.stringify(data)),
+    "holds something routr cannot write back exactly as it is: a key twice, keys that are whole numbers out of order, or a number such as 30.0 or one too large to be exact.");
   return { raw, data: fields(data) };
 }
 
@@ -144,14 +149,15 @@ export function eventList(value: unknown): string[] {
 // Only append to a list or remove a verified group. Reuse the exact spelling
 // of every other JSON member and array item, including escapes and whitespace.
 // snapshot has already checked the grammar and rejected duplicate keys.
-const cannotSplice = "Routr could not add its entries to the settings file and keep the rest exactly as written.";
+// A change routr cannot make and keep the rest as written is a fault in routr: snapshot() accepted the file.
+const cannotSplice = (file: string) => new Unverified(`Routr could not change ${file} and keep the rest of it exactly as written.`, "Report this line: it is a fault in routr.", true);
 function spliceJson(raw: string, before: unknown, after: unknown): string {
   if (isDeepStrictEqual(before, after)) return raw;
   const array = Array.isArray(before);
-  requireSafe(array ? Array.isArray(after) : object(before) && object(after), cannotSplice);
+  if (!(array ? Array.isArray(after) : object(before) && object(after))) throw cannotSplice("a settings file");
   const next = fields(after), old = fields(before);
   const tokens = /"(?:[^"\\]|\\.)*"|[^"\s{}[\],:]+|[{}[\],:]/g;
-  const take = () => { const t = tokens.exec(raw); requireSafe(t, cannotSplice); return t; };
+  const take = () => { const t = tokens.exec(raw); if (!t) throw cannotSplice("a settings file"); return t; };
   take();
   const head = raw.slice(0, tokens.lastIndex), parts: string[] = [];
   let index = 0, cursor = tokens.lastIndex;
@@ -181,7 +187,9 @@ function spliceJson(raw: string, before: unknown, after: unknown): string {
 
 export function writeSettings(file: string, raw: string | undefined, settings: unknown) {
   const text = raw === undefined ? JSON.stringify(settings, null, 2) + "\n" : spliceJson(raw, JSON.parse(raw), settings);
-  requireSafe(Buffer.byteLength(text) <= maxFileBytes && isDeepStrictEqual(JSON.parse(text), settings), cannotSplice);
-  requireSafe(!stat(file + ".tmp." + process.pid), "A leftover temporary file sits beside the settings file.", "Remove the file ending in .tmp and a number next to it");
+  requireSafe(Buffer.byteLength(text) <= maxFileBytes, `${file} would be larger than 8 MB with this change.`, "Make the file smaller");
+  if (!isDeepStrictEqual(JSON.parse(text), settings)) throw cannotSplice(file);
+  // The name holds this process's number, so another run does not meet the same file.
+  requireSafe(!stat(file + ".tmp." + process.pid), `${file}.tmp.${process.pid} is in the way of this run.`, "Wait a moment");
   writeTextAtomic(file, text, { userFile: true, preserveOnError: true, mkdir: false, ...(raw === undefined && { mode: 0o600 }) });
 }

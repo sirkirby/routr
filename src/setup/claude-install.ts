@@ -16,10 +16,11 @@ function files(root: string, allowAbsent: boolean, binary: string, original: unk
   const dir = join(root, ".claude"), s = stat(dir);
   if ((s || !allowAbsent) && !s?.isDirectory()) settingsFolder("~/.claude");
   if (s) checkTeamAccess(s, "~/.claude");
-  // Claude Code reads its MCP servers from one registry file. With a second one inside ~/.claude routr cannot tell
-  // which this machine's sessions read, so it registers in neither and says so.
-  if (!missing) requireSafe(!stat(join(dir, ".claude.json")), "There is a second Claude Code settings file at ~/.claude/.claude.json beside ~/.claude.json, and routr cannot tell which one Claude Code reads.",
-    "If Claude Code no longer uses ~/.claude/.claude.json, move it away");
+  // Claude Code keeps its MCP servers in ~/.claude.json, and in the folder itself when it is started with that
+  // folder named as its account. Something at that second place means routr cannot tell which this machine's
+  // sessions read, so it registers in neither and says so.
+  if (!missing) requireSafe(!stat(join(dir, ".claude.json")), "~/.claude/.claude.json exists. Routr registers in ~/.claude.json and cannot tell which of the two Claude Code reads here.",
+    "If Claude Code does not use ~/.claude/.claude.json, move it away");
   const settings = join(dir, "settings.json"), doc = snapshot(settings, "~/.claude/settings.json");
   // Claude updates unrelated keys throughout a session. Check only our
   // launch command and possible renamed copies on each read.
@@ -38,6 +39,9 @@ const change = async (args: string[]) => {
   return true;
 };
 const mcpUnconfirmed = "Claude Code did not confirm its MCP change.", mcpStep = "Check the user MCP server named routr before retrying.";
+// Steps for a check that found something it cannot call routr's: look first, and leave what is someone else's.
+const checkServer = "Look at mcpServers.routr in ~/.claude.json: it is routr's when it runs the routr executable with team claude-mcp";
+const checkHooks = "Look at that hook in ~/.claude/settings.json and remove the one handler only if it is routr's, leaving the others in its group";
 const serverStep = "Claude Code is missing. In ~/.claude.json, remove mcpServers.routr only if it runs routr team claude-mcp.";
 const hookStep = "In ~/.claude/settings.json, remove only hook groups that run routr team claude-hook.";
 
@@ -70,7 +74,7 @@ export async function configureClaude(action: Action, { binary = standalone() ? 
       requireRecord(saved.plan && Object.keys(saved).length === 2 &&
         typeof saved.stage === "string" && ["adding", "repairing", "server", "writing", "ready", "removing"].includes(saved.stage), "Claude Code");
       if (saved.stage === "server" || saved.stage === "adding" && before.server === undefined)
-        requireSafe(!referencesTeam(before.settings, undefined), "An earlier registration for Claude Code stopped part-way, and ~/.claude/settings.json holds routr hooks it did not record.", "In ~/.claude/settings.json, remove only hook groups that run routr team claude-hook");
+        requireSafe(!referencesTeam(before.settings, undefined), "An earlier registration for Claude Code stopped before it wrote hooks, yet ~/.claude/settings.json holds a hook whose command runs team claude-hook.", checkHooks);
     }
     const next = teamSettings({ binary, ...before, receipt: saved?.plan, enabled: wire });
     const hooks = !isDeepStrictEqual(next.settings, before.settings);
@@ -82,7 +86,7 @@ export async function configureClaude(action: Action, { binary = standalone() ? 
     if (wire && server && !hooks && saved?.stage === "ready" && sameReceipt(saved.plan, next.receipt)) return;
     if (!wire && hooks) removal.plan("hooks");
     if (!wire && server) removal.plan("user MCP entry");
-    checkSettingsSize(next.settings);
+    checkSettingsSize(next.settings, "~/.claude/settings.json");
     return async () => {
       guard();
       requireSafe(isDeepStrictEqual(before, read()), changedMeanwhile("~/.claude/settings.json or ~/.claude.json"), retryStep);
@@ -92,9 +96,9 @@ export async function configureClaude(action: Action, { binary = standalone() ? 
         requireSafe(await mcp(["add", "--scope", "user", "--transport", "stdio", "routr", "--", binary, "team", "claude-mcp"]), mcpUnconfirmed, mcpStep, true);
         guard();
         current = read();
-        requireSafe(next.server && matchesServer(current.server, next.server), "After Claude Code added routr's MCP server, ~/.claude.json does not hold the entry routr asked for.", mcpStep, true);
+        requireSafe(next.server && matchesServer(current.server, next.server), "Claude Code reported adding routr's MCP server, but ~/.claude.json does not hold the entry routr asked for.", checkServer);
         save({ stage: saved ? "writing" : "server", plan: next.writing });
-        requireSafe(current.raw === before.raw, "Claude Code rewrote ~/.claude/settings.json while it added routr's MCP server.", "Run routr doctor --fix again.", true);
+        requireSafe(current.raw === before.raw, "~/.claude/settings.json changed while Claude Code added routr's MCP server.", "Let any edit of it finish");
       }
       if (hooks) {
         save({ stage: "writing", plan: wire ? next.writing : saved?.plan });
@@ -113,9 +117,9 @@ export async function configureClaude(action: Action, { binary = standalone() ? 
         removal.start("user MCP entry");
         requireSafe(await mcp(["remove", "--scope", "user", "routr"]), mcpUnconfirmed, mcpStep, true);
         const end = read();
-        requireSafe(end.server === undefined, "Claude Code still lists the routr MCP server after removing it.", mcpStep, true);
+        requireSafe(end.server === undefined, "Claude Code reported removing the routr MCP server, but ~/.claude.json still lists it.", checkServer);
         removal.confirm("user MCP entry");
-        requireSafe(!referencesTeam(end.settings, end.server), "~/.claude/settings.json still holds a routr hook after removal.", hookStep, true);
+        requireSafe(!referencesTeam(end.settings, end.server), "After the removal ~/.claude/settings.json still holds a hook whose command runs team claude-hook.", checkHooks);
       }
     };
   }, missing ? [serverStep, hookStep] : undefined);

@@ -32,7 +32,10 @@ function emptyConfig(root: string) {
   if (!directory) return true;
   requireSafe(directory.isDirectory(), "~/.codex is not a folder.");
   if (!stat(join(folder, "config.toml"))) return true;
-  const text = new TextDecoder("utf-8", { fatal: true }).decode(readFileSync(userFile(root)));
+  const bytes = readFileSync(userFile(root));
+  let text = "";
+  try { text = new TextDecoder("utf-8", { fatal: true }).decode(bytes); }
+  catch { requireSafe(false, "~/.codex/config.toml is not UTF-8 text.", "Correct the file"); }
   return text.split("\n").every(line => /^[ \t]*(?:#.*)?\r?$/.test(line));
 }
 
@@ -77,7 +80,8 @@ export async function configureCodex(action: Action, { binary = standalone() ? p
         if (prior.place === "toml") leave(tomlStep);
       }
       if (prior.place !== "json") {
-        requireSafe(missing, "~/.codex/config.toml is empty though routr recorded its hooks there.", "Run routr doctor --fix.", true);
+        requireSafe(missing, "~/.codex/hooks.json holds a hook whose command runs team codex-hook, while routr recorded its hooks in ~/.codex/config.toml, which is now empty.",
+          "Look at that hook in ~/.codex/hooks.json and remove the one handler only if it is routr's, leaving the others in its group");
         return;
       }
       const remove = removeJsonHooks(join(config, "hooks.json"), binary, prior);
@@ -121,7 +125,7 @@ export async function configureCodex(action: Action, { binary = standalone() ? p
             userFile(root);
             const left = await codexPlan(call, file, binary, false, prior, { removing: removal }) ?? hooksOff();
             if (!left.changeHooks) removal.confirm("hooks");
-            requireSafe(!left.changed, "Codex still holds a routr entry after routr removed it.", "Run routr uninstall again.", true);
+            requireSafe(!left.changed, "Codex still reports a routr entry after routr asked it to remove it.", "Run routr uninstall again.", true);
           };
           try { await plan.apply(guard, removal); }
           catch (error) {
@@ -135,7 +139,7 @@ export async function configureCodex(action: Action, { binary = standalone() ? p
           userFile(root);
           const verified = await codexPlan(call, file, binary, true,
             { place: plan.place, binary, managed: events, empty: ready.empty }) ?? hooksOff();
-          requireSafe(!verified.changed, "Codex's settings do not hold routr's entries after routr wrote them.", "Run routr doctor --fix again.", true);
+          requireSafe(!verified.changed, "Codex does not report routr's entries after routr asked it to write them.", "Run routr doctor --fix again.", true);
           trust = verified.trust;
         }
       }

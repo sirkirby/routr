@@ -79,11 +79,11 @@ export async function register(name: string, action: Action, binary: string, pla
   const parts: RegistrationCheck = {}, removal = removals(name);
   const manual: string[] = [];
   const progress = () => ({ ...removal.report(dry), ...(manual.length && { manual }) });
-  const repair = "Retry. If it stops here again, report it with this line: it is a fault in routr.";
+  let record: string | undefined; // the receipt's path, for a step that names it: never worked out again in the catch
   try {
     requireSafe(!routrHomeSet(), "ROUTR_HOME is set.", "Unset ROUTR_HOME to register the default accounts.", true);
     const dir = registrationDirectory(root);
-    const proof = join(dir, name + "-install.json"), lock = join(dir, name + "-install.lock");
+    const proof = record = join(dir, name + "-install.json"), lock = join(dir, name + "-install.lock");
     const uninstalling = () => wire && lockActive(UNINSTALL_LOCK(root));
     if (uninstalling() || lockActive(lock)) busy();
     const before = snapshot(proof);
@@ -109,7 +109,7 @@ export async function register(name: string, action: Action, binary: string, pla
     };
     const save = (record: object) => {
       guard();
-      requireSafe(!stat(proof + ".tmp." + process.pid), "A leftover temporary file sits beside routr's registration record.", `Remove ${proof}.tmp.${process.pid}`);
+      requireSafe(!stat(proof + ".tmp." + process.pid), `${proof}.tmp.${process.pid} is in the way of this run.`, "Wait a moment");
       writeJsonAtomic(proof, record, { mode: 0o600, preserveOnError: true, mkdir: false });
       raw = JSON.stringify(record) + "\n";
     };
@@ -139,16 +139,22 @@ export async function register(name: string, action: Action, binary: string, pla
     if (error instanceof Problem) return { ok: false, ...parts, ...(!wire && progress()), text: error.message, next: wire ? error.next : error.uninstallNext, skipped: error.skipped };
     const folder = error instanceof TeamFolderError ? error : undefined;
     if (folder) return { ok: false, ...parts, ...(!wire && progress()), text: folder.message, next: folder.next };
-    // A named check: say which, and the step. For routr's own record the step is to remove it: nobody can correct it.
+    // A named check: say which, and the step, ending in the command that tries again. For routr's own record
+    // nobody can correct it: the step is to move it aside and to check routr's entries by hand, since without
+    // the record routr adopts none of them.
+    const again = `then run ${!wire ? "routr uninstall again" : binary ? "routr doctor --fix" : "the installed routr doctor --fix"}.`;
     if (error instanceof Unverified) return { ok: false, ...parts, ...(!wire && progress()), text: error.message,
-      next: error.whole ? error.step : `${error.record ? `Remove ${join(registrationDirectory(root), name + "-install.json")} and routr's entries in the harness's own settings by hand`
-        : error.step ?? "Correct that"}, then run ${wire ? "routr doctor --fix" : "routr uninstall again"}.` };
-    // Anything else is an error routr did not expect. A file system error names its file and code, which are
-    // routr's own words; any other says only its kind, since its message can quote a settings file.
+      next: error.whole ? error.step : `${error.record ? `Move ${record ?? "routr's registration record"} aside and remove routr's own entries from the harness's settings by hand`
+        : error.step ?? "Correct that"}, ${again}` };
+    // Anything else is an error routr did not expect. A file system error says its code, and its file when that
+    // is one under the home folder: both are routr's own words. Any other says nothing of itself, since an
+    // error's name and message can come from what it read.
     const code = fields(error).code, path = fields(error).path;
-    const what = typeof code === "string" && /^E[A-Z0-9]{2,20}$/.test(code)
-      ? `Routr could not read or write ${typeof path === "string" ? path : "a file it needs"} (${code}).`
-      : `Routr stopped at an unexpected error while checking the registration (${error instanceof Error ? error.name : "unknown"}).`;
-    return { ok: false, ...parts, ...(!wire && progress()), text: what, next: repair };
+    if (typeof code === "string" && /^E[A-Z]{2,20}$/.test(code))
+      return { ok: false, ...parts, ...(!wire && progress()),
+        text: `Routr could not read or write ${typeof path === "string" && path.startsWith(root) ? path : "a file it needs"} (${code}).`,
+        next: `Check access to it, ${again}` };
+    return { ok: false, ...parts, ...(!wire && progress()), text: "Routr stopped at an error it did not expect while checking the registration.",
+      next: `Run it again. If it stops here again, report it: it is a fault in routr.` };
   }
 }
