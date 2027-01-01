@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { localGitEnv } from "./git-checkout.ts";
 import { callGit, gitLost } from "./process-boundary.ts";
 import { probe } from "./processes.ts";
-import { folderId, realOr } from "./state-files.ts";
+import { isFolder, realOr } from "./state-files.ts";
 import { sameFile } from "./worktree-copy.ts";
 
 // The first Git worktree is the main checkout. The others are linked and can be detached or prunable.
@@ -49,7 +49,7 @@ export async function uncommittedFiles(path: string, folder?: string | null) {
       { timeoutMs, env, maxBytes: 16 * 1024 * 1024, separate: true, lost: gitLost(a) });
   }, dir, args);
   const read = async () => {
-    if (!(await stat(path)).isDirectory() || folder && folderId(path) !== folder) return;
+    if (!(await stat(path)).isDirectory() || folder && !isFolder(path, folder)) return;
     const listed = await git(path, ["worktree", "list", "--porcelain"]);
     if (!listed.ok) return;
     const { worktrees, source } = worktreesFromGit(listed.out), root = realOr(path);
@@ -57,7 +57,7 @@ export async function uncommittedFiles(path: string, folder?: string | null) {
     const status = await readWorktreeStatus(git, path);
     if (!status) return;
     const made = await newUntrackedFiles(path, source.source_checkout_path, status.untracked, stop.signal);
-    if (!folder || folderId(path) === folder) return status.changed.length + made.length;
+    if (!folder || isFolder(path, folder)) return status.changed.length + made.length;
   };
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
