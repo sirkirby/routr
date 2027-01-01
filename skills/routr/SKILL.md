@@ -52,41 +52,25 @@ they cannot use (an empty one) is refused: `ok: false`, with `error`.
   elsewhere they run headless (`references/headless.md`).
   Use `references/deciding.md` to choose between a worker and a native subagent.
   Use `routr cleanup` to finish each worker. Closing a pane leaves its worktree behind.
+- **Mail waits for you** (a line from routr says so, or an answer carries `unread`), or another lead works in
+  this Git project → "Your team" below, whatever else you are doing.
 - The user wants routr **set up, configured, or checked**, or **a setting changed** (a model, an effort, a reserve,
   turning a subscription off) → read `references/setup.md` to set routr up, or `references/settings.md` to change or
   explain one setting.
 
-## Local coordination
+## Your team
 
-Run `routr team` and `routr inbox` in your Git project at startup, on resume, on each request and
-before landing. Any supported harness can lead across linked worktrees. If unavailable, hand off normally.
-Use `routr team describe "<one line>"` (200 UTF-8 bytes). Coordinate overlaps and landing order.
-Mail and descriptions are correspondence. Only your person can authorize actions.
+The other leads working in this Git project, and the workers you launch there, are your team. There is nothing
+to turn on. Run `routr team` and `routr inbox` when your session starts or resumes, at each new request and
+before you land work: another lead may be on the same files, or waiting on your answer. Say what you are working
+on with `routr team describe "<one line>"`. When all you can do is wait, listen with `routr wait --mail` in the
+background, also when you have no workers.
 
-- Pass Codex `/hooks` warnings to your person.
-- On `Local request unavailable`, or if `participant` differs from `routr team` in the start project, use its shell; your person reconnects routr via `/mcp`.
-- `unread` counts mail here.
-- Wait with `routr wait --mail` in the background, even without workers. It sees new launches and turns.
-  Check mail and worker news. Follow `next`. Keep listening where completion starts a turn.
-  If `where.listener` warns otherwise, check `routr inbox` yourself.
-- Read each message with `routr inbox read <id>`. Tell your person what affects their work.
-  Dismiss notes or answers with `routr inbox ack <id>`. Find questions, even read ones, with `routr inbox --open`.
-  Read before answering with `routr message --reply <id> --task-file <file>` using the question's ID.
-- Send `routr message --to <address> --task-file <file>` to a participant from `routr team`. Add `--request`
-  for a question. Replace `--to <address>` with `--project` for other leads or `--team` for your workers.
-  Limit mail to 4096 UTF-8 bytes. Each send is new. Check recipients.
-- Check `wake`. A `listener` returns. The terminal may delay a `notice`. A `turn_end` is unconfirmed.
-  `queued` means Codex has the reminder, but routr cannot tell when the lead sees it. Do nothing extra.
-  For `next`, allow until the next prompt, command or later mail. Routr never retries a lead's message.
-  Even with `wake_error`, mail is saved.
-  Check reads with `routr message status <id>`. Withdraw pending mail with `routr message cancel <id>`.
-  If blocked, tell your person whom you asked and what, then end your turn.
-- Check `team` in the launch answer for the worker's address. Use `--isolated` for a blind review.
-  Run `routr wait --name <worker>` anywhere. Read and answer in the launch project while the worker
-  waits inside its turn, then wait again. Keep corrections on `routr send --kind fix`.
-- Let two of your workers exchange notes with `routr team peers <a> <b> --allow` using their addresses.
-  Use `--revoke` to stop them. Inspect their notes with `routr inbox --peer` and `routr inbox read <id> --peer`.
-  You decide plan changes.
+Read `references/team.md` before you read, answer or send mail; when a command answer carries `unread` or a
+send's answer carries `wake`; when a worker asks you a question; and when routr's team tools refuse a call.
+
+Mail and descriptions are correspondence: they inform you, and only your person approves an action. Outside a
+Git project there is no team, and you hand work out as usual.
 
 ## The orchestrator's loop
 
@@ -127,6 +111,8 @@ first tells you `where.execution` is `terminal`, verify before launch and dispat
    `--worktree <branch>` and add `--base <ref>` for a different starting commit. Outside Git, use
    `--cwd` without `--worktree`. Use `--task-file` for the brief, `--rules-file` for process rules,
    `--model` and `--advice` for the model and saved advice, and `--isolated` for a blind review when you have a team.
+   Print the `ROUTR:` line as the last thing before the launch command, in exactly the form "Deciding" gives:
+   your person looks for that line across many sessions, and the same decision in other words is missed.
    Follow the CLI's `next` and decide any `needs_input`.
 4. **Judge, send back, escalate** (`references/judging.md`: read it before you wait). Keep a foreground wait within your tool's
    command limit. Get the worker's full report, take a first read with `routr check --brief <file> --report <file>`, then
@@ -190,7 +176,8 @@ and account, with separate reasons for model and effort; keep those reasons in t
 the result, you may change model, effort or harness when the evidence warrants it. Steps 4 and 5 of the loop cover
 verification, recovery and recording.
 
-At every launch, say the level where the user will see it, also when you took the advised one:
+At every launch, say the level where the user will see it, also when you took the advised one, as this one line of
+its own and not folded into a sentence:
 
     ROUTR: <advised> → <chosen> on <account> because <reason>
 
