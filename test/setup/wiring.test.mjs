@@ -52,7 +52,8 @@ function fixture(title, body) {
             trustStatus: name === "Stop" ? config.trust : name === config.extra ? "modified" : "trusted", currentHash: "private hash",
           })));
           const neighbor = { ...hooks[0], command: "private command", enabled: false, trustStatus: "untrusted" };
-          result = { data: [{ hooks: [...hooks, neighbor, { ...hooks[0], sourcePath: "private file", trustStatus: "modified" }] }] };
+          const foreign = { ...neighbor, eventName: "preToolUse", source: "user", sourcePath: file, handlerType: "command", enabled: true, isManaged: false };
+          result = { data: [{ hooks: [...hooks, neighbor, foreign, { ...hooks[0], sourcePath: "private file", trustStatus: "modified" }] }] };
         }
         if (method === "config/batchWrite") {
           for (const {keyPath, value} of params.edits) {
@@ -255,9 +256,9 @@ function doctorTools({ root, teams, codex, registry, path }) {
     expect(out.stdout.toString()).not.toMatch(/private (command|file|hash|status)/);
     return out.stdout.toString();
   };
-  const check = () => {
+  const check = (verbose = true) => {
     const before = [teams, join(root, ".claude"), join(root, ".codex")].map(snapshot), server = read(registry);
-    const result = JSON.parse(doctor("--json")), text = doctor("--verbose");
+    const result = JSON.parse(doctor("--json")), text = doctor(...(verbose ? ["--verbose"] : []));
     expect([teams, join(root, ".claude"), join(root, ".codex")].map(snapshot)).toEqual(before);
     expect(read(registry)).toBe(server);
     return { ...result, text };
@@ -286,7 +287,7 @@ fixture("doctor --fix says what it put in place, what it could not, and what sti
   write(codex, { ...json(codex), trust: "untrusted" });
   const first = await fix();
   expect(first).toMatch(/\nFixed\n(  done .*\n)*  done Claude Code: hooks added, local MCP entry added\n  done Codex: hooks added, local MCP entry added\n/);
-  expect(first).toMatch(/Next steps\n(  \d+\. .*\n)*  \d+\. Codex[^\n]*\/hooks/);
+  expect(first).toMatch(/Next steps\n(  \d+\. .*\n)*  \d+\. [^\n]*\bStop\b[^\n]*\bcodex\b[^\n]*\/hooks\b/);
   expect(first).not.toMatch(/Everything routr needs is in place|needs_you|Could not fix/);
   expect(await fix()).not.toMatch(/\nFixed\n(  done .*\n)*  done (Claude Code|Codex):/);
   // A registration routr may not write: said under its own heading, with the reason the write gave.
@@ -309,6 +310,7 @@ fixture("doctor checks both registrations without repair", async f => {
   for (const row of ready.wiring.slice(0, 2)) expect(row).toMatchObject({ state: "unchanged", skill: "current", hooks: "current", mcp: "present" });
   expect(ready.text).toContain("codex hook trust · allowed");
   expect(ready.text).not.toMatch(/\/hooks|kiro hooks|grok local MCP/);
+  expect(ready.wiring[1].hooks_waiting).toBeUndefined();
   const shared = join(root, ".agents/skills/routr"), guide = join(shared, "SKILL.md");
   const original = read(guide);
   writeFileSync(guide, original.replace("0.0.0-dev", "0.5.0"));
@@ -336,11 +338,14 @@ fixture("doctor checks both registrations without repair", async f => {
   const config = json(codex);
   delete config.mcp_servers.routr;
   write(codex, config);
-  trust("modified");
-  const both = check();
-  expect(both.wiring[1]).toMatchObject({ mcp: "missing", hook_trust: "changed" });
+  trust("untrusted", { extra: "SessionStart" });
+  const both = check(false);
   expect(both.text.match(/routr doctor --fix/g)).toHaveLength(1);
-  expect(both.next_steps.join(" ")).toContain("/hooks");
+  const step = both.text.split("\n").find(line => line.includes("/hooks"));
+  expect(step).toMatch(/\bSessionStart\b.*\bStop\b.*\bcodex\b.*\/hooks\b/);
+  expect(step).not.toMatch(/PreToolUse/i);
+  expect(both.wiring[1]).toMatchObject({ mcp: "missing", hook_trust: "changed", hooks_waiting: ["SessionStart", "Stop"] });
+  expect(both.next_steps.find(step => step.includes("routr doctor --fix"))).not.toMatch(/SessionStart|Stop|\/hooks/);
   await run();
   write(registry, servers);
   const broken = check();
@@ -348,7 +353,7 @@ fixture("doctor checks both registrations without repair", async f => {
   expect(broken.wiring[0]).toMatchObject({ state: "needs_you", hooks: "current", mcp: "missing", next: expect.stringContaining("routr doctor --fix") });
   expect(broken.wiring[1]).toMatchObject({ state: "needs_you", hook_trust: "changed", next: expect.stringContaining("/hooks") });
   expect(broken.text).toContain("claude local MCP entry · missing");
-  expect(broken.text).toContain("routr's hooks changed and need allowing again");
+  expect(broken.text).toMatch(/\bSessionStart\b[^\n]*\bStop\b[^\n]*\/hooks/);
   expect((await run()).wiring[1].hook_trust).toBe("changed");
   expect(json(registry).mcpServers.routr).toBeDefined();
   expect(existsSync(join(teams, "codex-hook-review"))).toBe(true);
@@ -388,7 +393,11 @@ fixture("Codex leads see a reminder until a waiting hook runs or wiring clears i
   }
   // A hook turned off never hides one that still needs allowing.
   trust("untrusted", { disabled: "SessionStart" }); // the fixture gives Stop the trust state
-  expect((await run()).wiring[1]).toMatchObject({ state: "needs_you", hook_trust: "not_allowed", next: expect.stringContaining("/hooks") });
+  const firstReview = check(false);
+  expect(firstReview.wiring[1]).toMatchObject({ state: "needs_you", hook_trust: "not_allowed", hooks_waiting: ["Stop"] });
+  const step = firstReview.text.split("\n").find(line => line.includes("/hooks"));
+  expect(step).toMatch(/\bStop\b.*\bcodex\b.*\/hooks\b/);
+  expect(step).not.toMatch(/SessionStart|UserPromptSubmit|SessionEnd|PreToolUse/i);
   trust("trusted", { features: { hooks: true, codex_hooks: false } }); // Codex lets its newer key win
   expect((await run()).wiring[1]).toMatchObject({ state: "unchanged", hook_trust: "allowed" });
   trust("trusted");

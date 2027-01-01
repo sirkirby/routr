@@ -196,7 +196,8 @@ const teamSetup = (title, check) => test(title, async () => {
       delete env.ROUTR_HOME;
       const installer = async name => ({ configure: async () => {
         calls.push(name);
-        return { ok: name === "codex", hook_trust: "not_allowed", changed: true, text: name === "codex" ? "Wired." : "Check settings." };
+        return name === "codex" ? { ok: true, hook_trust: "not_allowed", hooks_waiting: ["Stop"], changed: true, text: "Wired." }
+          : { ok: false, text: "Check settings." };
       } });
       calls.length = 0;
       return (await runSetup({ home, args, installer, isStandalone: () => true, found: ["claude", "codex", "grok"], ...options })).r;
@@ -220,10 +221,14 @@ teamSetup("first and full setup and doctor repair wire signed-in defaults even w
   expect(calls).toEqual(["claude"]);
   await run(["--yes", "--reserve", "codex=20%"], { config });
   expect(calls).toEqual([]);
-  for (const args of [["--yes"], ["--yes", "--fix"], []]) {
+  for (const args of [["--yes"], ["--yes", "--fix"]]) {
     await run(args, { config, answers: ["7"] });
     expect(calls).toEqual(["claude", "codex"]);
   }
+  const said = [];
+  await run([], { config, answers: ["7"], print: text => said.push(text) });
+  expect(calls).toEqual(["claude", "codex"]);
+  expect(said.join("\n").replace(/\n[│|]\s+/g, " ")).toMatch(/\bStop\b[^\n]*\bcodex\b[^\n]*\/hooks\b/);
   const source = await run(["--yes"], { isStandalone: () => false });
   expect(source.wiring[0].why).toContain("source checkout");
   expect(source.skipped).toContainEqual(expect.stringMatching(/^Claude Code .*source checkout/));

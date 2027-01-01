@@ -26,9 +26,9 @@ export type Endpoints = {
 // `turned_off`: the person disabled a routr hook in Codex. Their choice, so it asks for nothing, and it never hides a
 // hook that still needs allowing or a registration that needs repair.
 export type HookTrust = "allowed" | "not_allowed" | "changed" | "turned_off" | "unknown";
-// Only routr's own event names cross from the settings check to the local reminder.
+// Only routr's own event names cross from the settings check to the wiring report and local reminder.
 export type HookReview = { trust: HookTrust; waiting: string[]; unknown: string[] };
-export type RegistrationCheck = { hooks?: "current" | "missing" | "outdated"; mcp?: "present" | "missing"; hook_trust?: HookTrust };
+export type RegistrationCheck = { hooks?: "current" | "missing" | "outdated"; mcp?: "present" | "missing"; hook_trust?: HookTrust; hooks_waiting?: string[] };
 export type Installer = {
   configure(action: "wire" | "diagnose" | "inspect" | "remove", options?: { binary?: string; missing?: boolean; check?: () => Promise<boolean> }): Promise<RegistrationCheck & {
     ok: boolean; text: string; changed?: boolean; skipped?: boolean; next?: string; manual?: string[];
@@ -42,8 +42,9 @@ type Lead = {
   installer(): Promise<Installer>;
 };
 
-const reviewCodex = "open Codex, review routr's hooks with /hooks and start a fresh session.";
-export const codexReviewWarning = "Codex needs permission to run routr's hooks — " + reviewCodex;
+const reviewCodex = "Run `codex`, then type `/hooks`. If Codex shows \"Hooks need review\" first, choose \"Review hooks\". Start a fresh Codex session after allowing routr's hooks.";
+// Shown to a lead already inside Codex: its person reviews there, so it is not told to run codex.
+export const codexReviewWarning = "routr's Codex hooks may still wait for review: ask your person to type `/hooks` in Codex, and to start a fresh session after allowing them.";
 const LEADS: Record<string, Lead> = {
   claude: {
     server: "held",
@@ -51,7 +52,7 @@ const LEADS: Record<string, Lead> = {
     installer: async () => (await import("../setup/claude-install.ts")).installer,
   },
   codex: {
-    server: "shared", review: "Please " + reviewCodex,
+    server: "shared", review: reviewCodex,
     spell: (session) => sessionId(session) ? session.toLowerCase() : session,
     endpoints: async () => (await import("./codex-session.ts")).endpoints,
     installer: async () => (await import("../setup/codex-install.ts")).installer,

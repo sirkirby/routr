@@ -180,16 +180,18 @@ export function installedVersion(self: string, spawn = startSync) {
 // as reinstalled. Installed, kept and failed are each said, with what to do about a kept one.
 // The reader runs the previous binary. Keep new words from a newer installer,
 // and let an incompatible wiring shape cost only this optional field.
-type ReportRow = { harness: string; checked: string[]; state: string; hook_trust?: string; why?: string; next?: string };
+type ReportRow = { harness: string; checked: string[]; state: string; hook_trust?: string; hooks_waiting?: string[]; why?: string; next?: string };
 function readWiring(value: unknown): ReportRow[] | undefined {
   if (!Array.isArray(value)) return;
   const result: ReportRow[] = [];
   for (const item of value) {
-    const { harness, checked, state, hook_trust, why, next } = fields(item);
+    const { harness, checked, state, hook_trust, hooks_waiting, why, next } = fields(item);
     if (typeof harness !== "string" || typeof state !== "string" || !Array.isArray(checked) ||
       !checked.every(part => typeof part === "string") || why !== undefined && typeof why !== "string" ||
-      next !== undefined && typeof next !== "string" || hook_trust !== undefined && typeof hook_trust !== "string") return;
-    result.push({ harness, checked, state, ...(hook_trust !== undefined && { hook_trust }), ...(why !== undefined && { why }), ...(next !== undefined && { next }) });
+      next !== undefined && typeof next !== "string" || hook_trust !== undefined && typeof hook_trust !== "string" ||
+      hooks_waiting !== undefined && (!Array.isArray(hooks_waiting) || !hooks_waiting.every(event => typeof event === "string"))) return;
+    result.push({ harness, checked, state, ...(hook_trust !== undefined && { hook_trust }), ...(hooks_waiting !== undefined && { hooks_waiting }),
+      ...(why !== undefined && { why }), ...(next !== undefined && { next }) });
   }
   return result;
 }

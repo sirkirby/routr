@@ -173,8 +173,9 @@ add missing groups and remove retired ones.
 - New Claude registrations require Claude Code 2.1.139 or later for separate hook arguments.
   If routr cannot confirm the version, check `claude --version`, update if needed and retry.
 - For Codex, `hook_trust` says whether all four commands may run. `allowed` needs no action.
-  For `not_allowed` (first review) or `changed` (review again), open Codex, review routr's hooks
-  with `/hooks` and start a fresh session. Only you can allow them. While review is pending, run
+  For `not_allowed` (first review) or `changed` (review again), run `codex`, then type `/hooks`.
+  If Codex shows "Hooks need review" first, choose "Review hooks". Start a fresh Codex session after
+  allowing the named hooks. Only you can allow them. While review is pending, run
   `routr team` in the session's shell to use the local MCP tools. A Codex lead's team commands
   can remind you until one of the hooks that waited runs for a lead, or wiring finds none waiting.
   Uninstall clears the reminder. If you turn off hooks in Codex, wiring clears it and

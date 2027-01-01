@@ -10,8 +10,11 @@ import { signInIssue } from "./team-files.ts";
 import { installSkill, sharedPath, type Folder } from "./skill-install.ts";
 
 export const registrationRepair = (fromSource: boolean) => fromSource ? "Run the installed routr doctor --fix." : "Run routr doctor --fix.";
-// Why a person has to review routr's hooks in the harness. Only they can; no repair of routr's does it.
-export const reviewWhy = { not_allowed: "Codex has not been allowed to run routr's hooks yet.", changed: "routr's hooks changed and need allowing again." };
+export function reviewWhy({ hook_trust, hooks_waiting }: RegistrationCheck): string | undefined {
+  if (hook_trust !== "not_allowed" && hook_trust !== "changed") return;
+  const events = hooks_waiting?.length ? ` (${hooks_waiting.join(", ")})` : "";
+  return `Codex needs you to review routr's hooks${events}${hook_trust === "changed" ? " again" : ""}.`;
+}
 export type Wiring = RegistrationCheck & { skill?: "current" | "missing" | "outdated" | "conflict" | "kept"; harness: string; checked: string[]; state: "wired" | "unchanged" | "skipped" | "needs_you"; why?: string; next?: string };
 type Options = {
   diagnose?: boolean; args: string[]; full?: boolean; binary?: string; accounts?: Folder[]; install?: typeof installSkill | null;
@@ -59,6 +62,7 @@ export async function wire(config: { subscriptions: Partial<Record<string, { ena
       }
       if (result.hook_trust) {
         row.hook_trust = result.hook_trust;
+        if (result.hooks_waiting?.length) row.hooks_waiting = result.hooks_waiting;
         checked.push("hook_trust");
       }
       if (problem && result.skipped) return skillIssue;
@@ -71,7 +75,8 @@ export async function wire(config: { subscriptions: Partial<Record<string, { ena
       }
       if (lead.review && row.hook_trust) {
         const trust = row.hook_trust;
-        if (trust === "not_allowed" || trust === "changed") why.push(reviewWhy[trust]);
+        const waits = reviewWhy(row);
+        if (waits) why.push(waits);
         if (trust !== "allowed" && trust !== "turned_off" && (!diagnose || row.hooks === "current")) next.push(lead.review);
       }
       if (why.length) return { ...row, state: "needs_you", why: why.join(" "), next: next.join(" ") };
