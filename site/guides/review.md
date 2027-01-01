@@ -14,7 +14,7 @@ The lead inspects the work in progress and passes the new limit to both workers.
 
 The [coordination example](teams.md) shows workers checking messages and answering during a task. The timing depends on the harness.
 
-For a worker launched with advice, the stable `routr send` command passes along a follow-up or correction. This can start another turn and use subscription capacity. The table describes that command for headless workers.
+For a worker launched with advice, `routr send` passes along a follow-up or correction. This can start another turn and use subscription capacity. The table describes that command for headless workers.
 
 | Headless worker | What a follow-up does |
 |---|---|
@@ -34,6 +34,6 @@ For an intermittent export failure, have the lead inspect the change, reproduce 
 
 ## Decide what happens next
 
-The lead can return a correction to the same worker or ask for a fresh independent review. The lead records the outcome locally and cleans up when the work is safe to remove.
+The lead can return a correction to the same worker or ask for a fresh independent review. For a blind review, have the lead start a new worker with [`routr launch --isolated`](../../docs/contracts.md#launch) so it cannot read team mail. The lead records the outcome locally and cleans up when the work is safe to remove.
 
 [Read the evidence](../../docs/evidence.md) for what routr’s questions can and cannot tell you.

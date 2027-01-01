@@ -39,7 +39,10 @@ and verification. Do not turn skill creation or documentation work into a new re
    and the release notes since the last minor release, one the orchestration guides and one the setup guides.
    The skill check in `bun test` keeps commands, flags and one-source facts in step; it cannot read prose, so a
    sentence that a later change made false is found only by reading. Fix what they find before the tag.
-5. Run `bun test` and the applicable gates from AGENTS.md and CONTRIBUTING.md. Match smoke checks to the changed
+5. Trace the release workflow's build and smoke checks against the candidate before tagging. For changes to a
+   bundled skill or its metadata, compare what a stamped build installs in a temporary home with the files and
+   version the workflow checks. The regular test jobs do not run these release-only checks.
+6. Run `bun test` and the applicable gates from AGENTS.md and CONTRIBUTING.md. Match smoke checks to the changed
    behavior. Test installs from a clean clone into a throwaway home. Keep the real user's settings, credentials,
    ledger and installed binary out of artifact tests. If a live worker/eval is needed, smoke one item first and
    verify transcripts. Report simulated inputs and unmeasured quality/cost/time claims explicitly.

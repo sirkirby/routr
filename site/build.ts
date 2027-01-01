@@ -66,7 +66,9 @@ function markdown(md:string,file:string){
 type Page={group:string,id:string,label:string,file:string,md:string,html:string};
 const notes:(Page & {date:string,title:string})[]=[];
 for(const r of releases){
- const md=published(r.file);
+ // Keep the list pinned to the tag, but let reviewed corrections to published notes reach readers.
+ const md=await read(r.file);
+ if(!md.trim())throw Error('Empty release notes for '+r.version);
  const first=md.match(/^## (.+)$/m)?.[1]??'Release notes';
  const title=first.startsWith('Upgrading')?'Upgrade guidance and changes':first.replace(/[\x60*]/g,'');
  const html='<h1>'+r.version+'</h1><p class="releaseStamp">'+r.date+'</p><details class="changes"><summary>Changelog for this version</summary>'+markdown(r.changes,'CHANGELOG.md')+'</details>'+markdown(md,r.file);

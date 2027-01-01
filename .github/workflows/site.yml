@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths: &site
       - "site/**"
+      - "docs/releases/*.md"
       - "assets/routr-banner.png"
       - "assets/icons/favicon.ico"
       - "assets/icons/mark-only/routr-mark-only-128.png"

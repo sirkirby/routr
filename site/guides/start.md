@@ -12,17 +12,19 @@ routr doctor
 
 ## 2. Choose your settings
 
+If you finished setup in the installer, skip to the next step. Otherwise, run setup in your terminal.
+
 ```sh
 routr setup
 ```
 
-The interactive installer opens this for you. Choose a decision model, your subscriptions and the quota you want to keep for yourself. The default, TypeSafe’s Jev, needs a TypeSafe key. You can run Clef Flash locally with Ollama. See [decision models](../../docs/setup.md#2-decision-models).
+Choose a decision model, your subscriptions and the quota you want to keep for yourself. The default, TypeSafe’s Jev, needs a TypeSafe key. You can run Clef Flash locally with Ollama. See [decision models](../../docs/setup.md#2-decision-models).
 
 Review the changes before saving. A key you enter is saved immediately, even if you cancel later.
 
 ## 3. Give the lead a plan
 
-Open a coding agent in your Git project. Type `/routr-orchestrate` followed by your plan, or `$routr-orchestrate` in Codex. You can also ask in plain language. Real workers use your subscriptions.
+If Codex asks you to [review hooks](install.md#review-codex-hooks), do that first. Open a fresh session in your Git project. Type `/routr-orchestrate` followed by your plan, or `$routr-orchestrate` in Codex. You can also ask in plain language. Real workers use your subscriptions.
 
 ```
 Use routr to orchestrate an investigation into the nightly export timeout. Have one worker trace the failure and another check test coverage. Report the evidence before changing anything.

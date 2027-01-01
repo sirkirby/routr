@@ -1,23 +1,27 @@
 # routr
 
-> routr is an open-source CLI and skill for orchestrating coding agents across existing AI subscriptions. One lead agent can delegate to Claude Code, Codex, Grok Build, Antigravity and Kiro.
+> routr is an open-source CLI with two skills for orchestrating coding agents across existing AI subscriptions. One lead agent can delegate to Claude Code, Codex, Grok Build, Antigravity and Kiro.
 
 A decision model (TypeSafe's Jev by default) reads the task and later checks the worker's report against the brief. routr ranks eligible accounts using reported capacity and the user's settings. The lead chooses the harness, model and effort and verifies the result. Users can set model preferences by work level, keep quota in reserve and choose fallback accounts.
 
 ## Getting started
 
 - [Quickstart](https://routr.build/docs/start/): Walk through the first task using the stable release.
+- [Agent coordination](https://routr.build/docs/teams/): Ask a lead, exchange notes between workers and coordinate across linked worktrees in one Git project.
+- [Steering and review](https://routr.build/docs/review/): Redirect work, check replies and verify the result.
+- [Missing messages](https://routr.build/docs/team-help/): Find unanswered questions and check delivery.
 - [Releases](https://routr.build/docs/releases/): Changes and upgrade instructions by version.
 - [Interactive routing example](https://routr.build/): Try sample work levels, models and account limits.
-- [Install guide](https://raw.githubusercontent.com/sirkirby/routr/main/INSTALL.md): Install the binary and skills on macOS, Linux or Windows.
+- [Install and upgrade](https://routr.build/docs/install/): Install the binary and skills, check registration and review Codex hooks.
+- [Install with an agent](https://routr.build/docs/agent-install/): Guide an agent through installation without interactive prompts.
 - [Overview](https://raw.githubusercontent.com/sirkirby/routr/main/README.md): Start an orchestration and follow workers in Herdr or headless.
-- [Setup](https://raw.githubusercontent.com/sirkirby/routr/main/docs/setup.md): Choose a decision provider, including local Clef Flash through Ollama, and configure accounts.
-- [Troubleshooting](https://raw.githubusercontent.com/sirkirby/routr/main/docs/troubleshooting.md): Diagnose setup and worker issues.
+- [Setup](https://routr.build/docs/setup/): Choose a decision provider, including local Clef Flash through Ollama, and configure accounts.
+- [Troubleshooting](https://routr.build/docs/help/): Diagnose setup and worker issues.
 
 ## How routr works
 
-- [Account ranking](https://raw.githubusercontent.com/sirkirby/routr/main/docs/ranking.md): Eligibility, reserves, resets and fallback rules.
-- [Evidence](https://raw.githubusercontent.com/sirkirby/routr/main/docs/evidence.md): Evaluation methods, results and limitations.
-- [Guarantees](https://raw.githubusercontent.com/sirkirby/routr/main/docs/guarantees.md): What routr reads, writes, sends and removes.
-- [CLI contracts](https://raw.githubusercontent.com/sirkirby/routr/main/docs/contracts.md): Command inputs and outputs.
+- [Account ranking](https://routr.build/docs/ranking/): Eligibility, reserves, resets and fallback rules.
+- [Evidence](https://routr.build/docs/evidence/): Evaluation methods, results and limitations.
+- [Guarantees](https://routr.build/docs/guarantees/): What routr reads, writes, sends and removes.
+- [CLI contracts](https://routr.build/docs/contracts/): Command inputs and outputs.
 - [Source](https://github.com/sirkirby/routr): MIT license and release history.
