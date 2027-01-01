@@ -67,7 +67,7 @@ a failure.
   reads the options before sending keys because the default can exit the worker.
 - **Folder trust for one run.** A harness with a flag that trusts a folder for one run and saves nothing gets it for the
   worker's folder (its worktree, or `--cwd`), in a pane and in a herdr-core terminal: Codex `-c
-  "projects={'<folder>'={trust_level=\"trusted\"}}"`, Grok Build `--trust`, and Kiro `--trust-workspace` in a herdr-core terminal only (a pane runs Kiro V2, which has no such flag). That folder's own
+  "projects={'<folder>'={trust_level='trusted'}}"` (a path that holds a `'` still needs double quotes, and that worker may not start in a Windows PowerShell pane if they are lost), Grok Build `--trust`, and Kiro `--trust-workspace` in a herdr-core terminal only (a pane runs Kiro V2, which has no such flag). That folder's own
   settings, hooks and MCP servers then load for that run without the question, as for a headless worker, which is never
   asked; nothing in your harness settings changes (measured for Codex and Kiro, 2026-11-04). For that run Codex reads no
   other folder's trust. Claude Code and Antigravity have no such flag: they ask, and the rule above applies.
@@ -378,8 +378,9 @@ removal into. A config without `accounts` behaves as it did.
 
 ## Skills: what install and uninstall touch
 
-`skills/` holds exactly what is installed for agents (the `routr` skill with its guides, and the user-invoked
-`routr-orchestrate`) and no code. Every skill is installed the same way: written to `~/.agents/skills`, and linked
+`skills/` holds exactly what is installed for agents (the `routr` skill with its guides, and
+`routr-orchestrate`, which the user types, which Codex's model may pick by name, and whose description Kiro's
+model reads) and no code. Every skill is installed the same way: written to `~/.agents/skills`, and linked
 into each harness's own skills folder, and an extra account's where its harness reads skills from its own folder, or copied there on Windows, where a link is refused, or where linking fails
 (a copy routr made stays a copy).
 

@@ -90,7 +90,8 @@ jobs:
           V="${{ needs.validate-tag.outputs.version }}"; grep -q "version: \"${V%%-*}\"" "$H/.agents/skills/routr/SKILL.md"
           grep -q "version: \"${V%%-*}\"" "$H/.agents/skills/routr-orchestrate/SKILL.md"
           grep -q "version: \"${V%%-*}\"" "$H/.kiro/skills/routr-orchestrate/SKILL.md"
-          grep -q "allow_implicit_invocation: false" "$H/.agents/skills/routr-orchestrate/agents/openai.yaml"
+          # Its Codex marking is installed as the repository has it: compared, so no copy of its value goes stale here.
+          cmp "$H/.agents/skills/routr-orchestrate/agents/openai.yaml" skills/routr-orchestrate/agents/openai.yaml
           # routr's manifest, which makes the folder routr's: it names the full version.
           grep -q "\"version\": \"$V\"" "$H/.agents/skills/routr-orchestrate/.routr-install.json"
       - uses: actions/upload-artifact@v4
@@ -172,7 +173,8 @@ jobs:
           V="${{ needs.validate-tag.outputs.version }}"; grep -q "version: \"${V%%-*}\"" "$H/.agents/skills/routr/SKILL.md"
           grep -q "version: \"${V%%-*}\"" "$H/.agents/skills/routr-orchestrate/SKILL.md"
           grep -q "version: \"${V%%-*}\"" "$H/.kiro/skills/routr-orchestrate/SKILL.md"
-          grep -q "allow_implicit_invocation: false" "$H/.agents/skills/routr-orchestrate/agents/openai.yaml"
+          # Its Codex marking is installed as the repository has it: compared, so no copy of its value goes stale here.
+          cmp "$H/.agents/skills/routr-orchestrate/agents/openai.yaml" skills/routr-orchestrate/agents/openai.yaml
           # routr's manifest, which makes the folder routr's: it names the full version.
           grep -q "\"version\": \"$V\"" "$H/.agents/skills/routr-orchestrate/.routr-install.json"
       - name: Notarize with Apple

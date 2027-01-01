@@ -18,16 +18,16 @@ routr is one standalone command, `routr`, normally at `~/.local/bin/routr` (`rou
 your PATH, call it by that full path.
 
 **If `routr` is not installed:** tell the user routr needs its command, and that installing it also places routr's
-skills and, for their enabled, signed-in default Claude Code and Codex accounts, its hooks and local MCP entry. Ask
-whether you may install it, and run the installer for their system with `ROUTR_NO_SETUP=1` set: where your shell
-tool has a terminal, the installer otherwise starts setup's questions and waits. It needs no Node or Bun, verifies the download's checksum, and installs to `~/.local/bin`.
+skills and, for their signed-in default Claude Code and Codex accounts (unless turned off in routr), its hooks and local MCP entry. Ask
+whether you may install it, and run the installer for their system as written here: without `ROUTR_NO_SETUP=1`, where your shell
+tool has a terminal, the installer starts setup's questions and waits. It needs no Node or Bun, verifies the download's checksum, and installs to `~/.local/bin`.
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/sirkirby/routr/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/sirkirby/routr/main/install.sh | ROUTR_NO_SETUP=1 sh
 ```
 
 ```powershell
-irm https://raw.githubusercontent.com/sirkirby/routr/main/install.ps1 | iex
+$env:ROUTR_NO_SETUP = '1'; irm https://raw.githubusercontent.com/sirkirby/routr/main/install.ps1 | iex
 ```
 
 Then run `routr doctor`; if it reports no key or no config, read `references/setup.md`. Until then the advice

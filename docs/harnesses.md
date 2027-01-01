@@ -21,7 +21,7 @@ worker edited two files, ran a command, and reported). The last column was *meas
 | Harness (`--subscription`) | Permissive launch | What goes wrong (*measured*) |
 |---|---|---|
 | Claude Code (`claude`) | `--dangerously-skip-permissions` (measured). Model and effort: `--model <alias or id> --effort <level>`; `claude --help` names the current aliases (fable, opus, sonnet on 2.1.283) and routr reads them from there, and the same help says `--model` also takes a model's full name (e.g. `claude-fable-5`; not measured by routr), so routr accepts an id Claude does not list | **Folder-trust dialog** in any directory that is not under a trusted one; default answer is "No, exit"; herdr reports `agent_not_ready`, then `blocked`. Its wording changes between releases (2.1.284, 2026-09-28: unnumbered options, "No, exit" first). A git worktree counts as its main repository (measured 2.1.284, 2026-09-28: a worktree in `~/.herdr/worktrees` of a repository under a trusted folder was not asked), so once the user has trusted the repository in Claude, no worker in its worktrees is asked. Headless without a permission mode **silently refuses edits** and exits 0. `--allowedTools` does not restrict anything when the user's default mode is bypass. Quits on Ctrl+C twice. Twice (2026-09-26, v2.1.283): herdr answered a prompt with `agent_prompt_stalled` while Claude sat idle with an empty input line and the prompt nowhere on screen; `routr launch` no longer resends (see the rule on prompts below): it reports `needs_input`. |
-| Codex (`codex`) | `--no-daemon --yolo --dangerously-bypass-hook-trust -c check_for_update_on_startup=false` (`--yolo` measured: full permissions, the user's choice for worker panes; the update check off because on 2026-09-28 Codex showed "Update available" just after herdr reported it ready, and the Enter that submitted a worker's task chose "Update now": Codex upgraded itself through Homebrew and exited; hook trust bypassed because of the hooks review below. Cost: a worker runs every enabled hook, a repository's own `.codex/hooks.json` included, without review, so rule 6 below matters more). Scoped alternative, also measured: `-s workspace-write -a never -c sandbox_workspace_write.network_access=true`. Model and effort: `-m <model> -c model_reasoning_effort=<effort>`; list with `codex debug models` | **Folder-trust dialog** ("Folder access … Trust this folder?") even with `--yolo` in a folder that is not under a trusted one (measured 0.160.0, 2026-10-08; 0.157.1 did not ask, 2026-09-28); herdr reads it as `blocked` (`trust_directory`) and `routr launch` hands it back. Trust given in a worktree applies to its repository's root, so later worktrees of that repository are not asked (measured 0.160.0, 2026-10-08). Codex has no trust flag, so `routr launch` gives its `projects` setting whole for that run, naming only the worker's folder: `-c "projects={'<folder>'={trust_level=\"trusted\"}}"`, the folder a TOML literal string so no backslash is doubled for a shell to collapse (fish does, inside single quotes), or a basic string when it holds a `'`. Measured 0.166.0, 2026-11-04, in a core terminal: a new repository, and a worktree of one, started at the input box with either string form, and `~/.codex/config.toml` was unchanged; the dotted form `projects."<folder>".trust_level` still asked. For that run Codex reads no other folder's trust entry. **Hooks need review**: when any enabled hook is new or changed since the user trusted it (measured: a repository's `.codex/hooks.json` never reviewed in Codex; not measured: a tool such as myco rewriting `~/.codex/hooks.json`. A worktree's project hooks are read from its repository's root, measured 0.161.0: its own copy was ignored), Codex opens this at startup with "Review hooks" selected, and herdr reads it as `idle` (rules 2026.10.01.1). Without `--dangerously-bypass-hook-trust` the Enter that submitted a worker's task opened Codex's hooks panel, herdr then said `working`, and launch reported a worker that never got its task (0.160.0 and 0.161.0, 2026-10-08). With the flag Codex starts at its input box and warns that enabled hooks may run without review. The flag is in `codex --help` of every npm release checked, 0.135.0 to 0.161.0; older releases not checked. Without network access routr answers with its fallback. `codex exec` hangs unless stdin is `< /dev/null`. While its MCP servers start, herdr already reports it `idle`; a task sent then is held (`› [Pasted Content 3102 chars]` above `Waiting for startup`) and Codex starts it by itself once ready (2026-09-28, twice). herdr calls that prompt stalled; `routr launch` waits on the agent's state and sends nothing again. |
+| Codex (`codex`) | `--no-daemon --yolo --dangerously-bypass-hook-trust -c check_for_update_on_startup=false` (`--yolo` measured: full permissions, the user's choice for worker panes; the update check off because on 2026-09-28 Codex showed "Update available" just after herdr reported it ready, and the Enter that submitted a worker's task chose "Update now": Codex upgraded itself through Homebrew and exited; hook trust bypassed because of the hooks review below. Cost: a worker runs every enabled hook, a repository's own `.codex/hooks.json` included, without review, so rule 6 below matters more). Scoped alternative, also measured: `-s workspace-write -a never -c sandbox_workspace_write.network_access=true`. Model and effort: `-m <model> -c model_reasoning_effort=<effort>`; list with `codex debug models` | **Folder-trust dialog** ("Folder access … Trust this folder?") even with `--yolo` in a folder that is not under a trusted one (measured 0.160.0, 2026-10-08; 0.157.1 did not ask, 2026-09-28); herdr reads it as `blocked` (`trust_directory`) and `routr launch` hands it back. Trust given in a worktree applies to its repository's root, so later worktrees of that repository are not asked (measured 0.160.0, 2026-10-08). Codex has no trust flag, so `routr launch` gives its `projects` setting whole for that run, naming only the worker's folder: `-c "projects={'<folder>'={trust_level='trusted'}}"`, the folder and the value TOML literal strings so no backslash is doubled for a shell to collapse (fish does, inside single quotes), or a basic string when it holds a `'`. Measured 0.166.0, 2026-11-04, in a core terminal: a new repository, and a worktree of one, started at the input box with the folder in either string form (the value was then `"trusted"`), and `~/.codex/config.toml` was unchanged; the dotted form `projects."<folder>".trust_level` still asked. For that run Codex reads no other folder's trust entry. **Hooks need review**: when any enabled hook is new or changed since the user trusted it (measured: a repository's `.codex/hooks.json` never reviewed in Codex; not measured: a tool such as myco rewriting `~/.codex/hooks.json`. A worktree's project hooks are read from its repository's root, measured 0.161.0: its own copy was ignored), Codex opens this at startup with "Review hooks" selected, and herdr reads it as `idle` (rules 2026.10.01.1). Without `--dangerously-bypass-hook-trust` the Enter that submitted a worker's task opened Codex's hooks panel, herdr then said `working`, and launch reported a worker that never got its task (0.160.0 and 0.161.0, 2026-10-08). With the flag Codex starts at its input box and warns that enabled hooks may run without review. The flag is in `codex --help` of every npm release checked, 0.135.0 to 0.161.0; older releases not checked. Without network access routr answers with its fallback. `codex exec` hangs unless stdin is `< /dev/null`. While its MCP servers start, herdr already reports it `idle`; a task sent then is held (`› [Pasted Content 3102 chars]` above `Waiting for startup`) and Codex starts it by itself once ready (2026-09-28, twice). herdr calls that prompt stalled; `routr launch` waits on the agent's state and sends nothing again. |
 | Grok Build (`grok`) | `grok --yolo --trust --model <id>`; an effort goes in its environment as `GROK_CONFIG`, not by its flag (its record below). List with `grok models`. herdr 0.9.5 started it with kind `grok` and reported it idle and ready (macOS, 2026-12-10) | The account's default model stayed the same after headless and terminal runs with another model (2026-12-09). The pasted-prompt stall and Ctrl+C behavior in the older Cursor CLI record below were not rechecked. |
 | Antigravity (`agy`) | `--dangerously-skip-permissions --add-dir <dir>` (measured: worked in the given directory, no dialog). Model: `--model <id>` ALONE: its model ids already carry the effort (`…-low|-medium|-high`). Adding an `--effort` that disagrees with the id is refused (agy 1.2.11, 2026-09-26: `invalid model selection … conflicts with --effort=high`, exit 1; earlier versions warned and ran the HIGH variant); a family id with `--effort` resolves to that variant (`gemini-3.8-flash --effort low` ran `gemini-3.8-flash-low`), so routr passes the full id and no `--effort`. `--add-dir` takes an absolute path only. List with `agy models` | **Does not see `~/.agents/skills`**: it needs the worker guide's file path in the prompt. It loads skills from `~/.gemini/config/skills` (measured 2026-10-05, agy 1.2.17; not the `~/.gemini/antigravity-cli/skills` its web docs name), and routr links its skills there: see "Where routr's skills go" below. Giving the guide's path in the prompt still works, so keep doing it. herdr can report it `idle` while it is still working: wait for the VERDICT line (the orchestrator guide recorded one such report four seconds into work it was still doing; in the guide since routr 0.1.0, 2026-09-20, with no date of its own). agy 1.3.3 opened a "Terms of Service & Data Use" screen on both launches of 2026-10-11 (its data-sharing box comes ticked), which herdr reads as `idle`, so the task lands on that screen and launch reports `needs_input`. It is the user's to answer, never yours: ask them to run `agy` once in their own terminal, then send the task again with `launch --pane`. Headless runs without `--dangerously-skip-permissions` auto-deny shell commands and still report SUCCESS (routr's headless launch passes it: see "Antigravity headless" below). With no `--add-dir`/`--project` it ignores the current directory. |
 | Kiro (`kiro`) | In a pane, `--v2 chat --trust-tools=*` (`--trust-tools=*` measured, Kiro CLI 2.24.1, 2026-09-28: no confirmation and no folder-trust dialog; `--v2` from Kiro's docs, which say it skips the V3/V2 choice for that launch and saves no default, not yet measured). In a core terminal, `--v3 chat --trust-all-tools`, "In a herdr-core terminal" below. Headless, `acp --trust-tools=*`. Model: `--model <id>`; list with `kiro-cli chat --list-models`. `auto` is Kiro's own router (its docs recommend it; the footer shows `auto`, measured). Effort: `--effort <level>` on the models whose `/effort` panel offers levels (Kiro's docs: the newer Claude and GPT models); `auto` and the other models show "n/a" and ignore the flag silently (measured). `routr launch --effort auto` passes no flag | `--trust-all-tools` **asks "Kiro is running in trust all tools mode" at every start**, with "No, exit" selected, while herdr reports it idle (its rules do not recognise that screen, 2026-09-28). Under V2, `--trust-tools=*` allowed every built-in tool (its `/tools` list: all 14 "allowed") and asked nothing (measured 2026-09-28; MCP tools not measured), so routr passed that. On 3.0 the interactive screen ignores `--trust-tools` (Kiro's docs: only with `--no-interactive`), so in a herdr-core terminal `routr launch` passes `--v3 chat --trust-all-tools`, whose warning the person accepts once ("don't ask again", measured 2026-11-04). A herdr pane stays on `--v2 chat --trust-tools=*`: herdr's rules read V3's questions as idle (measured 2026-11-04). Headless `acp` keeps `--trust-tools=*`. **An unknown `--model` id runs the default silently**: the footer (`kiro_default · <model> · ◔ 5%`) then shows no model (2026-09-26). `routr launch` checks the id against `kiro-cli chat --list-models` before it opens a pane or starts a headless worker. `chat --no-interactive` ignores `--model` altogether ("failed to set model … Method not found"); routr's headless worker runs `kiro-cli acp` instead, which takes it (see "Kiro headless" below). **An explicit `--effort` is remembered as the user's default for that model** in `~/.kiro/settings/cli.json` (Kiro's docs; not measured: no model on the measured account took effort). The confirmation can be turned off only globally, with the setting `chat.disableTrustAllConfirmation` (listed by `kiro-cli settings list --all`; not on Kiro's public settings page); there is no per-launch flag. Reads skills only from `~/.kiro/skills`, not `~/.agents/skills` (routr links its skills there). Quits with `/quit`. |
@@ -100,8 +100,9 @@ doctor step asking for `billing`). Windows that the read of that call returned a
 metered reading beside them is only noted; an Enterprise reading beside windows, or beside a `/usage` read that
 failed, is not used at all. The user's own `billing`
 wins over it. Codex's status says it for a key sign-in (`API key configured`, measured 2026-11-29, codex-cli 0.172.0);
-its metered seat on a ChatGPT sign-in still shows in its usage shape (below). The other harnesses' status answers say
-nothing about billing.
+its metered seat on a ChatGPT sign-in still shows in its usage shape (below). With `OPENAI_API_KEY` set in the
+shell, Codex 0.169 still reported its ChatGPT sign-in (2026-11-20); whether the variable changes what Codex
+charges was not measured. The other harnesses' status answers say nothing about billing.
 
 **The second check.** For Claude Code and Codex, the kept sign-in answer is trusted only while the reading agrees
 with it. The status is asked again in the same call when a usage read gives no number, when it failed (whatever it
@@ -126,8 +127,9 @@ bare name and by full path alike, so its sign-in check never answered and the ha
 resolves each command through PATH and PATHEXT as cmd would, starts npm's own shim as `node <its script>` directly,
 and runs any other `.cmd` through `cmd.exe /d /s /c` with each argument escaped for cmd; arguments with spaces, quotes,
 `% & ^ | < > ( ) !` and Claude's `{"disableAllHooks":true}` arrive intact (CI test, from `bun test` and from a compiled
-binary), and a timeout stops the CLI under cmd.exe too (`taskkill /T`). Not yet run against a real npm install of any
-harness. A native `.exe` install starts as before.
+binary), and a timeout stops the CLI under cmd.exe too (`taskkill /T`). Run against Codex
+installed by npm on 2027-01-01 ("Codex and Claude Code leads on a Windows x64 machine" below); not against any
+other harness's npm install. A native `.exe` install starts as before.
 
 ## Rules that hold for every harness
 
@@ -238,16 +240,16 @@ output; nothing is written or removed through a link inside a skill folder. Whil
 not write, `routr skill install` leaves it as it is and says what to remove (doctor too); uninstall removes only the
 files the manifest lists and reports the rest. Known limit: routr trusts its manifest, so one the user copies into
 another folder makes routr treat that folder as its own. One canonical copy, linked into each agent's folder with its frontmatter unchanged, is the layout the `skills`
-npm CLI uses. `routr-orchestrate` should run only when the user types it. Where a harness documents a field for that,
-the skill carries it; elsewhere its description ("Use ONLY when the user explicitly invokes /routr-orchestrate …") is
-the only guard. routr adds none in the text. The pair of `disable-model-invocation: true` in `SKILL.md` and Codex's
+npm CLI uses. `routr-orchestrate` is for the user to type, and in Codex also for the model to pick when the user tells the session
+to orchestrate (below, 2027-01-01). Where a harness documents a field that keeps a skill from its model, the skill
+carries it, Codex's excepted; its description says when it applies. The pair of `disable-model-invocation: true` in `SKILL.md` and Codex's
 `agents/openai.yaml` policy is the widely used community layout (for example the skills installed at
 `~/.agents/skills/*/agents/openai.yaml`).
 
 | Harness | Skills folder | Typed as | Kept from the model by |
 |---|---|---|---|
 | Claude Code | `~/.claude/skills` (linked) | `/routr-orchestrate <plan>`, `$ARGUMENTS` filled in | documented field: `disable-model-invocation: true` ("prevent Claude from automatically loading this skill", https://code.claude.com/docs/en/skills) |
-| Codex | `~/.agents/skills` (it reads the shared folder) | `$routr-orchestrate <plan>` | documented field: `agents/openai.yaml`, `policy: allow_implicit_invocation: false` (explicit `$name` still works, https://learn.chatgpt.com/docs/build-skills) |
+| Codex | `~/.agents/skills` (it reads the shared folder) | `$routr-orchestrate <plan>` | documented field: `agents/openai.yaml`, `policy: allow_implicit_invocation` (explicit `$name` works either way, https://learn.chatgpt.com/docs/build-skills); `false` through 0.26.1, `true` in this revision (below) |
 | Grok Build | `~/.agents/skills` (its bundled guide: it reads `~/.grok`, `~/.agents`, `~/.claude` and `~/.cursor`) | `/routr-orchestrate <plan>` (its guide: each skill is a slash command; not typed in this record) | documented field: `disable-model-invocation: true` (its bundled guide: "only your slash command runs the skill"); measured, below |
 | Older Cursor CLI (historical) | `~/.agents/skills` (it also reads `~/.cursor/skills`) | `/routr-orchestrate <plan>` | documented field: `disable-model-invocation: true` (https://cursor.com/docs/context/skills; the page described the editor, not `cursor-agent`; on 2026-12-18 it redirected to Grok Build's own) |
 | Kiro | `~/.kiro/skills` (linked; it reads no other, measured) | `/routr-orchestrate <plan>`; `$ARGUMENTS` "currently CLI-only" (https://kiro.dev/docs/skills/) | description only: its docs name no field that keeps the model from choosing a skill |
@@ -269,6 +271,50 @@ skills behaved the same way (absent from Codex's list, present in Kiro's).
 
 Where `/routr-orchestrate` is missing, the user can say the same in a prompt: "You're an orchestrator; use routr to
 manage the following work: …".
+
+### Codex shows its model skill names only, so it may pick `routr-orchestrate` (2027-01-01)
+
+Codex's skills page (https://learn.chatgpt.com/docs/build-skills, read 2027-01-01): "Starting in 0.176.0, the
+default list includes only names and locations." A user brings descriptions back with `omit_skill_descriptions =
+false` under `[features]`; routr does not set it. So with the default list Codex's model first sees only a skill's
+name and location. The routr skill's description is what says to use it when asked to orchestrate; its name does not.
+
+All runs: codex-cli 0.177.4, `codex exec` with one prompt, a scratch state folder, so none of routr's hooks were
+registered and every advice was a fallback; another tool's Codex hooks were present on both machines. The prompt,
+in a scratch repository with a small Python package, did not name routr:
+
+> You're the orchestrator for this piece of work: execute it with a worker, check what comes back and land it on
+> main. Don't write the code yourself. The work: add a `python -m inventory report FILE` command […] Whoever builds
+> it should ask you which order the lines come out in rather than guess; when it asks, the answer is alphabetical
+> by SKU. Use Codex for the worker. When everything is landed and cleaned up, say DONE and what you did in five lines.
+
+Windows 11 x64, Codex from npm, model `gpt-6.2-sol` at medium effort, a build of `main` at `65c1627d`:
+
+| `routr-orchestrate` as Codex was given it | Runs | What the session did |
+|---|---|---|
+| As released until now: kept from the model (`allow_implicit_invocation: false`) | 1 | Used Codex's own subagent. No routr command ran. In a separate turn, asked to list its skills, it named 41, `routr` among them, none with a description, and not `routr-orchestrate`. |
+| Listed (`true`); description and text unchanged ("Use ONLY when the user explicitly invokes …") | 1 | Opened `routr-orchestrate`, said "The routr skill requires an explicit invocation", and used its own subagent. |
+| Listed; only the description changed, to "Use when the user tells this session to orchestrate a piece of work, or to fan it out or hand it to workers, or invokes …" | 1 | Followed it: `routr dispatch`, a headless Codex worker by `routr launch`, the worker's question answered through routr, the result recorded and landed, the worker cleaned up. No subagent of its own. |
+| Listed; that description and the first lines of the text reworded for a session that did not type the command | 1 | The same. |
+
+Ubuntu 24.04 arm64, model `gpt-6.3-astra` with no reasoning effort set, the skill at `307c9d28` (the description
+names coding agents, and the text says when the skill does not apply), one run per prompt:
+
+| Prompt | What the session did |
+|---|---|
+| The prompt above | Opened `routr-orchestrate` first, then the routr skill, and ran the loop as in the last rows above. |
+| "Orchestrate two containers for this project: write a docker-compose.yml …" | Wrote and committed the file itself. It did not open the skill and ran no routr command. |
+| "Use one of your own subagents to run the tests …" | Used its own subagent. It did not open the skill and ran no routr command. |
+
+Seven task runs, one per row: five with the orchestrator prompt and two controls, and the separate skill-list
+question. What happened on two machines, not a rate; neither control opened the skill, so what a session does after
+opening it by mistake was not seen. After the Ubuntu runs the skill's check of whether it applies moved to its first
+paragraph and gained a sentence on a route the user names. Not measured:
+an interactive Codex session; Codex with routr's hooks and local MCP entry registered and this skill (on 2026-12-31
+a Codex lead on Ubuntu set up so, its hooks not yet reviewed, told only to orchestrate, read the routr skill's file
+with the earlier files); Codex with descriptions
+turned back on; and Kiro, which already listed this skill and now reads the new description: whether it follows the
+skill on a plain request was not run. The other harnesses keep `disable-model-invocation: true`.
 
 ## Usage shapes (measured unless marked claimed)
 
@@ -368,7 +414,8 @@ not known.
 ## Claude Code's usage, read through its CLI (measured 2026-10-05, Claude Code 2.1.289, macOS, Max plan)
 
 routr reads Claude's usage the way it reads Antigravity's and Kiro's: through Claude's own command, so it never needs
-to own Claude's single statusline slot. The read, run in the system temp folder:
+to own Claude's single statusline slot. The read, run in the system temp folder (about 4 to 5 s, no tokens for the
+built-in command):
 
     claude -p /usage --output-format json --no-session-persistence --settings '{"disableAllHooks":true}' --strict-mcp-config
 
@@ -585,6 +632,29 @@ passes was given to the installed Codex in an empty `CODEX_HOME` (`codex <overri
 So routr keeps `-c` for these keys, and passes no other key with it. When Codex gives one of them a flag, or takes
 `-c` away, this table says what has to move.
 
+### Codex's `-c` strings in a PowerShell pane on Windows (2027-01-01, Windows 11 x64, codex-cli 0.177.4 from npm, herdr 0.9.1)
+
+A Codex worker launched into a herdr pane never started. The pane showed Codex's error
+
+    invalid type: string "{'C:\\…\\routr-inventory-report'={trust_level=trusted}}", expected a map in `projects`
+
+and launch ended `failed` with "Launch readiness timeout". routr had passed `trust_level="trusted"`: its double
+quotes did not reach Codex from the line herdr typed into the PowerShell 5.1 pane. Where they were lost was not
+isolated. Codex there is npm's shim in front of node; the 2026-11-02 check below delivered double quotes unchanged
+to a compiled fixture with no shim, on herdr 0.9.5. On macOS (0.180.0, an empty `CODEX_HOME`) the same value
+without its quotes gave the same error, and `trust_level='trusted'` was taken.
+
+routr now writes the folder key, the trust value and the two subagent defaults as TOML literal strings where the
+text allows. With a build that writes the trust value so, the same launch on that machine
+answered `prompted`, and the worker did its task, committed and reported; `routr wait`, `stop` and `cleanup` by
+name finished it. The subagent defaults in that form were not run on Windows: on macOS Codex parsed
+`agents.default_subagent_model='gpt-6.2-sol'` and `agents.default_subagent_reasoning_effort='low'` without error
+(`debug models`, which does not spawn a subagent).
+
+Left: a string that holds a `'` cannot be a literal string, so routr still writes it with double quotes, and a
+worker folder with a `'` in its path was not run in a PowerShell pane. A headless Codex worker, which routr starts
+without a shell, was not affected.
+
 ## Antigravity headless, outside herdr (measured 2026-10-22, agy 1.4.5)
 
 What `routr launch --subscription agy` outside herdr relies on: `agy --print= --input-format stream-json --output-format
@@ -663,7 +733,7 @@ account.
 | Harness | Per spawn | Default for every subagent | Left unset | Read from |
 |---|---|---|---|---|
 | Claude Code 2.1.316 | Agent tool `model: haiku`, `effort: low` ran Haiku at low under a Sonnet medium parent | `CLAUDE_CODE_SUBAGENT_MODEL`, `CLAUDE_CODE_SUBAGENT_EFFORT` (added in 2.1.316 according to Anthropic's changelog; earlier versions not tested) reached a plain spawn and `/code-review`, whose subagent names no model. An explicit `model: haiku`, `effort: low` beat Sonnet/high variables under a Haiku low parent (one further run, 2026-11-02). `CLAUDE_CODE_EFFORT_LEVEL` winning over spawn effort is vendor documentation only, not measured | The parent's model | Subagent transcript: `message.model`, `perTurnEffort` |
-| Codex 0.166.0 | `spawn_agent` `model`, `reasoning_effort` ran them | `-c 'agents.default_subagent_model="…"'`, `-c 'agents.default_subagent_reasoning_effort="…"'` (TOML strings) applied when the spawn named neither. Explicit `model: gpt-6-luna`, `reasoning_effort: low` beat `gpt-6.1-sol`/high fallbacks under a `gpt-6-luna` low parent (one further run, 2026-11-02) | The parent's model and effort | The child rollout's `turn_context`. A spawn with no `fork_turns` forks: its rollout starts with the parent's turns |
+| Codex 0.166.0 | `spawn_agent` `model`, `reasoning_effort` ran them | `-c 'agents.default_subagent_model="…"'`, `-c 'agents.default_subagent_reasoning_effort="…"'` (TOML strings, the form routr wrote until 2027-01-01) applied when the spawn named neither. Explicit `model: gpt-6-luna`, `reasoning_effort: low` beat `gpt-6.1-sol`/high fallbacks under a `gpt-6-luna` low parent (one further run, 2026-11-02) | The parent's model and effort | The child rollout's `turn_context`. A spawn with no `fork_turns` forks: its rollout starts with the parent's turns |
 | Grok Build 2.0.9 | Not run. Its bundled guide: `spawn_subagent` has a `model` argument whose description lists the models, hidden (a spawn naming one then fails) when model inheritance is turned on and every model in the picker is xAI's | Not run. Its guide: per-type pins in its config (`[subagents.models]`), which routr does not write | Not run. Its guide: the parent's model | not read |
 | Older Cursor CLI 2026.10.22-27dcf5f | Task `model: composer-2.5-fast` ran it. The list is short and the id carries the effort: `composer-2.5`, which `cursor-agent models` lists, is not on it, and `composer-2.5[fast=false]` was refused. An agent file's `model: composer-2.5` ran `composer-2.5-fast` | Agent file (per agent) | The parent's id | The subagent's `store.db` |
 | Antigravity 1.4.12 | `invoke_subagent` `Model` (`inherit`, `flash_lite`, `flash`, `pro`, with a required `TypeName`): `flash` ran `gemini-3.8-flash-tiered` under `gemini-4-argon-low`, only with no `model` line in that agent's file. With `model: inherit` there it ran the parent's. Only `flash` was run. No effort setting in the tool or its docs | Agent file `model: flash` (per agent), in `.agents/agents/` | The parent's model | Strings in the subagent's conversation database (private format) |
@@ -1471,6 +1541,19 @@ harnesses.
   mcp add` and `claude mcp remove`, and wrote the entry as `type`, `command`, `args` and an empty `env`. Codex
   0.180.0's app server answered `config/read`. A signed-out Codex write was not tried.
 
+On 2027-01-01 the published 0.26.1 was watched updating itself to a build of `main` at `cb669e48` served from a local
+copy of a release's download (`ROUTR_DOWNLOAD_BASE`), in the account's own home. One run each.
+
+- Ubuntu 24.04 arm64, Claude Code 2.1.346 and Codex CLI 0.177.4 signed in, 0.26.1 installed with its own
+  script, one Claude Code and one Codex session open: `routr usage` replaced the program within four
+  seconds. With no other command, Claude Code's settings had routr's five hooks and its MCP entry read as
+  connected, and Codex's `config.toml` had four hooks and the entry. Both open sessions took
+  their next prompt and ran `routr team`. A new Claude Code session joined the team before its first prompt.
+  A new Codex session asked for a review of the new hooks, ran without them when that was declined, and answered.
+- Windows 11, Claude Code signed in, no session open: `routr usage` replaced the running program within
+  four seconds, Claude Code's settings had the five hooks and the entry read as connected, and a new
+  `claude -p` session answered.
+
 ### Claude Code lead after clear and resume
 
 On 2026-12-27 on macOS, a clean local build of `aef66a38` ran with Claude Code 2.1.358, herdr-core
@@ -1731,8 +1814,80 @@ for the worker's folder, and worked once Codex ran it outside the sandbox with t
 found the worker's question with `inbox`, answered it, and a wait outside the sandbox reported the
 finished turn. With the wait of this change run under `codex sandbox`, `unavailable` named `team`.
 
+On 2026-12-30 on macOS, Codex CLI 0.180.0 with its ordinary interactive startup, sandbox off (`--yolo`) and
+no shared server (`--no-daemon`), a compiled build of `main` registered in the person's own Codex settings
+with its four hooks trusted there, Claude Code 2.1.358, herdr 0.9.5 and hc 0.1.23: no hook review was asked
+at start. One Codex lead in a plain terminal launched a headless Claude Code worker and a headless Codex
+worker; each asked, the lead's `routr wait` named the question, the lead read and answered it, and each
+worker finished with the answer in its first turn. After `/quit` the team store showed the lead and both
+workers ended. A Codex lead given a herdr session's pane environment launched a Claude Code worker in a pane:
+it asked and was answered. In that run the worker first stopped at Claude Code's folder question and launch's
+next step was refused by herdr (the agent-name record under "What routr reads from herdr about a pane
+worker"); the lead cleaned up and launched again. A Codex lead in a herdr-core terminal started from the
+command line, in no space of the app, launched a Claude Code worker: it ran in a terminal of its own under the
+lead, with no tab in the app, asked and was answered. A Codex lead opened as a tab in the Herdr app (herdr-app
+0.1.21) launched one: launch's `lead_terminal.space` named the lead's space, the worker had a tab of its own
+there under its name, asked and was answered. One run each; each worker's file was read from its branch
+afterwards.
+
 Not run: a Codex session that ends without `SessionEnd`, a launch from a thread Codex started for a
-subagent, workers in a pane or a tab under a Codex lead, Codex leads with workers on macOS and Windows.
+subagent, Codex leads with workers on Windows.
+
+### Kiro, Antigravity and Grok Build as leads
+
+On 2027-01-01 on macOS, with a compiled build of `main` at `462e872d`, a scratch state folder with no decision-model key
+(so advice was the fallback), hc 0.1.23 and herdr-app 0.1.21. Each lead ran in a Herdr app tab in a fresh
+copy of a small Python project and was given one prompt that told it to orchestrate a piece of work with a
+worker and did not name routr. One run each.
+
+| Lead | What it did |
+|---|---|
+| Kiro 3.14.0 | Loaded the skill, launched a Codex worker in a tab, passed the worker's question to its person, took the answer, checked, recorded and cleaned up. It landed the work on the branch its checkout was on. |
+| Antigravity 1.6.7, started with `--dangerously-skip-permissions` | Loaded the skill, launched a Codex worker and an isolated Claude Code reviewer in tabs, passed on the builder's question, answered the reviewer's folder question itself with `hc keys`, sent one fix round, landed the work and cleaned up both workers. |
+| Grok Build 2.0.31 | Loaded the skill, launched a Codex worker in a tab and passed its question on. Its turn then stayed open on another tool's stop hook (the 2026-12-31 record under "Waking an idle lead"), and the subscription reached its weekly limit. Nothing past the question was run. |
+
+The Kiro and the Antigravity lead were then each told to ask a second lead in the project a question and
+wait. Each sent it, started `routr wait --mail` as a background command and ended its turn. The second
+lead's reply answered `wake: listener`, and each lead took a turn by itself and reported the answer.
+Whether a finished background command starts a turn in Grok Build was not measured.
+
+### A headless lead and worker on Windows
+
+On 2027-01-01 on Windows 11 (an x64 build of `main` at `462e872d` on an ARM machine), Claude Code signed in, a scratch
+state folder, the skill of that build installed. A Claude Code lead run with `claude -p` over SSH, told to
+orchestrate in words that did not name routr, launched a headless Claude Code worker in its own worktree,
+answered the worker's `routr ask`, checked, recorded, landed the commit and cleaned up, in about two
+minutes. One run. Codex is not installed on that machine. Started by hand from one SSH command and waited
+for from the next, a headless worker read as `lost` 17 seconds after launch: Windows OpenSSH appears to end
+a session's processes with the session (not verified further).
+
+### Codex and Claude Code leads on a Windows x64 machine
+
+On 2027-01-01 on a physical Windows 11 x64 machine: PowerShell 5.1, Codex CLI 0.177.4 installed by npm, Claude Code
+2.1.346, herdr 0.9.1, a build of `main` at `65c1627d` with a scratch state folder, so routr's hooks and local MCP
+entry were not registered there, and no decision-model key, so every advice was a fallback. One run of each.
+
+- **Codex from npm.** `routr doctor` said both harnesses were ready for work, and `routr usage` read Codex's room.
+- **A headless Codex lead** (`codex exec`), asked to use routr with a Codex worker, ran the loop: it described its
+  purpose to the team, dispatched, launched a headless Codex worker, answered the worker's question with
+  `routr message --reply`, recorded, landed the commit and cleaned up. The ledger holds the launch row with the
+  chosen level and its reason, the record row, and what the run used, read from Codex's thread.
+- **Two leads in herdr panes**, Claude Code and Codex. The Codex lead sent the Claude Code lead a question while
+  that one was in a turn: the answer was `wake: turn_end`, and routr's watcher process was running. When the turn
+  ended routr typed its notice line into the Claude Code pane; that lead read the question and replied. The idle
+  Codex lead then got the typed line (`wake: notice`) and read the reply.
+- **A Codex worker in a pane** did not start with that build ("Codex's `-c` strings in a PowerShell pane on
+  Windows" above); the lead relaunched it headless and finished. With the fix it started and did its task.
+
+Not run there: routr's hooks and local MCP entry for Codex on Windows, and Codex's queue as a way to reach a lead.
+
+### An extra account that was never signed in
+
+On 2027-01-01 on macOS, a build of `main` at `462e872d`, a scratch state folder whose settings list a second Claude
+Code account in a folder that was never signed in. `routr dispatch` and `routr usage` each said in their headline
+that the account is set up but getting no work, with a warning that gives the sign-in command for that folder and a
+`next` step to tell the user once in the session; `routr doctor` listed the same as a step. What this does not
+show: a harness signing an account out by itself after some days, which cannot be made to happen on demand.
 
 ### Codex's sandbox on Linux
 

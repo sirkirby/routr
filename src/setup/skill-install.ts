@@ -1,5 +1,5 @@
 // `routr skill install`: write routr's skills (the routr skill with the guides agents read, and routr-orchestrate,
-// which only the user starts) into the shared skills folder, and link each into every harness's own skills folder, so
+// which makes a session the orchestrator) into the shared skills folder, and link each into every harness's own skills folder, so
 // a machine with no Node and no Bun needs nothing but the routr binary. The files are embedded at build time.
 // routr touches only what is provably its own (`owner` below): anything else of the same name is kept and reported.
 import { fields } from "../platform/fields.ts";

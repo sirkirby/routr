@@ -86,8 +86,8 @@ routr", or paste [INSTALL.md](INSTALL.md) into it: it uses the same command and 
 setting, and everything setup asks and writes, is in [docs/setup.md](docs/setup.md).
 
 Install, every update, first and full setup and `routr doctor --fix` refresh the skills and register
-[local team](#local-teams) hooks and a user MCP server for enabled, signed-in default Claude Code and Codex
-accounts. To use the hooks in Codex, review them with `/hooks` and start a fresh session.
+[local team](#local-teams) hooks and a user MCP server for signed-in default Claude Code and Codex
+accounts, also one your settings do not list, unless you turned it off there. To use the hooks in Codex, review them with `/hooks` and start a fresh session.
 
 Later, ask your agent to change a setting ("switch Grok Build to Grok 4.7", "stop using Antigravity"): nearly every
 setting has a command, and the skill tells it which, and how to change the few that do not.
@@ -100,12 +100,11 @@ routr installs beside the routr skill:
     /routr-orchestrate <your plan or task>
 
 In Codex it is `$routr-orchestrate <your plan>`. The session becomes the routr orchestrator: the agent loads the routr
-skill, runs `routr doctor`, and hands out every piece through routr. It is meant for you to type, not for an agent to
-pick by itself: it carries `disable-model-invocation: true` (Claude Code, Grok Build) and Codex's
-`allow_implicit_invocation: false`. Measured by asking each harness to list the skills available to it (2026-10-05;
-Grok Build 2026-12-10): Claude Code, Codex, Grok Build and Antigravity left it out of the list, and Kiro, which
-documents no such setting, listed it, so there its description is the only guard. Anywhere, the same works as a plain
-prompt: "You're an orchestrator; use routr to manage the following work: …".
+skill, runs `routr doctor`, and hands the work out through routr. Anywhere, the same works as a plain prompt:
+"You're an orchestrator; use routr to manage the following work: …". In Codex you can also tell the session it is
+the orchestrator for the work without naming routr: Codex shows its model skill names only (by default since CLI
+0.176.0), and the model may pick `routr-orchestrate` by its name. In the other harnesses the command is yours to type. What
+each harness lists, and the runs behind this, are in [docs/harnesses.md](docs/harnesses.md).
 
 ### Where workers appear
 
@@ -164,7 +163,7 @@ covers the rest.
 routr keeps itself current. At most once a day a command starts a background check; a new release is downloaded,
 verified against its checksums, and swapped in, and your next `routr` run uses it. Nothing you are running is
 interrupted. `routr update` does it on demand, `routr doctor` shows any newer release that check saw and, with
-`--verbose`, when it last checked (doctor makes no network call for it), and `"auto_update": false` in the config turns it off. Check the update’s `wiring` result for any harness that needs attention.
+`--verbose`, when it last checked (doctor makes no network call for it), and `"auto_update": false` in the config turns it off. Check the update’s `wiring` result, when it has one, for any harness that needs attention.
 After updating, run `routr setup` to review your settings. See the
 [release notes](https://github.com/sirkirby/routr/releases) for changes and upgrade details.
 
