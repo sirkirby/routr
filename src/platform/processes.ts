@@ -275,7 +275,8 @@ export function spawnSelf(args: string[], { onExit, onStart, terminalClient, cwd
 export const selfCommand = (args: string[]) => standalone() ? [process.execPath, ...args] : ROUTR_ENTRY ? [process.execPath, ROUTR_ENTRY, ...args] : null;
 
 // The processes above this one (or above `from`), nearest first, up to the system's first, process 1: one that ends is seen as a change in this
-// list, since the system hands what it started to another process. A process id used again cannot hide that. It stops
+// list, since the system hands what it started to another process. A process id used again hides that only where the
+// new process has the same processes above it. It stops
 // short of process 1 at a process it cannot read, or whose parent is outside this process namespace. Null where the system does not say: Windows, or a sandbox that refuses `ps` (on macOS).
 export function ancestors(from = process.pid, platform = process.platform): number[] | null {
   let above: (pid: number) => number | undefined;

@@ -23,8 +23,9 @@ result against the project's own standards, not just the brief.
   check `routr inbox` even if no reminder arrives. Check the worker rows even when unread mail ends the wait. Read each of the
   `messages` with `routr inbox read <id>` before listening again, or the same unread mail will return at once.
   A wait that fails because what started it has ended marked nothing as said: if your session still runs, run it again.
-  Let your harness hold the wait in the background, not the shell (`&`): routr cannot tell that such a wait, or one under
-  a shell that outlived its harness, still reaches you, and after a while stops telling senders that it does.
+  Let your harness hold the wait in the background. Started with the shell's `&`, a wait whose shell then exits is one
+  routr can no longer tie to your session: once you have run no routr command for a while, senders are no longer told
+  that it reaches you.
 - Give a worker a message with `routr send --name <worker> --kind <fix|other> --task-file <file>`
   (to a pane worker, at most 30,000 bytes with the reminder routr adds; `state: "unknown"` means routr cannot
   tell whether it arrived: read the pane before you send anything again); a turn a pane worker took another

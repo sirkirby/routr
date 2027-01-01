@@ -43,7 +43,8 @@ export const processClaim = (at = Date.now()) => ({ pid: process.pid, at, boot: 
 //           shell may have lost its harness before this command began. Or the process directly above has ended and
 //           the rest are there: a launcher that had done its work. The rest are still watched, so that gone can follow.
 // Each look asks for the process ids, which is cheap. The list itself is read again once in `every`, or when asked
-// (`again`): it also tells an ended process whose id is used again, or that nobody has collected yet.
+// (`again`): it also tells an ended process that nobody has collected yet, and one whose id is used again by a
+// process with another process above it.
 export type Starter = (again?: boolean) => "there" | "gone" | "unseen";
 export function startedBy({ every = 30_000, read = ancestors, alive = processAlive, clock = () => performance.now() } = {}): Starter {
   let above = read() ?? [], launched = true, at = clock();
