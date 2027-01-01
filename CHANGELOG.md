@@ -5,6 +5,7 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
+- A worker on a machine whose team folder is linked or not private is told to go on with its task, and a question it already asked keeps the step that waits for its answer (#408)
 - An uninstall during first setup or an update can no longer leave hooks or a local MCP entry pointing to a removed program (#405)
 - Team hooks stop waiting before their harness timeout, and the local MCP server answers discovery and initialization before looking up the Git project (#405)
 - Reordering the events in a registration receipt no longer prompts a repair (#405)
