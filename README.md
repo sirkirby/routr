@@ -30,8 +30,11 @@ Choose an ordered decision list with `routr setup --decision typesafe,cloudflare
 supplies the reading; earlier failures stay in `unavailable`. Local Ollama runs after hosted choices because it may
 need to load. If none answers, routr uses your fallback level. A backup reading is ordinary advice.
 
-A long task on one subscription runs it hot, and an agent left to itself gives every subagent its own, largest
-model. routr spreads the work across what you have, and starts each piece at the level it needs.
+A worker can [ask its lead a question](https://routr.build/docs/teams/) while it works. With the lead’s
+permission, two workers can compare notes. You can [change direction mid-task](https://routr.build/docs/review/)
+and have the lead check that each worker understood.
+
+[Try the quickstart](https://routr.build/docs/start/) or [read the upgrade notes](https://routr.build/docs/releases/).
 
 ## Install
 
@@ -87,9 +90,12 @@ setting, and everything setup asks and writes, is in [docs/setup.md](docs/setup.
 
 Install, every update, first and full setup and `routr doctor --fix` refresh the skills and register
 [local team](#local-teams) hooks and a user MCP server for signed-in default Claude Code and Codex
-accounts, also one your settings do not list, unless you turned it off there. To use the hooks in Codex, review them with `/hooks` and start a fresh session.
+accounts, including accounts your settings do not list. Extra accounts and accounts you turned off are skipped.
+Skipping guided setup still allows registration. If `routr doctor` lists Codex hooks awaiting review, open Codex
+and type `/hooks` or choose **Review hooks** at startup. Start a fresh session after allowing them.
+[Team commands](docs/contracts.md#lead-commands) work without hooks.
 
-Later, ask your agent to change a setting ("switch Grok Build to Grok 4.7", "stop using Antigravity"): nearly every
+Later, ask your agent to change a setting ("change the model for strong work in Grok Build", "stop using Antigravity"): nearly every
 setting has a command, and the skill tells it which, and how to change the few that do not.
 
 ### Start an orchestration
@@ -133,16 +139,16 @@ The agents working in one Git project on your machine can write to each other.
 - **A worker can ask its lead.** A worker a lead launches joins that lead's team, on any
   harness and wherever it runs. It asks with `routr ask` instead of guessing, and the lead's `routr wait` returns
   when it does.
+- **Two workers can compare notes.** Their lead can allow a pair with `routr team peers`, inspect the exchange
+  with `routr inbox --peer` and revoke access. Either worker can send the other a note.
 - **Leads see each other.** Run `routr team` from a supported harness's shell to see other leads in the project,
   including its linked worktrees. Exchange notes and questions with `routr message` and `routr inbox`.
   A resumed session can pick up its mail. A lead can run `routr wait --mail` in the background to hear about
   unread mail and worker news. Whether completion starts a turn depends on the harness.
   Routr can prompt an idle lead in a Herdr app tab or herdr pane to check its inbox, except on Kiro.
-  If the lead is working, routr's `Stop` hook asks a Claude Code or Codex lead to continue once when
-  the turn ends. Where that hook has not run in the session, a turn-end watcher waits through
-  questions for the person until the terminal is idle and any quiet period has ended. Senders see
-  the expected route in `wake`.
-  [Harness notes](docs/harnesses.md#lead-commands) cover the prototype trials and their limits.
+  A hook or watcher can remind a busy lead when its turn ends. Codex can also queue a reminder.
+  An interrupted turn can delay the notice. A lead can check `routr message status <id>` to see whether
+  the recipient read or answered its message. See [how notifications work](docs/contracts.md#waking-a-lead).
 - **Local MCP tools share the lead's mailbox.** In Claude Code they need nothing first. In Codex, run
   `routr team` once in the session's shell if the session has not joined the project yet. Neither needs
   a hook to use the tools. After a resume, Claude Code's tools follow the session where routr's hooks
@@ -163,7 +169,8 @@ covers the rest.
 routr keeps itself current. At most once a day a command starts a background check; a new release is downloaded,
 verified against its checksums, and swapped in, and your next `routr` run uses it. Nothing you are running is
 interrupted. `routr update` does it on demand, `routr doctor` shows any newer release that check saw and, with
-`--verbose`, when it last checked (doctor makes no network call for it), and `"auto_update": false` in the config turns it off. Check the update’s `wiring` result, when it has one, for any harness that needs attention.
+`--verbose`, when it last checked (doctor makes no network call for it), and `"auto_update": false` in the config turns it off. Run `routr doctor --verbose` to check
+the registrations, review any new or changed Codex hooks and start fresh sessions to load the updated skills and tools.
 After updating, run `routr setup` to review your settings. See the
 [release notes](https://github.com/sirkirby/routr/releases) for changes and upgrade details.
 

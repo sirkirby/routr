@@ -413,7 +413,7 @@ function install(i){
  press($$('.installtabs button'),i);
  const intro=i===2?'Read the release notes before updating. Your settings carry over.':'Start with a supported coding CLI installed and signed in. Run the installer in an interactive terminal for guided setup.';
  $('#installinfo').innerHTML=`<p>${intro}</p><div class="codebox"><code>${commands[i]}</code><button aria-label="Copy command" class="copy">${icon('copy')}</button></div>
- <p>${i===2?'Updates follow your selected release channel.':'The installer downloads the stable release.'} The conversations and the replay on this page are examples.</p>
+ <p>${i===2?'Updates follow your selected channel. Run <code>routr doctor --verbose</code> and start fresh agent sessions.':'The installer registers hooks and a local MCP server for eligible default Claude Code and Codex accounts.'}</p>
  <a class="more" href="/docs/${i===2?'releases':'install'}/">${i===2?'Read upgrade notes':'Full installation guide'} ${icon('arrow')}</a>`;
 }
 $$('.installtabs button').forEach((b,i)=>b.onclick=()=>install(i));install(navigator.platform.startsWith('Win')?1:0);

@@ -10,7 +10,7 @@ Workers run headless outside Herdr. Open another terminal in the project for an 
 routr top
 ```
 
-List workers and follow one by name. Replace `export` with the name shown for your worker.
+List workers and follow one headless worker by name. When a launch has a work level, `routr workers` shows both the level routr advised and the one the lead chose. Replace `export` with the name shown for your worker.
 
 ```sh
 routr workers
