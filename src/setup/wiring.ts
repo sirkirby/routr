@@ -31,7 +31,8 @@ export async function wire(config: Settings, options: Options) {
   const busy = "Another routr run is installing or removing routr. Let it finish, then retry.";
   if (removing()) return blocked(busy);
   try { ensureParent(lock); } catch { return blocked("Check write access to routr's state folder, then retry."); }
-  if (!takeLock(lock, lockIsStale)) return blocked(lockActive(lock) ? busy : "Check write access to routr's state folder, then retry.");
+  if (!takeLock(lock, lockIsStale)) return blocked(lockActive(lock) ? busy :
+    "Routr could not take its install lock. Let any other routr run finish, then retry. If it happens again, check write access to routr's state folder.");
   try {
     if (removing()) return blocked(busy);
     const binary = options.binary ?? (standalone() ? process.execPath : "");

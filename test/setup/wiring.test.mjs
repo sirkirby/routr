@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { cliEnv, fakeExecutable, fixtureGit, scratch, SCRIPT } from "../helpers.mjs";
 import { releaseFileLock, takeLock, UNINSTALL_LOCK } from "../../src/platform/state-files.ts";
@@ -215,6 +215,33 @@ fixture("first registration excludes uninstall during sign-in and refuses a miss
   expect((await f.remove(false)).ok).toBe(true);
   expect((await configureClaude("wire", { binary: f.binary, check: async () => true })).ok).toBe(false);
   expect(json(f.registry).mcpServers.routr).toBeUndefined();
+});
+
+fixture("skill install refuses a live lock but still attempts registration with read-only skills", async ({ root, binary }) => {
+  if (process.platform === "win32" || process.getuid?.() === 0) return;
+  // Only an installed binary can register hooks and MCP entries.
+  const built = Bun.spawnSync([process.execPath, "build", "--compile", "--no-compile-autoload-dotenv", "--no-compile-autoload-bunfig", SCRIPT, "--outfile", binary], { cwd: root });
+  expect(built.exitCode).toBe(0);
+  const install = () => {
+    const p = Bun.spawnSync([binary, "skill", "install"], { cwd: root, env: cliEnv(root, { PATH: root }) });
+    expect(p.exitCode).toBe(1);
+    return JSON.parse(p.stdout);
+  };
+  const lock = join(root, ".local/state/routr/installing");
+  expect(takeLock(lock, () => false)).toBe(true);
+  try { expect(install().next).toContainEqual(expect.objectContaining({ template: "routr skill install" })); }
+  finally { releaseFileLock(lock); }
+  const skills = join(root, ".agents/skills");
+  mkdirSync(skills, { recursive: true });
+  chmodSync(skills, 0o500);
+  try {
+    const { wiring } = install();
+    for (const harness of ["claude", "codex"]) {
+      const row = wiring.find(r => r.harness === harness);
+      expect(row.state).not.toBe("skipped");
+      expect(row.checked).toEqual(expect.arrayContaining(["hooks", "mcp"]));
+    }
+  } finally { chmodSync(skills, 0o700); }
 });
 
 fixture("live installer and uninstall locks leave a pending repair untouched and say who is doing it", async ({ run, remove, root, teams, claude, personal }) => {
