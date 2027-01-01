@@ -55,6 +55,13 @@ and verification. Do not turn skill creation or documentation work into a new re
    settings and a stand-in harness: they cannot show what a used home holds, and a fault there reaches every
    person who updates.
 
+7. Before a stable tag, run a build made the way the release workflow makes one: stamp a copy of the candidate
+   with the planned version (`scripts/stamp-version.mjs`), compile it with the same `--define`, and in a
+   throwaway home and folder read `routr doctor --verbose` and `routr update --check` from it. The suite and an
+   unstamped candidate run code the release does not ship: 1.0.0 and 1.0.1 took themselves for development
+   builds only once stamped, and could not update. An update from an older release to the new one shows the
+   older updater, not the new one.
+
 Ready to merge means the release note file and relevant documentation are reviewed, the candidate is identified
 by commit, and its required checks pass. A missing note is fixed in the PR before any tag is pushed.
 

@@ -97,8 +97,8 @@ jobs:
           # A release must not take itself for a development build, which no release replaces: 1.0.0 and 1.0.1 did,
           # and could not update. Doctor says why automatic updates are off; here that is the variable alone.
           D="$(HOME="$H" ROUTR_NO_UPDATE=1 ./routr-${{ matrix.target }} doctor --verbose 2>&1 || true)"
-          case "$D" in *"development build"*) echo "this release calls itself a development build"; exit 1;; esac
-          case "$D" in *"automatic updates off: ROUTR_NO_UPDATE is set"*) ;; *) echo "doctor did not say why updates are off"; exit 1;; esac
+          case "$D" in *"development build"*) echo "$D"; echo "this release calls itself a development build"; exit 1;; esac
+          case "$D" in *"automatic updates off: ROUTR_NO_UPDATE is set"*) ;; *) echo "$D"; echo "doctor did not say why updates are off"; exit 1;; esac
       - uses: actions/upload-artifact@v4
         with:
           name: routr-${{ matrix.target }}

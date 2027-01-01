@@ -45,7 +45,7 @@ curl -fsSL https://raw.githubusercontent.com/sirkirby/routr/main/install.sh | sh
 irm https://raw.githubusercontent.com/sirkirby/routr/main/install.ps1 | iex
 ```
 
-Both follow your update channel, which `routr doctor --verbose` shows: stable releases, unless you chose beta builds with
+The automatic update and `routr update` follow your update channel, which `routr doctor --verbose` shows: stable releases, unless you chose beta builds with
 `routr setup --channel beta`. Back on stable after a beta, routr stays on that beta until a stable release is newer;
 `routr update --force` installs the newest stable now.
 

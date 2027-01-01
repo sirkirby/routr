@@ -1,6 +1,7 @@
 // the CLI: help, dispatch, versions, skill install, key set
 import { expect, test } from "bun:test";
 import { dirname, join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 
 import { COMMANDS } from "../../src/cli/command-table.ts";
@@ -154,7 +155,7 @@ test("only a release tag replaces the development version in all four files", as
     expect(stamp("0.3.0-rc.2").exitCode).toBe(0);
     expect(readFileSync(join(root, "src/platform/version.ts"), "utf8")).toContain('const BASE = "0.3.0-rc.2";');
     // A release build still tells itself from a development build: 1.0.0 and 1.0.1 did not, and refused to update.
-    const stamped = await import(join(root, "src/platform/version.ts"));
+    const stamped = await import(pathToFileURL(join(root, "src/platform/version.ts")).href);
     expect(stamped.ROUTR_VERSION).toBe("0.3.0-rc.2");
     expect([stamped.unreleased(stamped.ROUTR_VERSION), stamped.unreleased("0.0.0-dev")]).toEqual([false, true]);
     expect(JSON.parse(readFileSync(join(root, "package.json"), "utf8")).version).toBe("0.3.0");   // the base version
