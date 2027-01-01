@@ -4,6 +4,8 @@ import { claudeSession, endpoints } from "../../src/teams/claude-session.ts";
 import { teamHook } from "../../src/teams/stdio.ts";
 import { loadLead } from "../../src/teams/leads.ts";
 import { Readable } from "node:stream";
+import { readFileSync } from "node:fs";
+import { COMMANDS } from "../../src/cli/command-table.ts";
 import { fixture, test } from "./fixture.mjs";
 
 async function project() {
@@ -38,6 +40,11 @@ async function project() {
 test("independent leads can find each other, coordinate a change and privately read the answer", async () => {
   const lead = await project(), a = await lead(), b = await lead("linked"), c = await lead();
   expect(a.tools).toContain("roster");
+  // The plugin file for Myco has words for every team tool, and for nothing that is neither a tool nor a command:
+  // a use without words shows there as "Other".
+  const words = Object.keys(JSON.parse(readFileSync(new URL("../../integrations/myco-plugin.json", import.meta.url), "utf8")).show.actions);
+  expect(a.tools.filter(t => !words.includes(t))).toEqual([]);
+  expect(words.filter(w => !a.tools.includes(w) && !(w in COMMANDS))).toEqual([]);
   expect(a.startup.hookSpecificOutput.additionalContext).toContain("routr team");
   expect(await b.use("describe", { description: "Landing schema" })).toEqual({ described: true });
   expect(await b.use("describe", { description: "bad\nline" })).toBeUndefined();

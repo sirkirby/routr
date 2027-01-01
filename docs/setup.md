@@ -430,6 +430,13 @@ Run `routr doctor` again, then one real call:
 
     routr dispatch "Rename getUsr to getUser in src/api/users.ts and update its call sites"
 
+## Myco
+
+If you keep your sessions in Myco, `integrations/myco-plugin.json` in routr's repository is routr's plugin for it.
+An administrator adds it in Myco under Settings → Plugins, in a Myco version that has that page. A session's page
+then says what it did with routr in words ("Started a worker", "Sent a message") for routr's commands and its team
+tools. The file is data only: it starts nothing, and routr needs nothing from Myco.
+
 ## A separate set of folders (`ROUTR_HOME`)
 
 `ROUTR_HOME=<full path>` makes routr keep its settings, keys, ledger, worker records and cache under that folder in
