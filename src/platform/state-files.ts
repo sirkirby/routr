@@ -57,11 +57,12 @@ export const worktreeFolder = (branch: string) => branch.replace(/[\\/]/g, "-");
 // unchanged), and a record made before a restart must still name its folder after it. `link: true` reads the path
 // itself, not what a link there points at.
 export const folderId = (path: string, { link = false } = {}) => { try { const st = (link ? lstatSync : statSync)(path, { bigint: true }); return st.isSymbolicLink() ? null : `${st.ino}:${st.birthtimeNs}`; } catch { return null; } };
-// Whether the folder at `path` is the one a record names. Releases through 0.26.1 wrote the device number in front
-// (three parts): such a record names this folder when the rest matches.
+// Whether the folder at `path` is the one a record names. Releases through 0.26.1 wrote the device number in front,
+// in decimal: such a record names this folder when the rest matches. What this cannot tell apart is a copy that
+// keeps file numbers and birth times (a snapshot, a cloned disk) mounted at the same path.
 export const isFolder = (path: string, recorded: string, opts?: { link?: boolean }) => {
   const now = folderId(path, opts);
-  return !!now && (recorded === now || recorded.split(":").length === 3 && recorded.endsWith(`:${now}`));
+  return !!now && (recorded === now || /^\d+:/.test(recorded) && recorded.slice(recorded.indexOf(":") + 1) === now);
 };
 // Held by `routr uninstall` from its last check through its removal (its pid inside); a headless launch that reserves
 // a run folder while it is held backs out (worker-start.ts reserve), so neither misses the other.
