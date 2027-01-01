@@ -5,6 +5,7 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
+- A team, its mail and a worker's worktree are still recognised after the computer restarts: routr no longer names a folder by a number macOS can change at a restart (#402)
 - Doctor and setup name the routr hooks waiting for review and show how to open the review in Codex (#400)
 - A Codex lead outside Herdr hears of new team mail when routr hands a reminder to Codex's own queue (#401)
 - `routr wait` tells you when a worker's turn ends with uncommitted files in its worktree and gives you the Git command to look (#398)

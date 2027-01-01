@@ -1151,7 +1151,10 @@ a start hook. Routr trusts what Claude Code says about interactive use in the en
 on the server rules out access. A subagent using the lead's connection acts as that lead.
 No terminal lookup is needed for either harness. Reading and acknowledging mail are separate.
 
-A moved or recloned common Git directory has a new identity.
+A moved or recloned common Git directory has a new identity. The identity is the folder's path, file number and
+birth time. It holds no device number, which a system can assign anew when it mounts a disk, so a restart keeps
+the team wherever the file system keeps those two. A copy that keeps both (a snapshot, a cloned disk) mounted at
+the same path is taken for the same project.
 
 Local team records live under `~/.local/state/routr/teams`. They include the text participants deliberately
 exchange. A notice or answer expires after seven days. A question expires after 30 days, shortened to at most seven more days on resolution. Expired text is cleared on the next successful transaction, with identifiers and

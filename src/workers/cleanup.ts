@@ -27,7 +27,7 @@ import { count } from "../cli/wording.ts";
 import { answer } from "../cli/output.ts";
 import { callHerdr, callGit, gitLost, processError, processSteps } from "../platform/process-boundary.ts";
 import { probe } from "../platform/processes.ts";
-import { folderId, realOr, WORKTREES_DIR, worktreeFolder } from "../platform/state-files.ts";
+import { folderId, isFolder, realOr, WORKTREES_DIR, worktreeFolder } from "../platform/state-files.ts";
 import { callHc, client, getTerminal, isAddress } from "../platform/hc.ts";
 import { WORKER_LABEL } from "../platform/herdr-ids.ts";
 import { recordStore, validSocket, WORKER_NAME } from "./worker-record.ts";
@@ -295,7 +295,7 @@ async function cleanupBody(args: string[], { run = runHerdr, git = gitIn, env = 
   const takeEmptied = async (source: string, it: Folder & { tenants: Stored[] }, { dry = false, observed = false } = {}): Promise<Remnant> => {
     const { path } = it;
     // What is at the path now: nothing, the folder checked with how much is in it, or null for anything else.
-    const sameFolder = () => it.folder && folderId(path, { link: true }) === it.folder && (!it.rootReal || realOr(path) === it.rootReal);
+    const sameFolder = () => it.folder && isFolder(path, it.folder, { link: true }) && (!it.rootReal || realOr(path) === it.rootReal);
     const at = () => {
       try { lstatSync(path); } catch (e) { return !observed && fields(e).code === "ENOENT" ? { gone: true } : null; }
       observed = true;
@@ -542,7 +542,7 @@ async function cleanupBody(args: string[], { run = runHerdr, git = gitIn, env = 
       // This worker's own folder, emptied by a removal that could not take it: the rest of that removal, finished when
       // what is there can be shown to be. Its branch is kept: nothing says a branch of that name now is launch's.
       const path = resolve(o.path ?? "");
-      if (ownFolder && o.path != null && folderId(path, { link: true }) === ownFolder) {
+      if (ownFolder && o.path != null && isFolder(path, ownFolder, { link: true })) {
         const tenants = viaGit ? [] : paneWorkersIn(path, env);
         const t = await takeEmptied(source, { tenants, path, folder: ownFolder, terminal: ownTerminal }, { dry: o.dryRun, observed: true });
         if (!t.remainder) return refuse(`could not verify that ${path} is left over from the earlier removal`,
@@ -584,7 +584,7 @@ async function cleanupBody(args: string[], { run = runHerdr, git = gitIn, env = 
       return out;
     }
     const madeAgain = () => refuse(`the worktree at ${w.path} was made again since launch: it is not the one launch made`, doNext(`Look at ${w.path}; finish it with routr cleanup --cwd ${source} --path ${w.path} if it should go.`));
-    const notOwnFolder = () => Boolean(ownFolder && !w.is_prunable && folderId(w.path) !== ownFolder);
+    const notOwnFolder = () => Boolean(ownFolder && !w.is_prunable && !isFolder(w.path, ownFolder));
     if (notOwnFolder()) return madeAgain();
     for (const rel of c.copies) {
       assertOwned(); // Headless worker cleanup keeps its lock through asynchronous checks, up to each action.

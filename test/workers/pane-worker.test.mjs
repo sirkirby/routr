@@ -413,7 +413,9 @@ test("cleanup --worker removes a pane worker's worktree through herdr, which clo
   const repo = realpathSync(scratch("pane-repo")), path = join(realpathSync(scratch("pane-trees")), "piece-a");
   git(repo, "init", "-q", "-b", "main"); writeFileSync(join(repo, "a.txt"), "a"); git(repo, "add", "-A"); git(repo, "commit", "-qm", "one");
   git(repo, "worktree", "add", "-q", "-b", "piece-a", path);
-  const { dir } = paneWorker({ cwd: path, worktree: { branch: "piece-a", path, source: repo, folder: folderId(path) } });
+  // The record is one a release through 0.26.1 wrote: the folder's identity with the disk's device number in front,
+  // and not the number the disk has now. It is still this worker's folder.
+  const { dir } = paneWorker({ cwd: path, worktree: { branch: "piece-a", path, source: repo, folder: `${fs.statSync(path, { bigint: true }).dev + 1n}:${folderId(path)}` } });
   const herdr = herdrSim([{ pane_id: "w5:p2", terminal_id: "term_a", workspace_id: "w5", agent: { agent: "claude", agent_status: "idle", state_change_seq: 2 } }]);
   herdr.worktrees = { source: { source_checkout_path: repo }, worktrees: [{ branch: "main", path: repo, is_linked_worktree: false }, { branch: "piece-a", path, is_linked_worktree: true, open_workspace_id: "w5" }] };
   herdr.workspaces = [{ workspace_id: "w5", worktree: { is_linked_worktree: true, checkout_path: path, repo_root: repo } }];

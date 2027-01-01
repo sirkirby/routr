@@ -18,7 +18,7 @@ import { configOf, workerDisabled } from "../setup/config.ts";
 import { displayCommand, doNext, recordNext, runNext, sendTemplate, takeOverNext } from "../cli/next.ts";
 import { CLOSING, OFF } from "../cli/wording.ts";
 import { inCore } from "../launch/backends.ts";
-import { folderId, realOr, STATE_DIR } from "../platform/state-files.ts";
+import { folderId, isFolder, realOr, STATE_DIR } from "../platform/state-files.ts";
 import { isDeepStrictEqual } from "node:util";
 import { fixesSent, note, removeRunFolder, rowLink, runIn } from "../ledger/observed.ts";
 import { usedBy, usedStep } from "../ledger/used.ts";
@@ -294,9 +294,9 @@ export function workers({ root = STATE_DIR(), adapters = ADAPTERS, env = process
           if (!listed.ok) return refuse(`git could not list the worktrees of ${w.worktree.source} (${listed.code})`, runNext("Look at them.", ["git", "-C", w.worktree.source, "worktree", "list"]));
           const finish = doNext(`Look at ${w.worktree.path}; finish it with routr cleanup --cwd ${w.worktree.source} --path ${w.worktree.path} if it should go.`);
           // A detached one may still be the worker's own (it checked out a commit): never removed on that guess either.
-          if (there?.is_detached && folderId(w.worktree.path) === w.worktree.folder) return refuse(`the worktree at ${w.worktree.path} is detached, no longer on ${w.worktree.branch}: what it holds is not checked`, finish);
+          if (there?.is_detached && w.worktree.folder && isFolder(w.worktree.path, w.worktree.folder)) return refuse(`the worktree at ${w.worktree.path} is detached, no longer on ${w.worktree.branch}: what it holds is not checked`, finish);
           if (there && there.branch !== w.worktree.branch) return refuse(`the worktree at ${w.worktree.path} is ${there.branch ? `on branch ${there.branch}` : "detached"}, not on ${w.worktree.branch}: it is not the one launch made`, finish);
-          if (there && folderId(w.worktree.path) !== w.worktree.folder) return refuse(`the worktree at ${w.worktree.path} was made again since launch: it is not the one launch made`, finish);
+          if (there && !(w.worktree.folder && isFolder(w.worktree.path, w.worktree.folder))) return refuse(`the worktree at ${w.worktree.path} was made again since launch: it is not the one launch made`, finish);
           // Through git, as launch made it; in herdr-core with core's terminals checked too, but for this worker's own.
           // A pane worker's was opened by herdr as a workspace: removed through herdr, which sees what runs in its
           // panes and closes them with it (its adapter has checked this is the session it runs in).

@@ -1,8 +1,10 @@
 import { expect, test } from "bun:test";
-import { mkdirSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { lstatSync, mkdirSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fixtureGit, scratch } from "../helpers.mjs";
 import { localProject } from "../../src/platform/git-checkout.ts";
+import { realPath } from "../../src/platform/state-files.ts";
 
 function repository() {
   const base = scratch("checkout"), root = join(base, "my project");
@@ -19,7 +21,10 @@ test("the checkout and linked worktrees share a local project through subfolders
   mkdirSync(join(tree, "src"));
   symlinkSync(tree, alias, process.platform === "win32" ? "junction" : "dir");
   const id = localProject(root);
-  expect(id).toMatch(/^[a-f0-9]{64}$/);
+  // A team outlives a restart: its project is named by the Git folder's path, file number and birth time, and by
+  // nothing that can change at one. macOS gives a disk another device number when it mounts it again.
+  const common = realPath(join(root, ".git")), st = lstatSync(common, { bigint: true });
+  expect(id).toBe(createHash("sha256").update(JSON.stringify([common, `${st.ino}:${st.birthtimeNs}`])).digest("hex"));
   expect(localProject(join(alias, "src"))).toBe(id);
   git("init", "-q", join(tree, "src"));
   const nested = localProject(join(alias, "src"));
