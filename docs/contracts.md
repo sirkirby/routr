@@ -1693,8 +1693,8 @@ Each headless worker as its holder last recorded it, checked against whether its
 changes nothing but the kept session id of a terminal worker, once found. The exit status is 0 also when `ok` is false.
 
 On every backend, a worker whose run folder holds its launch decision has `level` with the same
-`{ advised, chosen, why }` as at launch. A pane worker stopped at `needs_input` has no `level` until the
-rerun takes the task. The headline adds `(advised <advised> → chose <chosen>)` after that worker's state.
+`{ advised, chosen, why }` as at launch. A worker whose pane launch ended `needs_input` has no `level`
+until the rerun takes the task. The headline adds `(advised <advised> → chose <chosen>)` after that worker's state.
 A later `record --level` changes the judgement only.
 
 Inputs: used when given: `--name` (repeatable). Own fields: `where` ("What every answer says") and `workers`, each `{ name, kind, model, effort, level?, cwd, state,

@@ -53,6 +53,8 @@ using the full form so you judge the original row when it exists. Keep `--launch
     routr record --advice <file> --task-file <task file> --subscription <s> --model <m> --effort <e> \
         --level <level> --verdict <done|partial|blocked> --check <pass|fail|none> --cause <cause>
 
+This form has no flag for the reason you gave launch in `--why`: put it in `--note`, or it is lost at cleanup.
+
 Use the dispatch advice for that exact task. If record reports an invalid subscription ranking, dispatch the task
 again for fresh advice. A preflight
 refusal supplies no record template. A failed launch with a template saying the task was never delivered is
