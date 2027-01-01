@@ -21,6 +21,7 @@ import { commandTrace, cleanupLink } from "../observability/traces.ts";
 import { configOf, oneReading } from "../setup/config.ts";
 import { lstatSync, readdirSync, readFileSync, rmdirSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
+import { localGitEnv } from "../platform/git-checkout.ts";
 import { displayCommand, doNext, optionSaid, runNext, templateCommand } from "../cli/next.ts";
 import { BRANCH, herdrWorktreeFolder, runHerdr } from "../platform/herdr.ts";
 import { count } from "../cli/wording.ts";
@@ -95,7 +96,7 @@ const paneWorkersIn = (path: string, env: NodeJS.ProcessEnv) => {
   } catch { return []; }
 };
 const herdrLine = (args: string[]) => displayCommand(["herdr", ...args]);
-const gitIn = (dir: string, args: string[]) => probe("git", ["-C", dir, ...args], { timeoutMs: 15000, separate: true, lost: gitLost(args) });
+const gitIn = (dir: string, args: string[]) => probe("git", ["-C", dir, ...args], { env: localGitEnv(), timeoutMs: 15000, separate: true, lost: gitLost(args) });
 const real = realOr;
 const few = (list: string[]) => list.slice(0, 5).join(", ") + (list.length > 5 ? ` and ${list.length - 5} more` : "");
 

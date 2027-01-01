@@ -23,14 +23,18 @@ and the row’s `run_id`. Launch also gives that run id when its ledger append s
 Watch for `unread` on any command answer in your project. It counts mail for your session.
 Run `routr inbox` and read each message. An absent count can also mean the mailbox was unavailable.
 
+A supplied `--headroom` reading affects only `dispatch` and `usage`.
+
 Follow every result’s `next` array. A command `next` names is written for the default settings file: after a run
 given `--config <path>`, add the same flag to a `setup`, `doctor`, `usage`, `subagent`, `dispatch`, `check`,
-`record`, `board` or `top` it names. `launch`, `cleanup`, `wait`, `send`, `workers`, `stop` and `watch` take no
+`record`, `board`, `top`, `share`, `assess`, `key set`, `update` or `telemetry` it names. `launch`, `cleanup`, `wait`, `send`, `workers`, `stop` and `watch` take no
 `--config`, and refuse it. Each entry is one of:
 
 - `kind: "run"`: `why`, exact `argv`, and `command`, a line for bash, PowerShell 5.1/7 and cmd. If any word falls
   outside the safe set, `command` is null: execute `argv` directly. `stdout_to`, when present, names the file to save
-  stdout to; it is never a redirection token in `argv`.
+  stdout to; it is never a redirection token in `argv`. A Git step can start with `env -u` to clear
+  inherited Git overrides. If `env` is unavailable, run the Git command in a shell with all `GIT_*`
+  variables removed so you inspect the intended checkout.
 - `kind: "do"`: `why`, and optionally a `template` with placeholders for the lead to fill. It is an instruction,
   never a runnable command. Unsafe values become named placeholders instead of expanding shell text. Launch’s record
   template requires matching task advice, also in dry runs. A real launch includes it only after an attempt to start

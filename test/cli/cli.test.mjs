@@ -5,7 +5,7 @@ import { chmodSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writ
 
 import { COMMANDS } from "../../src/cli/command-table.ts";
 import { DESCRIPTION, formatCommandHelp, formatTopLevelHelp } from "../../src/cli/help.ts";
-import { milliseconds } from "../../src/cli/command-line.ts";
+import { milliseconds, route } from "../../src/cli/command-line.ts";
 import { cliEnv, legacySkill, LEGACY_SKILL_FILES, scratch, SCRIPT } from "../helpers.mjs";
 
 test("a source launcher follows the checkout entry from another project without loading its .env", async () => {
@@ -32,6 +32,11 @@ test("help lists every command and its flags", () => {
     expect(help).toContain(`routr ${name}: ${cmd.description}`);
     expect(help).toContain(`usage: routr ${name}`);
     expect(help).toContain("--help, -h");
+    if (cmd.word) {
+      const words = help.match(/^usage: routr (.+)$/m)[1].replaceAll("[", "").replaceAll("]", "").split(" ");
+      expect(route(words, COMMANDS)).toMatchObject({ to: "run", args: words.slice(2) });
+      expect(words.filter(w => w === cmd.word)).toHaveLength(1);
+    }
     for (const flag of cmd.flags ?? []) expect(help).toContain(flag.name);
   }
 });

@@ -5,6 +5,10 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
+- Worktree creation, inspection and cleanup use the intended checkout even inside Git hooks, protecting edits Git skips (#NNN)
+- Relaunching the same pane worker with `--isolated` or from another project ends its original team mail (#NNN)
+- Launch plans and input refusals skip terminal host calls, and advice no longer waits for a lead’s terminal lookup (#NNN)
+- Help puts `skill install` and `key set` in runnable order and lists settings and compatibility flags (#NNN)
 - A team, its mail and a worker's worktree are still recognised after the computer restarts: routr no longer names a folder by a number macOS can change at a restart (#402)
 - Doctor and setup name the routr hooks waiting for review and show how to open the review in Codex (#400)
 - A Codex lead outside Herdr hears of new team mail when routr hands a reminder to Codex's own queue (#401)

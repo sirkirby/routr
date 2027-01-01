@@ -3,14 +3,15 @@ import { warning } from "../cli/warnings.ts";
 import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, rmdirSync } from "node:fs";
 import { basename, isAbsolute, join, relative } from "node:path";
 import { createHash } from "node:crypto";
-import { displayCommand } from "../cli/next.ts";
+import { displayCommand, templateCommand } from "../cli/next.ts";
+import { localGitEnv } from "./git-checkout.ts";
 import { callGit, gitLost } from "./process-boundary.ts";
 import { dropCopy } from "./worktree-copy.ts";
 import { ensureParent, folderId, realPath, WORKTREES_DIR, worktreeFolder } from "./state-files.ts";
 import { probe as runProbe } from "./processes.ts";
 
 // In routr's own folder, one per repository and branch, its branch new and starting at --base (or the checkout's HEAD).
-export const git = (dir: string, args: string[]) => callGit((d, a) => runProbe("git", ["-C", d, ...a], { timeoutMs: 20000, separate: true, lost: gitLost(a) }), dir, args);
+export const git = (dir: string, args: string[]) => callGit((d, a) => runProbe("git", ["-C", d, ...a], { env: localGitEnv(), timeoutMs: 20000, separate: true, lost: gitLost(a) }), dir, args);
 const worktreePath = (source: string, branch: string) => join(WORKTREES_DIR(), `${basename(source)}-${createHash("sha1").update(source).digest("hex").slice(0, 8)}`, worktreeFolder(branch));
 // git's one-line answer, its line ending dropped and nothing else (a folder's name may end in a space).
 const line = (out: string) => out.replace(/\r?\n$/, "");
@@ -86,5 +87,5 @@ export async function unmakeWorktree(wt: Tree, out: { warnings: string[] }) {
   const removed = ["removed", "absent"].includes(r.state);
   const branchGone = removed && (await git(wt.source, ["update-ref", "-d", `refs/heads/${wt.branch}`, wt.start])).ok;
   if (!removed) out.warnings.push(warning("worktree_left", `The worktree ${wt.path} (branch ${wt.branch}) this launch made was left: run routr cleanup --cwd ${wt.source} --path ${wt.path}`));
-  else if (!branchGone && await exists()) out.warnings.push(warning("branch_changed", `Branch ${wt.branch} this launch made was left, as it no longer points at ${wt.start}: run git -C ${wt.source} branch -d ${wt.branch} if it is not needed`));
+  else if (!branchGone && await exists()) out.warnings.push(warning("branch_changed", `Branch ${wt.branch} this launch made was left, as it no longer points at ${wt.start}: run ${templateCommand(["git", "-C", wt.source, "branch", "-d", wt.branch])} if it is not needed`));
 }

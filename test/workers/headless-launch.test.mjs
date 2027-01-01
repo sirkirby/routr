@@ -69,6 +69,20 @@ test("outside herdr, a worker gets its own worktree, and cleanup --worker remove
   expect(kept.headline).toMatch(/^routr: kept t1: 1 untracked file in .+ that the main checkout does not hold as they are$/); // git's form of the path
   expect([existsSync(path), existsSync(w.runDir("t1"))]).toEqual([true, true]);
   rmSync(join(path, "new.txt"));
+  // A Git hook can point even git -C at the main index. Git itself will remove this unchecked edit.
+  const hook = { GIT_DIR: join(w.work, ".git"), GIT_WORK_TREE: w.work };
+  g("-C", path, "update-index", "--skip-worktree", "x.js");
+  writeFileSync(join(path, "x.js"), "edit");
+  const unchecked = w.run(["cleanup", "--worker", "t1"], hook);
+  expect(unchecked.state).toBe("refused");
+  if (POSIX) {
+    const step = unchecked.next.find(s => s.argv?.includes("ls-files"));
+    const flags = Bun.spawnSync(step.argv, { cwd: w.work, env: { ...w.env, ...hook, PATH: process.env.PATH } });
+    expect(flags.stdout.toString()).toContain("S x.js");
+  }
+  expect(readFileSync(join(path, "x.js"), "utf8")).toBe("edit");
+  g("-C", path, "update-index", "--no-skip-worktree", "x.js");
+  g("-C", path, "restore", "x.js");
   // The copy it was given, unchanged, goes with it; the branch is kept unless --delete-branch.
   expect(w.run(["cleanup", "--worker", "t1", "--dry-run"])).toMatchObject({ ok: true, state: "planned", headline: `routr: would remove ${w.runDir("t1")} and ${path}` });
   const done = w.run(["cleanup", "--worker", "t1", "--delete-branch"]);

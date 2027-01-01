@@ -56,7 +56,7 @@ export function teamOwnership(origin: Origin | string, clock: () => number) {
 // Other commands can also be the first one after a move or a notice. Check
 // on entry: a command that was already running when a notice arrived (in
 // particular a background wait) must not rearm the notice on its way out.
-export async function refreshHere() {
+export async function refreshHere(refresh: "entry" | "activity") {
   const origin = leadShell(process.env);
   if (typeof origin === "string") return;
   const project = mailboxHere(process.cwd());
@@ -67,7 +67,7 @@ export async function refreshHere() {
   };
   const me = project.read(current), here = leadPlace(process.env);
   if (!me) return;
-  const moved = here ? here.in === "pane" || !samePlace(me.place, here) : !!me.place;
+  const moved = refresh === "entry" && (here ? here.in === "pane" || !samePlace(me.place, here) : !!me.place);
   const place = moved ? await entryLocation(origin) : me.place;
   const changed = moved && !sameOccupant(me.place, place);
   if (!changed && !me.queue) return;
@@ -121,12 +121,20 @@ export function launchTeam(cwd: string, { env = process.env, clock = Date.now, .
         return participant ? { participant } : undefined;
       }), "mail");
     },
-    // A failed start or a second launch into the worker's pane with --isolated.
-    leaveTeam: (worker: Run) => retryBusy(() => project.edit((s, now) => {
-      const me = findOrMake(s, origin, now), m = me && workerOf(s.members, worker);
-      if (me && m?.worker) end(s.members, m); // another lead's too: this launch replaced its record
-    }), "mail"),
+    leaveTeam: (worker: Run) => leaveTeam(project, worker),
   };
+}
+
+// A pane keeps its original shell and mailbox even when the caller has no team.
+function leaveTeam(project: Mailbox, worker: Run) {
+  return retryBusy(() => project.edit(s => {
+    const member = workerOf(s.members, worker);
+    if (member) end(s.members, member);
+  }), "mail");
+}
+export function leaveRecorded(record: Stored, run: string) {
+  const project = workerProject(record, Date.now);
+  if (project) return leaveTeam(project, { name: record.name, run });
 }
 
 // Record just what this wait returns. A later arrival, even during close, still needs its own signal.

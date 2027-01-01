@@ -16,6 +16,8 @@
 //   trace: false, or { state, lead, links }: a span `routr <name>`, with `routr.<name>.state`, the lead's session id as
 //          its gen_ai.conversation.id (from a `--lead-session` flag only where the entry has one),
 //          links to a worker's launch. `untraced(line)`: routr's own forms of the command, as typed, never traced.
+//   refresh: check an existing lead's terminal on entry, only acknowledge activity, or leave it to the command.
+//   teamWarning: include the Codex hook review reminder on JSON answers with warnings.
 //   autoUpdate: start the detached daily updater (at most once a day) before the command runs.
 //   decisionModel: "assessment" or "check": its answer carries that decision-model reading, or an `unavailable` naming
 //          the model; "probe": it calls a decision model to test it; null: neither.
@@ -47,6 +49,9 @@ export const OWN_SKILL_FOLDERS = "Claude Code, Kiro, Antigravity";
 const SUBAGENT_DEFAULTS = list(labels(having((h) => h.subagents)), "or");
 const USAGE_HELP = [...having((h) => h.usage.readHelp).map((n) => registry[n].usage.readHelp),
   `${FRESH.map((n) => `\`routr usage ${n}\` ${registry[n].usage.checkHelp}`).join(", and ")} (routr otherwise does ${FRESH.length === 1 ? "it" : FRESH.length === 2 ? "both" : "each"} in the background about once per working session, and at once after an update when the last try got no reading)`].join(" ");
+const CONFIG = { name: "--config", arg: "<path>", description: "path to config file", required: false, default: "~/.config/routr/config.json" };
+const UNUSED_HEADROOM = { name: "--headroom", arg: "<subscription>=<share>", description: "accepted as a global flag, the reading is ignored", repeatable: true, ignored: true };
+const JSON_COMPAT = { name: "--json", description: "accepted for compatibility, output is always JSON", required: false, ignored: true };
 const NOT_TRACED = false;
 const commands = () => import("./commands.ts");
 const okCode = (r: {ok: boolean}) => (r.ok ? 0 : 1);
@@ -71,22 +76,23 @@ export const runnerLine = (line: string[]) => line.length === 5 && line[0] === "
 
 export const COMMANDS = {
   subagent: {
-    name: "subagent",
+    name: "subagent", refresh: "activity", teamWarning: false,
     contract: { fields: ["id", "ts", "mode", "question_set", "brief_sha", "brief_chars", "provider", "decision_model", "unmeasured", "ms", "answers", "level", "sure", "between", "work_type", "high_risk", "worker", "facts", "notes", "meaning"] },
     description: "a worker, a lead or any agent is about to spawn a subagent of its own harness → what the work demands (work handed to another account goes through dispatch); unavailable names missing readings, with a no-reading headline on fallback",
     args: [
       { name: '"<brief>"', description: "task brief, word for word what the subagent will get (or pipe it on stdin or pass --task-file); unknown flag-led input without a stdin brief is refused; quote a multi-word inline brief containing flags", required: true },
     ],
     flags: [
+      UNUSED_HEADROOM,
       { name: "--lead-session", arg: "<id>", description: "your known session id when routr cannot read it from the harness environment; UUIDv4, UUIDv7 or 16–64 lowercase hex characters; only a valid id is consumed from inline advice; other words stay in the brief with a flag-like note; invalid file-based values are ignored with a fixed warning; never invent one", required: false },
       { name: "--task-file", arg: "<path>", description: "read the exact task from a file instead of inline text or stdin", required: false },
-      { name: "--config", arg: "<path>", description: "path to config file", required: false, default: "~/.config/routr/config.json" },
+      CONFIG,
     ],
     reach: "brief", exit: "natural", trace: { state: false, lead: true, links: false }, autoUpdate: true, decisionModel: "assessment", advice: true,
     run: async (ctx: Global) => (await import("./command-line.ts")).adviseOnBrief(ctx),
   },
   dispatch: {
-    name: "dispatch",
+    name: "dispatch", refresh: "activity", teamWarning: false,
     contract: { fields: ["id", "ts", "mode", "question_set", "brief_sha", "brief_chars", "provider", "decision_model", "unmeasured", "ms", "answers", "level", "sure", "between", "work_type", "high_risk", "worker", "facts", "notes", "meaning", "subscriptions", "accounts", "account_prints", "where"] },
     description: "an orchestrator is about to launch a worker → work assessment plus eligible subscriptions and headroom; start from the account your settings put first, and choose model and effort for quality; unavailable names failed decision-model and usage readings, with recovery actions; warnings names an account that is set up and gets no work; fresh usable readings stay available",
     args: [
@@ -95,19 +101,20 @@ export const COMMANDS = {
     flags: [
       { name: "--lead-session", arg: "<id>", description: "your known session id when routr cannot read it from the harness environment; UUIDv4, UUIDv7 or 16–64 lowercase hex characters; only a valid id is consumed from inline advice; other words stay in the brief with a flag-like note; invalid file-based values are ignored with a fixed warning; never invent one", required: false },
       { name: "--task-file", arg: "<path>", description: "read the exact task from a file instead of inline text or stdin", required: false },
-      { name: "--config", arg: "<path>", description: "path to config file", required: false, default: "~/.config/routr/config.json" },
+      CONFIG,
       { name: "--headroom", arg: "<subscription>=<share>", description: "override a reading with usage you read yourself: the share left, 0.9 or 90% (not for a harness that is not signed in)", required: false, repeatable: true },
     ],
     reach: "brief", exit: "natural", trace: { state: false, lead: true, links: false }, autoUpdate: true, decisionModel: "assessment", advice: true,
     run: async (ctx: Global) => (await import("./command-line.ts")).adviseOnBrief(ctx),
   },
   usage: {
-    name: "usage",
+    name: "usage", refresh: "activity", teamWarning: false,
     contract: { fields: ["level", "subscriptions", "subscription", "reading"] },
     description: `what routr sees of each subscription's usage and the order your settings put the accounts in (advised is the first); changes nothing of yours. ${USAGE_HELP}`,
     args: [{ name: "[<subscription>]", description: `only this one; for ${list(FRESH, "or")}, read its /usage now`, required: false }],
     flags: [
-      { name: "--config", arg: "<path>", description: "path to config file", required: false, default: "~/.config/routr/config.json" },
+      CONFIG,
+      JSON_COMPAT,
       { name: "--headroom", arg: "<subscription>=<share>", description: "usage you read yourself, as for dispatch (0.9 or 90%)", required: false, repeatable: true },
       { name: "--level", arg: "<basic|standard|strong>", description: "refresh eligible accounts for your chosen work level without reassessing the brief; unnamed usage only, once, without --background. Plain usage uses basic", required: false, guard: "joined" },
     ],
@@ -120,7 +127,7 @@ export const COMMANDS = {
     run: async ({ args, loaded, given, notes, configPath }: Global) => (await commands()).usageCommand(args, loaded().config, given, { warnings: [...loaded().notes, ...notes], otel: { configPath } }),
   },
   launch: {
-    name: "launch",
+    name: "launch", refresh: "activity", teamWarning: true,
     contract: { fields: ["state", "kind", "subscription", "name", "pane", "cwd", "model", "effort", "start", "steps", "ran", "would_run", "prompt_chars", "advice", "worktree", "needs_input", "screen", "launch_id", "run_id", "takes_over", "account", "worker", "where", "lead_terminal", "team"] },
     description: `start a worker with matching task advice: in a herdr pane; in a herdr-core terminal (the Herdr app), the harness in its own terminal under HC_TERMINAL_ID (lead_terminal names the expected parent and space, and a placement warning gives a check before more launches), followed with hc; or anywhere else a headless ${list(labels(KINDS), "or")} worker; new pane shells, terminal workers and headless workers get ROUTR_WORKER=1, their name (ROUTR_WORKER_NAME) and their record's id (ROUTR_WORKER_RUN); run by the lead of a local team, the worker gets the lead's project (ROUTR_TEAM_PROJECT, omitted on dry runs) and joins that team (the answer's team) unless --isolated is given or --pane names a pane of your own; \`routr wait\` follows a worker wherever it runs; unavailable carries the saved decision-model entries and recovery action (older advice names no attempted model); follow next for recovery, recording and cleanup`,
     flags: [
@@ -139,7 +146,7 @@ export const COMMANDS = {
       { name: "--ledger", arg: "<file>", description: "write this run's row to the given ledger; later worker commands follow it through the run folder", required: false, default: "~/.local/share/routr/ledger.jsonl" },
       { name: "--takes-over", arg: "<launch_id>", description: "the launch whose work this worker takes over: the count of fixes sent to that work goes on from there (routr send). Refused when routr has no such launch", required: false },
       { name: "--pane", arg: "<id>", description: "existing herdr pane to run in: at a shell prompt, or with an idle agent of the subscription's harness already running in --cwd (it is adopted, keeps its model and effort, and is sent the task; one not idle yet is never waited on: run the launch again once it is)", required: false },
-      { name: "--isolated", arg: null, description: "keep this worker out of your local team, when you lead one: it gets no team mail, cannot ask you a question through routr and is not on your roster. For a review that must not see the team's correspondence: start a new worker for one, since an agent reused with --pane keeps what it has read", required: false, default: false },
+      { name: "--isolated", arg: null, description: "keep this worker out of team mail. A rerun in the same worker’s pane ends its original membership even from another project. Check unavailable for a failed departure. For a review that must not see the team's correspondence: start a new worker for one, since an agent reused with --pane keeps what it has read", required: false, default: false },
       { name: "--continue", arg: null, description: "routr's own, in the rerun `next` gives for a pane this launch split on an account it holds to its folder; refused without --pane", required: false },
       { name: "--worktree", arg: "<branch>", description: "give the worker its own git worktree on a new branch (the rule for workers): in herdr, opened as a workspace nested under the repo; outside herdr, in the Herdr app too, made by routr under ~/.local/share/routr/worktrees", required: false },
       { name: "--base", arg: "<ref>", description: "the commit the worktree's new branch starts from: a branch, tag, or commit id (stacked work, a reviewer of one commit; with --worktree)", required: false, default: "the checkout's HEAD" },
@@ -154,7 +161,7 @@ export const COMMANDS = {
     run: async ({ args, settings }: First) => (await import("../launch/launch.ts")).launch(args, settings),
   },
   cleanup: {
-    name: "cleanup",
+    name: "cleanup", refresh: "entry", teamWarning: false,
     contract: { fields: ["state", "steps", "ran", "cwd", "pane", "worktrees", "worktree", "branch", "name"] },
     description: "finish a worker: remove the worktree `launch --worktree` made (closing its workspace), or close the pane launch split, or (`--worker`) any worker by its name: its worktree, through the same checks, and then its run folder and reports, after asking the harness of a Claude Code, Codex or Grok Build worker in a tab or headless, or of a Claude Code worker in a pane it closes, what its session used, for the run's row (a headless Antigravity worker's count is the one its own output gave; a step says so; ROUTR_NO_USED_READ=1 turns it off); a terminal worker's terminal is ended first, and a pane worker's pane is closed when routr opened it. The way to end every worker: closing a worktree's pane leaves the worktree behind. Refuses while anything it can see runs there (outside herdr it cannot see what runs in a worktree's folder), and never removes uncommitted changes, files the worker made, or a commit no branch or tag holds; files copied in with --copy and left unchanged go with it, and so do files git ignores. Keeps the branch unless --delete-branch. With no worker named, lists the repo's worktrees and what it would do with each",
     flags: [
@@ -170,7 +177,7 @@ export const COMMANDS = {
     run: async ({ args, settings }: First) => (await import("../workers/cleanup.ts")).cleanup(args, settings),
   },
   wait: {
-    name: "wait",
+    name: "wait", refresh: (line: string[]) => line.includes("--mail") ? "none" : "entry", teamWarning: true,
     contract: { fields: ["state", "workers", "questions", "messages", "elsewhere", "where"] },
     description: "wait for workers, wherever they run: headless ones, pane workers in herdr, and terminal workers; returns when one finishes a turn, fails, stops or is lost, when a pane or terminal worker waits at a question (needs input), when a watched worker asks you a question in its launch project (once for each, by its message id, never its text), or at the timeout with the ones still running; a headless turn has its report's path, while a pane turn says to read its pane with herdr and a terminal turn its tab with hc; when a turn ends with uncommitted files in its worktree, the worker's row gives the count and a step shows how to look",
     flags: [
@@ -182,7 +189,7 @@ export const COMMANDS = {
     run: async ({ args, settings }: First) => (await import("../workers/workers.ts")).waitCommand(args, settings),
   },
   send: {
-    name: "send",
+    name: "send", refresh: "entry", teamWarning: false,
     contract: { fields: ["state", "name", "message", "fixes"] },
     description: "a correction or follow-up for a worker: through a headless worker's holder, through herdr to a pane worker (once, never typed into one at a question), or through hc to a terminal worker using a message file in its run folder (owner-only on macOS and Linux); new work is a new launch with its own advice. It counts the fixes sent to a worker's work; from the third, it sends nothing until you give your call and a short reason, and then sends it",
     flags: [
@@ -197,7 +204,7 @@ export const COMMANDS = {
     run: async ({ args, settings }: First) => (await import("../workers/workers.ts")).sendCommand(args, settings),
   },
   inbox: {
-    name: "inbox",
+    name: "inbox", refresh: "none", teamWarning: true,
     contract: { fields: ["state", "peers", "message", "messages", "message_id", "sender", "correspondence", "to", "request", "reply_to", "created", "expires", "read", "acknowledged", "answered", "withdrawn", "expired"] },
     description: "list unread mail for this lead. The unread count on command answers points here. For a worker, list waiting mail and the workers you may write to. Only read prints the text",
     args: [{ name: "read|ack <id>", description: "read a message or acknowledge a note", required: false }],
@@ -209,7 +216,7 @@ export const COMMANDS = {
     run: async ({ args }: First) => (await import("../teams/lead-command.ts")).leadCommand("inbox", args),
   },
   message: {
-    name: "message",
+    name: "message", refresh: "none", teamWarning: true,
     contract: { fields: ["message_id", "recipients", "reply_to", "state", "message", "wake", "wake_error"] },
     description: "send team mail as this lead. Each send is new. Each recipient lead has wake (listener, notice, turn_end, queued or next). Check delivery with routr message status <id>. As a worker, answer your lead or send a note your lead can read to an allowed teammate",
     args: [{ name: "status|cancel <id>", description: "lead only: check delivery and answer ids or withdraw unanswered deliveries", required: false }],
@@ -225,7 +232,7 @@ export const COMMANDS = {
     run: async ({ args }: First) => (await import("../teams/lead-command.ts")).leadCommand("message", args),
   },
   ask: {
-    name: "ask",
+    name: "ask", refresh: "none", teamWarning: false,
     contract: { fields: ["state", "question", "correspondence", "wake", "wake_error"] },
     description: "for a worker a team lead launched: ask your lead a question and wait for its answer inside your turn. While the question is unread, routr retries every ten seconds even after a turn-end reminder and reports wake (listener, notice, turn_end, queued or next). The answer is your lead's own text (correspondence), printed to you alone. With no answer in time it says so and gives the command that waits again. A worker with no team lead is told so and goes on",
     flags: [
@@ -237,7 +244,7 @@ export const COMMANDS = {
     run: async ({ args }: First) => (await import("../teams/worker-mail.ts")).askCommand(args),
   },
   workers: {
-    name: "workers",
+    name: "workers", refresh: (line: string[]) => runnerLine(line) ? "none" : "entry", teamWarning: false,
     contract: { fields: ["workers", "where"] },
     description: "each worker and where it is: a headless worker's state, turn, seconds since its last event, last tool, session and the path of its latest report; never its text; a pane worker's row says which pane its terminal is in now, and a terminal worker's which terminal, each with the commands that follow it; with export off, changes nothing but a terminal worker's session id, kept once found; when export is on, may queue records and start the detached sender",
     flags: [{ name: "--name", arg: "<name>", description: "only this worker (repeatable)", required: false, repeatable: true }],
@@ -253,7 +260,7 @@ export const COMMANDS = {
     },
   },
   stop: {
-    name: "stop",
+    name: "stop", refresh: "entry", teamWarning: false,
     contract: { fields: ["state", "name"] },
     description: "stop a headless worker through its own process (macOS and Linux: SIGTERM to the harness's process group, then SIGKILL if the harness has not gone; Windows: taskkill /T), never by a saved process id; stop a terminal worker through hc after checking its id; stop a pane worker by closing its pane, and its screen with it, only when routr opened that pane and it still holds the worker's terminal",
     flags: [{ name: "--name", arg: "<name>", description: "the worker", required: true }],
@@ -261,7 +268,7 @@ export const COMMANDS = {
     run: async ({ args, settings }: First) => (await import("../workers/workers.ts")).stopCommand(args, settings),
   },
   watch: {
-    name: "watch",
+    name: "watch", refresh: "entry", teamWarning: false,
     description: "a person's view of one headless worker: its state, tools and report paths as they change, never its text, until it is cleaned up; changes nothing, and closing it stops nothing. A terminal worker's own tab shows it instead, and a pane worker's own pane",
     flags: [{ name: "--name", arg: "<name>", description: "the worker", required: true }],
     reach: "first", exit: "own", trace: NOT_TRACED, autoUpdate: false, decisionModel: null, advice: false,
@@ -269,9 +276,11 @@ export const COMMANDS = {
     run: async ({ args }: First) => { try { return await (await import("../workers/watch.ts")).watchCommand(args); } catch (e) { console.error(`routr: ${e && typeof e === "object" && "message" in e ? e.message ?? e : e}`); return 1; } },
   },
   share: {
-    name: "share",
+    name: "share", refresh: "entry", teamWarning: false,
     description: "write judged work in exactly the form telemetry sends (no briefs or any text, nothing identifying) to a file you can read; sends nothing",
     flags: [
+      UNUSED_HEADROOM,
+      CONFIG,
       { name: "--out", arg: "<file>", description: "where to write it", required: false, default: "routr-ledger-<date>.jsonl beside the ledger it reads" },
       { name: "--ledger", arg: "<path>", description: "ledger to read", required: false, default: "~/.local/share/routr/ledger.jsonl" },
     ],
@@ -279,10 +288,13 @@ export const COMMANDS = {
     run: async ({ take, loaded, configPath }: Global) => { console.log((await commands()).shareCommand({ configPath, ledger: take("--ledger"), out: take("--out") }, loaded().config)); },
   },
   telemetry: {
-    name: "telemetry",
+    name: "telemetry", refresh: "entry", teamWarning: false,
     description: "share anonymous outcomes (never text) once a day to help tune routr's questions: off unless you turn it on; `routr share` shows exactly what",
     args: [{ name: "status|on|off|send", description: "show the setting, turn it on or off, or send the new rows now (send --all: also rows from before telemetry started here)", required: false }],
-    flags: [{ name: "--config", arg: "<path>", description: "config file that on/off writes", required: false, default: "~/.config/routr/config.json" }],
+    flags: [
+      { name: "--all", description: "with send, include rows from before telemetry started here", required: false },
+      { name: "--config", arg: "<path>", description: "config file that on/off writes", required: false, default: "~/.config/routr/config.json" },
+    ],
     reach: "first", exit: "ok", indent: 1, trace: NOT_TRACED, autoUpdate: false, decisionModel: null, advice: false,
     run: async ({ args, loadConfig, failed }: First) => {
       const { sendRows, telemetryCommand, telemetryStatus, telemetryState, forgetConsentUnlessOn } = await import("../observability/telemetry.ts");
@@ -297,7 +309,7 @@ export const COMMANDS = {
     },
   },
   feedback: {
-    name: "feedback",
+    name: "feedback", refresh: "entry", teamWarning: false,
     description: 'send the maintainers a note, in your words: routr feedback "what worked, what did not"',
     args: [{ name: '"<text>"', description: "what you want to tell them; sent with routr's version and your OS", required: true }],
     flags: [],
@@ -306,9 +318,10 @@ export const COMMANDS = {
     run: async ({ args }: First) => (await import("../observability/telemetry.ts")).sendFeedback(args.join(" ")),
   },
   update: {
-    name: "update",
+    name: "update", refresh: "entry", teamWarning: false,
     description: "replace this routr with the newest release on your update channel now (checksum verified) and refresh skills, hooks and local MCP entries. routr also does this by itself in the background at most once a day; \"auto_update\": false in the config turns that off. A build compiled from a checkout is never replaced. The channel is a setting, stable unless you choose beta: routr setup --channel beta|stable",
     flags: [
+      CONFIG,
       { name: "--check", description: "only say whether a newer release exists", required: false },
       { name: "--force", description: "install the channel's newest release even if this one is current or newer (back to stable from a beta)", required: false },
     ],
@@ -324,7 +337,7 @@ export const COMMANDS = {
     },
   },
   team: {
-    name: "team",
+    name: "team", refresh: "none", teamWarning: true,
     description: `list this lead, other project leads and your workers. Each lead has place (pane, terminal or null) and listening when a listener is live. Leads show as stale after 30 minutes away and leave the list after 24 hours. Local MCP tools use the same address without hooks. If Codex hasn't joined this project yet, run this command once in the session's shell. A Codex lead can see a /hooks review reminder in warnings.`,
     contract: { fields: ["participant", "members", "described", "allowed"] },
     args: [{ name: teamUsage, description: "publish one line (200 bytes), pair two worker addresses or serve a harness", required: false }],
@@ -369,13 +382,13 @@ export const COMMANDS = {
     },
   },
   statusline: {
-    name: "statusline",
+    name: "statusline", refresh: "none", teamWarning: false,
     description: "a statusline command for Claude Code, optional: prints model and usage, and saves a usage snapshot routr uses while it is under 5 minutes old (routr reads Claude's own /usage otherwise). Setup no longer sets it",
     flags: [],
     reach: "early", exit: "own", trace: NOT_TRACED, autoUpdate: false, decisionModel: null, advice: false, run: null,
   },
   skill: {
-    name: "skill",
+    name: "skill", refresh: "entry", teamWarning: false,
     description: `\`routr skill install\` writes routr's two skills into ~/.agents/skills (read by ${list(labels(having((h) => !h.skills)), "and")}) and links them into the skills folder of each other harness set up here (${OWN_SKILL_FOLDERS}), and of each extra account of one: the routr skill, and routr-orchestrate, which you type to start a session as the orchestrator (\`/routr-orchestrate <plan>\`; \`$routr-orchestrate\` in Codex). It replaces only routr's own copies: a skill or link of the same name that routr did not write is kept, and listed. Also refreshes hooks and the user MCP server for signed-in ${list(labels(leadHarnesses()), "and")}. Check wiring for Codex hook trust and steps only you can take`,
     args: [{ name: "install", description: "refresh skills, hooks and local MCP entries", required: true }],
     flags: [{ name: "--dry-run", description: "show where it would be written", required: false }],
@@ -383,10 +396,13 @@ export const COMMANDS = {
     run: async ({ args, loadConfig }: First) => (await import("../setup/wiring.ts")).wire(loadConfig().config, { args }),
   },
   key: {
-    name: "key",
+    name: "key", refresh: "entry", teamWarning: false,
     description: "`routr key set [typesafe|cloudflare|openai|otel-headers]` stores provider keys or OpenTelemetry headers. Provider keys (TypeSafe: an API key; Cloudflare: an API token with Workers AI Read, and your account ID; OpenAI: an API key) are typed with no echo (the account ID is shown), or piped one per line; saved owner-only beside any other provider's, then tested. With no provider, the first entry that needs a key (a local-only list needs none). A provider outside your decision list is named with a setup command to add it; the list stays as it is. Ollama needs no key. otel-headers takes one hidden or piped OTLP header list and makes no test call (docs/opentelemetry.md)",
     args: [{ name: "set", description: "store it in ~/.config/routr/env", required: true }, { name: "typesafe|cloudflare|openai|otel-headers", description: "the provider (default: the first entry that needs a key), or OTLP authentication headers: comma-separated name=value pairs, percent-decoded once; saved without a test call, never printed", required: false }],
-    flags: [{ name: "--no-verify", description: "skip the test call", required: false }],
+    flags: [
+      CONFIG,
+      { name: "--no-verify", description: "skip the test call", required: false },
+    ],
     reach: "first", word: "set", exit: "ok", trace: NOT_TRACED, autoUpdate: false, decisionModel: "probe", advice: false,
     // `routr key set [typesafe|cloudflare|openai]`: the provider named, or the one the config asks.
     run: async ({ args, loadConfig }: First) => {
@@ -396,7 +412,7 @@ export const COMMANDS = {
     },
   },
   setup: {
-    name: "setup",
+    name: "setup", refresh: "entry", teamWarning: false,
     description: "do what doctor says is missing: write your settings for the harnesses found, and choose a first decision model and optional backup, and ask for their keys. First and full setup refresh skills, hooks and local MCP entries for supported signed-in harnesses and report Codex hook trust. At a terminal it is a guided screen (run again: a menu to change one thing; nothing is written until you review it); an agent passes --yes. Run it again with a flag to change one setting. Unknown flags are refused before any changes; saving removes obsolete account settings",
     flags: [
       { name: "--yes", description: "ask nothing: take the defaults and the flags given (the way an agent runs it)", required: false },
@@ -416,9 +432,9 @@ export const COMMANDS = {
       { name: "--otel-off", description: "turn OpenTelemetry export off; the detached sender removes old batches. Cannot be combined with --otel-endpoint", required: false },
       { name: "--decision", arg: "<provider>[:<model>],...", description: "ordered decision models (for example typesafe,cloudflare:clef-flash); first answer wins. Local Ollama models run after all hosted entries because they may need to load. Hosted attempts have an 8 s cut within one overall deadline (10 s hosted-only, 30 s with local). Choices: typesafe (Jev, the default), cloudflare (Clef on your Cloudflare account; cloudflare:clef-flash is its smaller model), openai (GPT-6 Luna on your OpenAI account), or ollama (Clef Flash on this machine, free). Only models routr has measured (docs/evidence.md); the key is set apart, by the person, with routr key set", required: false },
       { name: "--show", arg: null, description: "print your settings and OpenTelemetry delivery status as routr reads them, and change nothing (asks no harness)", required: false },
-      { name: "--no-statusline", description: "does nothing: setup no longer sets Claude's statusline (accepted for older scripts)", required: false },
+      { name: "--no-statusline", ignored: true, description: "does nothing: setup no longer sets Claude's statusline (accepted for older scripts)", required: false },
       { name: "--force", description: "rewrite an existing config (the old one is kept as config.json.bak)", required: false },
-      { name: "--config", arg: "<path>", description: "path to config file", required: false, default: "~/.config/routr/config.json" },
+      CONFIG,
       { name: "--json", arg: null, description: "output JSON instead of text", required: false, default: false },
     ],
     reach: "first", exit: "own", trace: NOT_TRACED, autoUpdate: false, decisionModel: "probe", advice: false,
@@ -432,7 +448,7 @@ export const COMMANDS = {
     },
   },
   uninstall: {
-    name: "uninstall",
+    name: "uninstall", refresh: "entry", teamWarning: false,
     description: "remove routr from this machine: the binary, both skills (routr and routr-orchestrate) and their links, the cache, and a `routr statusline` entry in Claude Code's settings (an older routr's setup set one), and routr's own state including local team messages. Keeps your config, key, and ledger unless you say otherwise. Checks and removes registered hooks and user MCP entries by receipt first, even when signed out. Lists manual steps for missing harness commands. Removes nothing while a worker is still here (finish each with `routr cleanup --worker`), nor with --purge while a worktree a headless launch made is. Shows the plan and asks first",
     flags: [
       { name: "--purge", description: "also remove your config, your decision provider's key, and ledger (everything in ~/.local/share/routr)", required: false },
@@ -448,10 +464,11 @@ export const COMMANDS = {
     },
   },
   doctor: {
-    name: "doctor",
+    name: "doctor", refresh: "none", teamWarning: false,
     description: "test every decision-list entry in order, showing which answer and each failure; check sign-in, skills, hooks, Codex hook trust, local MCP entries and this Git project’s team store. Prints what is ready, what needs you and the steps to take, without changing settings; --verbose lists every check",
     flags: [
-      { name: "--config", arg: "<path>", description: "path to config file", required: false, default: "~/.config/routr/config.json" },
+      UNUSED_HEADROOM,
+      CONFIG,
       { name: "--json", arg: null, description: "output JSON instead of text", required: false, default: false },
       { name: "--verbose", arg: null, description: "list every check, not only what needs you; with --fix, every line of the repair too", required: false, default: false },
       { name: "--fix", arg: null, description: "repair skills and local team registrations, leaving hook trust to you. Runs `routr setup` without its questions (takes its flags): like it, writes a missing config and adds a signed-in harness your settings do not list, with suggested settings", required: false, default: false },
@@ -461,10 +478,12 @@ export const COMMANDS = {
     run: async ({ args, configPath, print }: Global) => { await (await import("../setup/doctor.ts")).doctor({ json: args.includes("--json"), verbose: args.includes("--verbose"), configPath }, print); },
   },
   check: {
-    name: "check",
+    name: "check", refresh: "activity", teamWarning: false,
     contract: { fields: ["mode", "question_set", "provider", "decision_model", "unmeasured", "ms", "claimed", "flags", "unclear", "checks"] },
     description: "a quick first read of a worker's report (writes nothing). Verify flagged points yourself before sending work back or changing the assignment. unavailable names an unreadable brief or report, or the attempted decision model and its failure",
     flags: [
+      UNUSED_HEADROOM,
+      CONFIG,
       { name: "--brief", arg: "<file>", description: "path to task brief file (UTF-8, or UTF-16LE as PowerShell writes it)", required: true },
       { name: "--report", arg: "<file>", description: "path to worker report file (UTF-8, or UTF-16LE as PowerShell writes it)", required: true },
     ],
@@ -472,10 +491,12 @@ export const COMMANDS = {
     run: async ({ take, loaded, notes, configPath }: Global) => (await commands()).checkCommand({ brief: take("--brief"), report: take("--report") }, { config: loaded().config, warnings: [...loaded().notes, ...notes], otel: { configPath } }),
   },
   record: {
-    name: "record",
+    name: "record", refresh: "entry", teamWarning: false,
     contract: { fields: ["id", "run_id", "ledger", "unjudged", "fixes"] },
     description: "record your judgement of a worker's run. A launch already in the ledger needs only --launch, --verdict and --check; otherwise give advice and the worker choice. Next includes a revision template and says when to integrate or send work back",
     flags: [
+      UNUSED_HEADROOM,
+      CONFIG,
       { name: "--task-file", arg: "<path>", description: "compare this worker’s task with the advice before appending; omit only for inline tasks, or revisions when the original file is gone (say so in --note)", required: false },
       { name: "--subscription", arg: "<name>", description: `subscription used (${KINDS.join(", ")}, or an extra account's name, <harness>-<name>). Required without an existing launch row`, required: false },
       { name: "--model", arg: "<name>", description: "model chosen. Required without an existing launch row", required: false },
@@ -522,12 +543,14 @@ export const COMMANDS = {
     },
   },
   board: {
-    name: "board",
+    name: "board", refresh: "entry", teamWarning: false,
     contract: { fields: ["project", "level", "subscriptions", "decisions", "outcomes"] },
     description: "what only routr knows, for a folder's project: each account's room as usage ranks it (from routr's kept readings: no harness is called, and a detached usage read is started for those that are due: over 10 minutes old, 4 hours for Kiro), launch decisions and judgements from the ledger, and the last 7 days' counts. Never the ledger's notes; changes nothing of yours. `routr top` draws it for a person",
     flags: [
+      JSON_COMPAT,
+      UNUSED_HEADROOM,
       { name: "--cwd", arg: "<folder>", description: "the project to show, by the git repository that folder is in (a worktree counts as its repository); omitted, every project on this machine", required: false, guard: true },
-      { name: "--config", arg: "<path>", description: "path to config file", required: false, default: "~/.config/routr/config.json" },
+      CONFIG,
     ],
     refusal: { headline: "no board", indent: 1 },
     reach: "globals", exit: "zero", indent: 1, trace: NOT_TRACED, autoUpdate: false, decisionModel: null, advice: false,
@@ -535,12 +558,13 @@ export const COMMANDS = {
     run: async ({ args, loaded, warnings, configPath }: Global) => (await import("../views/board.ts")).boardCommand(args, loaded().config, { configPath, warnings: [...loaded().notes, ...warnings("board ranks routr's kept readings")] }),
   },
   top: {
-    name: "top",
+    name: "top", refresh: "entry", teamWarning: false,
     contract: { text: true },
     description: "a person's view of routr board, kept current in a terminal (a pane or split beside the lead): each account's room, each launch's decision and outcome, and the last 7 days' counts, every 5 seconds. Keys: up/down pick a decision, Enter its detail, a this project or all, u read usage now (runs the harnesses' usage commands), q quit. Shows only what board does; changes nothing of yours. Piped: one plain snapshot; ACCESSIBLE=1: a plain snapshot per Enter",
     flags: [
+      UNUSED_HEADROOM,
       { name: "--cwd", arg: "<folder>", description: "the project to show, by the git repository that folder is in (a worktree counts as its repository), else by the folder's own name; at a filesystem root, every project", required: false, default: "the current folder", guard: true },
-      { name: "--config", arg: "<path>", description: "path to config file", required: false, default: "~/.config/routr/config.json" },
+      CONFIG,
     ],
     refusal: "screen",
     reach: "globals", exit: "own", trace: NOT_TRACED, autoUpdate: false, decisionModel: null, advice: false,
@@ -548,10 +572,12 @@ export const COMMANDS = {
     run: async ({ args, warnings, configPath }: Global) => (await import("../views/top.ts")).topCommand(args, { configPath, warnings: warnings("top draws routr's kept readings") }),
   },
   dash: {
-    name: "dash",
+    name: "dash", refresh: "entry", teamWarning: false,
     contract: { fields: ["file", "opened", "runs", "unjudged", "project"] },
     description: "one page of this machine's ledger: what you asked routr, what you chose, and how it turned out, written to an HTML file and opened in your browser. It counts; it does not judge. No harness is called. Piped, or with --no-open, it only writes the file and prints its path",
     flags: [
+      UNUSED_HEADROOM,
+      { ...CONFIG, description: "accepted as a global flag and ignored", ignored: true },
       { name: "--cwd", arg: "<folder>", description: "the project to preselect, by the git repository that folder is in (a worktree counts as its repository), else by the folder's own name; at a filesystem root, every project", required: false, default: "the current folder", guard: true },
       { name: "--out", arg: "<file>", description: "where to write the page", required: false, default: "dash.html in routr's cache folder", guard: true },
       { name: "--no-open", description: "write the file and do not open it", required: false, guard: true },
@@ -562,9 +588,11 @@ export const COMMANDS = {
     run: async ({ args, warnings }: Global) => (await import("../views/dash.ts")).dashCommand(args, { warnings: warnings("dash reads this machine's ledger only") }),
   },
   assess: {
-    name: "assess",
+    name: "assess", refresh: "activity", teamWarning: false,
     description: "verified outcomes, correction causes, and capacity observations from judged runs in your ledger. Counts each run once and shows how many are awaiting judgement",
     flags: [
+      UNUSED_HEADROOM,
+      CONFIG,
       { name: "--ledger", arg: "<path>", description: "path to ledger file", required: false, default: "~/.local/share/routr/ledger.jsonl" },
     ],
     reach: "globals", exit: "zero", trace: NOT_TRACED, autoUpdate: true, decisionModel: null, advice: true,
