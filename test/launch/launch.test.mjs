@@ -303,7 +303,7 @@ test("pane launches apply the registry defaults and dry runs show them", async (
       } else if (kind === "codex") {
         const start = f.calls.find((a) => a[1] === "start");
         for (const [has, setting, value] of [[model, "model", "child"], [effort, "reasoning_effort", "low"]]) {
-          const arg = `agents.default_subagent_${setting}="${value}"`;
+          const arg = `agents.default_subagent_${setting}='${value}'`;
           expect(start.includes(arg)).toBe(has); expect(r.start.argv.includes(arg)).toBe(has);
           expect(dry.start.argv.includes(arg)).toBe(has);
         }
@@ -338,7 +338,6 @@ test("subagent environment values cross the split boundary literally on every sh
   expect(f.calls.find((a) => a[1] === "start").slice(-4)).toEqual(p.argv.slice(-4));
   for (const arg of p.argv.filter((a) => a.startsWith("agents.default_subagent"))) {
     const toml = arg.slice(arg.indexOf("=") + 1);
-    expect(JSON.parse(toml)).toBe(full);
     expect(Bun.TOML.parse(`value = ${toml}`).value).toBe(full);
   }
   const controls = 'tabs\tlines\ncarriage\rbackspace\bformfeed\fcontrol\x01del\x7f';
@@ -378,7 +377,7 @@ test("cmd's user@host prompt reaches agent start while unrelated lines ending in
     : a[1] === "process-info" ? herdrOK({ process_info: { shell_pid: 1, foreground_processes: [{ pid: 1, name: "cmd.exe", cwd: here }] } }) : undefined });
   const r = await launch(["--subscription", "codex", "--name", "fixture", "--model", "gpt-6-luna", "--pane", "w1:p9", "--subagent-model", "child model", "--subagent-effort", "low"], f.deps);
   expect([r.state, r.error]).toEqual(["ready", undefined]);
-  expect(f.calls.find((a) => a[1] === "start")).toContain('agents.default_subagent_model="child model"');
+  expect(f.calls.find((a) => a[1] === "start")).toContain("agents.default_subagent_model='child model'");
 });
 
 test("needs_input retries preserve the original fallback without typing into a retained shell or restarting an agent", async () => {
@@ -401,7 +400,7 @@ test("needs_input retries preserve the original fallback without typing into a r
       expect(resumed.calls.some((a) => a[1] === "start")).toBe(false);
       expect(r.start).toEqual({ executable: null, argv: [], env: {} });
       expect(r.warnings.join(" ")).toContain("passed no subagent");
-    } else if (kind === "codex") expect(resumed.calls.find((a) => a[1] === "start")).toContain('agents.default_subagent_model="child"');
+    } else if (kind === "codex") expect(resumed.calls.find((a) => a[1] === "start")).toContain("agents.default_subagent_model='child'");
   }
 });
 
