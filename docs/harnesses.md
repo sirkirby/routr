@@ -1449,7 +1449,20 @@ use since before local teams, with Claude Code 2.1.346 and Codex 0.177.4 signed 
 the `routr` entry for Claude Code, four groups in `hooks.json` and the entry in `config.toml` for Codex. `routr
 doctor` then had no line for Claude Code and asked for the review of Codex's hooks. Compared with copies taken
 before the update, nothing else in those files or in `~/.claude.json` had changed. This is the first run of a
-published release's registration with the harnesses' own CLIs off macOS. Not run: Windows.
+published release's registration with the harnesses' own CLIs off macOS.
+
+On a physical Windows 11 x64 machine on 2027-01-01, the install script put the published 1.0.0 over an installed
+routr 0.1.2, in a home in long use with Claude Code 2.1.358 and Codex 0.177.4 signed in, hooks of the person's
+own for 22 events in `~/.claude/settings.json` and for 6 in `~/.codex/hooks.json`, and routr settings that list
+neither harness. The install registered both: five hook groups and the `routr` entry for Claude Code, four groups
+in `hooks.json` and the entry in `config.toml` for Codex. `routr doctor` had no line for Claude Code and asked for
+the review of Codex's hooks. Compared with copies taken before, nothing else in those files had changed, and in
+`~/.claude.json` only two values Claude Code keeps for itself. One `claude -p` prompt then ran with the hooks in
+place and answered. Not run: Codex with its hooks reviewed.
+
+On both machines the same day, a build of `main` at `8984602c` was put in place of the installed 1.0.0 and
+`routr skill install` run with `ROUTR_NO_UPDATE=1`: Claude Code `wired`, Codex waiting for the hook review, and
+both harnesses' settings and routr's two receipts byte for byte as before.
 
 In a separate temporary invocation in a parentless herdr-core terminal, command hooks with an
 absolute executable and separate arguments registered and retired one session. Two neighboring
