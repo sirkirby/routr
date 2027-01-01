@@ -146,7 +146,7 @@ export function protocol(server: Server, shared: boolean, outlived: () => boolea
       if (!catalog.some(t => t.name === args.name) || !object(given)) return invalid();
       const value = await connection?.invoke(args.name, given, args._meta, controller.signal);
       return complete(value === undefined ? refused(shared, outlived())
-        : value instanceof Refused ? failure(outlived() ? value.message + "." + older(shared) : value.message) : { content: [{ type: "text", text: JSON.stringify(value) }] });
+        : value instanceof Refused ? failure(outlived() ? value.message.replace(/\.?$/, ".") + older(shared) : value.message) : { content: [{ type: "text", text: JSON.stringify(value) }] });
     },
   };
 }
