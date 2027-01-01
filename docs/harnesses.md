@@ -1464,6 +1464,16 @@ On both machines the same day, a build of `main` at `8984602c` was put in place 
 `routr skill install` run with `ROUTR_NO_UPDATE=1`: Claude Code `wired`, Codex waiting for the hook review, and
 both harnesses' settings and routr's two receipts byte for byte as before.
 
+The published 1.0.0 and 1.0.1 could not update themselves: on that Ubuntu machine on 2027-01-01, `routr update`
+on 1.0.0 answered "this routr is a development build, which no release replaces" with 1.0.1 published, and the
+published 1.0.1 binary answered the same in a temporary home on macOS. Both releases were withdrawn that day.
+The same day, in a temporary home and folder on that Ubuntu machine, two Linux arm64 builds stamped 0.26.0 as
+the release workflow stamps one: the build of `main` at `db494d3e` gave that answer and stayed, and the build
+with the fix reported automatic updates on and was replaced by the published 0.26.1 through its own daily job
+(the file's checksum equal to the release's). A build of `main` at `adb595ff` stamped 1.0.2, put in place of the
+installed 1.0.0 there, left both harnesses' settings and the two receipts byte for byte as before, and its
+`routr update --check` answered that it was up to date.
+
 In a separate temporary invocation in a parentless herdr-core terminal, command hooks with an
 absolute executable and separate arguments registered and retired one session. Two neighboring
 hooks each ran at start and at end. The client requested its tools before a prompt. This check

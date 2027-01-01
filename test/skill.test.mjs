@@ -177,7 +177,7 @@ test("the skills keep the shape every harness reads: frontmatter limits, size, c
 test("a pull request that changes what routr does and not the skill says why, or the skill check fails", async () => {
   const { skillGate } = await import("../scripts/skill-gate.mjs");
   const reason = "Skill: no change because the refusal's text is not in any guide";
-  expect(skillGate(["test/launch.test.mjs", "docs/releases/v1.0.0.md", "CHANGELOG.md"], "").ok).toBe(true); // nothing an agent acts on
+  expect(skillGate(["test/launch.test.mjs", "docs/releases/v1.0.2.md", "CHANGELOG.md"], "").ok).toBe(true); // nothing an agent acts on
   expect(skillGate(["src/launch/launch.ts", "skills/routr/references/launch.md"], "").ok).toBe(true);
   expect(skillGate(["src/launch/launch.ts", "skills/routr-orchestrate/agents/openai.yaml"], "").ok).toBe(false); // not a guide
   for (const changed of [["src/launch/launch.ts"], ["docs/contracts.md"], ["docs/guarantees.md", "test/x.test.mjs"]]) {

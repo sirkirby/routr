@@ -32,10 +32,10 @@ set `"auto_update": false` in `~/.config/routr/config.json`; `routr doctor --ver
 `routr update --check` looks by hand. Versions before
 0.1.7 do not update themselves: run the install command once more.
 
-**1.0.0 and 1.0.1 do not update themselves either.** Each takes itself for a development build: `routr update`
-answers "this routr is a development build, which no release replaces", and `routr doctor --verbose` says
-automatic updates are off for that reason. Run the install command once more; it
-keeps your settings, and later versions update themselves again:
+**1.0.0 and 1.0.1 do not update themselves either.** Both were withdrawn the day they were published. Each takes
+itself for a development build: `routr update` answers "this routr is a development build, which no release
+replaces", and `routr doctor --verbose` says automatic updates are off for that reason. Run the install command
+once more; it keeps your settings, and later versions update themselves again:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/sirkirby/routr/main/install.sh | sh
@@ -151,8 +151,8 @@ it aside as the line says. Then look at the hooks and the `routr` MCP server in 
 only those that run the routr executable with a `team` command, leave everything else, and run
 `routr doctor --fix`.
 
-routr 1.0.0 answered all of these with one sentence, "Routr could not verify the registration." Update, and
-doctor says which it is.
+routr 1.0.0 answered all of these with one sentence, "Routr could not verify the registration." Run the install
+command once more (1.0.0 does not update itself, see "Updates" above), and doctor says which it is.
 
 ## Team tools answer "Local request unavailable"
 
