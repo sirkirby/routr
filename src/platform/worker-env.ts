@@ -135,11 +135,10 @@ export function redactCarriers(text: string, values?: string[]) {
   }
   return text;
 }
-// git rev-parse --local-env-vars, plus GIT_CEILING_DIRECTORIES so a caller cannot stop checkout discovery,
-// less GIT_CONFIG_COUNT so settings such as safe.directory still reach Git. A hook's index or work tree
+// git rev-parse --local-env-vars, less GIT_CONFIG_COUNT so settings such as safe.directory still reach Git. A hook's index or work tree
 // would direct even git -C and a worker's own commits to the wrong checkout.
 const GIT_OVERRIDES = new Set([
-  "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_CEILING_DIRECTORIES", "GIT_COMMON_DIR", "GIT_CONFIG",
+  "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_COMMON_DIR", "GIT_CONFIG",
   "GIT_CONFIG_PARAMETERS", "GIT_DIR", "GIT_GRAFT_FILE", "GIT_IMPLICIT_WORK_TREE", "GIT_INDEX_FILE",
   "GIT_NO_REPLACE_OBJECTS", "GIT_OBJECT_DIRECTORY", "GIT_PREFIX", "GIT_REPLACE_REF_BASE",
   "GIT_SHALLOW_FILE", "GIT_WORK_TREE",

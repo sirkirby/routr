@@ -5,9 +5,9 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
-- Worktree creation, inspection and cleanup use the intended checkout even inside Git hooks, protecting edits Git skips (#403)
+- Worktree creation, inspection, cleanup and workers use the intended checkout even inside a Git hook, which protects edits Git was told to skip: routr's Git calls and a worker no longer inherit the variables that choose a repository, work tree or index, such as `GIT_DIR` (#403)
 - Relaunching the same pane worker with `--isolated` or from another project ends its original team mail (#403)
-- A dry run or refused launch no longer calls the terminal host, and advice no longer waits for a lookup of the lead's terminal (#403)
+- A dry run, or a launch refused for a missing or unusable input, no longer calls the terminal host, and advice no longer waits for a lookup of the lead's terminal (#403)
 - Help puts `skill install` and `key set` in runnable order and lists settings and compatibility flags (#403)
 - A team, its mail and a worker's worktree are still recognised after the computer restarts: routr no longer names a folder by a number macOS can change at a restart (#402)
 - Doctor and setup name the routr hooks waiting for review and show how to open the review in Codex (#400)
