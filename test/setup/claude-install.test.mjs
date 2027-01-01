@@ -52,6 +52,44 @@ function scenario(title, body) {
   });
 }
 
+// What a person is told when routr will not register. routr 1.0.0 answered every one of these with the same
+// sentence, "Routr could not verify the registration.", and doctor passed it on.
+scenario("a refusal names the file and what is wrong with it", async ({ binary, root, settings, registry, proof }) => {
+  const clean = readFileSync(settings, "utf8"), servers = readFileSync(registry, "utf8");
+  const told = async () => {
+    const result = await configureClaude("diagnose", { binary, check: async () => true, version: async () => "2.1.139 (Claude Code)" });
+    expect(result.ok).toBe(false);
+    expect(result.text).not.toContain("personal-setting");
+    return result.text + " " + result.next;
+  };
+  for (const [text, says] of [
+    ["\ufeff" + clean, "~/.claude/settings.json starts with a byte-order mark"],
+    ["", "~/.claude/settings.json is empty"],
+    ['{ // note\n"private": "personal-setting" }', "~/.claude/settings.json is not strict JSON"],
+    ['{"private":"personal-setting","days":30.0}', "~/.claude/settings.json repeats a key, or writes a number"],
+    ['{"private":"personal-setting","hooks":{"Stop":{"hooks":[]}}}', "The hooks section of ~/.claude/settings.json is not in the shape"],
+  ]) {
+    writeFileSync(settings, text);
+    expect(await told()).toContain(says);
+  }
+  writeFileSync(settings, clean);
+  writeFileSync(registry, "\ufeff" + servers);
+  expect(await told()).toContain("~/.claude.json starts with a byte-order mark");
+  // The registry is only read, so its size and how it writes numbers are Claude Code's business.
+  writeFileSync(registry, JSON.stringify({ used: "30.0", mcpServers: neighbor, pad: "x".repeat(9 * 1024 * 1024) }).replace('"30.0"', "30.0"));
+  expect((await configureClaude("diagnose", { binary, check: async () => true, version: async () => "2.1.139 (Claude Code)" })).ok).toBe(true);
+  writeFileSync(registry, servers);
+  writeFileSync(join(root, ".claude", ".claude.json"), "{}");
+  expect(await told()).toContain("~/.claude/.claude.json");
+  unlinkSync(join(root, ".claude", ".claude.json"));
+  // Routr's own record: nobody can correct it, so the step names the file to remove.
+  mkdirSync(join(STATE_DIR(), "teams"), { recursive: true, mode: 0o700 });
+  writeFileSync(proof, '{"stage":"ready","plan":{"version":1}}\n', { mode: 0o600 });
+  const record = await told();
+  expect(record).toContain("Routr's record of what it registered for Claude Code is not one this version wrote.");
+  expect(record).toContain(proof);
+});
+
 scenario("wire twice, preserve neighbors added later, remove twice and remove safely", async ({ act, binary, settings, registry, proof, calls, mcp }) => {
   expect(existsSync(STATE_DIR())).toBe(false);
   expect(await act("wire")).toBe(true);

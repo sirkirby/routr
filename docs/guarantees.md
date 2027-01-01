@@ -1120,7 +1120,13 @@ name or remove it yourself before retrying.
 Avoid editing Claude settings during wiring or removal. Routr checks the `routr` server command and arguments
 and looks for renamed copies, so unrelated changes to `~/.claude.json` can proceed. Routr checks
 `settings.json` again before replacing it. Another writer could still race the final check or the CLI.
-Claude settings and the registry must be ordinary unlinked JSON files if present. On Unix, you must own
+Claude settings and the registry must be ordinary unlinked JSON files if present. Routr changes a settings
+file only when it can keep the rest of it as written: UTF-8 without a byte-order mark, strict JSON with no comment
+or trailing comma, no key twice, numbers written as JSON prints them, and no larger than 8 MB. Claude Code's
+registry, which routr reads and only Claude's CLI changes, has to be JSON and nothing more.
+When a file or a receipt fails a check, routr leaves it alone and says which file and what is wrong with it,
+with the step to take. A receipt this version did not write is named by its path, to remove by hand: nobody can
+correct one. An error routr did not expect says so, with the file and error code when the system gave them. On Unix, you must own
 the harness settings files, their harness folders and the parents of the team store from `~/.local` down.
 Group writes are allowed. World writes are refused. Use a group you trust with those files and folders.
 Every folder from `~/.local` through `~/.local/state/routr/teams` must be a real directory. A link could

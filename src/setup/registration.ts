@@ -3,12 +3,13 @@
 import { readFileSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 import { HARNESSES } from "../harnesses/harnesses.ts";
+import { fields } from "../platform/fields.ts";
 import { signInState } from "../harnesses/signin.ts";
 import { executableFile, probe } from "../platform/processes.ts";
 import { home, realOr, lockActive, lockIsStale, lockOwned, lockToken, releaseFileLock, routrHomeSet, takeLock, UNINSTALL_LOCK, writeJsonAtomic } from "../platform/state-files.ts";
 import { checkTeamAccess, registrationDirectory, teamDirectory, TeamFolderError } from "../teams/store.ts";
 import type { RegistrationCheck } from "../teams/leads.ts";
-import { Problem, requireSafe, signInIssue, snapshot, stat } from "./team-files.ts";
+import { changedMeanwhile, Problem, requireSafe, retryStep, signInIssue, snapshot, stat, unknownRecord, Unverified } from "./team-files.ts";
 
 export type Action = "wire" | "diagnose" | "inspect" | "remove";
 type Part = "hooks" | "user MCP entry";
@@ -37,7 +38,8 @@ type Registration = {
 // Without a receipt there is no command it can claim. Use the ordinary install
 // location to plan missing entries only, never to authorize a write.
 export function inspectionBinary(saved: unknown) {
-  requireSafe(saved === undefined || typeof saved === "string");
+  if (saved !== undefined && typeof saved !== "string")
+    throw unknownRecord("Routr's record of what it registered names no routr executable.");
   return saved ?? join(home(), ".local", "bin", process.platform === "win32" ? "routr.exe" : "routr");
 }
 export async function authenticated(name: string) {
@@ -77,9 +79,9 @@ export async function register(name: string, action: Action, binary: string, pla
   const parts: RegistrationCheck = {}, removal = removals(name);
   const manual: string[] = [];
   const progress = () => ({ ...removal.report(dry), ...(manual.length && { manual }) });
-  const repair = "Check access to the default settings and the registration receipt, then retry.";
+  const repair = "Retry. If it stops here again, report it with this line: it is a fault in routr.";
   try {
-    requireSafe(!routrHomeSet());
+    requireSafe(!routrHomeSet(), "ROUTR_HOME is set.", "Unset ROUTR_HOME to register the default accounts.", true);
     const dir = registrationDirectory(root);
     const proof = join(dir, name + "-install.json"), lock = join(dir, name + "-install.lock");
     const uninstalling = () => wire && lockActive(UNINSTALL_LOCK(root));
@@ -88,7 +90,8 @@ export async function register(name: string, action: Action, binary: string, pla
     if (!wire && !before.raw) return { ok: true, text: "No registration." };
     let raw = before.raw, token: ReturnType<typeof lockToken> | undefined;
     const guard = () => {
-      requireSafe(!dry && teamDirectory() === realOr(dir));
+      if (dry) throw new Error("a check-only run reached a write"); // a fault in routr: reported as unexpected
+      requireSafe(teamDirectory() === realOr(dir), "Routr's private team folder is not where it was when this run began.", retryStep);
       if (!token) {
         if (!takeLock(lock, lockIsStale)) {
           if (lockActive(lock)) busy();
@@ -102,18 +105,18 @@ export async function register(name: string, action: Action, binary: string, pla
         throw new Problem("Routr lost the registration lock.", "Check access to the private team folder and retry.");
       }
       if (wire && !executableFile(binary)) throw new Problem("The routr executable is missing.", "Check the installation.");
-      requireSafe(snapshot(proof).raw === raw);
+      requireSafe(snapshot(proof).raw === raw, changedMeanwhile("Routr's registration record"), retryStep);
     };
     const save = (record: object) => {
       guard();
-      requireSafe(!stat(proof + ".tmp." + process.pid));
+      requireSafe(!stat(proof + ".tmp." + process.pid), "A leftover temporary file sits beside routr's registration record.", `Remove ${proof}.tmp.${process.pid}`);
       writeJsonAtomic(proof, record, { mode: 0o600, preserveOnError: true, mkdir: false });
       raw = JSON.stringify(record) + "\n";
     };
     try {
       if (!dry) guard();
       const change = await plan({ parts, removal, saved: before.raw ? before.data : undefined, guard, save, leave: step => manual.push(step) });
-      requireSafe(snapshot(proof).raw === raw);
+      requireSafe(snapshot(proof).raw === raw, changedMeanwhile("Routr's registration record"), retryStep);
       if (dry && wire) return { ok: true, ...parts, changed: !!change, text: "Checked." };
       if (dry) return { ok: true, ...progress(), text: "Checked." };
       if (change) {
@@ -135,6 +138,17 @@ export async function register(name: string, action: Action, binary: string, pla
       return { ok: true, ...removal.report(false), manual: offline, text: "Check the remaining entries manually." };
     if (error instanceof Problem) return { ok: false, ...parts, ...(!wire && progress()), text: error.message, next: wire ? error.next : error.uninstallNext, skipped: error.skipped };
     const folder = error instanceof TeamFolderError ? error : undefined;
-    return { ok: false, ...parts, ...(!wire && progress()), text: folder?.message ?? "Routr could not verify the registration.", next: folder?.next ?? repair };
+    if (folder) return { ok: false, ...parts, ...(!wire && progress()), text: folder.message, next: folder.next };
+    // A named check: say which, and the step. For routr's own record the step is to remove it: nobody can correct it.
+    if (error instanceof Unverified) return { ok: false, ...parts, ...(!wire && progress()), text: error.message,
+      next: error.whole ? error.step : `${error.record ? `Remove ${join(registrationDirectory(root), name + "-install.json")} and routr's entries in the harness's own settings by hand`
+        : error.step ?? "Correct that"}, then run ${wire ? "routr doctor --fix" : "routr uninstall again"}.` };
+    // Anything else is an error routr did not expect. A file system error names its file and code, which are
+    // routr's own words; any other says only its kind, since its message can quote a settings file.
+    const code = fields(error).code, path = fields(error).path;
+    const what = typeof code === "string" && /^E[A-Z0-9]{2,20}$/.test(code)
+      ? `Routr could not read or write ${typeof path === "string" ? path : "a file it needs"} (${code}).`
+      : `Routr stopped at an unexpected error while checking the registration (${error instanceof Error ? error.name : "unknown"}).`;
+    return { ok: false, ...parts, ...(!wire && progress()), text: what, next: repair };
   }
 }

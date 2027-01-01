@@ -9,7 +9,9 @@ import { fields } from "../platform/fields.ts";
 import { powerShellQuote, quote } from "../platform/herdr.ts";
 import { run } from "../platform/processes.ts";
 import { home, realOr } from "../platform/state-files.ts";
-import { events, hookConflict, noAnswer, Problem, verifyServer, writeSettings, referencesHook, object, requireSafe, snapshot, teamServer } from "./team-files.ts";
+import { changedMeanwhile, events, hookConflict, noAnswer, Problem, verifyServer, writeSettings, referencesHook, object, requireRecord, requireSafe, retryStep, snapshot, teamServer, unusualBinary } from "./team-files.ts";
+
+const codexHooksShape = "Codex's hooks are not in the shape Codex documents: each event holds a list of groups, and each group a list of hooks.";
 
 type Data = Record<string, unknown>;
 export type CodexCall = (method: string, params: Data) => Promise<unknown>;
@@ -37,7 +39,8 @@ export function codexHookCommand(binary: string, windows: boolean) {
 function entries(binary: string, names: string[]) {
   const win = process.platform === "win32";
   requireSafe(isAbsolute(binary) && normalize(binary) === binary && basename(binary) === (win ? "routr.exe" : "routr") &&
-    !/[\x00-\x1f\x7f]/.test(binary) && (!win || !/["%!^`$&|<>]/.test(binary)));
+    !/[\x00-\x1f\x7f]/.test(binary) && (!win || !/["%!^`$&|<>]/.test(binary)), unusualBinary + (win ? " On Windows the path may not hold \" % ! ^ ` $ & | < or >." : ""),
+    "Install routr with its install script");
   const command = codexHookCommand(binary, win);
   const server = { command: binary, args: ["team", "codex-mcp"], env_vars: ["ROUTR_WORKER"] };
   const groups = names.map(name => ({ name, group: {
@@ -50,14 +53,14 @@ function entries(binary: string, names: string[]) {
 const related = (input: unknown) => {
   const handler = fields(input);
   requireSafe(object(input) && typeof handler.type === "string" &&
-    (handler.type !== "command" || typeof handler.command === "string"));
+    (handler.type !== "command" || typeof handler.command === "string"), codexHooksShape);
   return [handler.command, handler.commandWindows, handler.command_windows,
     ...(Array.isArray(handler.args) ? handler.args : [])].some(v => typeof v === "string" && referencesHook(v, handler.args, "codex-hook"));
 };
 
 export function hasCodexHook(input: unknown) {
   if (input === undefined) return false;
-  requireSafe(object(input));
+  requireSafe(object(input), codexHooksShape);
   return Object.values(fields(input)).some(list => Array.isArray(list) && list.some(item => {
     const hooks = fields(item).hooks;
     return Array.isArray(hooks) && hooks.some(related);
@@ -126,7 +129,7 @@ function hookChanges(hooks: Data, where: HookPlace, wire: boolean, prior: Prior 
   for (const { name, group } of groups) {
     const list = hooks[name] === undefined ? [] : hooks[name];
     requireSafe(Array.isArray(list) && list.every(item => object(item) &&
-      (fields(item).hooks === undefined || Array.isArray(fields(item).hooks))));
+      (fields(item).hooks === undefined || Array.isArray(fields(item).hooks))), codexHooksShape);
     const rest = list.filter(item => !isDeepStrictEqual(item, group));
     const found = rest.length !== list.length;
     if (hasCodexHook({ [name]: rest }) || found && (!prior?.managed.includes(name) || list.length !== rest.length + 1)) hookConflict();
@@ -136,7 +139,7 @@ function hookChanges(hooks: Data, where: HookPlace, wire: boolean, prior: Prior 
     if (found === wanted) continue;
     const value = wanted ? [...list, group] : rest.length || prior?.empty.includes(name) ? rest : null;
     if (where === "toml") {
-      requireSafe(safeNumbers(list));
+      requireSafe(safeNumbers(list), "A hook in ~/.codex/config.toml holds a number too large to write back exactly.");
       edits.push({ keyPath: "hooks." + name, value, mergeStrategy: "replace" });
     } else if (value) kept[name] = value; else delete kept[name];
   }
@@ -146,15 +149,15 @@ function hookChanges(hooks: Data, where: HookPlace, wire: boolean, prior: Prior 
 // When the CLI or its TOML entries are gone, the receipt still identifies
 // the exact groups routr wrote directly in JSON.
 export function removeJsonHooks(file: string, binary: string, prior: Prior) {
-  requireSafe(prior.place === "json" && prior.binary === binary);
+  requireRecord(prior.place === "json" && prior.binary === binary, "Codex");
   const read = () => snapshot(file, "~/.codex/hooks.json");
   const json = read();
   if (!hasCodexHook(json.data.hooks)) return;
   const { kept } = hookChanges(fields(json.data.hooks), "json", false, prior, entries(binary, prior.managed).groups);
   return () => {
-    requireSafe(read().raw === json.raw);
+    requireSafe(read().raw === json.raw, changedMeanwhile("~/.codex/hooks.json"), retryStep);
     writeSettings(file, json.raw, { ...json.data, hooks: kept });
-    requireSafe(!hasCodexHook(read().data.hooks));
+    requireSafe(!hasCodexHook(read().data.hooks), "~/.codex/hooks.json still holds a routr hook after removal.", "Run routr uninstall again.", true);
   };
 }
 
@@ -166,12 +169,14 @@ export async function codexPlan(call: CodexCall, file: string, binary: string, w
   const [read, list] = await Promise.all([call("config/read", { includeLayers: true }),
     diagnose ? listedHooks(call).catch(() => null) : undefined]);
   const result = fields(read);
-  requireSafe(Array.isArray(result.layers));
+  requireSafe(Array.isArray(result.layers), "Codex did not list its settings files when asked.", "Update Codex");
   const layers = result.layers.map(fields);
   const user = layers.filter(layer => fields(layer.name).type === "user");
   const layer = user[0], name = fields(layer?.name);
   requireSafe(user.length === 1 && layer && name.file === file && name.profile == null &&
-    typeof layer.version === "string" && layer.version.length && !layer.disabledReason && object(layer.config));
+    typeof layer.version === "string" && layer.version.length && !layer.disabledReason && object(layer.config),
+    "Codex does not report ~/.codex/config.toml as its one user settings file in use: a profile, a second user file or a disabled file is in the way.",
+    "Start Codex without a profile and check that it loads ~/.codex/config.toml");
   for (const other of layers) {
     if (other === layer) continue;
     const data = fields(other.config);
@@ -191,7 +196,7 @@ export async function codexPlan(call: CodexCall, file: string, binary: string, w
   if (removing && prior?.place === "toml" && (config.hooks === undefined || object(config.hooks)) && !hasCodexHook(config.hooks))
     removing.confirm("hooks");
   const separate = join(dirname(file), "hooks.json"), json = snapshot(separate, "~/.codex/hooks.json");
-  requireSafe((config.hooks === undefined || object(config.hooks)) && (json.data.hooks === undefined || object(json.data.hooks)));
+  requireSafe((config.hooks === undefined || object(config.hooks)) && (json.data.hooks === undefined || object(json.data.hooks)), codexHooksShape);
   if (!prior && list === null) throw noAnswer("The Codex hook list");
   const where = prior?.place ?? hookPlace(list ?? await listedHooks(call), file, separate);
   const hooks = fields(where === "json" ? json.data.hooks : config.hooks);
@@ -206,7 +211,7 @@ export async function codexPlan(call: CodexCall, file: string, binary: string, w
     edits.unshift({ keyPath: "mcp_servers.routr", value: wire ? server : null, mergeStrategy: "replace" });
   const unchanged = () => {
     const current = snapshot(separate, "~/.codex/hooks.json");
-    if (changeJson) requireSafe(current.raw === json.raw);
+    if (changeJson) requireSafe(current.raw === json.raw, changedMeanwhile("~/.codex/hooks.json"), retryStep);
     else if (where === "toml" && hasCodexHook(current.data.hooks)) hookConflict();
   };
   return {

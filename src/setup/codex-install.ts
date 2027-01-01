@@ -9,7 +9,7 @@ import type { HookReview } from "../teams/leads.ts";
 import { rememberHookReview } from "../teams/codex-trust.ts";
 import { checkTeamAccess } from "../teams/store.ts";
 import { codexCall, codexPlan, hasCodexHook, removeJsonHooks } from "./codex-settings.ts";
-import { sameEvents, sameReceipt, eventList, events, originalEvents, Problem, regularFile, requireSafe, settingsFolder, snapshot, stat } from "./team-files.ts";
+import { sameEvents, sameReceipt, eventList, events, originalEvents, Problem, regularFile, requireRecord, requireSafe, settingsFolder, snapshot, stat } from "./team-files.ts";
 import { type Action, authenticated, inspectionBinary, register } from "./registration.ts";
 
 function userFile(root: string, allowAbsent = false) {
@@ -18,9 +18,9 @@ function userFile(root: string, allowAbsent = false) {
   if (!directory?.isDirectory()) settingsFolder("~/.codex");
   checkTeamAccess(directory, "~/.codex");
   if (!config && allowAbsent) return file;
-  requireSafe(config);
+  requireSafe(config, "~/.codex/config.toml is missing.", "Start Codex once so it writes its settings");
   regularFile(config, "~/.codex/config.toml");
-  requireSafe(config.size <= 8 * 1024 * 1024);
+  requireSafe(config.size <= 8 * 1024 * 1024, "~/.codex/config.toml is larger than 8 MB.");
   checkTeamAccess(config, "~/.codex/config.toml");
   return file;
 }
@@ -30,7 +30,7 @@ function userFile(root: string, allowAbsent = false) {
 function emptyConfig(root: string) {
   const folder = join(root, ".codex"), directory = stat(folder);
   if (!directory) return true;
-  requireSafe(directory.isDirectory());
+  requireSafe(directory.isDirectory(), "~/.codex is not a folder.");
   if (!stat(join(folder, "config.toml"))) return true;
   const text = new TextDecoder("utf-8", { fatal: true }).decode(readFileSync(userFile(root)));
   return text.split("\n").every(line => /^[ \t]*(?:#.*)?\r?$/.test(line));
@@ -58,10 +58,10 @@ export async function configureCodex(action: Action, { binary = standalone() ? p
       const { hooks, stage, binary: original } = saved;
       const managed = saved.managed === undefined ? originalEvents : eventList(saved.managed);
       const empty = eventList(saved.empty);
-      requireSafe((hooks === "toml" || hooks === "json") && typeof original === "string" && original &&
+      requireRecord((hooks === "toml" || hooks === "json") && typeof original === "string" && original &&
         typeof stage === "string" && ["adding", "writing", "ready", "removing"].includes(stage) &&
         empty.every(name => managed.includes(name)) && isDeepStrictEqual(saved,
-          { version: 1, stage, binary: original, hooks, empty, ...(saved.managed !== undefined && { managed }) }));
+          { version: 1, stage, binary: original, hooks, empty, ...(saved.managed !== undefined && { managed }) }), "Codex");
       prior = { place: hooks, binary: original, empty, managed } as const;
     }
     // Codex may have removed the last TOML entry just before a kill.
@@ -69,14 +69,15 @@ export async function configureCodex(action: Action, { binary = standalone() ? p
     if (missing || emptyUserFile) {
       const directory = stat(config);
       if (!directory) return;
-      requireSafe(directory.isDirectory() && prior);
+      requireSafe(directory.isDirectory(), "~/.codex is not a folder.");
+      requireSafe(prior, "Codex's settings are empty and routr has no record of a registration there.", "Run routr doctor --fix.", true);
       checkTeamAccess(directory, "~/.codex");
       if (missing && stat(join(config, "config.toml"))?.size) {
         leave(serverStep);
         if (prior.place === "toml") leave(tomlStep);
       }
       if (prior.place !== "json") {
-        requireSafe(missing);
+        requireSafe(missing, "~/.codex/config.toml is empty though routr recorded its hooks there.", "Run routr doctor --fix.", true);
         return;
       }
       const remove = removeJsonHooks(join(config, "hooks.json"), binary, prior);
@@ -85,7 +86,8 @@ export async function configureCodex(action: Action, { binary = standalone() ? p
       return async () => { guard(); removal.start("hooks"); remove(); removal.confirm("hooks"); };
     }
     if (action === "diagnose" && !binary) binary = inspectionBinary(prior?.binary);
-    requireSafe(binary && (!wire || await check()));
+    requireSafe(binary, "Only an installed routr can register: a source checkout has no executable to name.", "Run the installed routr.", true);
+    requireSafe(!wire || await check(), "Signed out.", "Sign in to the default account and retry routr skill install.", true);
     const file = userFile(root, wire);
     // Codex owns TOML. Its user layer version protects a write. Unrelated
     // bytes may change during a read without invalidating our registration.
@@ -119,7 +121,7 @@ export async function configureCodex(action: Action, { binary = standalone() ? p
             userFile(root);
             const left = await codexPlan(call, file, binary, false, prior, { removing: removal }) ?? hooksOff();
             if (!left.changeHooks) removal.confirm("hooks");
-            requireSafe(!left.changed);
+            requireSafe(!left.changed, "Codex still holds a routr entry after routr removed it.", "Run routr uninstall again.", true);
           };
           try { await plan.apply(guard, removal); }
           catch (error) {
@@ -133,7 +135,7 @@ export async function configureCodex(action: Action, { binary = standalone() ? p
           userFile(root);
           const verified = await codexPlan(call, file, binary, true,
             { place: plan.place, binary, managed: events, empty: ready.empty }) ?? hooksOff();
-          requireSafe(!verified.changed);
+          requireSafe(!verified.changed, "Codex's settings do not hold routr's entries after routr wrote them.", "Run routr doctor --fix again.", true);
           trust = verified.trust;
         }
       }
