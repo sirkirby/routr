@@ -14,6 +14,8 @@ function scenario(title, body) {
     try {
       const root = scratch("codex team"), folder = join(root, ".codex"), file = join(folder, "config.toml");
       const binary = join(root, "bin space", process.platform === "win32" ? "routr.exe" : "routr");
+      mkdirSync(join(root, "bin space"));
+      writeFileSync(binary, "", { mode: 0o700 });
       env.HOME = env.USERPROFILE = root;
       delete env.ROUTR_HOME;
       delete env.CODEX_HOME;
@@ -60,6 +62,8 @@ function scenario(title, body) {
 scenario("one versioned batch adds the Codex entries and leaves trust alone", async f => {
   f.config.hooks.SessionEnd = [];
   f.original.hooks.SessionEnd = [];
+  f.config.hooks.Stop = [];
+  f.original.hooks.Stop = [];
   const unrelated = async (method, params) => {
     const result = await f.call(method, params);
     if (method === "config/read") writeFileSync(f.layer.name.file, "model='fixture'\n# unrelated change " + f.updates.length);
@@ -73,7 +77,10 @@ scenario("one versioned batch adds the Codex entries and leaves trust alone", as
   expect(f.config.hooks.UserPromptSubmit[0].hooks[0].command).toContain("team codex-hook");
   const preferences = { tools: { wait: { approval_mode: "approve" } }, startup_timeout_sec: 30, enabled: false };
   Object.assign(f.config.mcp_servers.routr, preferences);
-  expect((await f.run("wire")).ok).toBe(true);
+  const receipt = JSON.parse(readFileSync(f.proof, "utf8"));
+  receipt.empty.reverse();
+  writeFileSync(f.proof, JSON.stringify(receipt));
+  expect(await f.run("wire")).toMatchObject({ ok: true, changed: false });
   expect(f.config.mcp_servers.routr).toMatchObject(preferences);
   expect(f.updates).toHaveLength(1);
   expect(JSON.stringify(f.updates)).not.toContain("personal");
@@ -149,7 +156,7 @@ scenario("a hooks.json edit during the Codex server write survives and the next 
     }
     return result;
   } });
-  expect(cutOff.ok).toBe(false);
+  expect(cutOff).toMatchObject({ ok: false, entries: ["codex user MCP entry"] });
   expect((await f.run("remove")).ok).toBe(true);
   expect(JSON.parse(readFileSync(file, "utf8"))).toEqual(JSON.parse(changed));
 });

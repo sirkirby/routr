@@ -34,7 +34,7 @@ export const commandNamed = <T>(table: Record<string, T>, name: unknown) => (typ
 const asksHelp = (words: string[]) => words.includes("--help") || words.includes("-h");
 
 // The global flags, wherever they stand on the line: the first `--config <path>`, then every `--headroom <value>`, even
-// an empty one, so none can end up in a brief. A missing value takes the next word, whatever it is (guarded flags below).
+// an empty one, so none can end up in a brief. Validate the original line before running the command.
 export function takeGlobals(line: string[]) {
   const words = [...line];
   const take = (name: string) => { const i = words.indexOf(name); return i >= 0 ? words.splice(i, 2)[1] : undefined; };
@@ -46,12 +46,12 @@ export function takeGlobals(line: string[]) {
 // Where a command line goes: { to: "help", entry } (null: the top-level help), { to: "version" }, { to: "unknown", word },
 // or { to: "run", entry } with `args` (reached first: its words as typed) or `line` (reached after the globals).
 import type { Global } from "./contexts.ts";
-type Flag = { name: string; guard?: string | boolean };
+type Flag = { name: string; arg?: string | null; guard?: string | boolean };
 type Table = typeof import("./command-table.ts").COMMANDS;
 type Definition = Table[keyof Table];
 type RouteEntry<D> = D extends Definition ? Omit<D, "flags" | "trace" | "refusal"> : never;
 type Command = RouteEntry<Definition> & { word?: string; flags?: readonly Flag[]; trace?: false | { state?: boolean; lead?: boolean; links?: boolean; untraced?: (args: string[]) => boolean };
-  refusal?: "screen" | { headline: string; tail?: string; extra?: object; indent?: number; beforeUpdate?: boolean } };
+  refusal?: "screen" | { headline: string; tail?: string; extra?: object; indent?: number } };
 export function route(argv: string[], table: Table) {
   const first = commandNamed<Command>(table, argv[0]);
   if (["help", "--help", "-h"].includes(argv[0])) return { to: "help" as const, entry: commandNamed<Command>(table, argv[1]) };
@@ -60,12 +60,34 @@ export function route(argv: string[], table: Table) {
   // An exception, by name: a line that starts with launch is launch's, even with --version on it (a task may say it).
   if (first?.reach === "first" && first === table.launch) return { to: "run" as const, entry: first, args: argv.slice(1) };
   if (argv.includes("--version")) return { to: "version" as const };
-  // An exception, by name: `doctor --fix` is setup, given doctor's words as typed (setup passes over --fix). Only as
-  // the line's first word, as it always was: `routr --config x doctor --fix` is doctor.
-  if (first === table.doctor && argv.includes("--fix")) return { to: "run" as const, entry: table.setup satisfies Command, args: argv.slice(1) };
+  // Repair belongs to doctor. Keep its value slots intact for setup, including
+  // a leading --config whose path could itself be the word "doctor".
+  if (argv.includes("--fix") && (first === table.doctor || argv[0] === "--config" && argv[2] === "doctor"))
+    return { to: "run" as const, entry: table.setup satisfies Command, repair: true, args: argv.filter((_, i) => i !== (first ? 0 : 2)) };
   if (first?.reach === "first" && (first.word == null || argv[1] === first.word)) return { to: "run" as const, entry: first, args: argv.slice(first.word == null ? 1 : 2) };
   const line = takeGlobals(argv), entry = commandNamed<Command>(table, line.words[0]);
   return entry && (entry.reach === "globals" || entry.reach === "brief") ? { to: "run" as const, entry, line } : { to: "unknown" as const, word: line.words[0] };
+}
+
+// Validate the typed line before any option can take another as a value,
+// including when a global would disappear between a flag and its value.
+export function valueProblem(args: string[], flags: readonly Flag[], globals = false, inline = false) {
+  let config = false, positional = 0;
+  for (let i = 0; i < args.length; i++) {
+    const flag = args[i]!;
+    if (flag.startsWith("--config=")) return "give --config and its path as separate arguments";
+    if (flag === "--config") {
+      if (config) return "--config was given more than once";
+      config = true;
+    } else if (!(globals && flag === "--headroom") && !flags.some(f => f.name === flag && f.arg)) {
+      if (!flag.startsWith("-")) positional++;
+      continue;
+    }
+    // In an inline brief only a recognized session id makes this word an option.
+    if (inline && flag === "--lead-session" && positional > 1) continue;
+    const value = args[++i];
+    if (!value?.trim() || value.startsWith("-") && (flag === "--config" || !/\s/.test(value))) return flag + " requires a value before the next flag";
+  }
 }
 
 // A guarded flag a global took as its value (`--headroom --launch <id>`, the global's value missing) is refused, never

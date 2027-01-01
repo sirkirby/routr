@@ -19,6 +19,8 @@ function scenario(title, body) {
       delete env.ROUTR_HOME;
       delete env.CLAUDE_CONFIG_DIR;
       const binary = join(root, "bin here", process.platform === "win32" ? "routr.exe" : "routr");
+      mkdirSync(join(root, "bin here"));
+      writeFileSync(binary, "", { mode: 0o700 });
       const settings = join(root, ".claude", "settings.json"), registry = join(root, ".claude.json");
       const proof = join(STATE_DIR(), "teams", "claude-install.json");
       expect(STATE_DIR().startsWith(root)).toBe(true);

@@ -43,6 +43,8 @@ installed since) and leaves the rest alone.
 Doctor also checks both skills and, for eligible default accounts, the hooks and local MCP entry.
 Run it in a Git checkout to check whether routr can read that project's team store. An empty store
 needs no repair. If it is unreadable, check the checkout and your access to the private team folder.
+If doctor names a link in the state path, preserve the contents and use a real directory at that path.
+If an extra account has a skill copy with personal files, move them aside before refreshing the copy.
 `routr doctor --json` gives the same checks in `harnesses`, `wiring` and `team_store`.
 
 For Grok Build, routr runs the command `grok`, so that name must be on PATH. Its subscription is named `grok`.

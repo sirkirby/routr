@@ -5,6 +5,15 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
+- An uninstall during first setup or an update can no longer leave hooks or a local MCP entry pointing to a removed program (#NNN)
+- Team hooks stop waiting before their harness timeout, and the local MCP server answers initialization before looking up the Git project (#NNN)
+- Reordering the events in a registration receipt no longer prompts a repair (#NNN)
+- Doctor names personal files blocking a skill repair, including in copies for extra accounts (#NNN)
+- Uninstall lists hooks and local MCP entries separately and reports confirmed and uncertain removals if a later step fails (#NNN)
+- Routr limits how much output a terminal or sign-in check can keep in memory (#NNN)
+- Doctor and team commands identify a linked or inaccessible team folder and say how to fix it (#NNN)
+- Missing option values can no longer direct a repair to your default settings, and `--config <path> doctor --fix` repairs the named settings (#NNN)
+
 - A team, its mail and a worker's worktree are still recognised after the computer restarts: routr no longer names a folder by a number macOS can change at a restart (#402)
 - Doctor and setup name the routr hooks waiting for review and show how to open the review in Codex (#400)
 - A Codex lead outside Herdr hears of new team mail when routr hands a reminder to Codex's own queue (#401)

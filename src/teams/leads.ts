@@ -10,7 +10,7 @@
 import { sessionId } from "./session-event.ts";
 
 // `program`: the file a tool server runs from, when it is not this process's own (a test's stand-in).
-export type Options = { env?: NodeJS.ProcessEnv; clock?: () => number; program?: string };
+export type Options = { env?: NodeJS.ProcessEnv; clock?: () => number; deadline?: number; program?: string };
 // What a session's tool server answers with. Undefined from invoke: the call is refused.
 export type Connection = {
   available(): Promise<boolean>;
@@ -31,11 +31,12 @@ export type HookReview = { trust: HookTrust; waiting: string[]; unknown: string[
 export type RegistrationCheck = { hooks?: "current" | "missing" | "outdated"; mcp?: "present" | "missing"; hook_trust?: HookTrust; hooks_waiting?: string[] };
 export type Installer = {
   configure(action: "wire" | "diagnose" | "inspect" | "remove", options?: { binary?: string; missing?: boolean; check?: () => Promise<boolean> }): Promise<RegistrationCheck & {
-    ok: boolean; text: string; changed?: boolean; skipped?: boolean; next?: string; manual?: string[];
+    ok: boolean; text: string; changed?: boolean; skipped?: boolean; next?: string; manual?: string[]; entries?: string[]; uncertain?: string[];
   }>;
 };
 type Lead = {
   server: "held" | "shared";
+  endHookMs?: number; // Where SessionEnd is registered with a shorter timeout.
   spell?(session: string): string;
   review?: string;
   endpoints(): Promise<Endpoints>;
@@ -52,7 +53,7 @@ const LEADS: Record<string, Lead> = {
     installer: async () => (await import("../setup/claude-install.ts")).installer,
   },
   codex: {
-    server: "shared", review: reviewCodex,
+    server: "shared", review: reviewCodex, endHookMs: 2300,
     spell: (session) => sessionId(session) ? session.toLowerCase() : session,
     endpoints: async () => (await import("./codex-session.ts")).endpoints,
     installer: async () => (await import("../setup/codex-install.ts")).installer,
@@ -63,10 +64,10 @@ export const leadHarnesses = () => Object.keys(LEADS);
 // A lead harness's hook and tool server, loaded, and whether its sessions may share one server. An entry point
 // loads it before it touches its input: nothing is then awaited between reading a hook's event and answering
 // it, or between a server's start and its first read.
-export type Loaded = { endpoints: Endpoints; shared: boolean };
+export type Loaded = { endpoints: Endpoints; shared: boolean; endHookMs?: number };
 export async function loadLead(id: unknown): Promise<Loaded | undefined> {
   const lead = leadHarness(id);
-  return lead && { endpoints: await lead.endpoints(), shared: lead.server === "shared" };
+  return lead && { endpoints: await lead.endpoints(), shared: lead.server === "shared", endHookMs: lead.endHookMs };
 }
 export const leadHarness = (id: unknown): Lead | undefined => typeof id === "string" && Object.hasOwn(LEADS, id) ? LEADS[id] : undefined;
 // Whether this harness holds its own server connection.

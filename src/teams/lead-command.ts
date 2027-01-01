@@ -9,7 +9,7 @@ import { eligible, operation, perform } from "./operations.ts";
 import { findOrMake, identifier } from "./participants.ts";
 import { location, remember, type Clients } from "./wake.ts";
 import { leadShell, workerShell } from "./shell.ts";
-import { projectIfAny, retryBusy, TeamError } from "./store.ts";
+import { projectIfAny, retryBusy, TeamError, TeamFolderError } from "./store.ts";
 
 type Command = "team" | "inbox" | "message";
 function request(cmd: Command, args: string[], now: number) {
@@ -92,7 +92,7 @@ export async function leadCommand(cmd: Command, args: string[], { env = process.
         'routr team describe "<what you are working on>"')] : [];
     return answer({ ok: true, headline: "routr: " + action, next, ...data });
   } catch (error) {
-    return refusal(cmd, error instanceof TeamError && error.message === "busy" ? "team busy. Try again" :
+    return refusal(cmd, error instanceof TeamFolderError ? error.message : error instanceof TeamError && error.message === "busy" ? "team busy. Try again" :
       "could not complete this operation. Check the project, addresses and mail with routr team and routr inbox");
   }
 }

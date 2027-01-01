@@ -332,7 +332,8 @@ test("probe with a size limit gives no answer to more output than it, on either 
   }
   const small = await probe(process.execPath, ["-e", `process.stdout.write("x".repeat(2000)); process.stderr.write("why");`], { separate: true, maxBytes: 100000 });
   expect([small.code, small.out.length, small.err]).toEqual([0, 2000, "why"]);
-  // With no limit given, as before: everything it says.
+  // The default counts both pipes together even when callers read them separately.
+  expect(await probe(process.execPath, ["-e", 'process.stdout.write("a".repeat(600000));process.stderr.write("b".repeat(600000))'], { separate: true })).toBeNull();
   const all = await probe(process.execPath, ["-e", `process.stdout.write("x".repeat(200000));`], { separate: true });
   expect([all.code, all.out.length]).toEqual([0, 200000]);
 });

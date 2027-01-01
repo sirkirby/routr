@@ -18,27 +18,32 @@ const worker = (options?: Options) => envOn(options?.env ?? process.env, "ROUTR_
 
 // One hook event of a lead harness, on standard input: `lead` is its entry of the lead table, loaded.
 export async function teamHook(lead: Loaded, cwd: string, input: Readable, write: Write, options?: Options) {
-  return readHook(input, write, async (event, deliver) => {
-    // Ignore events from older registrations before opening a project or touching the store. A tool call's
-    // event is for a harness whose server is held by one session: its calls name no session (the lead table).
-    const name = fields(event).hook_event_name;
-    if (worker(options) || name !== "SessionStart" && name !== "UserPromptSubmit" && name !== "SessionEnd" && name !== "Stop" &&
-      !(name === "PreToolUse" && !lead.shared)) return;
-    return lead.endpoints.hook(cwd, event, deliver, options);
-  });
-}
-async function readHook(input: Readable, write: Write, respond: (event: unknown, deliver: (result: object) => Promise<void>) => Promise<unknown>) {
+  // Until we have read the event it could be the three-second Codex end hook.
+  const start = performance.now(), regular = start + 4000, shortest = lead.endHookMs ? start + lead.endHookMs : regular;
+  const timer = setTimeout(() => input.destroy(), shortest - start);
   try {
     const chunks: Buffer[] = [];
     let length = 0;
     for await (const chunk of input) {
       length += chunk.length;
-      if (length > limit) return;
+      if (length > limit || performance.now() >= shortest) return;
       chunks.push(chunk);
     }
+    clearTimeout(timer);
+    if (performance.now() >= shortest) return;
     const event = decode(Buffer.concat(chunks));
-    await respond(event, result => write(JSON.stringify(result) + "\n"));
-  } catch { /* An unreadable event gets no response. */ }
+    // Ignore events from older registrations before opening a project or touching the store. A tool call's
+    // event is for a harness whose server is held by one session: its calls name no session (the lead table).
+    const name = fields(event).hook_event_name;
+    if (worker(options) || name !== "SessionStart" && name !== "UserPromptSubmit" && name !== "SessionEnd" && name !== "Stop" &&
+      !(name === "PreToolUse" && !lead.shared)) return;
+    const deadline = name === "SessionEnd" ? shortest : regular;
+    await lead.endpoints.hook(cwd, event, async result => {
+      if (performance.now() >= deadline) throw new Error("hook expired");
+      await write(JSON.stringify(result) + "\n");
+    }, { ...options, deadline });
+  } catch { /* An unreadable or late event gets no response. */ }
+  finally { clearTimeout(timer); }
 }
 
 // The file a program runs from, as it is on disk now. An update, a reinstall or a removal changes it, and a tool
@@ -56,17 +61,22 @@ const onDisk = (path: string) => {
 export async function teamServer(lead: Loaded, cwd: string, input: Readable, write: Write, options?: Options) {
   const program = options?.program ?? (standalone() ? process.execPath : ""), started = program ? onDisk(program) : undefined;
   const outlived = () => { const now = started === undefined || started === "gone" ? undefined : onDisk(program); return now !== undefined && now !== started; };
-  return stdio(input, write, async () => {
-    let server;
-    try { if (!worker(options)) server = await lead.endpoints.server(cwd, options); } catch { /* no lead here */ }
-    return protocol(server, lead.shared, outlived);
-  });
+  // The handshake needs no project. Only opening the connection for tools
+  // does, once per stream, after the initialize reply has gone out.
+  return stdio(input, write, protocol({
+    async connect(signal) {
+      if (worker(options) || signal.aborted) return;
+      try {
+        const server = await lead.endpoints.server(cwd, options);
+        return await server?.connect(signal);
+      } catch { return; }
+    },
+  }, lead.shared, outlived));
 }
-async function stdio(input: Readable, write: Write, open: () => Promise<ReturnType<typeof protocol>>) {
+async function stdio(input: Readable, write: Write, server: ReturnType<typeof protocol>) {
   // Keep reading while a request waits for startup or the mailbox.
   // Reading EOF promptly lets us cancel pending work when the client disconnects.
   const controller = new AbortController(), { signal } = controller;
-  const opening = open();
   let closed = false, count = 0, bytes = 0, pending = Promise.resolve();
   // Only one write may be pending. Let EOF release the queue even when a
   // client has stopped draining its output pipe.
@@ -81,7 +91,7 @@ async function stdio(input: Readable, write: Write, open: () => Promise<ReturnTy
     closed = true;
     controller.abort();
     unblock?.();
-    return opening.then(server => server.close());
+    return server.close();
   };
   input.once("close", close);
   try {
@@ -101,7 +111,6 @@ async function stdio(input: Readable, write: Write, open: () => Promise<ReturnTy
         const raw = length > limit ? undefined : Buffer.from(frame.subarray(0, length));
         size = 0;
         pending = pending.then(async () => {
-          const server = await opening;
           if (closed) return;
           let request: unknown;
           try {

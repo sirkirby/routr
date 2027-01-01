@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
-import { cliEnv, scratch, SCRIPT } from "../helpers.mjs";
+import { mkdirSync, symlinkSync, existsSync } from "node:fs";
+import { join } from "node:path";
+import { cliEnv, fakeExecutable, fixtureGit, scratch, SCRIPT } from "../helpers.mjs";
 import { COMMANDS } from "../../src/cli/command-table.ts";
 
 function entry(args, input = "") {
@@ -38,3 +40,30 @@ for (const harness of ["claude", "codex"]) {
     expect(replies[1].result).toEqual({ tools: [] });
   });
 }
+
+test.skipIf(process.platform === "win32")("a Git read ignoring TERM cannot hold the shortest hook past its timeout", () => {
+  const home = scratch("hook"), env = cliEnv(home, { PATH: home, ROUTR_HOME: home, ROUTR_WORKER: "" });
+  fakeExecutable(home, "git", 'process.on("SIGTERM", () => {}); require("node:fs").writeFileSync("started", ""); setTimeout(() => {}, 6000);');
+  const event = { hook_event_name: "SessionEnd", cwd: home, session_id: "01234567-1234-4567-89ab-123456789abc" };
+  const p = Bun.spawnSync([process.execPath, "--no-env-file", SCRIPT, "team", "codex-hook"], {
+    cwd: home, env, stdin: Buffer.from(JSON.stringify(event)), stdout: "pipe", stderr: "pipe", timeout: 2900, killSignal: "SIGKILL",
+  });
+  expect(existsSync(join(home, "started"))).toBe(true);
+  expect([p.exitCode, p.stdout.toString(), p.stderr.toString()]).toEqual([0, "", ""]);
+});
+
+test("doctor and team name a linked parent even before a mailbox exists", () => {
+  const home = scratch("linked"), target = scratch("other");
+  fixtureGit(home, "init", "-q");
+  mkdirSync(join(home, ".local"));
+  symlinkSync(target, join(home, ".local/state"), "junction");
+  const run = (...args) => JSON.parse(Bun.spawnSync([process.execPath, SCRIPT, ...args], {
+    cwd: home, env: cliEnv(home, { KIRO_SESSION_ID: "fixture", ROUTR_WORKER: "", ...(args[0] === "doctor" && { PATH: home }) }),
+  }).stdout.toString());
+  const doc = run("doctor", "--json");
+  expect(doc.team_store).toBe("unavailable");
+  expect(doc.next_steps).toContain(doc.team_store_issue);
+  expect(doc.team_store_issue).toContain("~/.local/state is a link");
+  expect(run("team").error).toBe(doc.team_store_issue);
+  expect(existsSync(join(target, "routr/teams"))).toBe(false);
+});

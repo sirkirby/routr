@@ -21,11 +21,11 @@
 //          the model; "probe": it calls a decision model to test it; null: neither.
 //   advice: an advice command (docs/guarantees.md): it changes nothing of the user's and fails open.
 //   run(ctx): the command; its module is imported inside, so loading the table loads no command code. null: early.
-//          ctx, reached first: { args, settings, print, failed, loadConfig }. Reached after the globals: { mode, args,
+//          ctx, reached first: { args, configPath, repair, settings, print, failed, loadConfig }. Reached after the globals: { mode, args,
 //          take, takeAll (each takes from args), configPath, loaded, given, notes (the input notes), warnings(why) (the
 //          input notes, and headroom_unused, "<why>; --headroom is for ...", when --headroom was given), lead, print }.
 // A flag's `guard`: the line is refused when a global flag took it as its value ("joined": `--flag=<value>` counts
-// too), with the entry's `refusal`: { headline, tail, extra, indent, beforeUpdate } for a JSON answer, or "screen" for
+// too), with the entry's `refusal`: { headline, tail, extra, indent } for a JSON answer, or "screen" for
 // text on stderr and exit 2. `indent` is how the entry's JSON answer is printed.
 import { HARDEST, list, RESERVE } from "./wording.ts";
 import { HARNESSES, KINDS, TAKES_EFFORT } from "../harnesses/harnesses.ts";
@@ -48,6 +48,7 @@ const SUBAGENT_DEFAULTS = list(labels(having((h) => h.subagents)), "or");
 const USAGE_HELP = [...having((h) => h.usage.readHelp).map((n) => registry[n].usage.readHelp),
   `${FRESH.map((n) => `\`routr usage ${n}\` ${registry[n].usage.checkHelp}`).join(", and ")} (routr otherwise does ${FRESH.length === 1 ? "it" : FRESH.length === 2 ? "both" : "each"} in the background about once per working session, and at once after an update when the last try got no reading)`].join(" ");
 const NOT_TRACED = false;
+const CONFIG_FLAG = { name: "--config", arg: "<path>", description: "path to the config file, given once. Use ./ for a filename starting with -", required: false, default: "~/.config/routr/config.json" } as const;
 const commands = () => import("./commands.ts");
 const okCode = (r: {ok: boolean}) => (r.ok ? 0 : 1);
 
@@ -80,7 +81,7 @@ export const COMMANDS = {
     flags: [
       { name: "--lead-session", arg: "<id>", description: "your known session id when routr cannot read it from the harness environment; UUIDv4, UUIDv7 or 16–64 lowercase hex characters; only a valid id is consumed from inline advice; other words stay in the brief with a flag-like note; invalid file-based values are ignored with a fixed warning; never invent one", required: false },
       { name: "--task-file", arg: "<path>", description: "read the exact task from a file instead of inline text or stdin", required: false },
-      { name: "--config", arg: "<path>", description: "path to config file", required: false, default: "~/.config/routr/config.json" },
+      CONFIG_FLAG,
     ],
     reach: "brief", exit: "natural", trace: { state: false, lead: true, links: false }, autoUpdate: true, decisionModel: "assessment", advice: true,
     run: async (ctx: Global) => (await import("./command-line.ts")).adviseOnBrief(ctx),
@@ -95,7 +96,7 @@ export const COMMANDS = {
     flags: [
       { name: "--lead-session", arg: "<id>", description: "your known session id when routr cannot read it from the harness environment; UUIDv4, UUIDv7 or 16–64 lowercase hex characters; only a valid id is consumed from inline advice; other words stay in the brief with a flag-like note; invalid file-based values are ignored with a fixed warning; never invent one", required: false },
       { name: "--task-file", arg: "<path>", description: "read the exact task from a file instead of inline text or stdin", required: false },
-      { name: "--config", arg: "<path>", description: "path to config file", required: false, default: "~/.config/routr/config.json" },
+      CONFIG_FLAG,
       { name: "--headroom", arg: "<subscription>=<share>", description: "override a reading with usage you read yourself: the share left, 0.9 or 90% (not for a harness that is not signed in)", required: false, repeatable: true },
     ],
     reach: "brief", exit: "natural", trace: { state: false, lead: true, links: false }, autoUpdate: true, decisionModel: "assessment", advice: true,
@@ -107,12 +108,11 @@ export const COMMANDS = {
     description: `what routr sees of each subscription's usage and the order your settings put the accounts in (advised is the first); changes nothing of yours. ${USAGE_HELP}`,
     args: [{ name: "[<subscription>]", description: `only this one; for ${list(FRESH, "or")}, read its /usage now`, required: false }],
     flags: [
-      { name: "--config", arg: "<path>", description: "path to config file", required: false, default: "~/.config/routr/config.json" },
+      CONFIG_FLAG,
       { name: "--headroom", arg: "<subscription>=<share>", description: "usage you read yourself, as for dispatch (0.9 or 90%)", required: false, repeatable: true },
       { name: "--level", arg: "<basic|standard|strong>", description: "refresh eligible accounts for your chosen work level without reassessing the brief; unnamed usage only, once, without --background. Plain usage uses basic", required: false, guard: "joined" },
     ],
-    // A refused line refreshes nothing, not even the updater: usage's refusal has always come before it (record's after).
-    refusal: { headline: "no usage view", tail: "eligibility was not refreshed", extra: { level: "basic" }, beforeUpdate: true },
+    refusal: { headline: "no usage view", tail: "eligibility was not refreshed", extra: { level: "basic" } },
     reach: "globals", exit: "zero", indent: 1, autoUpdate: true, decisionModel: null, advice: true,
     // `usage --background` is the detached refresh routr starts itself.
     trace: { state: false, lead: false, links: false, untraced: (line: string[]) => line.includes("--background") },
@@ -284,9 +284,8 @@ export const COMMANDS = {
     args: [{ name: "status|on|off|send", description: "show the setting, turn it on or off, or send the new rows now (send --all: also rows from before telemetry started here)", required: false }],
     flags: [{ name: "--config", arg: "<path>", description: "config file that on/off writes", required: false, default: "~/.config/routr/config.json" }],
     reach: "first", exit: "ok", indent: 1, trace: NOT_TRACED, autoUpdate: false, decisionModel: null, advice: false,
-    run: async ({ args, loadConfig, failed }: First) => {
+    run: async ({ args, configPath: cfg, loadConfig, failed }: First) => {
       const { sendRows, telemetryCommand, telemetryStatus, telemetryState, forgetConsentUnlessOn } = await import("../observability/telemetry.ts");
-      const ci = args.indexOf("--config"), cfg = ci >= 0 ? args[ci + 1] : undefined;
       const words = args.filter((a, i) => !a.startsWith("--") && args[i - 1] !== "--config"); // flags in any order
       const seen = telemetryState();
       const { config } = loadConfig(cfg, words[0] === "send" ? () => forgetConsentUnlessOn({ telemetry: false }, undefined, seen, cfg) : undefined);
@@ -313,13 +312,11 @@ export const COMMANDS = {
       { name: "--force", description: "install the channel's newest release even if this one is current or newer (back to stable from a beta)", required: false },
     ],
     reach: "first", exit: "own", trace: NOT_TRACED, autoUpdate: false, decisionModel: null, advice: false,
-    run: async ({ args, print }: First) => {
+    run: async ({ args, print, configPath }: First) => {
       const u = await import("../setup/update.ts");
       if (args.includes("--background")) { await u.backgroundUpdate(); return 0; } // the daily job routr starts itself
       // By hand under the daily job's lock too (lockedUpdate): never two swaps at once.
-      const config = args.indexOf("--config");
-      const r = await u.lockedUpdate({ checkOnly: args.includes("--check"), force: args.includes("--force"),
-        ...(config >= 0 && { configPath: args[config + 1] ?? "" }) });
+      const r = await u.lockedUpdate({ checkOnly: args.includes("--check"), force: args.includes("--force"), configPath });
       await print(r); return okCode(r);
     },
   },
@@ -389,9 +386,9 @@ export const COMMANDS = {
     flags: [{ name: "--no-verify", description: "skip the test call", required: false }],
     reach: "first", word: "set", exit: "ok", trace: NOT_TRACED, autoUpdate: false, decisionModel: "probe", advice: false,
     // `routr key set [typesafe|cloudflare|openai]`: the provider named, or the one the config asks.
-    run: async ({ args, loadConfig }: First) => {
-      const ci = args.indexOf("--config"), named = args.filter((a, i) => !a.startsWith("--") && args[i - 1] !== "--config" && a !== "set")[0];
-      const config = loadConfig(ci >= 0 ? args[ci + 1] : undefined).config;
+    run: async ({ args, loadConfig, configPath }: First) => {
+      const named = args.filter((a, i) => !a.startsWith("--") && args[i - 1] !== "--config" && a !== "set")[0];
+      const config = loadConfig(configPath).config;
       return (await import("../setup/key.ts")).setKey({ provider: named, config, verify: !args.includes("--no-verify") });
     },
   },
@@ -418,14 +415,14 @@ export const COMMANDS = {
       { name: "--show", arg: null, description: "print your settings and OpenTelemetry delivery status as routr reads them, and change nothing (asks no harness)", required: false },
       { name: "--no-statusline", description: "does nothing: setup no longer sets Claude's statusline (accepted for older scripts)", required: false },
       { name: "--force", description: "rewrite an existing config (the old one is kept as config.json.bak)", required: false },
-      { name: "--config", arg: "<path>", description: "path to config file", required: false, default: "~/.config/routr/config.json" },
+      CONFIG_FLAG,
       { name: "--json", arg: null, description: "output JSON instead of text", required: false, default: false },
     ],
     reach: "first", exit: "own", trace: NOT_TRACED, autoUpdate: false, decisionModel: "probe", advice: false,
     // A person who stops the guided setup (Ctrl+C) has already been told nothing was written; 130 is the usual exit for it.
     // `--show` is JSON whatever else is passed: it is what an agent reads before it changes a setting.
-    run: async ({ args, print }: First) => {
-      const r: { ok: boolean; cancelled?: boolean; error?: string } | null = await (await import("../setup/setup.ts")).setup(args);
+    run: async ({ args, print, repair }: First) => {
+      const r: { ok: boolean; cancelled?: boolean; error?: string } | null = await (await import("../setup/setup.ts")).setup(args, { repair });
       if (!r) throw new Error("setup returned no result");
       if (args.includes("--json") || args.includes("--show")) await print(r, 1); else if (!r.ok && !r.cancelled) console.error(r.error);
       return r.ok ? 0 : r.cancelled ? 130 : 1;
@@ -451,10 +448,10 @@ export const COMMANDS = {
     name: "doctor",
     description: "test every decision-list entry in order, showing which answer and each failure; check sign-in, skills, hooks, Codex hook trust, local MCP entries and this Git project’s team store. Prints what is ready, what needs you and the steps to take, without changing settings; --verbose lists every check",
     flags: [
-      { name: "--config", arg: "<path>", description: "path to config file", required: false, default: "~/.config/routr/config.json" },
+      CONFIG_FLAG,
       { name: "--json", arg: null, description: "output JSON instead of text", required: false, default: false },
       { name: "--verbose", arg: null, description: "list every check, not only what needs you; with --fix, every line of the repair too", required: false, default: false },
-      { name: "--fix", arg: null, description: "repair skills and local team registrations, leaving hook trust to you. Runs `routr setup` without its questions (takes its flags): like it, writes a missing config and adds a signed-in harness your settings do not list, with suggested settings", required: false, default: false },
+      { name: "--fix", arg: null, description: "repair skills and local team registrations, leaving hook trust to you. Runs `routr setup` without its questions (takes its flags, including --config before or after doctor): like it, writes a missing config and adds a signed-in harness your settings do not list, with suggested settings", required: false, default: false },
     ],
     reach: "globals", exit: "zero", trace: NOT_TRACED, autoUpdate: true, decisionModel: "probe", advice: true,
     // It prints its own text. `doctor --fix` is setup (command-line.ts).
@@ -527,7 +524,7 @@ export const COMMANDS = {
     description: "what only routr knows, for a folder's project: each account's room as usage ranks it (from routr's kept readings: no harness is called, and a detached usage read is started for those that are due: over 10 minutes old, 4 hours for Kiro), launch decisions and judgements from the ledger, and the last 7 days' counts. Never the ledger's notes; changes nothing of yours. `routr top` draws it for a person",
     flags: [
       { name: "--cwd", arg: "<folder>", description: "the project to show, by the git repository that folder is in (a worktree counts as its repository); omitted, every project on this machine", required: false, guard: true },
-      { name: "--config", arg: "<path>", description: "path to config file", required: false, default: "~/.config/routr/config.json" },
+      CONFIG_FLAG,
     ],
     refusal: { headline: "no board", indent: 1 },
     reach: "globals", exit: "zero", indent: 1, trace: NOT_TRACED, autoUpdate: false, decisionModel: null, advice: false,
@@ -540,7 +537,7 @@ export const COMMANDS = {
     description: "a person's view of routr board, kept current in a terminal (a pane or split beside the lead): each account's room, each launch's decision and outcome, and the last 7 days' counts, every 5 seconds. Keys: up/down pick a decision, Enter its detail, a this project or all, u read usage now (runs the harnesses' usage commands), q quit. Shows only what board does; changes nothing of yours. Piped: one plain snapshot; ACCESSIBLE=1: a plain snapshot per Enter",
     flags: [
       { name: "--cwd", arg: "<folder>", description: "the project to show, by the git repository that folder is in (a worktree counts as its repository), else by the folder's own name; at a filesystem root, every project", required: false, default: "the current folder", guard: true },
-      { name: "--config", arg: "<path>", description: "path to config file", required: false, default: "~/.config/routr/config.json" },
+      CONFIG_FLAG,
     ],
     refusal: "screen",
     reach: "globals", exit: "own", trace: NOT_TRACED, autoUpdate: false, decisionModel: null, advice: false,

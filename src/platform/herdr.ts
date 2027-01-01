@@ -4,7 +4,7 @@ import { fields } from "./fields.ts";
 import { callHerdr, processInfo } from "./process-boundary.ts";
 import { CARRIERS, FORWARDED, OWN_FOLDERS } from "./worker-env.ts";
 import { realPath } from "./state-files.ts";
-import { start } from "./processes.ts";
+import { outputBudget, start } from "./processes.ts";
 
 // A branch name launch gives `herdr worktree create`, and cleanup finds a worktree by.
 export const BRANCH = /^[A-Za-z0-9][A-Za-z0-9._\/-]{0,80}$/;
@@ -133,18 +133,20 @@ type Reply = { ok: boolean; data: unknown };
 type ProcessInfo = NonNullable<ReturnType<typeof processInfo>>;
 type Call = (args: string[], shown?: string[], soft?: boolean) => Promise<Reply>;
 type Split = { shown?: boolean; pane?: string | null; env?: NodeJS.ProcessEnv };
-function transport(args: string[], timeout: number, { via = start, timeoutCode = "timeout" } = {}): Promise<Reply> {
+function transport(args: string[], timeout: number, { via = start, timeoutCode = "timeout" } = {}): Promise<Reply | null> {
   return new Promise((done, reject) => {
     const child = via("herdr", args, { stdio: ["ignore", "pipe", "pipe"] });
     let stdout = "", stderr = "", settled = false;
     const settle = <T>(f: (value: T) => void, v: T) => { if (settled) return; settled = true; clearTimeout(timer); f(v); };
-    child.stdout!.on("data", (s) => { stdout += s; });
-    child.stderr!.on("data", (s) => { stderr += s; });
-    const timer = setTimeout(() => {
-      settle(done, { ok: false, data: { error: { code: timeoutCode, message: "Herdr command timed out" } } });
+    const abort = (code?: string) => {
+      settle(done, code ? { ok: false, data: { error: { code } } } : null);
       try { child.kill("SIGKILL"); } catch {}
       try { child.stdout!.destroy(); child.stderr!.destroy(); child.unref?.(); } catch {}
-    }, Math.max(1, Math.min(timeout, 2147483647)));
+    };
+    const timer = setTimeout(() => abort(timeoutCode), Math.max(1, Math.min(timeout, 2147483647)));
+    const fits = outputBudget(() => abort());
+    child.stdout!.on("data", s => { if (!settled && fits(s)) stdout += s; });
+    child.stderr!.on("data", s => { if (!settled && fits(s)) stderr += s; });
     child.on("error", (e) => settle(reject, e));
     child.on("close", (code) => {
       if (settled) return;

@@ -52,8 +52,8 @@ test("unsafe state ancestors are diagnosed without modifying their permissions",
   const { api, open, file } = fixture(), parent = dirname(dirname(file));
   api.join(alpha);
   chmodSync(parent, 0o777);
-  expect(() => open()).toThrow("~/.local/state/routr");
-  expect(() => api.roster(alpha)).toThrow("~/.local/state/routr");
+  expect(() => open()).toThrow("$ROUTR_HOME/.local/state/routr");
+  expect(() => api.roster(alpha)).toThrow("$ROUTR_HOME/.local/state/routr");
   expect(statSync(parent).mode & 0o777).toBe(0o777);
   chmodSync(parent, 0o755);
   expect(open().roster(alpha)).toHaveLength(1);

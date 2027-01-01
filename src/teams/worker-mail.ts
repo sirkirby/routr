@@ -15,7 +15,7 @@ import { answerTo, inbox, receive, savedReply, wakeable } from "./mail.ts";
 import { digest, identifier, reachable, workerOf, type Member, type Run } from "./participants.ts";
 import { sendMail, wake, type Clients, type Wake } from "./wake.ts";
 import { available, recorded } from "./run.ts";
-import { retryBusy, TeamError, workerProject, type Mailbox, type State } from "./store.ts";
+import { retryBusy, TeamError, TeamFolderError, workerProject, type Mailbox, type State } from "./store.ts";
 
 type Setup = Clients & { env?: NodeJS.ProcessEnv; clock?: () => number; pause?: (ms: number) => Promise<unknown> };
 const NO_TEAM = "this worker has no team lead to write to: go on with the task, and say in your report what you would have asked";
@@ -23,7 +23,7 @@ const NO_TEAM = "this worker has no team lead to write to: go on with the task, 
 // These carry what a worker is told: fixed words, and at most a worker's name it gave itself.
 class Refusal extends TeamError {}
 class NoTeam extends Refusal { constructor() { super(NO_TEAM); } }
-const said = (e: unknown) => e instanceof Refusal ? e.message
+const said = (e: unknown) => e instanceof Refusal || e instanceof TeamFolderError ? e.message
   : e instanceof TeamError ? (e.message === "busy" ? "the team's mail could not be read just now: run the command again once, and if it says this again go on with the task and say in your report what you would have asked"
     : "the team's mail did not take that: list your mail with routr inbox, and use a message id from it")
   : e instanceof Error ? e.message : String(e);
@@ -42,7 +42,7 @@ function open(id: Run, clock: () => number, team: string | undefined) {
   if (!record || shellRun(record) !== id.run || typeof record.cwd !== "string") return;
   let project;
   if (team !== record.team_project || team !== undefined && !digest(team)) throw new NoTeam();
-  try { project = workerProject(record, clock); } catch { throw new TeamError("busy"); }
+  try { project = workerProject(record, clock); } catch (error) { if (error instanceof TeamFolderError) throw error; throw new TeamError("busy"); }
   if (!project) throw new NoTeam();
   return { project, created: Date.parse(String(record.created_at)) };
 }

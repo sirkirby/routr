@@ -2,6 +2,7 @@
 // config/read guards the entire batch, including the worker marker.
 import { basename, dirname, isAbsolute, join, normalize } from "node:path";
 import { isDeepStrictEqual } from "node:util";
+import type { Removals } from "./registration.ts";
 import type { HookReview } from "../teams/leads.ts";
 import { HARNESSES } from "../harnesses/harnesses.ts";
 import { fields } from "../platform/fields.ts";
@@ -157,7 +158,8 @@ export function removeJsonHooks(file: string, binary: string, prior: Prior) {
   };
 }
 
-export async function codexPlan(call: CodexCall, file: string, binary: string, wire: boolean, prior?: Prior, diagnose = false) {
+export async function codexPlan(call: CodexCall, file: string, binary: string, wire: boolean, prior?: Prior,
+  { diagnose, removing }: { diagnose?: boolean; removing?: Removals } = {}) {
   const original = prior?.binary;
   const names = [...new Set([...events, ...(prior?.managed ?? [])])];
   const { server, groups } = entries(binary, names);
@@ -182,13 +184,18 @@ export async function codexPlan(call: CodexCall, file: string, binary: string, w
   // both are set (measured 2026-12-31, Codex 0.177.4 and 0.180.0).
   const { hooks: on, codex_hooks: older } = fields(config.features);
   if (wire && (on === false || on === undefined && older === false)) return null;
+  const registered = teamServer(config.mcp_servers, "codex-mcp", binary, original);
+  // A concurrent edit may make hooks.json unreadable after the user layer
+  // was written. Its contents cannot undo a verified removal in that layer.
+  if (registered === undefined) removing?.confirm("user MCP entry");
+  if (removing && prior?.place === "toml" && (config.hooks === undefined || object(config.hooks)) && !hasCodexHook(config.hooks))
+    removing.confirm("hooks");
   const separate = join(dirname(file), "hooks.json"), json = snapshot(separate, "~/.codex/hooks.json");
   requireSafe((config.hooks === undefined || object(config.hooks)) && (json.data.hooks === undefined || object(json.data.hooks)));
   if (!prior && list === null) throw noAnswer("The Codex hook list");
   const where = prior?.place ?? hookPlace(list ?? await listedHooks(call), file, separate);
   const hooks = fields(where === "json" ? json.data.hooks : config.hooks);
   if (hasCodexHook(where === "json" ? config.hooks : json.data.hooks)) hookConflict();
-  const registered = teamServer(config.mcp_servers, "codex-mcp", binary, original);
   const present = registered !== undefined || hasCodexHook(hooks);
   verifyServer(registered, server, !!prior);
   if (present && (!prior || original !== binary)) hookConflict();
@@ -203,16 +210,18 @@ export async function codexPlan(call: CodexCall, file: string, binary: string, w
     else if (where === "toml" && hasCodexHook(current.data.hooks)) hookConflict();
   };
   return {
-    present, server: registered !== undefined, place: where, empty, changed: edits.length > 0 || changeJson,
+    changeHooks, present, server: registered !== undefined, place: where, empty, changed: edits.length > 0 || changeJson,
     hooks: changeHooks ? hasCodexHook(hooks) ? "outdated" as const : "missing" as const : "current" as const,
     async trust(): Promise<HookReview> {
       if (changeHooks || !prior) return { trust: "unknown", waiting: [], unknown: events };
       if (list === null) throw noAnswer("The Codex hook list");
       return hookTrust(list ?? await listedHooks(call), where === "json" ? separate : file, groups.filter(({ name }) => events.includes(name)));
     },
-    async apply(confirmed: () => void) {
+    async apply(confirmed: () => void, removal?: Removals) {
       unchanged();
       if (edits.length) {
+        if (registered !== undefined) removal?.start("user MCP entry");
+        if (where === "toml" && changeHooks) removal?.start("hooks");
         const written = fields(await call("config/batchWrite", { edits, expectedVersion: layer.version, reloadUserConfig: false }));
         if (written.status !== "ok" || written.filePath !== file || written.overriddenMetadata)
           throw new Problem("Codex did not confirm its settings change.", "Check the Codex user settings and retry after other edits finish.");
@@ -220,7 +229,9 @@ export async function codexPlan(call: CodexCall, file: string, binary: string, w
       }
       if (changeJson) {
         unchanged();
+        removal?.start("hooks");
         writeSettings(separate, json.raw, { ...json.data, hooks: kept });
+        if (removal && !hasCodexHook(snapshot(separate, "~/.codex/hooks.json").data.hooks)) removal.confirm("hooks");
       }
     },
   };

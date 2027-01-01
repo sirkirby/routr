@@ -157,7 +157,7 @@ const entries = (dir: string, pre = ""): string[] => {
 };
 // What is in routr's folder that routr did not write there (a link where a folder was counts: it is not routr's).
 export const extraFiles = (dir: string, skill: Skill) => { const own = new Set([...ownedFiles(dir, skill), MANIFEST].map((f) => f.replace(/\\/g, "/"))); return entries(dir).filter((f) => !own.has(f)); };
-export const hasExtras = (dir: string, extras: string[]) => `${dir} has files routr didn't write (${extras.join(", ")}): remove them or the folder, then run \`routr skill install\``;
+export const hasExtras = (dir: string, extras: string[]) => `${dir} has files routr didn't write (${extras.join(", ")}). Move those files aside, then run \`routr skill install\``;
 // Remove routr's files from its folder: each listed file, never through a link; the manifest only once all of them are
 // gone; then each folder left empty, the folder itself only if nothing is left. Returns what stayed (`left`: the
 // user's, `failed`: what could not be removed).

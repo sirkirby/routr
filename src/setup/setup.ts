@@ -11,6 +11,7 @@ import { ACCOUNT_USE, CONFIG_PATH, isSettings, isShare, levelModels, loadConfig,
 import { LEVELS } from "../advice/questions.ts";
 import { settingSummary } from "../cli/wording.ts";
 import { envOff, setTelemetry } from "../observability/telemetry.ts";
+import { valueProblem } from "../cli/command-line.ts";
 import { idleSteps, inspect, otherSkillVersions, paint, render, skillsIncomplete, skillsMissing, starterConfig } from "./doctor.ts";
 import { accountAt, accountName, accountSkillFolder, accountSkillFolders, effortInModel, HARNESSES, modelOffList, newAccountName, reportWhy, signIn, signInWhy } from "../harnesses/harnesses.ts";
 import { setKey } from "./key.ts";
@@ -18,7 +19,7 @@ import { attended, standalone } from "../platform/processes.ts";
 import { configDirOf, realOr, writeJsonAtomic } from "../platform/state-files.ts";
 import { updatesOff } from "./update.ts";
 import { wire, type Wiring } from "./wiring.ts";
-import { installSkill } from "./skill-install.ts";
+import { hasExtras, installSkill } from "./skill-install.ts";
 import { askDecision, decisionLabel, guided } from "./setup-guided.ts";
 import { fields } from "../platform/fields.ts";
 import { asRead, rebuildChanges, takesSettings } from "./settings-review.ts";
@@ -35,6 +36,7 @@ type Addition = { harness: string; short: string; folder: string; dir: string };
 type Additions = Record<string, Addition>;
 type Account = NonNullable<ReturnType<typeof accountAt>>;
 type Options = {
+  repair?: boolean;
   inspect?: typeof inspect; question?: import("../cli/tui.ts").Ask; interactive?: boolean; env?: NodeJS.ProcessEnv;
   install?: typeof installSkill; share?: typeof setTelemetry; key?: typeof setKey; hasKey?(provider: import("../advice/providers.ts").Provider): boolean;
   print?(text: string): void; efforts?(name: string, model?: string): Promise<string[] | null> | undefined;
@@ -223,22 +225,24 @@ function saidInList(rebuild: { file: Row & { subscriptions: Row }; said: string[
 // network, or the user's own files: what is installed (`inspect`), the person's answers (`question`, read line by line
 // in the tui's accessible mode, or `ui`, a ready-made tui), each harness's effort levels (`efforts`), and each step that
 // writes outside the config (the skill, the telemetry state, the key), and whether a provider's key is saved (`hasKey`).
-export async function setup(args: string[], { installer, inspect: look = inspect, question, interactive: tty = Boolean(process.stdin.isTTY), env = process.env,
+export async function setup(args: string[], { repair: fix = false, installer, inspect: look = inspect, question, interactive: tty = Boolean(process.stdin.isTTY), env = process.env,
   install = installSkill, share: shareOn = setTelemetry, key = setKey, hasKey = (provider) => { try { secretsFor(provider, { env }); return true; } catch { return false; } }, print = console.log, efforts: levelsOf = (n, model) => HARNESSES[n].efforts?.(model), accountSignIn = (a) => signIn(a, { fresh: true }),
   // The harness's own sign-in, and the harness itself, in the person's terminal: for an account they add in guided setup.
   // The folder is made first: Codex refuses to sign in to one that does not exist (measured 2026-11-12, codex-cli 0.167.0).
   accountLogin = (a) => { try { mkdirSync(a.dir, { recursive: true }); } catch {} return attended(HARNESSES[a.kind].executable, HARNESSES[a.kind].auth.login!, { account: a.env }); }, accountOpen = (a) => attended(HARNESSES[a.kind].executable, HARNESSES[a.kind].permissions, { account: a.env }), ui: makeUI, isStandalone = standalone, otelStart = startOtelSender, otelHome, writeConfig = writeJsonAtomic }: Options = {}) {
+  const problem = valueProblem(args, COMMANDS.setup.flags);
+  if (problem) return { ok: false, error: problem };
+  const values = new Map<string, string>();
   for (let i = 0; i < args.length; i++) {
-    if (args[i] === "--fix" || args[i] === "--verbose" && args.includes("--fix")) continue; // doctor --fix forwards its arguments here
+    if (fix && (args[i] === "--fix" || args[i] === "--verbose")) continue;
     const option = COMMANDS.setup.flags.find((f) => f.name === args[i]);
     if (!option) return { ok: false, error: `Unknown setup flag or argument: ${optionSaid(args[i])}. See routr setup --help; account use is --use <name>=first, normal or fallback` };
-    if ("arg" in option && option.arg) i++;
+    if ("arg" in option && option.arg) values.set(option.name, args[++i]!);
   }
-  const flag = (n: string) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : undefined; };
-  const path = flag("--config") ?? CONFIG_PATH();
+  const configPath = values.get("--config"), path = configPath ?? CONFIG_PATH();
   // `doctor --fix` is a repair someone asked for by name: it asks nothing, in a terminal too. It opened the guided
   // screen there, and leaving that screen with Escape repaired nothing.
-  const fix = args.includes("--fix"), verbose = args.includes("--verbose"), interactive = tty && !args.includes("--yes") && !fix;
+  const verbose = args.includes("--verbose"), interactive = tty && !args.includes("--yes") && !fix;
   const say = (s: string) => { if (!args.includes("--json")) print(s); };
   const did: string[] = [], skipped: string[] = [];
   const repairQueue = (config: unknown) => {
@@ -250,7 +254,7 @@ export async function setup(args: string[], { installer, inspect: look = inspect
   let otelEndpointValue;
   const otelOff = args.includes("--otel-off"), otelSet = args.includes("--otel-endpoint");
   if (otelOff && otelSet) return { ok: false, error: "choose --otel-endpoint or --otel-off, not both" };
-  if (otelSet) try { otelEndpointValue = otelEndpoint(flag("--otel-endpoint")); } catch (e) { return { ok: false, error: message(e) }; }
+  if (otelSet) try { otelEndpointValue = otelEndpoint(values.get("--otel-endpoint")); } catch (e) { return { ok: false, error: message(e) }; }
   let models, byLevel, hardest, reserves, efforts, switches, uses, launchShares, channel, decision, adds, removes;
   try {
     adds = parseAccounts(args); removes = parseRemovals(args); models = parseModels(args);
@@ -291,7 +295,7 @@ export async function setup(args: string[], { installer, inspect: look = inspect
     // difference between the two looks, and what is left is doctor's own answer afterwards.
     // Doctor's look takes a settings path only when one was given: a path means `--config` to it, and with
     // one it checks no registration.
-    r = await look({ setup: !fix, configPath: fix ? flag("--config") : path, quiet: args.includes("--json"), verbose: verbose || !fix });
+    r = await look({ setup: !fix, configPath: fix ? configPath : path, quiet: args.includes("--json"), verbose: verbose || !fix });
   }
   // Only a harness that is installed AND signed in, or has an extra account that is (takesSettings), can be set up:
   // one signed out gets no work until the user signs in.
@@ -664,7 +668,7 @@ export async function setup(args: string[], { installer, inspect: look = inspect
 
   // Looked at again, not reused: this second look is what starts the first background usage reading (Kiro)
   // for a subscription setup just configured, so a new install has a reading before its first dispatch.
-  const after = await look({ setup: !fix, configPath: fix ? flag("--config") : path, quiet: true });
+  const after = await look({ setup: !fix, configPath: fix ? configPath : path, quiet: true });
   const result = { ok: true, wiring, did, skipped, config: path, next_steps: after.next_steps, ...failure() };
   if (ui) {
     ui.note("Done", did.length ? did : ["nothing needed writing"]);
@@ -691,6 +695,7 @@ export async function setup(args: string[], { installer, inspect: look = inspect
       // One in place that waits only for a review (Codex) is a step below, not a failure.
       if (tried?.state === "needs_you" && tried.checked.includes("hooks") && !(now.hooks === "current" && now.mcp === "present")) unfixed.push([label, tried.why, tried.next].filter(Boolean).join(" · "));
     }
+    for (const k of after.skill.filter(x => x.extra?.length)) unfixed.push(hasExtras(k.where, k.extra));
     unfixed.push(...skillFailures);
     const head = [fixed.length ? `${paint(1, "Fixed")}\n${fixed.map((d) => `  ${paint(32, "done")} ${d}`).join("\n")}` : "",
       unfixed.length ? `${paint(1, "Could not fix")}\n${unfixed.map((d) => `  ${paint("1;31", "!! ")}${d}`).join("\n")}` : ""].filter(Boolean);

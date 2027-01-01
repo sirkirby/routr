@@ -94,6 +94,13 @@ export function snapshot(path: string, name?: string): { raw: string | undefined
 // Freeze the implicit set so changing the shipped set never changes an old receipt.
 export const originalEvents = ["SessionStart", "UserPromptSubmit", "PreToolUse", "SessionEnd"];
 export const events = ["SessionStart", "UserPromptSubmit", "SessionEnd", "Stop"];
+// Only validated event lists are sets. Hook arguments and groups stay ordered.
+export const sameEvents = (a: string[], b: string[]) => a.length === b.length && a.every(e => b.includes(e));
+export function sameReceipt(a: unknown, b: unknown) {
+  const normalize = (receipt: unknown) => Object.fromEntries(Object.entries(fields(receipt)).map(([key, value]) =>
+    [key, ["events", "empty", "managed"].includes(key) && Array.isArray(value) ? [...value].sort() : value]));
+  return isDeepStrictEqual(normalize(a), normalize(b));
+}
 export function eventList(value: unknown): string[] {
   requireSafe(Array.isArray(value) && value.length <= 64 && value.every(n => typeof n === "string" && /^[A-Z][A-Za-z0-9]{0,63}$/.test(n))
     && new Set(value).size === value.length);

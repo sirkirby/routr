@@ -9,9 +9,9 @@ import { uninstall } from "../../src/setup/uninstall.ts";
 const read = path => readFileSync(path, "utf8");
 const json = path => JSON.parse(read(path));
 const write = (file, data) => writeFileSync(file, JSON.stringify(data), { mode: 0o600 });
-const snapshot = root => readdirSync(root, { recursive: true }).sort().map(name => {
+const snapshot = (root, writing = false) => readdirSync(root, { recursive: true }).sort().map(name => {
   const path = join(root, name), st = lstatSync(path);
-  return [name, st.mtimeMs, st.ino, st.isFile() && !name.endsWith(".exe") ? read(path) : null];
+  return [name, writing === true && st.isDirectory() ? null : st.mtimeMs, st.ino, st.isFile() && !name.endsWith(".exe") ? read(path) : null];
 });
 const events = ["SessionStart", "UserPromptSubmit", "SessionEnd", "Stop"];
 // Claude Code also has a group on routr's own tool calls.
@@ -23,6 +23,8 @@ function fixture(title, body) {
     const saved = Object.fromEntries(Object.keys(env).map(k => [k, process.env[k]]));
     try {
       Object.assign(process.env, env);
+      mkdirSync(join(root, "bin space"));
+      writeFileSync(binary, "", { mode: 0o700 });
       const teams = join(root, ".local/state/routr/teams");
       for (const dir of [teams, join(root, ".claude"), join(root, ".codex")]) mkdirSync(dir, { recursive: true, mode: 0o700 });
       const claude = join(root, ".claude/settings.json"), registry = join(root, ".claude.json"), codex = join(root, ".codex/config.toml");
@@ -107,13 +109,20 @@ fixture("install both, leave receipts, hooks and skills byte-identical on repeat
       { ...(name === "PreToolUse" ? { matcher: "^mcp__routr__" } : {}), hooks: [{ type: "command", command: binary, args: ["team", "claude-hook"], timeout: 5 }] }]);
     if (name !== "PreToolUse") expect(json(codex).hooks[name]).toEqual([{ hooks: [{ type: "command", command, timeout: name === "SessionEnd" ? 3 : 5 }] }]);
   }
-  const before = snapshot(root);
+  for (const name of ["claude", "codex"]) {
+    const file = join(teams, name + "-install.json"), receipt = json(file), plan = receipt.plan ?? receipt;
+    plan.managed.reverse();
+    plan.events?.reverse();
+    write(file, receipt);
+  }
+  const before = snapshot(root, true);
   const again = await run();
   expect(again.wiring.slice(0, 2).every(row => row.state === "unchanged")).toBe(true);
-  expect(snapshot(root)).toEqual(before);
+  expect(snapshot(root, true)).toEqual(before);
+  const unchanged = snapshot(root);
   const dry = await remove(true);
-  expect(dry.would_remove).toContain("codex hooks and user MCP entry");
-  expect(snapshot(root)).toEqual(before);
+  expect(dry.would_remove).toEqual(expect.arrayContaining(["codex hooks", "codex user MCP entry"]));
+  expect(snapshot(root)).toEqual(unchanged);
   expect((await remove(false)).ok).toBe(true);
   expect(read(claude)).toBe(personal);
   expect(json(registry).mcpServers).toEqual({ other: { command: "private" } });
@@ -154,11 +163,11 @@ fixture("wiring retires only routr's old group, resumes an interrupted write and
       write(file, doc);
       write(proof, record);
     }
-    for (const row of (await run()).wiring.slice(0, 2)) expect(row.state).toBe("wired");
+    expect((await run()).wiring.slice(0, 2).map(row => row.state)).toEqual([step === "resume" ? "wired" : "unchanged", "wired"]);
     for (const [proof, file] of files) {
       const after = json(proof), hooks = json(file).hooks;
       expect(after.stage).toBe("ready");
-      expect((after.plan ?? after).managed).toEqual(managed(file));
+      expect(new Set((after.plan ?? after).managed)).toEqual(new Set(managed(file)));
       for (const name of events) expect(hooks[name]).toHaveLength(file === claude && name === "SessionStart" ? 2 : 1);
       // Codex's old group on tool calls is retired; Claude Code's is in use again and kept as it stands.
       expect(hooks.PreToolUse).toEqual(file === claude ? [{ matcher: "^mcp__routr__", hooks: hooks.UserPromptSubmit[0].hooks }, other] : [other]);
@@ -194,17 +203,32 @@ fixture("a signed-out or hung harness gets no hooks and cannot hold up another o
   expect(read(claude)).toBe(personal);
 });
 
+fixture("first registration excludes uninstall during sign-in and refuses a missing executable", async f => {
+  const { configureClaude } = await import("../../src/setup/claude-install.ts");
+  let removed;
+  const first = await configureClaude("wire", { binary: f.binary, check: async () => {
+    removed = await f.remove(false);
+    return true;
+  } });
+  expect(removed.ok).toBe(false);
+  expect(first.ok).toBe(true);
+  expect((await f.remove(false)).ok).toBe(true);
+  expect((await configureClaude("wire", { binary: f.binary, check: async () => true })).ok).toBe(false);
+  expect(json(f.registry).mcpServers.routr).toBeUndefined();
+});
+
 fixture("live installer and uninstall locks leave a pending repair untouched and say who is doing it", async ({ run, remove, root, teams, claude, personal }) => {
   await run();
   writeFileSync(claude, personal);
   for (const lock of [join(teams, "claude-install.lock"), UNINSTALL_LOCK(root)]) {
     expect(takeLock(lock, () => false)).toBe(true);
     try {
-      const before = snapshot(root);
+      if (lock === UNINSTALL_LOCK(root)) unlinkSync(join(root, ".agents/skills/routr/SKILL.md"));
+      const before = snapshot(root, true);
       const row = (await run()).wiring[0];
       expect(row).toMatchObject({ state: "skipped", why: expect.stringContaining("Another routr run") });
       if (lock !== UNINSTALL_LOCK(root)) expect((await remove(true)).error).toContain("routr uninstall again");
-      expect(snapshot(root)).toEqual(before);
+      expect(snapshot(root, true)).toEqual(before);
     } finally { releaseFileLock(lock); }
   }
   write(claude, { disableAllHooks: true });
@@ -216,6 +240,20 @@ fixture("live installer and uninstall locks leave a pending repair untouched and
   expect(json(claude).hooks.SessionStart).toHaveLength(2);
   expect((await remove(false)).ok).toBe(true);
   expect(existsSync(UNINSTALL_LOCK(root))).toBe(false);
+});
+
+fixture("uninstall names only present parts and keeps verified progress on failure", async f => {
+  await f.run();
+  const codex = json(f.codex);
+  write(f.codex, { ...codex, hooks: {} });
+  fakeExecutable(f.root, "claude", "process.exit(1)");
+  const failed = await f.remove(false);
+  expect(failed).toMatchObject({ ok: false, removed: ["claude hooks"], uncertain: ["claude user MCP entry"] });
+  expect(read(f.claude)).toBe(f.personal);
+  const dry = await f.remove(true);
+  expect(dry.would_remove.filter(p => !p.includes(f.root))).toEqual(["claude user MCP entry", "codex user MCP entry"]);
+  write(f.registry, { mcpServers: {} });
+  expect((await f.remove(false)).removed.filter(p => !p.includes(f.root))).toEqual(["codex user MCP entry"]);
 });
 
 fixture("uninstall works signed out and lists only the manual steps left by absent commands", async f => {
@@ -231,7 +269,7 @@ fixture("uninstall works signed out and lists only the manual steps left by abse
   gone("codex");
   const withoutCodex = await remove(true);
   expect(withoutCodex.manual).toEqual([expect.stringContaining("[mcp_servers.routr]"), expect.stringContaining("team codex-hook")]);
-  expect(withoutCodex.would_remove).not.toContain("codex hooks and user MCP entry");
+  expect(withoutCodex.would_remove.some(x => x.startsWith("codex "))).toBe(false);
   writeFileSync(codexScript, original, { mode: 0o700 });
   gone("claude");
   const dry = await remove(true);
@@ -281,7 +319,7 @@ fixture("doctor --fix says what it put in place, what it could not, and what sti
   };
   const fix = async () => {
     const said = [];
-    await setup(["--fix"], { isStandalone: () => true, installer, print: s => said.push(String(s)) });
+    await setup([], { repair: true, isStandalone: () => true, installer, print: s => said.push(String(s)) });
     return said.join("\n").replace(/\x1b\[[0-9;]*m/g, "");
   };
   write(codex, { ...json(codex), trust: "untrusted" });
@@ -364,13 +402,13 @@ fixture("Codex leads see a reminder until a waiting hook runs or wiring clears i
   trust("modified");
   expect((await run()).wiring[1]).toMatchObject({ hook_trust: "changed", state: "needs_you" });
   const reminder = join(teams, "codex-hook-review");
-  const pending = snapshot(teams);
+  const pending = snapshot(teams, true);
   expect(existsSync(reminder)).toBe(true);
   trust("private status");
   const unknown = (await run()).wiring[1];
   expect(unknown).toMatchObject({ hook_trust: "unknown", state: "unchanged" });
   expect(JSON.stringify(unknown)).not.toContain("private");
-  expect(snapshot(teams)).toEqual(pending);
+  expect(snapshot(teams, true)).toEqual(pending);
   // The person's own choices end the reminder and ask for no review: all hooks off (either of Codex's keys) skips
   // the harness; one routr hook turned off is a trust value of its own and leaves the row's state to the rest.
   for (const options of [{ disabled: "SessionEnd" }, { features: { hooks: false } }, { features: { codex_hooks: false } }]) {

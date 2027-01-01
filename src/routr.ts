@@ -16,7 +16,9 @@ const argv = process.argv.slice(2);
 // core's, not its lead's, and what its harness gets is what the lead's launch saved.
 const homeProblem = (await import("./platform/state-files.ts")).routrHomeProblem();
 if (argv[0] === "--otel-sender") {
-  if (!homeProblem) await (await import("./observability/otel.ts")).sendOtel({ configPath: argv[1] === "--config" ? argv[2] : undefined });
+  if (!homeProblem && (argv.length === 1 || argv.length === 3 && argv[1] === "--config" &&
+    !(await import("./cli/command-line.ts")).valueProblem(argv, [])))
+    await (await import("./observability/otel.ts")).sendOtel({ configPath: argv[2] });
   process.exit(0);
 }
 const asksHelp = (args: string[]) => args.includes("--help") || args.includes("-h");
@@ -27,7 +29,7 @@ const { COMMANDS, endpointLine, hookLine, runnerLine, watcherLine } = await impo
 // blocks anything: whatever a hook call meets, also one this routr does not know, it ends with 0.
 const hook = hookLine(argv);
 if (hook) for (const failure of ["uncaughtException", "unhandledRejection"]) process.on(failure, () => process.exit(0));
-const { guardRefusal, route } = await import("./cli/command-line.ts");
+const { guardRefusal, route, valueProblem } = await import("./cli/command-line.ts");
 // Where this line goes, read once: the command runs there, and its trace is that command's.
 const routed = route(argv, COMMANDS);
 if (routed.to === "help") {
@@ -61,6 +63,32 @@ const print: import("./cli/contexts.ts").First["print"] = async (r, indent) => {
   } catch {} // An unavailable mailbox must never cost the caller its answer.
   console.log(JSON.stringify(r, null, indent));
 };
+// Reject ambiguous input before updating presence, starting a trace or
+// scheduling the updater. Keep each command's refusal format and exit rule.
+if (way.to === "run") {
+  const { entry, args, line } = way;
+  if (line || ["key", "telemetry", "update", "skill", "setup"].includes(entry.name)) {
+    const error = (line && guardRefusal(entry, argv, line.words.slice(1))) ||
+      (entry.name === "setup" && !way.repair && args?.includes("--fix") && "Use --fix with routr doctor.") ||
+      valueProblem(argv, entry.flags ?? [], !!line, entry.reach === "brief" && !argv.includes("--task-file"));
+    if (error) {
+      if (args) {
+        if (entry.name === "setup" && !args.includes("--json") && !args.includes("--show")) console.error(error);
+        else await print({ ok: false, error });
+        process.exit(1);
+      }
+      if (entry.reach === "brief") {
+        const where = entry.name === "dispatch" ? { where: (await import("./launch/backends.ts")).whereOf(process.env) } : {};
+        await print({ ...(await import("./cli/output.ts")).refusal("no advice", error), ...where });
+        process.exit(0);
+      }
+      if (entry.refusal === "screen") { console.error(`routr: ${error}`); process.exit(2); }
+      const { headline, extra, indent } = entry.refusal ?? { headline: "no answer" };
+      await print({ ...(await import("./cli/output.ts")).refusal(headline, error), ...extra }, indent);
+      process.exit(0);
+    }
+  }
+}
 const failed = (e: unknown) => ({ ok: false, error: String(e && typeof e === "object" && "message" in e ? e.message ?? e : e).slice(0, 160) });
 const { loadConfig } = await import("./setup/config.ts");
 // One reading of a config file per run: a command's trace and the command itself see the same settings, read once.
@@ -91,7 +119,7 @@ async function main() {
   if (way.to === "unknown") { console.error((await import("./cli/help.ts")).formatUnknownCommand(way.word, (await import("./platform/version.ts")).ROUTR_VERSION)); return 2; }
   if (way.args) {
     const { entry } = way;
-    const context: import("./cli/contexts.ts").First = { args: way.args, settings, print, failed, loadConfig };
+    const context: import("./cli/contexts.ts").First = { args: way.args, repair: way.repair, configPath: value("--config"), settings, print, failed, loadConfig };
     return exited(entry, await entry.run(context));
   }
 
@@ -106,17 +134,8 @@ async function main() {
     ({ args: line, lead } = taken); notes.push(...taken.warnings);
   }
   const args = line.slice(1), loaded = () => configAt(configPath);
-  const refused = guardRefusal(entry, argv, args);
-  const refuse = async (reason: string) => {
-    if (entry.refusal === "screen") { console.error(`routr: ${reason}`); return 2; } // a screen refuses as an unknown command does
-    const { headline, extra, indent } = entry.refusal ?? { headline: "no answer" };
-    await print({ ...(await import("./cli/output.ts")).refusal(headline, reason), ...extra }, indent);
-    return 0;
-  };
-  if (refused && entry.refusal !== "screen" && entry.refusal?.beforeUpdate) return await refuse(refused);
   // At most once a day this starts a detached background updater; it never delays or changes the command itself.
   if (entry.autoUpdate) (await import("./setup/update.ts")).maybeAutoUpdate(loaded().config);
-  if (refused) return await refuse(refused);
   // `take` removes the first `name <value>` from args and returns the value; `takeAll` every one.
   const take = (name: string) => { const i = args.indexOf(name); return i >= 0 ? args.splice(i, 2)[1] : undefined; };
   const takeAll = (name: string) => { const r = []; while (args.includes(name)) r.push(take(name)); return r; };
@@ -132,7 +151,7 @@ const traced = way.to === "run" && way.entry.trace && !way.entry.trace.untraced?
 let invoke = main;
 if (traced && way.to === "run") {
   try {
-    const tracing = await import("./observability/traces.ts"), configPath = value("--config"), { takeLeadSession } = await import("./observability/trace-context.ts"); traceOutput = tracing.traceOutput;
+    const tracing = await import("./observability/traces.ts"), configPath = way.line ? way.line.configPath : value("--config"), { takeLeadSession } = await import("./observability/trace-context.ts"); traceOutput = tracing.traceOutput;
     invoke = () => tracing.commandTrace(traced, () => ({ config: configAt(configPath).config, otel: { configPath },
       lead: way.entry.flags?.some((f) => f.name === "--lead-session") ? takeLeadSession(argv).lead : null, cwd: value("--cwd"), explicitLevel: argv.includes("--level") }), main);
   } catch {} // Optional tracing must not prevent a command from starting.

@@ -321,17 +321,28 @@ export function run(cmd: string, args: string[], { direct, input, strictUtf8 = f
   });
 }
 
+// One budget for both pipes. Once either overflows, ignore even data already
+// queued for the other while the client is being stopped.
+export function outputBudget(overflow: () => void, left = 1024 * 1024) {
+  return (chunk: Buffer | string) => {
+    if (left < 0) return false;
+    left -= Buffer.byteLength(chunk);
+    if (left < 0) overflow();
+    return left >= 0;
+  };
+}
+
 // Run a command, in harnessEnv, and collect everything it says, stdout and stderr together, with its exit code: for a
 // harness's status check, which answers on either stream (measured 2026-09-26: Codex on stderr, Kiro on stdout,
 // Antigravity and Grok Build on both). Resolves null when it does not answer in time or cannot start; never throws.
 // `separate: true` keeps stderr out of `out`, in `err`: for output that is parsed (cleanup's `git status -z`).
-// `account`: as start takes it. `maxBytes`, when given: more output than this on both streams together is no answer:
+// `account`: as start takes it. `maxBytes` (default 1 MiB): more output than this on both streams together is no answer:
 // null, and the process stopped (as run's).
-export function probe(cmd: string, args: string[], { timeoutMs = 15000, cwd, env, separate = false, account, maxBytes = Infinity, lost, via }: Probe = {}): Promise<Result | null> {
+export function probe(cmd: string, args: string[], { timeoutMs = 15000, cwd, env, separate = false, account, maxBytes, lost, via }: Probe = {}): Promise<Result | null> {
   return new Promise((resolve) => {
-    let out = "", err = "", bytes = 0, done = false, exited = false, child: ChildProcess;
+    let out = "", err = "", done = false, exited = false, child: ChildProcess;
     const began = Date.now();
-    const over = (d: Buffer) => { bytes += d.length; if (bytes <= maxBytes) return false; finish(null); return true; };
+    const fits = outputBudget(() => finish(null), maxBytes);
     const finish = (v: Result | null) => { if (done) return; done = true; clearTimeout(timer); if (!exited) stop(child); resolve(v); };
     try { child = start(cmd, args, { stdio: ["ignore", "pipe", "pipe"], env: harnessEnv(env), ...(cwd ? { cwd } : {}) }, { account, via }); } catch { return resolve(null); }
     const timer = setTimeout(() => finish(null), timeoutMs);
@@ -348,7 +359,7 @@ export function probe(cmd: string, args: string[], { timeoutMs = 15000, cwd, env
     for (const stream of [child.stdout!, child.stderr!]) {
       const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
       const append = (text: string) => { if (separate && stream === child.stderr) err += text; else out += text; };
-      stream.on("data", d => { if (!done && !over(d)) append(decoder.decode(d, { stream: true })); });
+      stream.on("data", d => { if (!done && fits(d)) append(decoder.decode(d, { stream: true })); });
       stream.on("end", () => append(decoder.decode()));
     }
     child.on("close", (code) => finish(separate ? { out, err, code } : { out, code }));
