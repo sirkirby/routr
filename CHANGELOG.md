@@ -5,6 +5,7 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
+- The skill's guide to working with other leads and your workers is its own page, so the main page every agent reads stays short; the `/mcp` step is said to be Claude Code's, with Codex's beside it (#407)
 - An uninstall during first setup or an update can no longer leave hooks or a local MCP entry pointing to a removed program (#405)
 - Team hooks stop waiting before their harness timeout, and the local MCP server answers discovery and initialization before looking up the Git project (#405)
 - Reordering the events in a registration receipt no longer prompts a repair (#405)
