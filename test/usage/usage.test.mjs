@@ -526,6 +526,8 @@ test("the sign-in answer is kept: signed in for hours, no answer for minutes, si
   expect(await state("kiro", kiro, o(null, T + 5 * 3600))).toBe("yes"); // kept: not asked again
   expect(asked).toHaveLength(1);
   expect(await state("kiro", kiro, o({ out: STATUS.kiro.no[0], code: 1 }, T + 7 * 3600))).toBe("no"); // past 6 h: asked
+  // A caller with less time than the check's own keeps no "no answer": the next command asks again.
+  expect(await state("kiro", kiro, o(null, T + 7 * 3600, { timeoutMs: 1, ask: async () => null }))).toBe("no answer");
   // Signed out is not kept: a sign-in the user has just done counts at the next ask, a second later.
   expect(await state("kiro", kiro, o({ out: STATUS.kiro.yes[0], code: 0 }, T + 7 * 3600 + 1))).toBe("yes");
   expect(asked).toHaveLength(3);

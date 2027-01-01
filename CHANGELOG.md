@@ -9,6 +9,8 @@ A short history of what changed in each routr release, one line per change. Each
 - Relaunching the same pane worker with `--isolated` or from another project ends its original team mail (#403)
 - A dry run, or a launch refused for a missing or unusable input, no longer calls the terminal host, and advice no longer waits for a lookup of the lead's terminal (#403)
 - Help puts `skill install` and `key set` in runnable order and lists settings and compatibility flags (#403)
+- `routr wait --mail` ends once it sees that the session that started it has gone, marking nothing as said. Until then a sender can still be told that it covers their mail. Where it cannot see that, it no longer keeps the lead present (#404)
+- A reminder for a Codex lead is queued only when that lead's account is signed in, and a busy machine has three seconds for it instead of one (#404)
 - A team, its mail and a worker's worktree are still recognised after the computer restarts: routr no longer names a folder by a number macOS can change at a restart (#402)
 - Doctor and setup name the routr hooks waiting for review and show how to open the review in Codex (#400)
 - A Codex lead outside Herdr hears of new team mail when routr hands a reminder to Codex's own queue (#401)

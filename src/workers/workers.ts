@@ -18,6 +18,7 @@ import { readTask } from "../advice/advice-file.ts";
 import { doNext, optionSaid, readMessageNext, runNext, templateCommand } from "../cli/next.ts";
 import { answer } from "../cli/output.ts";
 import { readJsonFile, writeJsonAtomic } from "../platform/state-files.ts";
+import { startedBy } from "../platform/process-claim.ts";
 import { uncommittedFiles } from "../platform/worktree-status.ts";
 import { NAME_RULE, WORKER_NAME } from "./worker-record.ts";
 import { note, observedIn } from "../ledger/observed.ts";
@@ -116,15 +117,19 @@ async function waitCommandBody(args: string[], { now = () => Date.now(), pause =
     const timeout = o.timeout == null ? o.mail ? Infinity : 90000 : milliseconds(o.timeout, { zero: true });
     const shell = await import("../teams/shell.ts");
     const origin = shell.leadShell(env);
+    // A lead's wait is registered with its team, and tells senders that mail reaches the lead through it. Once its
+    // session has gone it reaches no one: it ends before it hands over any mail or news.
+    const starter = typeof origin === "string" ? () => "unseen" as const : startedBy();
+    const reaches = (again = false) => { if ((listener || close.length) && starter(again) === "gone") throw new Error("what started this wait has ended, so its answer may reach no one. Nothing was marked as said. If your session still runs, wait again"); };
     const place = typeof origin === "string" ? undefined : await (await import("../teams/wake.ts")).location(env, origin, opts);
     if (o.mail) {
-      listener = await shell.listen(env, now, place);
+      listener = await shell.listen(env, now, starter, place);
       if (typeof origin !== "string" && HARNESSES[origin.harness].wake.background !== "yes")
         out.where.listener = place?.pid && HARNESSES[origin.harness].wake.notice
           ? "The listener may not start a turn. Senders can give notice in this terminal while you are idle."
           : "The listener may not start a turn. Check with routr inbox.";
     }
-    const watch = { place, close, listening: listener?.project };
+    const watch = { starter, place, close, listening: listener?.project };
     const ws = workersFor({ env, ...opts }), here = leadPlace(env);
     const owner = shell.launchOwner(env);
     let teamOwns = shell.teamOwnership(origin, now);
@@ -201,6 +206,7 @@ async function waitCommandBody(args: string[], { now = () => Date.now(), pause =
         open = new Map(look.questions.map((q) => [q.question, q]));
         questions = watched.flatMap((w) => { const seen = seenOf(w).questions; return [...open.values()].filter((q) => q.name === w.name && !seen.includes(q.question)).map((q) => ({ ...q, w, seen })); });
       }
+      reaches();
       if (questions.length || messages?.length) break;
       if (views.some(({ w, v, malformed }) => malformed || isNews(v, seenOf(w))) || !listener && !views.some(({ v }) => pending(v)) || now() >= deadline) break;
       await pause(Math.min(500, Math.max(0, deadline - now())));
@@ -217,6 +223,7 @@ async function waitCommandBody(args: string[], { now = () => Date.now(), pause =
         }
       }
     }
+    reaches(true);
     if (messages?.length) {
       out.messages = messages;
       out.next.push(...messages.map(readMessageNext));

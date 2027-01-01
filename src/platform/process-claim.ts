@@ -1,6 +1,6 @@
 // A local process claim, shared by headless holders and mail listeners.
 import { readFileSync, readlinkSync } from "node:fs";
-import { startSync } from "./processes.ts";
+import { ancestors, startSync } from "./processes.ts";
 import { harnessEnv } from "./worker-env.ts";
 import { processAlive } from "./state-files.ts";
 
@@ -34,3 +34,41 @@ export function claimant(c: Record<string, unknown>) {
   return processAlive(c.pid) ? "there" : "gone";
 }
 export const processClaim = (at = Date.now()) => ({ pid: process.pid, at, boot: machineStart(), ns: processSpace() });
+
+// Whether what started this command is still there, for a command that can outlive it: a harness killed outright
+// leaves the shell it ran the command in, and the command, running (docs/harnesses.md).
+//   gone:   a process that was above this one at the start, other than the one directly above, has ended.
+//   there:  every one of them is where it was.
+//   unseen: no conclusion. The list could not be read up to process 1, or held one process below that: a lone
+//           shell may have lost its harness before this command began. Or the process directly above has ended and
+//           the rest are there: a launcher that had done its work. The rest are still watched, so that gone can follow.
+// Each look asks for the process ids, which is cheap. The list itself is read again once in `every`, or when asked
+// (`again`): it also tells an ended process that nobody has collected yet, and one whose id is used again by a
+// process with another process above it.
+export type Starter = (again?: boolean) => "there" | "gone" | "unseen";
+export function startedBy({ every = 30_000, read = ancestors, alive = processAlive, clock = () => performance.now() } = {}): Starter {
+  let above = read() ?? [], launched = true, at = clock();
+  const ended = (pid: number | undefined) => pid !== undefined && pid > 1 && !alive(pid);
+  const whole = above.at(-1) === 1 && above.length > 2;
+  let last: ReturnType<Starter> = whole ? "there" : "unseen";
+  // Above `from` now, against what was: the first place that holds another process, or -1, and whether all could be read.
+  const look = (from: number, was: number[]) => {
+    const now = was.length ? read(from) ?? [] : [];
+    return { other: was.findIndex((pid, i) => now[i] !== undefined && now[i] !== pid), full: now.length >= was.length };
+  };
+  return (again = false) => {
+    if (!above.length || last === "gone") return last;
+    if (above.slice(launched ? 1 : 0).some(ended)) return last = "gone";
+    let left = launched && ended(above[0]);
+    if (!left && !again && clock() - at < every) return last;
+    at = clock();
+    if (launched && !left) {
+      const { other, full } = look(process.pid, above);
+      if (other > 0) return last = "gone";
+      if (other < 0) return last = whole && full ? "there" : "unseen";
+      left = true;
+    }
+    if (left) { launched = false; above = above.slice(1); }
+    return last = above.length && look(above[0]!, above.slice(1)).other >= 0 ? "gone" : "unseen";
+  };
+}
