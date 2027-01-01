@@ -1471,6 +1471,19 @@ harnesses.
   mcp add` and `claude mcp remove`, and wrote the entry as `type`, `command`, `args` and an empty `env`. Codex
   0.180.0's app server answered `config/read`. A signed-out Codex write was not tried.
 
+On 2027-01-01 the published 0.26.1 was watched updating itself to a build of `main` served from a local
+copy of a release's download (`ROUTR_DOWNLOAD_BASE`), in the account's own home. One run each.
+
+- Ubuntu 24.04 arm64, Claude Code 2.1.346 and Codex CLI 0.177.4 signed in, 0.26.1 installed with its own
+  script, one Claude Code and one Codex session open: `routr usage` replaced the program within four
+  seconds. With no other command, Claude Code's settings had routr's five hooks and its MCP entry read as
+  connected, and Codex's `hooks.json` and `config.toml` had four hooks and the entry. Both open sessions took
+  their next prompt and ran `routr team`. A new Claude Code session joined the team before its first prompt.
+  A new Codex session asked for a review of the new hooks, ran without them when that was declined, and answered.
+- Windows 11, Claude Code signed in, no session open: `routr usage` replaced the running program within
+  four seconds, Claude Code's settings had the five hooks and the entry read as connected, and a new
+  `claude -p` session answered.
+
 ### Claude Code lead after clear and resume
 
 On 2026-12-27 on macOS, a clean local build of `aef66a38` ran with Claude Code 2.1.358, herdr-core
@@ -1731,8 +1744,52 @@ for the worker's folder, and worked once Codex ran it outside the sandbox with t
 found the worker's question with `inbox`, answered it, and a wait outside the sandbox reported the
 finished turn. With the wait of this change run under `codex sandbox`, `unavailable` named `team`.
 
+On 2026-12-30 on macOS, Codex CLI 0.180.0 with its ordinary interactive startup, sandbox off (`--yolo`) and
+no shared server (`--no-daemon`), a compiled build of `main` registered in the person's own Codex settings
+with its four hooks trusted there, Claude Code 2.1.358, herdr 0.9.5 and hc 0.1.23: no hook review was asked
+at start. One Codex lead in a plain terminal launched a headless Claude Code worker and a headless Codex
+worker; each asked, the lead's `routr wait` named the question, the lead read and answered it, and each
+worker finished with the answer in its first turn. After `/quit` the team store showed the lead and both
+workers ended. A Codex lead given a herdr session's pane environment launched a Claude Code worker in a pane:
+it asked and was answered. In that run the worker first stopped at Claude Code's folder question and launch's
+next step was refused by herdr (the agent-name record under "What routr reads from herdr about a pane
+worker"); the lead cleaned up and launched again. A Codex lead in a herdr-core terminal started from the
+command line, in no space of the app, launched a Claude Code worker: it ran in a terminal of its own under the
+lead, with no tab in the app, asked and was answered. A Codex lead opened as a tab in the Herdr app (herdr-app
+0.1.21) launched one: launch's `lead_terminal.space` named the lead's space, the worker had a tab of its own
+there under its name, asked and was answered. One run each; each worker's file was read from its branch
+afterwards.
+
 Not run: a Codex session that ends without `SessionEnd`, a launch from a thread Codex started for a
-subagent, workers in a pane or a tab under a Codex lead, Codex leads with workers on macOS and Windows.
+subagent, Codex leads with workers on Windows.
+
+### Kiro, Antigravity and Grok Build as leads
+
+On 2027-01-01 on macOS, with a compiled build of `main`, a scratch state folder with no decision-model key
+(so advice was the fallback), hc 0.1.23 and herdr-app 0.1.21. Each lead ran in a Herdr app tab in a fresh
+copy of a small Python project and was given one prompt that told it to orchestrate a piece of work with a
+worker and did not name routr. One run each.
+
+| Lead | What it did |
+|---|---|
+| Kiro 3.14.0 | Loaded the skill, launched a Codex worker in a tab, passed the worker's question to its person, took the answer, checked, recorded and cleaned up. It landed the work on the branch its checkout was on. |
+| Antigravity 1.6.7, started with `--dangerously-skip-permissions` | Loaded the skill, launched a Codex worker and an isolated Claude Code reviewer in tabs, passed on the builder's question, answered the reviewer's folder question itself with `hc keys`, sent one fix round, landed the work and cleaned up both workers. |
+| Grok Build 2.0.31 | Loaded the skill, launched a Codex worker in a tab and passed its question on. Its turn then stayed open on another tool's stop hook (the 2026-12-31 record under "Waking an idle lead"), and the subscription reached its weekly limit. Nothing past the question was run. |
+
+The Kiro and the Antigravity lead were then each told to ask a second lead in the project a question and
+wait. Each sent it, started `routr wait --mail` as a background command and ended its turn. The second
+lead's reply answered `wake: listener`, and each lead took a turn by itself and reported the answer.
+Whether a finished background command starts a turn in Grok Build was not measured.
+
+### A headless lead and worker on Windows
+
+On 2027-01-01 on Windows 11 (an x64 build of `main` on an ARM machine), Claude Code signed in, a scratch
+state folder, the skill of that build installed. A Claude Code lead run with `claude -p` over SSH, told to
+orchestrate in words that did not name routr, launched a headless Claude Code worker in its own worktree,
+answered the worker's `routr ask`, checked, recorded, landed the commit and cleaned up, in about two
+minutes. One run. Codex is not installed on that machine. Started by hand from one SSH command and waited
+for from the next, a headless worker read as `lost` 17 seconds after launch: Windows OpenSSH appears to end
+a session's processes with the session (not verified further).
 
 ### Codex's sandbox on Linux
 
