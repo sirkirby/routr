@@ -355,7 +355,7 @@ async function workersCommandBody(args: string[], { env = process.env, ...opts }
       out.warnings.push(...("warnings" in l ? l.warnings ?? [] : []).filter((w) => !out.warnings.includes(w)));
     }
     out.ok = true;
-    out.headline = out.workers.length ? `routr: ${out.workers.map((v) => `${v.name} ${v.state}${levelClause(v.level)}`).join(", ")}` : "routr: no workers";
+    out.headline = out.workers.length ? `routr: ${out.workers.map((v) => `${v.name} ${v.state}${v.level ? ` (${levelClause(v.level)})` : ""}`).join(", ")}` : "routr: no workers";
   } catch (e) { return failed(out, e, "workers"); }
   return answer(out);
 }

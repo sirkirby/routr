@@ -155,9 +155,9 @@ function accountNext({ advised, ranked }: Ranking, level: string, config: Config
   const carried = !choice && Object.hasOwn(HARNESSES, harness) && HARNESSES[harness as keyof typeof HARNESSES].effortInId ? " Leave --effort off when the model id ends in an effort." : "";
   const sibling = after.some((r) => (config.subscriptions[r.subscription]?.harness ?? r.subscription) === harness) ? `, or give another ${harness} account in --subscription in place of --harness,` : "";
   return [
-    doNext(`Start from ${advised}${pick}. \`subscriptions.note\` says why the user's settings put it first. They are the user's word as of now: a note of yours or a repository guide that says otherwise about an account may be older, so go by the settings. State the advised and chosen level, model, effort and account, with separate reasons for model and effort`),
+    doNext(`Start from ${advised}${pick}. \`subscriptions.note\` says why the user's settings put it first. They are the user's word as of now: a note of yours or a repository guide that says otherwise about an account may be older, so go by the settings. Tell the user the advised and chosen level, model, effort and account. Pass the chosen level in --level and explain the level, model and effort in --why, with separate reasons for model and effort.`),
     doNext(`Launch with this saved advice on the exact task; record from launch's template. In a git repository add --cwd <repository> and --worktree <branch>.${carried}${after.length ? ` When this work has a reason to go to another account, name its harness${sibling} and say the reason in --account-why: it is kept with the run. Which harness suits the work is your call.` : ""}`,
-      templateCommand(["routr", "launch", "--harness", harness, "--name", "<name>", "--model", choice?.model ?? "<model>", ...effort, "--task-file", "<task-file>", "--advice", "<advice-file>"])),
+      templateCommand(["routr", "launch", "--harness", harness, "--name", "<name>", "--model", choice?.model ?? "<model>", ...effort, "--task-file", "<task-file>", "--advice", "<advice-file>", "--level", "<basic|standard|strong>"]) + ' --why "<reason>"'),
   ];
 }
 

@@ -55,19 +55,19 @@ test("each kind of line owns its part: a closing line holds what routr saw and n
 });
 
 test("a run is its lines joined, in every order they can be written", () => {
-  const start = launched();
+  const start = launched({ why: "changes span two modules" });
   const closed = at(closeEntry(start, { sends: ["2026-12-04T10:20:00Z"], turns: [{ at: "2026-12-04T10:15:00Z" }], ended_at: "2026-12-04T10:40:00Z", end: "cleaned_up" }), "2026-12-04T10:40:00.000Z");
   const judged = at(judgeEntry(start, { verdict: "done", check: "pass", causes: ["none"], level: "strong", note: "ok", subagents: ["check → basic → model"], attempts: 2 }), "2026-12-04T10:32:00.000Z");
   for (const order of [[start, closed, judged], [start, judged, closed]]) {
     const runs = latestRuns(order);
     expect(runs).toHaveLength(1);
-    expect(runs[0]).toMatchObject({ ts: judged.ts, outcome: { verdict: "done", check: "pass", note: "ok", attempts: 2 }, chose: { level: "strong", model: "gpt-6.2-sol" }, subagents: judged.subagents,
+    expect(runs[0]).toMatchObject({ ts: judged.ts, outcome: { verdict: "done", check: "pass", note: "ok", attempts: 2 }, chose: { level: "strong", model: "gpt-6.2-sol", why: start.chose.why }, subagents: judged.subagents,
       advised: start.advised, observed: { end: "cleaned_up", ended_at: "2026-12-04T10:40:00.000Z", sends: ["2026-12-04T10:20:00.000Z"] } });
   }
   expect(roundsOf(joined(start, closed))).toBe(2);
   // A revision replaces the judgement: a cleared note, cleared subagents, a changed level.
   const revised = at(judgeEntry(joined(start, judged, closed), { verdict: "partial", check: "fail", level: "basic", note: null, subagents: [] }), "2026-12-04T11:00:00.000Z");
-  expect(joined(start, judged, closed, revised)).toMatchObject({ ts: revised.ts, outcome: { verdict: "partial", note: null }, chose: { level: "basic" }, subagents: [], observed: { end: "cleaned_up" } });
+  expect(joined(start, judged, closed, revised)).toMatchObject({ ts: revised.ts, outcome: { verdict: "partial", note: null }, chose: { level: "basic", why: start.chose.why }, subagents: [], observed: { end: "cleaned_up" } });
   // Omitting both preserves the note and subagents.
   expect(judgeEntry(joined(start, judged), { verdict: "done", check: "pass" })).toMatchObject({ outcome: { note: "ok" }, subagents: judged.subagents });
   // An unjudged line cannot take a judgement away, and a line of another kind of thing is not a run's.

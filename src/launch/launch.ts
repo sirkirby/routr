@@ -312,7 +312,7 @@ async function launchBody(args: string[], { team, run = runHerdr, sleep = delay,
         const level = launchLevel(advice.level, o.level ?? advice.level, o.why);
         if (level) out.level = level;
         out.unavailable.push(...savedDecisionFailures(advice));
-        recordOptions = { ...o, advice: resolve(o.advice!), ...(o["task-file"] ? { "task-file": resolve(o["task-file"]) } : {}) };
+        recordOptions = { ...o, level: o.level ?? level?.chosen, advice: resolve(o.advice!), ...(o["task-file"] ? { "task-file": resolve(o["task-file"]) } : {}) };
         problem = checkAccount(o, accountsOf(o.kind, advice), { named: namedIn(advice), config: config(), env, out, stale: staleFor(o.kind, advice), again: () => dispatchAgain(o) });
       }
       if (problem) {
@@ -401,7 +401,7 @@ async function launchBody(args: string[], { team, run = runHerdr, sleep = delay,
       : out.state === "ready" ? `routr: ${out.name} is ready in pane ${out.pane}; no task sent`
       : out.state === "needs_input" ? `routr: ${out.name} needs input ${inTerminal ?? `in pane ${out.pane}`}: ${out.needs_input!.why}`
       : `routr: launch failed: ${out.error}`;
-    if (out.level && !out.error) out.headline += levelClause(out.level) + (out.level.why ? ` because ${out.level.why}` : "");
+    if (out.level && !out.error) out.headline += `; ${levelClause(out.level)}` + (out.level.why ? ` because ${out.level.why}` : "");
     if (out.account && !out.error) out.headline += `; on ${out.account.chosen}, where the advice gives ${out.account.advised}`;
     // Return paths share this finally block: put the envelope first even for early refusals and planned launches.
     out.where = whereOf(env);

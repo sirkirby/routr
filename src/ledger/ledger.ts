@@ -226,13 +226,14 @@ function joinRun(earlier: Row, later: Row) {
   const closing = isClosing(later);
   const lead = closing ? earlier : isJudged(later) || !isJudged(earlier) ? later : earlier;
   const chose = closing ? earlier.chose : later.chose ?? earlier.chose;
+  const why = earlier.observed && whyOf(earlier.chose?.why);
   // What routr saw is the later launch or closing line's, but when and where the run was launched is its launch's to
   // say: a closing line cannot lose it.
   // Only a closing line adds to it: the launch's line repeated (no command writes it twice) cannot reopen a closed run.
   const seen = (closing || !isObject(earlier.observed)) && !isJudged(later) && isObject(later.observed) ? later.observed : null, was = isObject(earlier.observed) ? earlier.observed : {};
   const observed = seen ? { ...seen, backend: was.backend ?? seen.backend ?? null, name: was.name ?? seen.name ?? null, launched_at: was.launched_at ?? seen.launched_at ?? null, ...(was.takes_over ?? seen.takes_over ? { takes_over: was.takes_over ?? seen.takes_over } : {}), ...(was.account ?? seen.account ? { account: was.account ?? seen.account } : {}), ...(was.followed === true || seen.followed === true ? { followed: true } : {}) } : earlier.observed;
   const run: Row = { ...earlier, ...(closing ? {} : later), ts: lead.ts, outcome: lead.outcome ?? null,
-    ...(isObject(chose) ? { chose: { ...chose, level: lead.chose?.level ?? null } } : {}),
+    ...(isObject(chose) ? { chose: { ...chose, level: lead.chose?.level ?? null, ...(why ? { why } : {}) } } : {}),
     ...(lead.subagents !== undefined ? { subagents: lead.subagents } : {}) };
   if (isObject(observed)) run.observed = observed; else delete run.observed;
   return run;

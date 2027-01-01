@@ -447,6 +447,11 @@ test("a launch that takes over earlier work carries its count of fixes in its an
   expect(wrong.error).toContain("so its count of fixes cannot be taken over");
 });
 
+test("launch refuses an unknown level or a level without a task", () => {
+  expect(() => parseLaunchArgs([...launchArgs, "--task", "Task", "--advice", "advice.json", "--level", "hard"])).toThrow("--level takes basic|standard|strong");
+  expect(() => parseLaunchArgs([...launchArgs, "--level", "strong"])).toThrow("--level goes with a task and its advice");
+});
+
 test("a pane launch writes one linked row to its custom ledger without the task, paths or free text from saved advice", async () => {
   const ledger = join(scratch("launch-row"), "ledger.jsonl");
   const repo = scratch("history-repo"); mkdirSync(join(repo, ".git")); mkdirSync(join(repo, "sub"));
@@ -473,7 +478,7 @@ test("a pane launch writes one linked row to its custom ledger without the task,
   expect(rowLink(r.worker.run)).toEqual({ launch_id: r.launch_id, run_id: r.run_id, ledger });
   const listed = await workersCommand(["--name", r.name], { env: inRepo.deps.env, herdr: inRepo.deps.run });
   expect(listed.workers[0].level).toEqual(level);
-  expect(listed.headline).toContain("advised standard → chose strong");
+  expect(listed.headline).toBe(`routr: worker ${listed.workers[0].state} (advised standard → chose strong)`);
   for (const file of [ledger, join(r.worker.run, "row.json")]) expect(readFileSync(file, "utf8")).not.toContain("7f3a-distinctive-brief");
   expect(readFileSync(ledger, "utf8")).not.toContain(repo);
   expect(readFileSync(ledger, "utf8")).not.toContain(ledger);

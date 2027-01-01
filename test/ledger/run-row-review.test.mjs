@@ -101,10 +101,10 @@ test("record never writes a launch's judgement to another ledger than the launch
 
 test("launch's record template is the short form only when its row was written", () => {
   const o = { advice: "/tmp/advice.json", subscription: "codex", model: "m", effort: "low" }, id = "aaaa1111-0000-4000-8000-000000000000";
-  expect(recordNext(o, { launchId: id, row: true }).template).toBe(`routr record --launch ${id} --level <level> --verdict <done|partial|blocked> --check <pass|fail|none> --cause <execution|brief|scope|review|launch|unknown|none>`);
-  const full = recordNext(o, { launchId: id, row: false }).template;
+  expect(recordNext(o, { launchId: id, row: true }).template).toBe(`routr record --launch ${id} --verdict <done|partial|blocked> --check <pass|fail|none> --cause <execution|brief|scope|review|launch|unknown|none>`);
+  const full = recordNext({ ...o, level: "strong" }, { launchId: id, row: false }).template;
   expect(full).toContain(`--launch ${id} --advice /tmp/advice.json`);
-  expect(full).toContain("--subscription codex --model m --effort low");
+  expect(full).toContain("--subscription codex --model m --effort low --level strong");
   expect(recordNext(o, {}).template).not.toContain("--launch");
 });
 

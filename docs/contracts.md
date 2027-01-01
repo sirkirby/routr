@@ -615,8 +615,9 @@ Own fields:
   `share`, metered accounts follow the subscriptions, and `note` says so. Launches are in order of launch time. `usage <subscription>` shows
   one row, has no share, and names no advised account.
 - `next` in `dispatch`, when an account has room: a step that names `advised`, with the user's model for the level when they
-  set one, then the launch command as a template, with `--harness` filled in, and `--model` and `--effort` from that
-  `by_level` entry (`--effort` is left out where the harness or the model id carries it).
+  set one, and asks the lead to give its choice in `--level` and its reasons in `--why`. The launch template has
+  `--level <basic|standard|strong> --why "<reason>"`, with `--harness` filled in and `--model` and `--effort` from
+  that `by_level` entry (`--effort` is left out where the harness or the model id carries it).
 
 ## check
 
@@ -899,9 +900,11 @@ Shared fields: all six. `unavailable`: the saved advice's `decision model` entri
 config warnings (a setting it could not use), harness notes (an effort the harness remembers, one routr could not check, or one an existing pane was not given), a skipped `--copy`, a pane left behind, a prompt
 that may have been submitted, a rename that failed, a trace-context carrier withheld, replaced or not passed, or a `BAGGAGE` too full to name the worker (above), each as a
   fact. `next` supplies recovery, recording and cleanup when applicable. With matching task advice and a non-null `run_id`,
-the record template is `routr record --launch <launch_id> --level <level> --verdict <done|partial|blocked> --check
-<pass|fail|none> --cause <cause>`. With a null `run_id` the template uses the full advice and worker-choice form,
-including effort, and starts with `--launch <launch_id>` when the answer has a launch id. Either form carries the
+the record template is `routr record --launch <launch_id> --verdict <done|partial|blocked> --check
+<pass|fail|none> --cause <cause>`, keeping the launch's level. With a null `run_id` the template uses the full
+advice and worker-choice form, including effort, and starts with `--launch <launch_id>` when the answer has a
+launch id. It fills `--level` with the lead's choice or, when omitted, the advised level, leaving `<level>`
+only when neither is known. Either form carries the
 absolute `--ledger` when given. A startup question uses its
 answer-then-continue steps without a competing inspect-before-retry step. The startup instruction is the guide's
 exact rule, embedded from that single source: read the pane and its options before sending keys (the default can be
@@ -1690,8 +1693,9 @@ Each headless worker as its holder last recorded it, checked against whether its
 changes nothing but the kept session id of a terminal worker, once found. The exit status is 0 also when `ok` is false.
 
 On every backend, a worker whose run folder holds its launch decision has `level` with the same
-`{ advised, chosen, why }` as at launch. The headline adds `; advised <advised> → chose <chosen>` after
-that worker's state. A later `record --level` changes the judgement only.
+`{ advised, chosen, why }` as at launch. A pane worker stopped at `needs_input` has no `level` until the
+rerun takes the task. The headline adds `(advised <advised> → chose <chosen>)` after that worker's state.
+A later `record --level` changes the judgement only.
 
 Inputs: used when given: `--name` (repeatable). Own fields: `where` ("What every answer says") and `workers`, each `{ name, kind, model, effort, level?, cwd, state,
 turn, seconds_since_event, last_tool, tasks, queued, session, report, carriers_withheld?, harness_group? }`.
@@ -1927,7 +1931,7 @@ the board's count awaiting judgement.
   no value, given twice, not a folder, or taken as the value of `--config` or `--headroom`; any other flag or
   argument. A given `--headroom` is not used, and says so as board does.
 - In a terminal: the alternate screen, board read again every 5 seconds and drawn to the terminal's size: Room and
-  Decisions one above the other, side by side from 120 columns. Keys: up/down (or j/k) pick a decision, Enter opens
+  Decisions one above the other, side by side from 128 columns. Keys: up/down (or j/k) pick a decision, Enter opens
   its detail (board's fields for it), Esc closes it, `a` switches between the project and every project, `u` starts
   one detached `routr usage` (with the `--config` given) to refresh live readers such as Grok Build and draws again when it ends, `q`, Esc or Ctrl+C quits with
   exit 0. Raw mode and the screen are restored on quit, SIGINT, SIGTERM and SIGHUP (exit 0), and when the screen
@@ -2005,7 +2009,7 @@ a valid run id are kept individually.
 
 The joined row takes `observed` from the latest launch or closing line, retaining the launch's backend, name and
 launch time when present. It keeps the launch choice until the first judgement, then takes the judgement,
-chosen level, subagents and run `ts` from the latest judgement.
+chosen level, subagents and run `ts` from the latest judgement. It keeps the launch line's `chose.why` when given.
 Each kind writes its own fields, so a line based on an earlier reading cannot undo the other kind's work. A revision of a run recorded without launch observations
 takes the place of its earlier judgement.
 

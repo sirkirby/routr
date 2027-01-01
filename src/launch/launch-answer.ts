@@ -9,7 +9,7 @@ import orchestratorGuide from "../../skills/routr/references/launch.md" with { t
 // The guide is the source of this instruction, embedded at build time just like the installed skills.
 export const STARTUP_INPUT = orchestratorGuide.match(/<!-- startup-input -->\s*([\s\S]*?)\s*<!-- \/startup-input -->/)![1].replace(/\s*\n\s*/g, " ");
 
-export const levelClause = (level: ReturnType<typeof launchLevel>) => level ? `; advised ${level.advised} → chose ${level.chosen}` : "";
+export const levelClause = (level: NonNullable<ReturnType<typeof launchLevel>>) => `advised ${level.advised} → chose ${level.chosen}`;
 
 export type Outcome = { attempted: boolean; submitted: boolean; adopted: boolean; cleanup: string[] | null; created?: boolean; started?: boolean; refused?: boolean };
 export type LaunchResult = {

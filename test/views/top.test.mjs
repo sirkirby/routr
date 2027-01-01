@@ -28,7 +28,7 @@ const board = (over = {}) => ({ ok: true, headline: "", unavailable: [], warning
 const draw = (b, o = {}) => renderTop(b, { width: 80, height: 30, g: UNI, c: styler(false), now: NOW, selected: 0, scope: "project", project: "myco", ...o });
 
 test("every line fits the width it is drawn at, and the screen its height, in Unicode and ASCII, colour or not", () => {
-  for (const width of [1, 24, 40, 44, 80, 119, 120, 160]) for (const height of [1, 8, 24, 50]) for (const g of [UNI, ASCII]) for (const colour of [false, true]) for (const open of [false, true]) {
+  for (const width of [1, 24, 40, 44, 80, 127, 128, 160]) for (const height of [1, 8, 24, 50]) for (const g of [UNI, ASCII]) for (const colour of [false, true]) for (const open of [false, true]) {
     const lines = renderTop(board(), { width, height, g, c: styler(colour), now: NOW, selected: 1, open, scope: "project", project: "myco" });
     expect(lines.length).toBeLessThanOrEqual(height);
     for (const l of lines) expect(columns(l)).toBeLessThanOrEqual(width - 1);
@@ -62,10 +62,12 @@ test("the narrow screen: room per account, decisions with their level and outcom
 });
 
 test("wide: room and decisions side by side, a decision to a line", () => {
-  const lines = draw(board(), { width: 140 });
+  expect(draw(board(), { width: 127 })[1]).toBe("Room");
+  const lines = draw(board(), { width: 128 });
   expect(lines[1]).toMatch(/^Room +Decisions {2}1\/3$/);
   expect(lines[2]).toMatch(/Claude Code .+ 87% .+›rev +review +standard~ → strong risk Codex · gpt-x · high +1h done$/);
-  expect(lines[3]).toMatch(/impl +review +standard~ → basic risk Claude Code .+2h open$/);
+  expect(lines[3]).toMatch(/impl +review +standard~ → basic risk +Claude Code .+2h open$/);
+  expect(lines[3].lastIndexOf("Claude Code")).toBe(lines[2].lastIndexOf("Codex"));
   expect(lines.join("\n")).toContain("7 days: 2 launched · 2 recorded · 1 awaiting judgement · 1 done first time · 1 level changed · 1 check failed");
 });
 
