@@ -1116,14 +1116,15 @@ test("launch --base starts the worktree's branch at that commit, and every launc
   const plain = scratch("base-plan");
   const plan = await launch([...base, "--cwd", plain, "--worktree", "stacked", "--base", "feat/one", "--dry-run"], { run: () => { throw new Error("Dry run called Herdr"); } });
   expect(plan.would_run[0]).toBe(displayCommand(["herdr", "worktree", "create", "--cwd", plain, "--branch", "stacked", "--base", "feat/one", "--no-focus"]));
-  // herdr makes a worktree only from the main checkout: from a linked one it is given that checkout, and the commit
-  // the linked one is on, unless the launch names a base.
+  // herdr makes a worktree only from the main checkout and resolves the base there: from a linked one it is given
+  // that checkout, and the commit the base names in the linked one (HEAD, given or not, is the linked checkout's).
   const main = scratch("linked-main"), linked = join(scratch("linked-parent"), "tree");
   fixtureGit(main, "init", "-q", "-b", "main"); fixtureGit(main, "commit", "-q", "--allow-empty", "-m", "one");
   fixtureGit(main, "worktree", "add", "-q", "-b", "side", linked); fixtureGit(linked, "commit", "-q", "--allow-empty", "-m", "two");
   const at = fixtureGit(linked, "rev-parse", "HEAD").trim(), top = fixtureGit(main, "rev-parse", "--path-format=absolute", "--show-toplevel").trim();
   const made = (args) => ["worktree", "create", "--cwd", top, "--branch", "next", ...args, "--no-focus"];
-  for (const [given, args] of [[[], ["--base", at]], [["--base", "main"], ["--base", "main"]]]) {
+  const first = fixtureGit(main, "rev-parse", "main").trim();
+  for (const [given, args] of [[[], ["--base", at]], [["--base", "HEAD"], ["--base", at]], [["--base", "HEAD~1"], ["--base", first]], [["--base", "main"], ["--base", first]]]) {
     const fromLinked = fakeHerdr({ reply: (a) => a[0] === "worktree" ? herdrOK({ root_pane: { pane_id: "w5:p1" }, worktree: { path: linked }, workspace: { workspace_id: "w5" } }) : undefined });
     await launch([...launchArgs, "--cwd", linked, "--worktree", "next", ...given], fromLinked.deps);
     expect(fromLinked.calls[0]).toEqual(made(args));

@@ -202,11 +202,11 @@ export async function splitPane(call: Call, direction: string, cwd: string, carr
 
 // `herdr worktree create`, as launch gives it: a new worktree on `branch` (from `base`, as herdr takes it), opened as a
 // workspace with one shell pane, its root pane.
-// herdr makes a worktree only from a repository's main checkout (0.9.5 refuses a linked one, `linked_worktree_source`).
-// From a linked worktree launch names the main checkout, and with no `base` the commit the linked one is on, so the
-// branch starts where a headless launch from that folder starts it.
+// herdr makes a worktree only from a repository's main checkout (0.9.5 refuses a linked one, `linked_worktree_source`)
+// and resolves `--base` there. From a linked worktree launch names the main checkout and gives the base as the commit
+// it names in the launch's folder (HEAD with no base), which is where a headless launch from that folder starts.
 export function worktreeArgs(cwd: string, branch: string, base: string | null = null) {
-  const linked = linkedFrom(cwd), from = base ?? linked?.head ?? null;
+  const linked = linkedFrom(cwd, base), from = linked?.start ?? base;
   return ["worktree", "create", "--cwd", linked?.main ?? cwd, "--branch", branch, ...(from ? ["--base", from] : []), "--no-focus"];
 }
 // The worker's pane in a worktree herdr just opened. herdr opens the root pane from its server's environment (worktree

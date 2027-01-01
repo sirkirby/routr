@@ -18,13 +18,17 @@ export function gitDirectories(cwd: string, timeout?: number) {
   const dirs = read(cwd, ["rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir"], timeout)?.split(/\r?\n/);
   return dirs?.length === 2 ? { root: dirs[0], common: dirs[1] } : null;
 }
-// For a folder in a linked worktree: the repository's main checkout and the commit the linked one is on. Null in the
-// main checkout itself, outside Git, and where no main checkout can be named (a bare repository, a submodule).
-export function linkedFrom(cwd: string): { main: string; head: string } | null {
-  const own = read(cwd, ["rev-parse", "--path-format=absolute", "--git-dir"]), common = gitDirectories(cwd)?.common;
-  if (!own || !common || own === common || !/[\\/]\.git$/.test(common)) return null;
-  const head = read(cwd, ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"]);
-  return head ? { main: dirname(common), head } : null;
+// For a folder in a linked worktree: the repository's main checkout, and the commit `ref` (default HEAD) names in
+// that folder, where a ref such as HEAD means the linked worktree's own. Null in the main checkout, outside Git, where
+// Git does not call the folder beside the shared Git directory a checkout of this repository (a bare repository, a
+// submodule, a Git directory kept elsewhere), and where the ref names no commit: the caller then changes nothing.
+export function linkedFrom(cwd: string, ref: string | null = null): { main: string; start: string } | null {
+  const dirs = read(cwd, ["rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir"])?.split(/\r?\n/);
+  if (dirs?.length !== 2 || dirs[0] === dirs[1] || !/[\\/]\.git$/.test(dirs[1])) return null;
+  const main = gitDirectories(dirname(dirs[1]));
+  if (!main || realPath(main.root) !== realPath(dirname(dirs[1])) || realPath(main.common) !== realPath(dirs[1])) return null;
+  const start = read(cwd, ["rev-parse", "--verify", "--quiet", `${ref ?? "HEAD"}^{commit}`]);
+  return start ? { main: main.root, start } : null;
 }
 export const gitOrigin = (cwd: string) => read(cwd, ["config", "--get", "remote.origin.url"]);
 export const gitBranch = (cwd: string) => read(cwd, ["symbolic-ref", "--quiet", "--short", "HEAD"]);
