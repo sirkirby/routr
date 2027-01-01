@@ -6,6 +6,7 @@ A short history of what changed in each routr release, one line per change. Each
 ## Unreleased
 
 - The skill's guide to working with other leads and your workers is its own page, so the main page every agent reads stays short; the `/mcp` step is said to be Claude Code's, with Codex's beside it (#407)
+- An agent that installs routr for you says first that the install registers hooks and a local MCP entry, and no longer waits on setup's questions; the guides say where questions you read and did not answer are listed (#407)
 - A worker on a machine whose team folder is linked or not private is told to go on with its task, and a question it already asked keeps the step that waits for its answer (#408)
 - An uninstall during first setup or an update can no longer leave hooks or a local MCP entry pointing to a removed program (#405)
 - Team hooks stop waiting before their harness timeout, and the local MCP server answers discovery and initialization before looking up the Git project (#405)
