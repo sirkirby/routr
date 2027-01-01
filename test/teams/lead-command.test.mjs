@@ -395,22 +395,22 @@ test("without a watcher, a working lead still hears new mail once through its tu
   expect(await stop("codex", cwd, { ...env, ROUTR_WORKER: "1" }, clock, session)).toBe("");
   expect(await end({ stop_hook_active: "false" })).toBe("");
   expect(await end({ stop_hook_active: undefined })).toBe("");
-  expect((await ask("--question", first.question)).wake).toBe("next");
+  expect((await ask("--question", first.message_id)).wake).toBe("next");
   expect(await end()).toBe(block);
   expect(await end()).toBe("");
-  expect((await ask("--question", first.question)).wake).toBe("next");
+  expect((await ask("--question", first.message_id)).wake).toBe("next");
   const second = await ask("--question-file", shell(worker).text("second question"));
   expect(second.wake).toBe("turn_end");
-  expect((await ask("--question", second.question)).wake).toBe("turn_end");
+  expect((await ask("--question", second.message_id)).wake).toBe("turn_end");
   expect(await end({ stop_hook_active: true })).toBe(block);
   expect(await end({ stop_hook_active: true })).toBe("");
   expect(await end()).toBe("");
   const prompt = () => codexSession(cwd, here).hook({ cwd, session_id: session, hook_event_name: "UserPromptSubmit" });
   tab.status.state = "idle";
   expect(await send()).toBe("notice"); // nothing was typed for a continuation, so it starts no quiet period
-  expect((await ask("--question", first.question)).wake).toBe("next");
+  expect((await ask("--question", first.message_id)).wake).toBe("next");
   advance(90_001);
-  expect((await ask("--question", first.question)).wake).toBe("notice");
+  expect((await ask("--question", first.message_id)).wake).toBe("notice");
   expect(hc.calls.filter(c => c.args[0] === "send")).toHaveLength(2);
   expect((await prompt()).hookSpecificOutput.additionalContext).toContain("routr inbox");
   expect(await prompt()).toBeUndefined();
@@ -549,7 +549,7 @@ test("the turn-end watcher rechecks the pane and mail after each wait, even on t
       }
       if (a[1] !== "wait") return sim.run(a);
       if (!waits++) { advance(31_000); return herdrError("timeout"); }
-      if (event === "read") await leadCommand("inbox", ["read", sent.question], here);
+      if (event === "read") await leadCommand("inbox", ["read", sent.message_id], here);
       if (event === "list") await leadCommand("inbox", [], here);
       if (event === "idle" && waits === 2) return herdrError("server_not_running");
       if (event === "quiet") await leadCommand("team", [], { ...here, herdr: async () => herdrError("timeout") });

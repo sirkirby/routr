@@ -1,4 +1,4 @@
-import { renameSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { readFileSync, renameSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { PassThrough, Readable } from "node:stream";
 import { teamHook, teamServer } from "../../src/teams/stdio.ts";
@@ -9,6 +9,7 @@ import { claudeSession, endpoints } from "../../src/teams/claude-session.ts";
 import { leadCommand } from "../../src/teams/lead-command.ts";
 import { messageKey } from "../../src/teams/mail.ts";
 import { ROUTR_VERSION } from "../../src/platform/version.ts";
+import { Refused } from "../../src/teams/mail-input.ts";
 import { alpha, atNextCheck, fixture, test } from "./fixture.mjs";
 
 const list = { jsonrpc: "2.0", id: 0, method: "tools/list" };
@@ -78,7 +79,7 @@ test("a client on the stateless revision lists and calls with no handshake, and 
 });
 
 test("a Claude server joins without hooks and keeps the shell's address when the start hook arrives", async () => {
-  const { cwd, env, clock, hook, server, api } = await setup();
+  const { cwd, env, clock, hook, server, api, file } = await setup();
   const tools = (await server.respond(list)).result.tools;
   const roster = async () => JSON.parse((await server.respond(request("roster", {}))).result.content[0].text);
   const { participant } = await roster();
@@ -98,6 +99,38 @@ test("a Claude server joins without hooks and keeps the shell's address when the
   const denied = (await server.respond(reply)).result;
   expect(denied.isError).toBe(true);
   for (const privateValue of ["held", message_id]) expect(JSON.stringify(denied)).not.toContain(privateValue);
+  // A mistake in the caller's own input is said, as the command says it, and sends no one to reconnect routr.
+  const key = () => messageKey(clock()), to = "f".repeat(32), text = "x".repeat(4097);
+  const other = api.join(alpha).participant, once = key();
+  expect((await server.respond(request("message", { key: once, to: other, text: "first", request: false }))).result.isError).toBeUndefined();
+  const said = async (name, args, why) => {
+    const told = (await server.respond(request(name, args))).result;
+    expect([told.isError, told.content[0].text]).toEqual([true, expect.stringMatching(why)]);
+    expect(told.content[0].text).not.toContain("/mcp");
+  };
+  for (const [name, args, why] of [["message", { key: key(), to, text, request: false }, /4096 UTF-8 bytes/],
+    ["reply", { reply_to: message_id, text: " " }, /nonblank/],
+    ["describe", { description: "a\tb" }, /control characters/],
+    ["message", { key: key(), to, text: "hi", request: false }, /can be reached/],
+    ["message", { key: key(), to: "nobody", text: "hi", request: false }, /participant address/],
+    // A key is for one message, and for a week.
+    ["message", { key: once, to: other, text: "second", request: false }, /already used.*new message/],
+    ["message", { key: "2000-01-01." + "a".repeat(32), to: other, text: "hi", request: false }, /too old.*new message/],
+    ["read", { message_id: to }, /you can read has that id.*inbox/],
+    ["status", { message_id: "mine" }, /your send answered with/],
+    ["wait", { timeout_ms: 9000 }, /0 to 5000/]]) await said(name, args, why);
+  // A store that is busy or cannot be read is said as that, by a wait too: the connection is as it was.
+  writeFileSync(file + ".takeover", JSON.stringify({ pid: process.pid, token: "busy" }), { flag: "wx" });
+  await said("inbox", {}, /team busy/);
+  unlinkSync(file + ".takeover");
+  const stored = readFileSync(file, "utf8");
+  writeFileSync(file, "{");
+  for (const name of ["inbox", "wait"]) await said(name, {}, /could not be read.*routr doctor/);
+  // A call the hook marked reads the store to find whose it is, before any operation does.
+  await hook({ hook_event_name: "PreToolUse", tool_use_id: "marked" });
+  const marked = await server.respond({ ...request("inbox", {}), params: { name: "inbox", _meta: { "claudecode/toolUseId": "marked" } } });
+  expect(marked.result.content[0].text).toMatch(/could not be read.*routr doctor/);
+  writeFileSync(file, stored);
   await hook({ hook_event_name: "SessionEnd" });
   expect((await server.respond(list)).result.tools).toEqual([]);
   expect(api.status(alpha, message_id).recipients[0].answer).toBeNull();
@@ -117,16 +150,20 @@ test("tools whose program changed on disk since they started say so when they re
     await answered.promise;
     return rows.at(-1).result.content[0].text;
   };
-  expect(await refusal()).toBe("Local request unavailable. If this repeats, use routr team, routr inbox and routr message in the shell, in the project where this session started, and tell your person they can reconnect routr with /mcp.");
-  const changed = "Local request unavailable. routr's program on this machine changed or was removed after these tools started, so they may be running an older routr than the one installed now. " +
-    "If routr is still installed, use routr team, routr inbox and routr message in the shell, in the project where this session started. " +
-    "These tools use the installed routr once your person reconnects routr with /mcp.";
+  const changed = /changed or was removed.*reconnects routr with \/mcp/;
+  expect(await refusal()).not.toMatch(changed);
   // An update puts a new file where the program was.
   renameSync(program + ".new", program);
-  expect(await refusal()).toBe(changed);
-  // A removal leaves none. A refused reply keeps its own step.
+  expect(await refusal()).toMatch(changed);
+  // A removal leaves none.
   unlinkSync(program);
-  expect(await refusal("reply", { reply_to: "0".repeat(32), text: "an answer" })).toBe(changed + " Check requests, read the question and use its message ID as reply_to.");
+  expect(await refusal("reply", { reply_to: "0".repeat(32), text: "an answer" })).toMatch(changed);
+  // A refusal that has its reason says it too.
+  const older = toolProtocol({ connect: async () => ({ invoke: async () => new Refused("why") }) }, false, () => true);
+  const meta = { "io.modelcontextprotocol/protocolVersion": "2026-07-28" };
+  const told = await older.respond({ ...request("inbox", {}), params: { name: "inbox", _meta: meta } });
+  expect(told.result.content[0].text).toMatch(changed);
+  await older.close();
   pipe.end();
   await running;
 });

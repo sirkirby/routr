@@ -205,7 +205,7 @@ export const COMMANDS = {
   },
   inbox: {
     name: "inbox", refresh: "none", teamWarning: true,
-    contract: { fields: ["state", "peers", "message", "messages", "message_id", "sender", "correspondence", "to", "request", "reply_to", "created", "expires", "read", "acknowledged", "answered", "withdrawn", "expired"] },
+    contract: { fields: ["state", "peers", "message", "messages", "message_id", "sender", "correspondence", "to", "request", "note", "reply_to", "created", "expires", "read", "acknowledged", "answered", "withdrawn", "expired"] },
     description: "list unread mail for this lead. The unread count on command answers points here. For a worker, list waiting mail and the workers you may write to. Only read prints the text",
     args: [{ name: "read|ack <id>", description: "read a message or acknowledge a note", required: false }],
     flags: [
@@ -233,7 +233,7 @@ export const COMMANDS = {
   },
   ask: {
     name: "ask", refresh: "none", teamWarning: false,
-    contract: { fields: ["state", "question", "correspondence", "wake", "wake_error"] },
+    contract: { fields: ["state", "message_id", "correspondence", "wake", "wake_error"] },
     description: "for a worker a team lead launched: ask your lead a question and wait for its answer inside your turn. While the question is unread, routr retries every ten seconds even after a turn-end reminder and reports wake (listener, notice, turn_end, queued or next). The answer is your lead's own text (correspondence), printed to you alone. With no answer in time it says so and gives the command that waits again. A worker with no team lead is told so and goes on",
     flags: [
       { name: "--question-file", arg: "<path>", description: "file with your question: text of at most 4096 bytes. The same question asked again the same day is the same question, never a second one", required: "required unless --question is given" },

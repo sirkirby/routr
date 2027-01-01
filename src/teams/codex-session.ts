@@ -9,7 +9,7 @@ import type { Endpoints, Options } from "./leads.ts";
 import { continuation, turnEnd } from "./wake.ts";
 import { hookRan } from "./codex-trust.ts";
 import { noticed, promptNotice } from "./mail.ts";
-import { bind, endRoute, findOrMake, leadActivity, newId, projectLeads, sessionMember } from "./participants.ts";
+import { bind, ClockBehind, endRoute, findOrMake, leadActivity, newId, projectLeads, sessionMember } from "./participants.ts";
 import { invokeTool } from "./operations.ts";
 import { projectStore, retryBusy } from "./store.ts";
 
@@ -71,10 +71,11 @@ export function codexSession(cwd: string, { env = process.env, clock = Date.now,
         const who = { harness, session };
         return await invokeTool(project, (s, now) => {
           const me = sessionMember(s.members, who);
-          if (me?.status === "open" && me.seen <= now && !worker() && !signal?.aborted) {
-            leadActivity(me, now, who, { env, source: "tool" });
-            return me;
-          }
+          if (me?.status !== "open" || worker() || signal?.aborted) return;
+          // Acting now would move the lead's last-seen time back.
+          if (me.seen > now) throw new ClockBehind();
+          leadActivity(me, now, who, { env, source: "tool" });
+          return me;
         }, async () => !worker() && !signal?.aborted, name, input, signal, { shared: true, env });
       } catch { return; }
     },

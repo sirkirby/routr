@@ -1220,8 +1220,12 @@ that session, a newer server replaced this one, the hook's word for the call is 
 server's last change of session or is not a file routr wrote, or, once the hook has spoken for one
 call, it is missing for this one. Until the hook has spoken once, a call without its word is answered
 for the name the server started with, as where no hook runs. A call the hook spoke for is never
-answered for a session you have left. A refusal says to use the shell commands in the project where
-the session started, which have your session's address, and that you can reconnect routr with `/mcp`. For this the hook keeps a mark of each call in routr's team
+answered for a session you have left. Such a refusal says to use the shell commands in the project where
+the session started, which have your session's address, and that you can reconnect routr with `/mcp`. A mistake
+in the call itself (a missing or malformed message id says where to get one), a message it cannot act
+on, a clock that reads earlier than when the session was last seen, and a team store that is busy or
+cannot be read are answered with their reason and without that step. For this the hook keeps a mark of
+each call in routr's team
 folder until the server takes it, and the server a line saying which server of its Claude Code
 process connected last: private files of digests and a time, with no session name and no text. A mark
 never taken is removed when a later one is written, once it is an hour old; a server's line after a
@@ -1255,7 +1259,8 @@ The mail note covers messages that no earlier prompt or foreground wait tool has
 Listing mail, a finished shell wait, acknowledging a question, a queued or typed notice and a turn-end reminder leave that note available.
 The hook is given the prompt by the harness and uses none of it. A message addresses a participant or an explicit group. The first successful
 submission freezes its audience. A tool retry with the same key cannot reach later arrivals.
-Each `routr message` send is new. Project broadcasts skip full inboxes. Acknowledging a notice, reading its
+Each `routr message` send is new. Project broadcasts skip full inboxes. A send that reaches no one, or that a
+full inbox stops, says which, without mail or another participant's words. Acknowledging a notice, reading its
 contents and sending an answer are separate operations. A message grants no permission to merge or release.
 
 On Claude Code and Codex, the turn-end hook can ask the harness to continue for unread mail alone.

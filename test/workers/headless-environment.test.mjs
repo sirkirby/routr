@@ -30,9 +30,9 @@ test("a headless worker asks its lead from another checkout with the environment
     const asked = w.run(["ask", "--question-file", w.task("Which branch?"), "--timeout", "0"], turn.env);
     expect(asked.state).toBe("waiting");
     const wait = w.run(["wait", "--mail", "--name", "writer", "--timeout", "0"], {}, w.inputs);
-    expect(wait.questions).toEqual([{ name: "writer", question: asked.question }]);
+    expect(wait.questions).toEqual([{ name: "writer", message_id: asked.message_id }]);
     expect(wait).not.toHaveProperty("unread"); // The worker's question belongs to the launch project.
-    expect(w.run(["inbox", "--open"]).messages).toMatchObject([{ message_id: asked.question, sender: launched.team.participant }]);
+    expect(w.run(["inbox", "--open"]).messages).toMatchObject([{ message_id: asked.message_id, sender: launched.team.participant }]);
     // Watching a worker makes no lead in the launch project.
     const team = w.run(["team"]).members.length;
     expect(w.run(["wait", "--name", "writer", "--timeout", "0"], { KIRO_SESSION_ID: "stranger" }, w.inputs).questions ?? []).toEqual([]);

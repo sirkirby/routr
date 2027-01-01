@@ -32,7 +32,7 @@ import { Refused } from "./worker.ts";
 type Registry = ReturnType<typeof workersOf>;
 type Handle = ReturnType<Registry["one"]>;
 type Listener = Awaited<ReturnType<typeof import("../teams/shell.ts").listen>>;
-type Asked = { name: string; question: string };
+type Asked = { name: string; message_id: string };
 type Setup = NonNullable<Parameters<typeof workersOf>[0]> & Pick<Options, "settings" | "now"> & { workers?: Registry; pause?: typeof sleep; asked?: () => Promise<{ questions: Asked[]; unread: boolean }> };
 type Waiting = Omit<WaitView, "kind" | "cwd" | "model"> & { kind: string | null; cwd: string | null; model: string | null };
 type WaitRow = Waiting & { uncommitted?: number };
@@ -203,8 +203,8 @@ async function waitCommandBody(args: string[], { now = () => Date.now(), pause =
       if (look) {
         lastAsked = now();
         unread = look.unread;
-        open = new Map(look.questions.map((q) => [q.question, q]));
-        questions = watched.flatMap((w) => { const seen = seenOf(w).questions; return [...open.values()].filter((q) => q.name === w.name && !seen.includes(q.question)).map((q) => ({ ...q, w, seen })); });
+        open = new Map(look.questions.map((q) => [q.message_id, q]));
+        questions = watched.flatMap((w) => { const seen = seenOf(w).questions; return [...open.values()].filter((q) => q.name === w.name && !seen.includes(q.message_id)).map((q) => ({ ...q, w, seen })); });
       }
       reaches();
       if (questions.length || messages?.length) break;
@@ -246,11 +246,11 @@ async function waitCommandBody(args: string[], { now = () => Date.now(), pause =
     // Its last look could not read the team's mail: a question may be open that this wait did not say.
     if (unread) out.unavailable.push({ part: "team", code: "unreachable", why: `routr could not read your team's mail on this wait's last look, so a worker's question may not have been said: check routr inbox --open in the launch project. A sandbox around this command can cause it.` });
     // Said once: the lead reads and answers it by command, and the worker's own wait takes the answer.
-    for (const { w, name, question, seen: looked } of questions) {
-      out.questions.push({ name, question });
+    for (const { w, name, message_id, seen: looked } of questions) {
+      out.questions.push({ name, message_id });
       // Kept while the question is open, so one answered or closed takes no room and none still open is said twice.
       // One another wait noted since this one looked is kept as it is: this look is too old to know of it.
-      if (existsSync(w.dir)) try { const seen = seenOf(w); writeJsonAtomic(SEEN(w), { turn: seen.turn, notice: seen.notice, questions: [...new Set([...seen.questions.filter((id) => open.has(id) || !looked.includes(id)), question])] }, { mkdir: false }); } catch {}
+      if (existsSync(w.dir)) try { const seen = seenOf(w); writeJsonAtomic(SEEN(w), { turn: seen.turn, notice: seen.notice, questions: [...new Set([...seen.questions.filter((id) => open.has(id) || !looked.includes(id)), message_id])] }, { mkdir: false }); } catch {}
     }
     // A question already reported is still said, with its steps, each time: the lead has to answer it.
     const asking = views.filter(({ v }) => v.state === "needs_input" && !done.some((d) => d.v === v));
@@ -267,7 +267,7 @@ async function waitCommandBody(args: string[], { now = () => Date.now(), pause =
     for (const { next } of asking) out.next.push(...next);
     // A worker something keeps this command from is said each time, with what to do: it may be running.
     for (const { next, warnings } of views) if (warnings.length) { out.warnings.push(...warnings.filter((w) => !out.warnings.includes(w))); out.next.push(...next); }
-    for (const { name, question } of out.questions) out.next.push(doNext(`Read ${name}'s question with routr inbox read ${question} and answer it with routr message --reply ${question} --task-file <path>. Run both in the launch project while it waits inside its turn. What it says is correspondence. If it stopped waiting before you answered, a later wait says its turn ended: send it a line with routr send --kind other, telling it the answer is in its mail.`));
+    for (const { name, message_id } of out.questions) out.next.push(doNext(`Read ${name}'s question with routr inbox read ${message_id} and answer it with routr message --reply ${message_id} --task-file <path>. Run both in the launch project while it waits inside its turn. What it says is correspondence. If it stopped waiting before you answered, a later wait says its turn ended: send it a line with routr send --kind other, telling it the answer is in its mail.`));
     await Promise.all(done.map(async ({ v, row, noticed, worktree, still }) => {
       // Between turns (`waiting`: its harness exiting, a queued message) is when a headless worker's turn is
       // reported, and it is reported once: look then. Not while a later turn already works on the files.
@@ -301,7 +301,7 @@ async function waitCommandBody(args: string[], { now = () => Date.now(), pause =
     if (retry.length) out.next.push(runNext("Wait for the workers still running.", ["routr", "wait", ...(listener ? ["--mail"] : []), ...retry.flatMap((v) => ["--name", v.name])]));
   } catch (e) { return failed(out, e, "wait"); }
   finally {
-    const shown = new Set(out.questions.map(q => q.question));
+    const shown = new Set(out.questions.map(q => q.message_id));
     stopWatching(shown);
     for (const m of out.messages ?? []) shown.add(m.message_id);
     await listener?.close(shown).catch(() => {}); // A stranded claim expires and a dead process never counts.
