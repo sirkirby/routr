@@ -433,8 +433,9 @@ Run `routr doctor` again, then one real call:
 `ROUTR_HOME=<full path>` makes routr keep its settings, keys, ledger, worker records and cache under that folder in
 place of the home folder, while harnesses sign in as before and the skills and binary stay shared. It is for a test
 that must not touch your own settings, ledger or workers, and for a second routr setup on one machine. A new
-folder has no settings: run `routr setup` with the variable set, or copy `.config/routr` in. Local teams are not
-part of it: setup registers none there and `routr team` refuses with the variable set. Wherever this page names
+folder has no settings: run `routr setup` with the variable set, or copy `.config/routr` in. Local teams under it
+are separate from your default ones: `routr team`, `routr inbox` and `routr message` with the variable set use a
+team store under that folder, and setup registers no hooks or tool server for it. Wherever this page names
 `~/.config/routr` or another of routr's folders, read that folder for `~`. Workers routr starts get the same value; a
 worker put in an existing pane keeps that pane's. Run `routr uninstall` without it, after finishing the workers
 launched under it and with none being launched there: uninstall does not look there. What it does and does not move is in [guarantees.md](guarantees.md).

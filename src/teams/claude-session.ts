@@ -6,9 +6,10 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { fields } from "../platform/fields.ts";
 import { envOn } from "../platform/worker-env.ts";
 import type { Endpoints } from "./leads.ts";
-import { callerLead, connectionMember, hookRoute, clearGrace, end, endRoute, bind, findOrMake, keepClearedName, newId, projectLeads, reachable, retiredSession, sameSession, sessionKey, type Caller } from "./participants.ts";
+import { callerLead, connectionMember, Inactive, hookRoute, clearGrace, end, endRoute, bind, findOrMake, keepClearedName, newId, projectLeads, reachable, retiredSession, sameSession, sessionKey, type Caller } from "./participants.ts";
 import { noticed, promptNotice } from "./mail.ts";
-import { invokeTool } from "./operations.ts";
+import { invokeTool, storeFailure } from "./operations.ts";
+import { Refused } from "./mail-input.ts";
 import { continuation, turnEnd } from "./wake.ts";
 import { directSession, teamGuidance } from "./session-event.ts";
 import { projectStore, retryBusy, type State } from "./store.ts";
@@ -192,9 +193,13 @@ export async function claudeSession(cwd: string, { env = process.env, clock = Da
           if (closed || signal?.aborted || !server() || !bound()) return;
           return connectionMember(s.members, participant, who, now);
         }
+        // No lead for a connection that has lost its own: thrown from inside an edit, that would pass for a
+        // store that cannot be read. Anything else thrown keeps its own answer.
         function member(s: State, now: number) {
-          const me = current(s, now);
-          if (me?.status === "open") return me;
+          try {
+            const me = current(s, now);
+            if (me?.status === "open") return me;
+          } catch (error) { if (!(error instanceof Inactive)) throw error; }
         }
         return {
           joined,
@@ -233,7 +238,11 @@ export async function claudeSession(cwd: string, { env = process.env, clock = Da
               if (closed) return;
               if (!await mine(meta)) return;
               return await invokeTool(project, member, connected, name, input, signal, { env });
-            } catch { return; }
+            } catch (error) {
+              // Finding whose call this is reads the store too: one that failed is said, on a connection that stands.
+              const why = await connected() ? storeFailure(error) : undefined;
+              return why ? new Refused(why) : undefined;
+            }
           },
         };
       } catch { return; }

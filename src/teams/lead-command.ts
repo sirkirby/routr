@@ -2,14 +2,14 @@
 // returns correspondence. Never echo rejected arguments, paths or file text.
 import { parseArgs } from "node:util";
 import { answer, refusal } from "../cli/output.ts";
-import { doNext, readMessageNext } from "../cli/next.ts";
+import { answerNext, doNext, readMessageNext } from "../cli/next.ts";
 import { messageKey } from "./mail.ts";
-import { body, MailInputError } from "./mail-input.ts";
-import { eligible, operation, perform } from "./operations.ts";
+import { bare, body, descriptionRule, idMistake, MailInputError, Refused } from "./mail-input.ts";
+import { attempt, notSent, operation, questions, storeFailure, unreadStore } from "./operations.ts";
 import { findOrMake, identifier } from "./participants.ts";
 import { location, remember, type Clients } from "./wake.ts";
 import { leadShell, workerShell } from "./shell.ts";
-import { projectIfAny, retryBusy, TeamError } from "./store.ts";
+import { projectIfAny, retryBusy } from "./store.ts";
 
 type Command = "team" | "inbox" | "message";
 function request(cmd: Command, args: string[], now: number) {
@@ -18,13 +18,14 @@ function request(cmd: Command, args: string[], now: number) {
   if (args[1] === "peers" && (first === "--allow" || first === "--revoke") ||
     args[1] === "read" && first === "--peer") args = [...args.slice(1), first];
   const [verb, id, right, flag] = args;
-  const badId = "give a message id of 32 lowercase hexadecimal digits";
-  const byId = () => args.length === 2 && operation(verb, { message_id: id }) || badId;
+  // A verb and its one id: the id check answers for none, a bad one, or more than one.
+  const byId = (from: "received" | "sent") => idMistake(args.length === 2 ? id : undefined, `routr ${cmd} ${verb}`, from) ??
+    operation(verb, { message_id: id });
   if (cmd === "team") {
     if (!args.length) return operation("roster", {});
     if (verb === "describe") {
       const call = args.length === 2 ? operation(verb, { description: id }) : undefined;
-      return call ?? "give the description as one line of at most 200 UTF-8 bytes";
+      return call ?? descriptionRule;
     }
     if (verb === "peers" && args.length === 4 && (flag === "--allow" || flag === "--revoke"))
       return operation(verb, { left: id, right, allow: flag === "--allow" }) ?? "give two worker addresses from routr team";
@@ -34,21 +35,25 @@ function request(cmd: Command, args: string[], now: number) {
     if (!args.length) return operation("inbox", {});
     if (args.length === 1 && verb === "--open") return operation("requests", {});
     if (args.length === 1 && verb === "--peer") return operation("peer_history", {});
-    if (args.length === 3 && verb === "read" && right === "--peer") return operation("peer_history", { message_id: id }) ?? badId;
-    if (verb === "read" || verb === "ack") return byId();
+    // A note's own id or none: "--peer" is never read as an id.
+    if (verb === "read" && (id === "--peer" || right === "--peer") && args.length <= 3)
+      return idMistake(right === "--peer" ? id : undefined, "routr inbox read <id> --peer", "peer") ?? operation("peer_history", { message_id: id });
+    if (verb === "read" || verb === "ack") return byId("received");
     return;
   }
-  if (verb === "status" || verb === "cancel") return byId();
+  if (verb === "status" || verb === "cancel") return byId("sent");
+  if (bare(args, "--reply")) return idMistake(undefined, "--reply", "question");
   const { values: v, tokens } = parseArgs({ args, tokens: true, options: {
     to: { type: "string" }, reply: { type: "string" }, "task-file": { type: "string" },
     project: { type: "boolean" }, team: { type: "boolean" }, request: { type: "boolean" },
   } });
   if (tokens.length !== Object.keys(v).length) return "give each message option once";
+  const badReply = v.reply === undefined ? undefined : idMistake(v.reply, "--reply", "question");
+  if (badReply) return badReply;
   if (!v["task-file"]) return "give --task-file <file> to send or reply";
   if ([v.to, v.reply, v.project, v.team].filter(value => value !== undefined).length !== 1)
     return "give exactly one of --to, --reply, --project or --team";
   if (v.to !== undefined && !identifier(v.to)) return "--to takes a participant address from routr team";
-  if (v.reply !== undefined && !identifier(v.reply)) return "--reply takes a question id from routr inbox --open";
   if (v.reply && v.request) return "omit --request with --reply";
   const text = body(v["task-file"], "--task-file");
   if (v.reply) return operation("reply", { reply_to: v.reply, text });
@@ -71,14 +76,19 @@ export async function leadCommand(cmd: Command, args: string[], { env = process.
     const project = projectIfAny(cwd, clock);
     if (!project) return refusal(cmd, "no Git project here. Run this in your project's checkout");
     const place = await location(env, origin, clients);
+    // Whether the message just read is a question still waiting for this lead's answer.
+    let open = false;
     const saved = await retryBusy(() => project.edit((s, now) => {
       const me = findOrMake(s, origin, now);
       if (me) remember(s.members, me, place);
-      if (me && eligible(s, me, call)) return perform(project, s, me, now, call);
+      if (!me) return;
+      const done = attempt(project, s, me, now, call);
+      if (call.name === "read") open = questions(s, me).some(m => m.message_id === call.key);
+      return done;
     }), "mail");
+    if (saved instanceof Refused) return refusal(cmd, saved.message);
     const result = typeof saved === "function" ? await saved(clients, env) : saved;
-    if (!result) return refusal(cmd, call.name === "reply" ? "check --reply and read the open question with routr inbox read <id> before replying" :
-      "key" in call && call.key ? "check the message id for this session" : "could not find this lead. Check routr team");
+    if (!result) return refusal(cmd, "could not find this lead. Check routr team");
     const data = Array.isArray(result) ? { messages: result } :
       "members" in result ? { participant: result.participant, members: result.members } : result;
     const action = { roster: "listed your team", describe: "updated your description", inbox: "listed unread mail",
@@ -88,11 +98,12 @@ export async function leadCommand(cmd: Command, args: string[], { env = process.
     // A lead with no description is a blank line in every other lead's roster: the roster says so once it is read.
     const blank = call.name === "roster" && "members" in result && result.members?.find(m => m.participant === result.participant)?.description === "";
     const next = Array.isArray(result) && (call.name === "inbox" || call.name === "requests") ? result.map(readMessageNext) :
+      open && "key" in call && call.key ? [answerNext(call.key)] :
       blank ? [doNext("Other leads in this project see no description for you. Say in one line what this session is working on.",
         'routr team describe "<what you are working on>"')] : [];
-    return answer({ ok: true, headline: "routr: " + action, next, ...data });
+    const headline = call.name === "read" && "note" in data ? "read the message; the session that asked has ended" : action;
+    return answer({ ok: true, headline: "routr: " + headline, next, ...data });
   } catch (error) {
-    return refusal(cmd, error instanceof TeamError && error.message === "busy" ? "team busy. Try again" :
-      "could not complete this operation. Check the project, addresses and mail with routr team and routr inbox");
+    return refusal(cmd, notSent(error) ?? storeFailure(error) ?? unreadStore);
   }
 }

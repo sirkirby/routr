@@ -23,6 +23,7 @@ export function runNext(why: string, words: readonly string[], stdout_to?: strin
 }
 export const readMessageNext = ({ message_id }: { message_id: string }) => runNext("Read this message.", ["routr", "inbox", "read", message_id]);
 export const doNext = (why: string, template?: string | null) => ({ kind: "do" as const, why, ...(template == null ? {} : { template }) });
+export const answerNext = (message_id: string) => doNext("Answer it: write your answer to a file.", `routr message --reply ${message_id} --task-file <path>`);
 // History is display only. Unlike next, it can describe commands with redacted prompt lengths and shell syntax.
 export const displayCommand = (argv: readonly string[]) => argv.map((w) => safeWord(w) ? word(w) : JSON.stringify(w)).join(" ");
 // Templates are instructions, not runnable strings. Never turn an unsafe path/model into an expanding double-quoted

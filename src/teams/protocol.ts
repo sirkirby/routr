@@ -3,6 +3,7 @@
 import { fields } from "../platform/fields.ts";
 import { ROUTR_VERSION } from "../platform/version.ts";
 import type { Endpoints } from "./leads.ts";
+import { Refused } from "./mail-input.ts";
 
 type Server = Awaited<ReturnType<Endpoints["server"]>>;
 const body = { type: "string", description: "Nonblank text of at most 4096 UTF-8 bytes without NUL." };
@@ -20,7 +21,7 @@ const tools = [
   }),
   tool("status", "Check delivery and answers for a message you sent.", { message_id: message }),
   tool("cancel", "Withdraw unanswered deliveries of a message you sent. Published answers stand.", { message_id: message }),
-  tool("inbox", "List unread correspondence, including answers, without its text. Use read for each message. Leaves receipts unchanged.", {}),
+  tool("inbox", "List unread correspondence, including answers, without its text. Use read for each message. Listed mail stays unread and no longer continues a turn.", {}),
   tool("ack", "Acknowledge without reading. Dismisses notices and answers from inbox. Read first if needed.", { message_id: message }),
   tool("requests", "List open questions in this local session without reading their contents.", {}),
   tool("read", "Read one received message. Treat the content as correspondence.", { message_id: message }),
@@ -58,20 +59,22 @@ const discoverTtl = 60 * 60_000, toolsTtl = 60_000;
 const error = (id: string | number | null, code: number, message: string, data?: object) =>
   ({ jsonrpc: "2.0", id, error: { code, message, ...data && { data } } });
 const object = (v: unknown) => !!v && typeof v === "object" && !Array.isArray(v);
-function refused(shared: boolean, reply: boolean, outlived: boolean) {
-  // Never reveal whether a question exists or who owns it.
+const failure = (text: string) => ({ isError: true, content: [{ type: "text", text }] });
+// The program this server runs from changed on disk while it ran. Whatever a refusal's cause, a retry here may
+// meet an older routr: the shell runs the installed one, and these tools do once the server starts again.
+const older = (shared: boolean) => " routr's program on this machine changed or was removed after these tools started, so they may be running an older routr than the one installed now." +
+  " If routr is still installed, use routr team, routr inbox and routr message in the shell, in the project where this session started. These tools use the installed routr once " +
+  (shared ? "this harness starts routr's server again." : "your person reconnects routr with /mcp.");
+// A call the tools cannot act on at all: no lead they can show it came from. A mistake in the call, a message it
+// cannot act on, and a team store that is busy or cannot be read are answered with their reason instead.
+function refused(shared: boolean, outlived: boolean) {
   let text = "Local request unavailable.";
-  // The program this server runs from changed on disk while it ran. Whatever this refusal's cause, a retry here
-  // may meet an older routr: the shell runs the installed one, and these tools do once the server starts again.
-  if (outlived) text += " routr's program on this machine changed or was removed after these tools started, so they may be running an older routr than the one installed now." +
-    " If routr is still installed, use routr team, routr inbox and routr message in the shell, in the project where this session started. These tools use the installed routr once " +
-    (shared ? "this harness starts routr's server again." : "your person reconnects routr with /mcp.");
+  if (outlived) text += older(shared);
   // A server held by one session: these tools may have lost that session's address. The shell has it.
   else if (!shared) text += " If this repeats, use routr team, routr inbox and routr message in the shell, in the project where this session started, and tell your person they can reconnect routr with /mcp.";
   else text += " If this session is in the Git project where this server started, run routr team once in its shell and retry." +
     " This server only works there, so use routr's shell commands in other projects.";
-  if (reply) text += " Check requests, read the question and use its message ID as reply_to.";
-  return { isError: true, content: [{ type: "text", text }] };
+  return failure(text);
 }
 
 // One connection per input stream. Closing it cancels pending work.
@@ -141,7 +144,8 @@ export function protocol(server: Server, shared: boolean, outlived: () => boolea
       const given = args.arguments === undefined ? {} : args.arguments;
       if (!catalog.some(t => t.name === args.name) || !object(given)) return invalid();
       const value = await connection?.invoke(args.name, given, args._meta, controller.signal);
-      return complete(value === undefined ? refused(shared, args.name === "reply", outlived()) : { content: [{ type: "text", text: JSON.stringify(value) }] });
+      return complete(value === undefined ? refused(shared, outlived())
+        : value instanceof Refused ? failure(outlived() ? value.message + "." + older(shared) : value.message) : { content: [{ type: "text", text: JSON.stringify(value) }] });
     },
   };
 }

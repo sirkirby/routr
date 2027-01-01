@@ -247,7 +247,7 @@ export function workerQuestions(watched: { record: Record<string, unknown> | nul
     if (me && waiting && due(me, now)) waiting.at = now;
   });
   return () => {
-    const questions: { name: string; question: string }[] = [];
+    const questions: { name: string; message_id: string }[] = [];
     let unread = failed;
     const names = new Set(watched.map(w => w.record?.name));
     for (const store of projects.values()) {
@@ -273,7 +273,7 @@ export function workerQuestions(watched: { record: Record<string, unknown> | nul
             if (state === "busy" || state === "unknown") unread = true;
             if (state === "here") workers.set(m.id, m.worker.name);
           }
-          return inbox(s, me, "open").flatMap(m => m.request && workers.has(m.sender) ? [{ name: workers.get(m.sender)!, question: m.message_id }] : []);
+          return inbox(s, me, "open").flatMap(m => m.request && workers.has(m.sender) ? [{ name: workers.get(m.sender)!, message_id: m.message_id }] : []);
         });
         questions.push(...found);
       } catch { unread = true; }

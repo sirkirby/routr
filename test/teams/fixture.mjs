@@ -95,7 +95,7 @@ export function fixture() {
     const setup = { env, clock, pause: async () => {} };
     return {
       env, text,
-      ask: (body, timeout = "0s") => askCommand(["--question-file", text(body), "--timeout", timeout], setup),
+      ask: (body, timeout = "0s", more) => askCommand(["--question-file", text(body), "--timeout", timeout], { ...setup, ...more }),
       again: (question, timeout = "0s") => askCommand(["--question", question, "--timeout", timeout], setup),
       inbox: (...args) => leadCommand("inbox", args, setup).then(listed("inbox")),
       message: (...args) => leadCommand("message", args, setup).then(listed("message")),
