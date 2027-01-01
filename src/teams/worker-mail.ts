@@ -9,7 +9,7 @@ import { answerNext, doNext, runNext, optionSaid } from "../cli/next.ts";
 import { answer } from "../cli/output.ts";
 import { envOn } from "../platform/worker-env.ts";
 import { recordStore, shellRun, WORKER_NAME } from "../workers/worker-record.ts";
-import { body, retryKey as key } from "./mail-input.ts";
+import { bare, body, idMistake, retryKey as key } from "./mail-input.ts";
 import { pair } from "./peers.ts";
 import { answerTo, askedBy, held, inbox, receive, savedReply, wakeable } from "./mail.ts";
 import { digest, identifier, reachable, workerOf, type Member, type Run } from "./participants.ts";
@@ -91,8 +91,12 @@ function parse(args: string[], cmd: string, values: string[]) {
   }
   return o;
 }
-// Checked before any edit: inside one, the store would report a bad id as its own failure.
-const message = (value: string, takes: string) => { if (!identifier(value)) throw new Error(takes); return value; };
+// The id check for what a worker typed, before its team is entered: inside an edit, the store would report a
+// bad id as its own failure.
+function checkId(...given: Parameters<typeof idMistake>) {
+  const why = idMistake(...given);
+  if (why) throw new Error(why);
+}
 const eligible = (project: Mailbox) => (m: Member) => available(project, m, { strict: true });
 
 // Only its own lead can be a worker's lead recipient. No address or roster detail leaves here.
@@ -108,13 +112,15 @@ export async function askCommand(args: string[], { env = process.env, clock = Da
   // Whether the question was taken, now or by an earlier call: what a failure leaves the worker to do.
   let taken = false;
   try {
+    if (bare(args, "--question")) checkId(undefined, "--question", "asked");
     const o = parse(args, "ask", ["question-file", "question", "timeout"]);
     taken = o.question != null;
     if ((o["question-file"] == null) === (o.question == null)) throw new Error("Give --question-file <path> to ask, or --question <id> to wait again for the answer to one you asked");
     const timeout = o.timeout == null ? 90_000 : milliseconds(o.timeout, { zero: true });
     const text = o["question-file"] == null ? null : body(o["question-file"], "--question-file");
+    if (o.question != null) checkId(o.question, "--question", "asked");
     const id = identity(env), project = await enter(id, { clock, pause, env });
-    const saved = text == null ? message(o.question ?? "", "--question takes the message_id routr ask gave you") : await edit(project, id, (s, now, { me, lead }) => {
+    const saved = text == null ? o.question! : await edit(project, id, (s, now, { me, lead }) => {
       return sendMail(project, s, me, now, { key: key(now, id.run, "ask", text), to: lead.id, text, request: true }, eligible(project));
     });
     const sent = typeof saved === "string" ? { message_id: saved, recipients: [] } : await saved(clients, env);
@@ -158,11 +164,18 @@ export async function askCommand(args: string[], { env = process.env, clock = Da
     return answer({ ...out, ...route, ok: true, state: "waiting", headline: away ? "routr: your lead is away just now; your question is kept for it" : "routr: your lead has not answered yet",
       next: [runNext("Do the work that does not depend on the answer first. Then wait for it once more with this command. If it is still not there, say in your report what you asked and end your turn: your lead can send you the answer.", ["routr", "ask", "--question", question, "--timeout", "90s"])] });
   } catch (e) {
-    const error = said(e, (why) => taken
-      ? "no answer to that question could be read: run the same command again once, and if it says this again go on with the task and say in your report what you asked"
-      : why === "inbox full" ? `your question was not taken, as your lead's inbox is full: ${GO_ON}`
-      : `your question was not taken, as the team's mail could not be read or did not take it: ${AGAIN}`);
-    return answer({ ...out, ...route, ok: false as const, error, headline: `routr: ask failed: ${error}` });
+    const next: typeof out.next = [];
+    const error = said(e, (why) => {
+      // Once the question has its id, only that id waits for it: the same file again can ask a second one, on another day.
+      if (out.message_id) {
+        next.push(runNext("Wait for the answer with this command. Asking again could send a second question. If it fails the same way, go on with the task and say in your report what you asked.", ["routr", "ask", "--question", out.message_id, "--timeout", "90s"]));
+        return "your question is kept, and its answer could not be read just now: wait for it with the command in next";
+      }
+      return taken ? "no answer to that question could be read: run the same command again once, and if it says this again go on with the task and say in your report what you asked"
+        : why === "inbox full" ? `your question was not taken, as your lead's inbox is full: ${GO_ON}`
+        : `your question was not taken, as the team's mail could not be read or did not take it: ${AGAIN}`;
+    });
+    return answer({ ...out, ...route, next, ok: false as const, error, headline: `routr: ask failed: ${error}` });
   }
 }
 
@@ -170,7 +183,11 @@ function mailOptions(cmd: "inbox" | "message", args: string[]): Record<string, s
   const [verb, id] = args;
   if (cmd === "inbox") {
     if (!args.length) return {};
-    if (args.length === 2 && (verb === "read" || verb === "ack") && !id.startsWith("--")) return { [verb]: id };
+    // A flag in the id's place is a lead's form; nothing there is a missing id.
+    if (args.length <= 2 && (verb === "read" || verb === "ack") && !id?.startsWith("--")) {
+      checkId(id, `routr inbox ${verb}`, "worker");
+      return { [verb]: id };
+    }
     throw new Error("workers use routr inbox, routr inbox read <id> or routr inbox ack <id>");
   }
   // Every refusal of a worker's arguments ends with what a worker can type: the command is also a lead's, whose
@@ -178,8 +195,10 @@ function mailOptions(cmd: "inbox" | "message", args: string[]): Record<string, s
   const forms = "workers use routr message --reply <id> or routr message --to <worker>, each with --task-file <file>";
   // Only the first word is a lead's verb: a later one may be a flag's value (a file or a teammate named status).
   if (verb === "status" || verb === "cancel" || args.some(a => /^--(project|team|request)(=|$)/.test(a))) throw new Error(forms);
+  if (bare(args, "--reply")) checkId(undefined, "--reply", "worker");
   let o: Record<string, string>;
   try { o = parse(args, cmd, ["reply", "to", "task-file"]); } catch (e) { throw new Error(`${e instanceof Error ? e.message : "invalid arguments"}: ${forms}`); }
+  if (o.reply != null) checkId(o.reply, "--reply", "worker");
   if ((o.reply != null) === (o.to != null) || !o["task-file"])
     throw new Error("give --task-file <file> and exactly one of --reply <id> or --to <worker>");
   return o;
@@ -191,8 +210,6 @@ export async function mailCommand(cmd: "inbox" | "message", args: string[], { en
   let o: Record<string, string> = {};
   try {
     o = mailOptions(cmd, args);
-    for (const [flag, value] of [["read", o.read], ["ack", o.ack]]) if (value != null) message(value, `${flag} takes a message id from routr inbox`);
-    if (o.reply != null) message(o.reply, "--reply takes the message id of a question, from routr inbox");
     const text = o["task-file"] == null ? null : body(o["task-file"], "--task-file");
     // A worker writes to a teammate by name, whatever the name looks like, and to its lead with ask. Only the
     // names its lead paired it with are looked up: an address reaches nobody.

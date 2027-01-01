@@ -116,7 +116,7 @@ test("a Claude server joins without hooks and keeps the shell's address when the
     // A key is for one message, and for a week.
     ["message", { key: once, to: other, text: "second", request: false }, /already used.*new message/],
     ["message", { key: "2000-01-01." + "a".repeat(32), to: other, text: "hi", request: false }, /too old.*new message/],
-    ["read", { message_id: to }, /this session received.*inbox/],
+    ["read", { message_id: to }, /you can read has that id.*inbox/],
     ["status", { message_id: "mine" }, /your send answered with/],
     ["wait", { timeout_ms: 9000 }, /0 to 5000/]]) await said(name, args, why);
   // A store that is busy or cannot be read is said as that, by a wait too: the connection is as it was.

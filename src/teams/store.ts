@@ -9,7 +9,7 @@ import { localProject, outsideGit, projectOnDisk, stillInProject } from "../plat
 import { folderId, ownRoot, readJsonFile, realPath, STATE_DIR, underGuard, writeJsonAtomic } from "../platform/state-files.ts";
 import { validPairs, type Pair } from "./peers.ts";
 import { expire, mailReserve, NotSent, validMail, type Message } from "./mail.ts";
-import { digest, exact, expirePaused, memberReserve, takeRetired, timestamp, validMembers, type Archived, type Member } from "./participants.ts";
+import { ClockBehind, digest, exact, expirePaused, memberReserve, takeRetired, timestamp, validMembers, type Archived, type Member } from "./participants.ts";
 
 export type State = { format: 1; archive?: string; prunedThrough?: number; project: string; members: Member[]; messages: Message[]; pairs: Pair[] };
 const limit = 8 * 1024 * 1024;
@@ -244,9 +244,9 @@ function mailbox(project: string, clock: () => number, path?: string, create = t
       else if (!underGuard(file, transaction)) throw new TeamError("busy");
     } catch (error) {
       // Never include a path, JSON fragment or a caller-supplied value in a failure.
-      // A send that reached nobody keeps its reason, which is fixed words.
+      // A send that reached nobody and a clock that stepped back keep their reasons, which are fixed words.
       if (error instanceof TeamError) throw error;
-      throw new TeamError(error instanceof NotSent ? error.message : "unavailable");
+      throw new TeamError(error instanceof NotSent || error instanceof ClockBehind ? error.message : "unavailable");
     }
     return result;
   }

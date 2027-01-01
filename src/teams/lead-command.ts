@@ -4,8 +4,8 @@ import { parseArgs } from "node:util";
 import { answer, refusal } from "../cli/output.ts";
 import { answerNext, doNext, readMessageNext } from "../cli/next.ts";
 import { messageKey } from "./mail.ts";
-import { body, descriptionRule, MailInputError, Refused } from "./mail-input.ts";
-import { attempt, idFrom, notSent, operation, questions, storeFailure, unreadStore } from "./operations.ts";
+import { bare, body, descriptionRule, idMistake, MailInputError, Refused } from "./mail-input.ts";
+import { attempt, notSent, operation, questions, storeFailure, unreadStore } from "./operations.ts";
 import { findOrMake, identifier } from "./participants.ts";
 import { location, remember, type Clients } from "./wake.ts";
 import { leadShell, workerShell } from "./shell.ts";
@@ -18,8 +18,9 @@ function request(cmd: Command, args: string[], now: number) {
   if (args[1] === "peers" && (first === "--allow" || first === "--revoke") ||
     args[1] === "read" && first === "--peer") args = [...args.slice(1), first];
   const [verb, id, right, flag] = args;
-  const badId = (name: string) => "give a message id of 32 lowercase hexadecimal digits: " + idFrom(name);
-  const byId = () => args.length === 2 && operation(verb, { message_id: id }) || badId(verb);
+  // A verb and its one id: the id check answers for none, a bad one, or more than one.
+  const byId = (from: "received" | "sent") => idMistake(args.length === 2 ? id : undefined, `routr ${cmd} ${verb}`, from) ??
+    operation(verb, { message_id: id });
   if (cmd === "team") {
     if (!args.length) return operation("roster", {});
     if (verb === "describe") {
@@ -34,21 +35,25 @@ function request(cmd: Command, args: string[], now: number) {
     if (!args.length) return operation("inbox", {});
     if (args.length === 1 && verb === "--open") return operation("requests", {});
     if (args.length === 1 && verb === "--peer") return operation("peer_history", {});
-    if (args.length === 3 && verb === "read" && right === "--peer") return operation("peer_history", { message_id: id }) ?? badId("peer_history");
-    if (verb === "read" || verb === "ack") return byId();
+    // A note's own id or none: "--peer" is never read as an id.
+    if (verb === "read" && (id === "--peer" || right === "--peer") && args.length <= 3)
+      return idMistake(right === "--peer" ? id : undefined, "routr inbox read <id> --peer", "peer") ?? operation("peer_history", { message_id: id });
+    if (verb === "read" || verb === "ack") return byId("received");
     return;
   }
-  if (verb === "status" || verb === "cancel") return byId();
+  if (verb === "status" || verb === "cancel") return byId("sent");
+  if (bare(args, "--reply")) return idMistake(undefined, "--reply", "question");
   const { values: v, tokens } = parseArgs({ args, tokens: true, options: {
     to: { type: "string" }, reply: { type: "string" }, "task-file": { type: "string" },
     project: { type: "boolean" }, team: { type: "boolean" }, request: { type: "boolean" },
   } });
   if (tokens.length !== Object.keys(v).length) return "give each message option once";
+  const badReply = v.reply === undefined ? undefined : idMistake(v.reply, "--reply", "question");
+  if (badReply) return badReply;
   if (!v["task-file"]) return "give --task-file <file> to send or reply";
   if ([v.to, v.reply, v.project, v.team].filter(value => value !== undefined).length !== 1)
     return "give exactly one of --to, --reply, --project or --team";
   if (v.to !== undefined && !identifier(v.to)) return "--to takes a participant address from routr team";
-  if (v.reply !== undefined && !identifier(v.reply)) return "--reply takes a question id from routr inbox --open";
   if (v.reply && v.request) return "omit --request with --reply";
   const text = body(v["task-file"], "--task-file");
   if (v.reply) return operation("reply", { reply_to: v.reply, text });

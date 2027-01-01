@@ -66,10 +66,7 @@ test("a Codex lead's launch puts the worker in its team: the worker asks, the le
   expect((await use("read", { message_id: first.message_id })).correspondence).toBe("Which branch do I build on?");
   await use("reply", { reply_to: first.message_id, text: "On main." });
   expect(await w.again(first.message_id)).toMatchObject({ ok: true, state: "answered", correspondence: "On main." });
-  // An id it asked no question under is not given back as one, and one that is no id is said as that.
-  const missing = await w.again("0".repeat(32));
-  expect(missing).toMatchObject({ ok: false, message_id: null, error: expect.stringMatching(/no question of yours/) });
-  expect((await w.inbox("read", "bad")).error).toMatch(/takes a message id from routr inbox/);
+  expect((await w.inbox("read", "bad")).error).toMatch(/takes a message id.*routr inbox/);
   expect((await w.inbox("ack", "0".repeat(32))).error).toMatch(/no message you can read/);
   // Its wait tool checks and returns: the server answers one call at a time.
   expect([await use("wait", { timeout_ms: 1000 }), await use("wait")]).toEqual([{ message: expect.stringContaining("returns at once") }, { messages: [] }]);
@@ -107,7 +104,7 @@ test("a Codex lead's launch puts the worker in its team: the worker asks, the le
 
 test("a lead's question reaches its worker's mail, and two workers write to each other only while their lead allows it", async () => {
   // A worker is written to by its name, whatever the name looks like: this one has the shape of an address.
-  const { use, launch, shell, env, cwd, clock } = await team(), a = spec("left", "a"), b = spec("b".repeat(32), "b");
+  const f = await team(), { use, launch, shell, env, cwd, clock } = f, a = spec("left", "a"), b = spec("b".repeat(32), "b");
   const left = await launch(a), right = await launch(b, "grok"), l = shell(a), r = shell(b);
   const { key } = await use("roster");
   const asked = await use("message", { to: left, request: true, key, text: "Is the index built?" });
@@ -139,6 +136,13 @@ test("a lead's question reaches its worker's mail, and two workers write to each
   expect((await use("peer_history", { message_id: note.message.message_id })).correspondence).toBe("The schema is v3.");
   await use("peers", { left, right, allow: false });
   expect((await r.message("--to", "left", "--task-file", r.text("Thanks."))).ok).toBe(false);
+  // Another worker's real question is answered as one that does not exist, whole: a guessed id tells nothing.
+  const theirs = await r.ask("Mine?"), guessed = await l.again(theirs.message_id);
+  expect(guessed).toMatchObject({ ok: false, message_id: null });
+  expect(guessed).toEqual(await l.again("0".repeat(32)));
+  // A look that fails once the question is kept names it to wait for: the same file again could ask a second one.
+  const lost = await r.ask("Still there?", "5s", { pause: async () => writeFileSync(f.file, "{") });
+  expect([lost.ok, lost.next.map((n) => n.argv)]).toEqual([false, [["routr", "ask", "--question", lost.message_id, "--timeout", "90s"]]]);
 });
 
 test("team mail is only for the worker a team lead's launch recorded, for as long as both are there", async () => {

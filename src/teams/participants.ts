@@ -278,12 +278,19 @@ export function bind(me: Member, route: string, connection?: string) {
 // After a matched clear the successor owns the hook route.
 export const hookRoute = (m: Member) => m.hook ?? m.route;
 
+// Why a connection's lead cannot act: it is no longer this connection's, or it was last seen later than the clock
+// now reads. Only the second passes by itself, and only its words cross the store's guard.
+export class Inactive extends Error {}
+export class ClockBehind extends Error {
+  static said = "clock behind";
+  constructor() { super(ClockBehind.said); }
+}
 // A connected server holds an address and a unique instance across /clear.
 // Its original session name can now belong to a different lead.
 export function connectionMember(members: Member[], participant: string, who: Caller, now: number) {
   const m = members.find(m => m.id === participant && m.harness === who.harness);
-  if (!m || m.instance !== instance(who.instance) || m.status !== "open" && !m.pause) throw new Error("inactive");
-  if (now < m.seen) throw new Error("clock changed");
+  if (!m || m.instance !== instance(who.instance) || m.status !== "open" && !m.pause) throw new Inactive("inactive");
+  if (now < m.seen) throw new ClockBehind();
   return m;
 }
 // A harness whose server is held by one session keeps that server through a resume, under the name it started

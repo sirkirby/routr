@@ -5,8 +5,8 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
-- A team tool answers a mistake in the call with what is wrong (text or a description too long, a key already used for another message, an id this session has no message for), and says when the team's mail is busy or cannot be read, instead of "Local request unavailable" and a reconnect of routr (#406)
-- Team mail says when an inbox is full or no one can be reached, and a worker whose question was not taken is told to go on with its task and report what it would have asked (#406)
+- A team tool answers a mistake in the call with what is wrong (text or a description too long, a key already used for another message, an id this session has no message for), and says when the team's mail is busy or cannot be read or this computer's clock has stepped back, instead of "Local request unavailable" and a reconnect of routr (#406)
+- Team mail says when an inbox is full or no one can be reached, and a worker whose question was not taken is told to go on with its task and report what it would have asked; once a question is kept, a failed look names it to wait for, so it is not asked twice (#406)
 - Answering a question whose asker's session has ended is refused in those words, and reading it says so, instead of sending you back to read it again (#406)
 - `routr inbox read` of a question gives a lead `request` and the step that answers it, as it gives a worker (#406)
 - A worker whose name is 32 hexadecimal characters can be written to with `routr message --to` (#406)

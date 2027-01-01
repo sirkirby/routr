@@ -6,7 +6,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { fields } from "../platform/fields.ts";
 import { envOn } from "../platform/worker-env.ts";
 import type { Endpoints } from "./leads.ts";
-import { callerLead, connectionMember, hookRoute, clearGrace, end, endRoute, bind, findOrMake, keepClearedName, newId, projectLeads, reachable, retiredSession, sameSession, sessionKey, type Caller } from "./participants.ts";
+import { callerLead, connectionMember, Inactive, hookRoute, clearGrace, end, endRoute, bind, findOrMake, keepClearedName, newId, projectLeads, reachable, retiredSession, sameSession, sessionKey, type Caller } from "./participants.ts";
 import { noticed, promptNotice } from "./mail.ts";
 import { invokeTool, storeFailure } from "./operations.ts";
 import { Refused } from "./mail-input.ts";
@@ -193,13 +193,13 @@ export async function claudeSession(cwd: string, { env = process.env, clock = Da
           if (closed || signal?.aborted || !server() || !bound()) return;
           return connectionMember(s.members, participant, who, now);
         }
-        // No lead for a connection that has lost its own. Thrown from inside an edit, that would pass for a
-        // store that cannot be read.
+        // No lead for a connection that has lost its own: thrown from inside an edit, that would pass for a
+        // store that cannot be read. Anything else thrown keeps its own answer.
         function member(s: State, now: number) {
           try {
             const me = current(s, now);
             if (me?.status === "open") return me;
-          } catch { return; }
+          } catch (error) { if (!(error instanceof Inactive)) throw error; }
         }
         return {
           joined,

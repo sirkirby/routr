@@ -2241,8 +2241,10 @@ exits 0 on success or 1 with `ok: false` and `error` on refusal. None runs advic
 A command that is not done says why in `error`. A send says it reached no one, or that an inbox it is for is
 full. A reply to a question whose asker's session has ended says there is nothing to answer, and that the
 question opens again if that session returns. `read`, `status`, `cancel`, `reply` and the peer forms say what
-this session has no such message or pair for, and an id that is not one says where to get one. A busy team
-store says to try again. Anything else says the team's mail could not be read or did not take it, to repeat it
+this session has no such message or pair for, and a message id that is missing or is not one says where to get
+one, before the team is looked at. A busy team store says to try again, and so does a clock that reads earlier
+than when this session was last seen. Anything else says the team's mail could not be read or did not take it,
+to repeat it
 once, and then to run `routr doctor`, whose `team_store` says whether the project's team can be read. None of
 these holds mail or another participant's words.
 
@@ -2532,13 +2534,15 @@ Bad arguments exit 2 with fixed usage on standard error. A hook event or MCP lin
   The harness's own permission rules still apply. Routr never adds any.
   A refused operation returns a tool error without the rejected text. Where the call itself is what is wrong, or a
   message it names, the error says so and says nothing about reconnecting: empty or oversized text, a description
-  that is oversized or holds a control character, an input that is not in the tool's form, a `key` already used
+  that is oversized or holds a control character, an input that is not in the tool's form (a message id that is
+  missing or is not one says where to get one), a `key` already used
   for another message or too old to send with, an id this session has no such message or pair for, a reply to a
   question that is not open or whose asker's session has ended, a send that reaches no one, or one for a full
   inbox. A `key` that cannot be used says only that this attempt sent nothing, that a new key sends a new message
   to whoever is in the team then, and to look before sending again what may have arrived. A team store that is
-  busy, or cannot be read or changed, is answered as the commands answer it, by `wait` too, with no reconnect
-  step. None of these holds mail or another participant's words. Where the tools cannot show a lead the call came
+  busy, or cannot be read or changed, and a clock that reads earlier than when this session was last seen, are
+  answered as the commands answer them, by `wait` too, with no reconnect step. None of these holds mail or another
+  participant's words. Where the tools cannot show a lead the call came
   from, the error says that, if it repeats, the shell commands in the project where the session started have the
   session's address and the person can reconnect routr with `/mcp`. When the program file an installed routr's
   server started from has changed or gone since (an update, a reinstall, a removal), every refusal says that too
@@ -2632,6 +2636,8 @@ launch to finish adding it. Text files hold nonblank text of at most 4096 UTF-8 
 - `state`: `answered` (the answer is marked read); `waiting` (no answer within the timeout: `next` has the
   command that waits again); `failed` (`error`: no team lead, an
   unreadable or oversized file, a question not taken, an answer that could not be read).
+- Once the question has its `message_id`, a failure says that the question is kept, and `next` has
+  `routr ask --question <message_id>`, which sends nothing.
 - A question not taken, because the lead's inbox is full or the team's mail could not be read or did not take
   it, says in `error` to go on with the task and say in the report what would have been asked (after running the
   command again once, where another try can help).
@@ -2667,12 +2673,14 @@ only for two of its own reachable workers. The workers cannot request an answer 
 Revoking the pair withdraws its deliveries. Granting the pair again does not restore access to old notes.
 The owner can still inspect retained notes without marking them read or acknowledged.
 
-A `message` or `inbox` command that is not done says why in `error`: an id that is not one says so, `read` and
+A `message` or `inbox` command that is not done says why in `error`: a message id that is missing or is not one
+says where to get one before the team is looked at, `read` and
 `ack` of a message that is not there, was withdrawn or is another's give one answer, and a note or an answer for
 a full inbox names whose it is (the lead's, or the teammate's name). Anything else the team's mail refuses says
 to run the same command again once and, if it says so again, to go on with the task. `routr ask --question` with
-an id the worker asked no question under says so, with `message_id` null; a question once found keeps its
-`message_id` when a later look fails.
+an id the worker asked no question under says so, with `message_id` null; a question once saved or found keeps its
+`message_id` when a later look fails, and `next` has the command that waits for it with `--question`: asking the
+same file again could ask a second question.
 
 A lead asks a worker with `message`, its address and `request: true`. The worker sees it at its next
 `routr inbox`. To have a worker look, the lead sends it a line with `routr send --kind other`, which counts as

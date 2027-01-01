@@ -129,8 +129,9 @@ Run `routr usage kiro` to read it now; if it cannot be read, pass `--headroom ki
 
 routr's team tools in Claude Code or Codex could not show that a call came from the session that holds their
 address. (A mistake in the call, such as text that is too long or an id this session has no message for, is
-answered with its reason instead. So is a team store that is busy or cannot be read, which the shell commands
-meet too: `routr doctor` says whether this project's team can be read.) For a call they cannot place, the
+answered with its reason instead. So is a clock that reads earlier than when the session was last seen (try
+again once it has caught up), and a team store that is busy or cannot be read, which the shell commands meet
+too: `routr doctor` says whether this project's team can be read.) For a call they cannot place, the
 shell commands still work and
 have the session's address when run in the project where the session started: `routr team`, `routr inbox`,
 `routr message`. One refusal after a resume or a reconnect can pass on the next call. If it

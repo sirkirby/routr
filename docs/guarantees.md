@@ -1193,8 +1193,10 @@ call, it is missing for this one. Until the hook has spoken once, a call without
 for the name the server started with, as where no hook runs. A call the hook spoke for is never
 answered for a session you have left. Such a refusal says to use the shell commands in the project where
 the session started, which have your session's address, and that you can reconnect routr with `/mcp`. A mistake
-in the call itself, a message it cannot act on, and a team store that is busy or cannot be read are answered
-with their reason and without that step. For this the hook keeps a mark of each call in routr's team
+in the call itself (a missing or malformed message id says where to get one), a message it cannot act
+on, a clock that reads earlier than when the session was last seen, and a team store that is busy or
+cannot be read are answered with their reason and without that step. For this the hook keeps a mark of
+each call in routr's team
 folder until the server takes it, and the server a line saying which server of its Claude Code
 process connected last: private files of digests and a time, with no session name and no text. A mark
 never taken is removed when a later one is written, once it is an hour old; a server's line after a
