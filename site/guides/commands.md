@@ -24,7 +24,7 @@ Use `routr <command> --help` for flags and required inputs. The [CLI contracts](
 
 - A [lead](../../docs/contracts.md#lead-commands) runs `routr team` to find other leads and its workers. It uses `routr message` to send a note or question and `routr inbox` to read replies. `routr inbox --open` lists questions the lead hasn’t answered yet.
 - A [worker](../../docs/contracts.md#team-workers) uses `routr ask` to ask its lead and wait for an answer. It can exchange notes with a teammate when the lead allows the pair.
-- [wait](../../docs/contracts.md#wait) reports worker progress and questions. A lead can use [routr wait --mail](../../docs/contracts.md#the-leads-wait) to listen for messages and worker updates together.
+- `routr wait` reports worker progress and questions. A lead can use [`routr wait --mail`](../../docs/contracts.md#wait) to listen for messages and worker updates together. See [how routr alerts a lead](../../docs/contracts.md#waking-a-lead).
 - [send](../../docs/contracts.md#send) sends a follow-up or correction.
 - [workers](../../docs/contracts.md#workers), [watch](../../docs/contracts.md#watch) and [stop](../../docs/contracts.md#stop) help a lead follow a run.
 
