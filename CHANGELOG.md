@@ -5,6 +5,7 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
+- A Codex worker launched into a herdr pane in Windows PowerShell no longer times out at start when the double quotes of its folder-trust argument are lost (#416)
 - `routr launch` and `routr workers` show the advised and chosen work levels and the lead’s reason, and `routr record` keeps the launch choice unless you change it (#412)
 - routr's repository carries its plugin file for Myco (`integrations/myco-plugin.json`): added in Myco's settings, it lets a session's page say what the session did with routr in words. (#411)
 - In a herdr pane, `routr launch --worktree` works from a linked worktree of an ordinary repository: herdr makes worktrees only from a repository's main checkout, so routr names that checkout for it and starts the worker's branch, by default, at the commit your worktree is on; a `--base` such as `HEAD` means your worktree's (#409)
