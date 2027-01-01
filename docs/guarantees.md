@@ -1126,10 +1126,9 @@ written: a JSON object in UTF-8 without a byte-order mark, with no comment or tr
 numbers written as JSON prints them, and no larger than 8 MB. Claude Code's registry, which routr reads and only
 Claude's CLI changes, is held to the same form without the size limit. Codex writes its own `config.toml`.
 When one of these checks stops a registration, routr leaves the file alone and says what stopped it: for a
-settings file, which one and what about it, with a step that ends in the command to run. When its own receipt
-is one this version cannot read, or names another routr executable, the step names the receipt, to move aside,
-and says to remove routr's own entries by hand: without the receipt routr adopts none. An error routr did not
-expect says so. On Unix, you must own
+settings file it edits, which one and what about it. When its own receipt is one this version cannot read, the
+step names the receipt, to move aside, and says to look at routr's entries in the harness's settings before
+removing any by hand: without the receipt routr adopts none. An error routr did not expect says so. On Unix, you must own
 the harness settings files, their harness folders and the parents of the team store from `~/.local` down.
 Group writes are allowed. World writes are refused. Use a group you trust with those files and folders.
 Every folder from `~/.local` through `~/.local/state/routr/teams` must be a real directory. A link could

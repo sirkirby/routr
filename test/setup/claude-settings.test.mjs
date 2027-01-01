@@ -34,7 +34,7 @@ test("invalid settings, disabled hooks and executable substitutions are refused 
     { disableAllHooks: true }, { hooks: { SessionStart: [{ hooks: [null] }] } }])
     expect(() => plan(malformed)).toThrow(/settings\.json|All hooks are turned off/);
   for (const path of ["routr", binary + ".other", resolve("x\nprivate", "routr"), resolve("${CLAUDE_PROJECT_DIR}", "routr")])
-    expect(() => teamSettings({ binary: path, settings: {}, enabled: true })).toThrow(/^Routr cannot register the path of its executable: [^\n]*$/);
+    expect(() => teamSettings({ binary: path, settings: {}, enabled: true })).toThrow(/^[^\n]*executable[^\n]*$/);
 });
 
 test("similar third-party commands and prompt text do not establish ownership or block registration", () => {

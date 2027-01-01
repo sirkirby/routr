@@ -1,7 +1,7 @@
 // A read-only pass needs no lock file. Take the installer lock before the
 // first asynchronous check and check the snapshot again, including the receipt itself.
 import { readFileSync, unlinkSync } from "node:fs";
-import { join } from "node:path";
+import { isAbsolute, join, relative } from "node:path";
 import { HARNESSES } from "../harnesses/harnesses.ts";
 import { fields } from "../platform/fields.ts";
 import { signInState } from "../harnesses/signin.ts";
@@ -73,6 +73,7 @@ function cleanUp(dir: string, name: string, guard: () => void) {
     lockIsStale(join(dir, "automatic.takeover")));
   return changed;
 }
+const inside = (root: string, path: string) => { const rel = relative(root, path); return !!rel && !rel.startsWith("..") && !isAbsolute(rel); };
 export async function register(name: string, action: Action, binary: string, plan: (r: Registration) => Promise<(() => Promise<void>) | undefined>,
   offline?: string[]) {
   const wire = action === "wire" || action === "diagnose", dry = action === "inspect" || action === "diagnose", root = home();
@@ -144,7 +145,7 @@ export async function register(name: string, action: Action, binary: string, pla
     // the record routr adopts none of them.
     const again = `then run ${!wire ? "routr uninstall again" : binary ? "routr doctor --fix" : "the installed routr doctor --fix"}.`;
     if (error instanceof Unverified) return { ok: false, ...parts, ...(!wire && progress()), text: error.message,
-      next: error.whole ? error.step : `${error.record ? `Move ${record ?? "routr's registration record"} aside and remove routr's own entries from the harness's settings by hand`
+      next: error.whole ? error.step : `${error.record ? `Move ${record ?? "routr's registration record"} aside. In the harness's settings look at the hooks and the MCP server named routr, and remove only those that run the routr executable with a team command`
         : error.step ?? "Correct that"}, ${again}` };
     // Anything else is an error routr did not expect. A file system error says its code, and its file when that
     // is one under the home folder: both are routr's own words. Any other says nothing of itself, since an
@@ -152,7 +153,7 @@ export async function register(name: string, action: Action, binary: string, pla
     const code = fields(error).code, path = fields(error).path;
     if (typeof code === "string" && /^E[A-Z]{2,20}$/.test(code))
       return { ok: false, ...parts, ...(!wire && progress()),
-        text: `Routr could not read or write ${typeof path === "string" && path.startsWith(root) ? path : "a file it needs"} (${code}).`,
+        text: `Routr could not read or write ${typeof path === "string" && inside(root, path) ? path : "a file it needs"} (${code}).`,
         next: `Check access to it, ${again}` };
     return { ok: false, ...parts, ...(!wire && progress()), text: "Routr stopped at an error it did not expect while checking the registration.",
       next: `Run it again. If it stops here again, report it: it is a fault in routr.` };

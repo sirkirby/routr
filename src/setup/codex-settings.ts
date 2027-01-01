@@ -11,11 +11,11 @@ import { run } from "../platform/processes.ts";
 import { home, realOr } from "../platform/state-files.ts";
 import { changedMeanwhile, events, hookConflict, noAnswer, Problem, verifyServer, writeSettings, referencesHook, object, binaryStep, movedRecord, requireRecord, requireSafe, retryStep, snapshot, teamServer, unusualBinary, Unverified } from "./team-files.ts";
 
-const codexHooksShape = "The hooks in ~/.codex/config.toml or ~/.codex/hooks.json are not in the shape Codex documents: a table of events, each a list of groups, each group with a list of hooks that are tables, and each command hook with a command.";
+const codexHooksShape = "Hooks in one of Codex's settings files are not in the shape Codex documents: a table of events, each a list of groups, each group with a list of hooks that are tables, and each command hook with a command.";
 
 type Data = Record<string, unknown>;
 // Not a Problem on purpose: the hook list falls back on any other error, for a Codex without that request.
-const unreadable = (method: string) => new Unverified(`Codex answered routr's ${method} request with an error or in a form routr cannot read.`, "Update Codex");
+const unreadable = (method: string) => new Unverified(`Codex gave no usable answer to routr's ${method} request.`, "Update Codex");
 export type CodexCall = (method: string, params: Data) => Promise<unknown>;
 export const codexCall: CodexCall = async (method, params) => {
   const input = [
@@ -179,7 +179,7 @@ export async function codexPlan(call: CodexCall, file: string, binary: string, w
   const layer = user[0], name = fields(layer?.name);
   requireSafe(user.length === 1 && layer && name.file === file && name.profile == null &&
     typeof layer.version === "string" && layer.version.length && !layer.disabledReason && object(layer.config),
-    "Codex's answer does not show ~/.codex/config.toml as the one user settings file it loads, with a version.",
+    "Codex's answer does not show ~/.codex/config.toml as the one user settings file it loads, with a version and its settings.",
     "Update Codex and start it once without a profile");
   for (const other of layers) {
     if (other === layer) continue;

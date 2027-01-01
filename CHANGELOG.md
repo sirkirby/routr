@@ -6,7 +6,7 @@ A short history of what changed in each routr release, one line per change. Each
 ## Unreleased
 
 - [routr.build](https://routr.build/) describes messaging between leads and workers as released, no longer as a preview (#413)
-- `routr doctor`, setup and update say what stopped a registration (for a settings file, which one and what about it) and end the step in the command to run, where 1.0.0 said only "Routr could not verify the registration."; a `~/.claude.json` over 8 MB no longer stops one (#420)
+- `routr doctor`, setup and update say what stopped a registration, and for a settings file routr edits which one and what about it, where 1.0.0 said only "Routr could not verify the registration."; a `~/.claude.json` over 8 MB no longer stops one (#420)
 
 ## v1.0.0 — 2027-01-01
 

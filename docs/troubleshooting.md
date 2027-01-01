@@ -128,14 +128,15 @@ Run `routr usage kiro` to read it now; if it cannot be read, pass `--headroom ki
 ## Doctor says a harness's registration needs you
 
 `routr doctor` lists a line for Claude Code or Codex when routr could not put its hooks and local MCP entry in
-place, or could not check them. The line says what stopped it and ends in the command to run once that is put
-right. routr edits `~/.claude/settings.json` and `~/.codex/hooks.json` only when it can keep the rest of the
-file exactly as written, so it leaves alone a file with a comment, a trailing comma, a key twice, a byte-order
-mark or a number such as `30.0`, and names the file.
+place, or could not check them. The line says what stopped it. routr edits `~/.claude/settings.json` and
+`~/.codex/hooks.json` only when it can keep the rest of the file exactly as written, so it leaves alone a file
+with a comment, a trailing comma, a key twice, a byte-order mark or a number such as `30.0`, and names the file.
+Correct it and run `routr doctor --fix`.
 
-When the line says routr's record of what it registered is not one this version wrote, or was written by a
-routr installed somewhere else, it names that file. Move it aside, remove routr's own hooks and `routr` MCP
-entry from the harness's settings by hand, leaving everything else, and run `routr doctor --fix`.
+When the line names routr's own record of what it registered, the record is one this version cannot use. Move
+it aside as the line says. Then look at the hooks and the `routr` MCP server in the harness's settings: remove
+only those that run the routr executable with a `team` command, leave everything else, and run
+`routr doctor --fix`.
 
 routr 1.0.0 answered all of these with one sentence, "Routr could not verify the registration." Update, and
 doctor says which it is.

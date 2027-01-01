@@ -51,8 +51,8 @@ export function requireSafe(ok: unknown, why: string, step?: string, whole = fal
 export const changedMeanwhile = (file: string) => `${file} changed while routr was working on it.`;
 export const retryStep = "Let any other routr run finish";
 export const unknownRecord = (why: string) => new Unverified(why, undefined, false, true);
-// The record names another executable than the one running: routr was installed somewhere else when it registered.
-export const movedRecord = (harness: string) => unknownRecord(`Routr registered for ${harness} from another place than the routr that is running now, and only that one can change its entries.`);
+// The record names another executable than the one running. Why is not known: a move, or a record changed by hand.
+export const movedRecord = (harness: string) => unknownRecord(`Routr's record of what it registered for ${harness} names another routr executable than the one running now.`);
 export function requireRecord(ok: unknown, harness: string): asserts ok {
   if (!ok) throw unknownRecord(`Routr's record of what it registered for ${harness} is not one this version wrote.`);
 }
