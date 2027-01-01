@@ -1267,10 +1267,11 @@ and keeps the claim because Codex may already have taken the line.
 Routr skips a Windows wrapper that would require a shell.
 The queue leaves a draft alone. Success only confirms that Codex took the line. In the minute
 after the terminal closes, Codex can run a turn with no terminal attached. A line can also wait.
-Routr shares the terminal notice claim among senders and queues at most one line for a closed
-session. Once a Codex hook has run in the session, only its next `UserPromptSubmit` hook allows
-another line. Reading mail, running routr commands, calling tools and the `Stop` hook cannot do so,
-even after the quiet period. Without a hook, a new routr command or local tool call suffices,
+routr shares the terminal notice claim among senders and queues at most one line for a closed
+session. Once a Codex hook has run in the session, only its next `UserPromptSubmit` hook, or a
+resume after the session ended, allows another line. Reading mail, running routr commands, calling
+tools and the `Stop` hook cannot do so, even after the quiet period. If the prompt hook is off or
+stops running, the lead gets no further queued reminder in that session. Without a hook, a new routr command or local tool call suffices,
 so the lead can get a reminder for each round of mail it reads within one turn.
 A listener renewing its registration does not count.
 

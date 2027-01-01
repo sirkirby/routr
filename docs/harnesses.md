@@ -1279,6 +1279,14 @@ stand-in model and a logging hook trusted there showed each of the following onc
 line fired `UserPromptSubmit` with the queued text as its prompt, then `Stop`. The local tool
 server's environment lacked `CODEX_HOME` while the hook's environment carried it.
 
+The same day, a build of this route ran once against a real session in a throwaway home outside
+Herdr (a detached `tmux` terminal, the stand-in model, routr's four hooks registered and trusted
+there). The session's own hooks recorded its id and home. A note from another lead answered
+`queued` and the session took a turn with the reminder. A send right after answered `next`, and
+one after the quiet period `queued` again with a second turn. Killing the terminal fired no
+`SessionEnd` hook within a minute: the lead's record stayed open. Not run: a signed-in Codex,
+closing with Codex's own quit, Linux, Windows.
+
 ### Waking an idle lead
 
 On 2026-12-30 on macOS, leads in the command prototype ran a loop checking `routr inbox` as a
