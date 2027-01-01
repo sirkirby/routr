@@ -45,7 +45,7 @@ page and its tests in the same PR.
   built-ins only). It runs on macOS, Linux and Windows. It starts its own processes directly, never through `sh`; in
   a pane, it types commands for that pane's own shell.
 - routr writes in its own folders and the destinations a command documents. Install, every update, first and full
-  setup and `doctor --fix` manage routr's hooks and user MCP server for enabled, signed-in default Claude Code
+  setup and `doctor --fix` manage routr's hooks and user MCP server for signed-in default Claude Code
   and Codex accounts. Keep other entries intact and leave hook trust to the person.
 - A brief goes only to the decision model and the worker it is for, and a key only to its provider. Neither is ever printed, logged, or put
   in the ledger or telemetry. A terminal worker's prompt is a file of its run folder, for that worker to read. A headless worker's report files, its own text, may quote its brief; where they are kept and for how long is

@@ -270,7 +270,8 @@ for Ollama, a new brief each time with the model loaded.
   to advise in, so routr does not offer it locally. Every request carries routr's questions, about 1,950 input tokens,
   so even a short brief costs that much. On Windows (2026-10-11, Ollama 0.40.3), Clef Flash (GGUF) on an RTX 5090
   laptop GPU took about 0.8 s for a whole `routr subagent` call; on the same laptop's CPU alone (Core Ultra 9 275HX) it
-  took 36-41 s a brief, longer than routr waits (30 s), so a local model needs a GPU or Apple Silicon. Ollama 0.40.0
+  took 36-41 s a brief, longer than routr waits (30 s), so a local model needs a GPU or Apple Silicon. The first brief after Ollama had unloaded the model
+  waited for it to load: 5 to 17 s for Clef Flash on the M4 Max, about 5 s on that laptop's GPU (2026-10-11). Ollama 0.40.0
   could not run Clef there at all (`Clef: non-finite logit`, on the GPU and the CPU); 0.40.3 could, so routr asks for
   0.40.1, whose release notes name the fix.
 - **Keys.** A Cloudflare API token with only Workers AI Read was enough: `routr key set cloudflare`, `setup`, `doctor`
