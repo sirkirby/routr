@@ -184,10 +184,9 @@ the stable channel with a stable release, on the beta channel with nothing older
 names GitHub's latest stable release, and there the candidate must arrive at exactly it on stable, so a list that
 is behind GitHub or ahead of it fails; a run by hand names none. After a release the walk first waits, for eleven
 minutes at most, until routr.build lists that release; a stable release must then be what the stable channel gives,
-and a beta or release candidate what the beta channel gives. Releases up to 1.0.2 ask GitHub's API instead, which allows one address sixty requests an hour
-without an account, and runners share addresses: where GitHub says, before the walk asks, that fewer than five
-are left, the walk gives a warning and leaves such a release's own check out there. Once a routr has asked, a
-refusal that lasts through the walk's retries fails it.
+and a beta or release candidate what the beta channel gives. A request that routr.build or GitHub answers with an
+error, or that times out or stalls, is asked again, and fails the walk when it still fails after the retries. Give
+`--update` a prior release of 1.0.3 or newer: older ones ask GitHub's API, which refuses a busy address.
 
 The native install workflow runs the walk with `--update` on all supported targets: against the latest stable
 release for a pull request that changes the installers, setup or the version, and once a day; and after every

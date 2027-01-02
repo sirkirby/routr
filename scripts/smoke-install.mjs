@@ -2,8 +2,8 @@
 // download server sees the candidate. Both installations use temporary homes.
 // The candidate is built the way a release is: stamped with a version and compiled with it. 1.0.0 and 1.0.1 took
 // themselves for development builds only once stamped, which no run of an unstamped candidate could show.
-// With `--update` as a third argument the walk also asks GitHub: the prior release must say it can update, and a
-// candidate stamped as an old version must replace itself with the latest release.
+// With `--update` as a third argument the walk also updates over the network: the prior release must compare itself
+// with the latest one, and a candidate stamped as an old version must replace itself with the latest release.
 import { removeWhenFree } from "./remove-when-free.mjs";
 import { newer } from "../src/platform/version.ts";
 import { RELEASE_LIST } from "../src/setup/update.ts";
@@ -238,33 +238,15 @@ async function updates() {
       PATHEXT: ".COM;.EXE;.BAT;.CMD", APPDATA: join(home, "Roaming"), LOCALAPPDATA: join(home, "Local") }) };
   const version = async () => (await run([binary, "--version"], { cwd: home, env })).trim();
   const json = async (args) => JSON.parse(await run([binary, ...args], { cwd: home, env }));
-  // Releases up to 1.0.2 ask GitHub's API which release is newest, and GitHub allows one address sixty such
-  // requests an hour without an account; runners share addresses. What an address has left is free to ask. With too
-  // few left, such a release would be refused whatever routr does, so its own check is left out here, with a
-  // warning. Decided only before asking: once it has asked, a refusal is a failure. The candidate asks no API.
-  const unasked = async () => {
-    let core;
-    try {
-      const answer = await fetch("https://api.github.com/rate_limit", { headers: { "user-agent": "routr-install-walk" }, signal: AbortSignal.timeout(15000) });
-      if (!answer.ok) return false;
-      core = (await answer.json())?.resources?.core;
-    } catch { return false; }
-    // One request is the prior release's own; the rest of the five is room for what others at the address ask.
-    if (!Number.isInteger(core?.remaining) || core.remaining < 0 || core.remaining >= 5) return false;
-    const back = typeof core.reset === "number" ? new Date(core.reset * 1000) : null;
-    const line = target + ": this address has " + core.remaining + " of GitHub's unsigned requests left"
-      + (back && Number.isFinite(back.getTime()) ? " until " + back.toISOString().slice(11, 16) + " UTC" : "") + ", too few to ask: the prior release's own check was left out here";
-    console.log(process.env.GITHUB_ACTIONS ? "::warning title=GitHub's API was not asked::" + line : line);
-    return true;
-  };
   // One answer from `routr update`, with its exit status. Asked again only while nothing was replaced and the
-  // failure is the network's: a refused or timed-out request, or a download that failed or stalled.
+  // failure is one that passes: routr.build answered with an error, a request timed out, or a download was answered
+  // with an error or stalled. A connection that cannot be made at all is not asked again.
   const ask = async (args) => {
     for (let i = 0; ; i++) {
       const child = Bun.spawn([binary, ...args], { cwd: home, env, stdin: "ignore", stdout: "pipe", stderr: "pipe" });
       const [out, code] = await Promise.all([new Response(child.stdout).text(), child.exited]);
       const result = { ...JSON.parse(out), code };
-      const busy = /GitHub answered|routr\.build answered|timed out|timeout|download of .* failed|stalled/i.test(String(result.error));
+      const busy = /routr\.build answered|timed out|timeout|download of .* failed|stalled/i.test(String(result.error));
       if (result.ok || result.updated || !busy || i === 5) return result;
       console.log(target, "no answer (" + result.error + "), asking again in 30 seconds");
       await Bun.sleep(30000);
@@ -277,15 +259,12 @@ async function updates() {
   if (process.env.ROUTR_SMOKE_RELEASE) assert.equal("v" + released, process.env.ROUTR_SMOKE_RELEASE);
   // A release that takes itself for a source checkout or a development build says so here, as the candidate would.
   assert.equal((await json(["doctor", "--json"])).auto_update.why_off, "ROUTR_NO_UPDATE is set", "the release " + released + " does not count itself as one");
-  // Only a release up to 1.0.2 asks the API, so only for one is the allowance a reason to leave its check out.
-  if (newer(released, "1.0.2") || !(await unasked())) {
-    const look = await ask(["update", "--check"]);
-    assert.deepEqual([look.ok, look.code, look.current], [true, 0, released], JSON.stringify(look));
-    // It compared itself with the latest stable release: a newer one has to be offered. One that is not newer needs
-    // nothing (the release itself, or a pre-release ahead of it, which stays where it is), whatever the note says.
-    if (newer(look.latest, released)) assert.equal(look.available, true, "the release " + released + " is not offered " + look.latest + ": " + look.note);
-    console.log(target, "release", released, "answers:", look.note);
-  }
+  const look = await ask(["update", "--check"]);
+  assert.deepEqual([look.ok, look.code, look.current], [true, 0, released], JSON.stringify(look));
+  // It compared itself with the latest stable release: a newer one has to be offered. One that is not newer needs
+  // nothing (the release itself, or a pre-release ahead of it, which stays where it is), whatever the note says.
+  if (newer(look.latest, released)) assert.equal(look.available, true, "the release " + released + " is not offered " + look.latest + ": " + look.note);
+  console.log(target, "release", released, "answers:", look.note);
   // The candidate, stamped as an old version, on a channel: it must update itself, and be what it says it became.
   const arrive = async (channel) => {
     const settings = join(home, ".config", "routr");
