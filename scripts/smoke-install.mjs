@@ -5,6 +5,7 @@
 // With `--update` as a third argument the walk also asks GitHub: the prior release must say it can update, and a
 // candidate stamped as an old version must replace itself with the latest release.
 import { removeWhenFree } from "./remove-when-free.mjs";
+import { newer } from "../src/platform/version.ts";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -179,9 +180,9 @@ async function updates() {
   assert.equal((await json(["doctor", "--json"])).auto_update.why_off, "ROUTR_NO_UPDATE is set", "the release " + released + " does not count itself as one");
   const look = await ask(["update", "--check"]);
   assert.deepEqual([look.ok, look.code, look.current], [true, 0, released], JSON.stringify(look));
-  // It compared itself with the latest release: a newer one is offered, or there is none (a pre-release can be
-  // ahead of the latest stable one, so the two versions are not compared here).
-  assert(look.available === true || /up to date/.test(String(look.note)), "the release " + released + " cannot update itself: " + look.note);
+  // It compared itself with the latest stable release: a newer one has to be offered. One that is not newer needs
+  // nothing (the release itself, or a pre-release ahead of it, which stays where it is), whatever the note says.
+  if (newer(look.latest, released)) assert.equal(look.available, true, "the release " + released + " is not offered " + look.latest + ": " + look.note);
   console.log(target, "release", released, "answers:", look.note);
   place(older);
   assert.equal(await version(), OLD);
