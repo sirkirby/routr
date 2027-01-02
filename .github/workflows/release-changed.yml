@@ -1,0 +1,20 @@
+name: Rebuild the site when a release changes
+# The site publishes the list of releases. A release the release workflow makes already rebuilds the site when that
+# workflow ends. One a person publishes, changes or withdraws starts this, which starts the site's workflow on main:
+# a run started by a release is on that release's tag, and the site is published from main only. GitHub runs this
+# from the tag's commit, so a release tagged before this file existed starts nothing; the site's daily rebuild
+# covers that, and the site's workflow can be started by hand.
+on:
+  release:
+    types: [published, unpublished, edited, deleted, prereleased, released]
+  workflow_dispatch:
+permissions:
+  actions: write
+jobs:
+  rebuild:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Start the site's workflow on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run site.yml --repo "$GITHUB_REPOSITORY" --ref main

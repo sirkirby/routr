@@ -9,6 +9,7 @@ on:
       - "assets/icons/favicon.ico"
       - "assets/icons/mark-only/routr-mark-only-128.png"
       - "src/harnesses/harnesses.ts"
+      - "src/platform/version.ts"
       - ".github/workflows/site.yml"
   pull_request:
     paths: *site
@@ -16,19 +17,32 @@ on:
   workflow_run:
     workflows: [Release]
     types: [completed]
+  # The release list the site publishes follows GitHub's releases: rebuilt at each daily run, so a release withdrawn
+  # or changed by hand that started no run is off it or right on it at the next one.
+  schedule:
+    - cron: "47 8 * * *"
   workflow_dispatch:
 
 permissions:
   contents: read
 
+# Named, so that a failure anywhere in a pipeline fails its step.
+defaults:
+  run:
+    shell: bash
+
+# A run that will publish nothing (after a failed release, or started on another branch) has a group of its own:
+# in the production group it would take the place of a waiting run that would have published.
 concurrency:
-  group: pages-${{ github.event.pull_request.number || 'production' }}
+  group: pages-${{ (github.event_name == 'pull_request' && (github.event.pull_request.number || github.run_id)) || (github.event_name != 'pull_request' && (github.ref != 'refs/heads/main' || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion != 'success')) && github.run_id) || 'production' }}
   cancel-in-progress: false
 
 jobs:
   build:
     if: github.event_name == 'pull_request' || (github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'))
     runs-on: ubuntu-latest
+    outputs:
+      releases: ${{ steps.releases.outputs.sha256 }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -43,7 +57,23 @@ jobs:
           tag=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
           [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
           echo "ROUTR_SITE_RELEASE=$tag" >> "$GITHUB_ENV"
+      # Every page of GitHub's list, one release a line: the first page alone would drop the oldest.
+      - name: List the published releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+            --jq '.[] | {tag_name, draft, prerelease, published_at, assets: [.assets[] | {name, state, size}]}' > "$RUNNER_TEMP/releases.ndjson"
+          test -s "$RUNNER_TEMP/releases.ndjson"
+          echo "ROUTR_SITE_RELEASES=$RUNNER_TEMP/releases.ndjson" >> "$GITHUB_ENV"
       - run: bun --no-env-file site/build.ts
+      - name: Check the release list the build wrote
+        id: releases
+        run: |
+          jq -e --arg tag "$ROUTR_SITE_RELEASE" '.schema == 1 and any(.releases[]; .tag_name == $tag and .prerelease == false)' dist/site/releases.json
+          sha=$(sha256sum dist/site/releases.json | cut -d' ' -f1)
+          [[ "$sha" =~ ^[0-9a-f]{64}$ ]]
+          echo "sha256=$sha" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-pages-artifact@v5
         if: github.event_name != 'pull_request'
         with:
@@ -62,3 +92,30 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v5
+
+  # A deploy that succeeded is not yet a list people get: GitHub's CDN keeps a copy for ten minutes. This waits until
+  # routr.build serves the list this run built and says how long that took, or fails.
+  live:
+    needs: [build, deploy]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Wait until routr.build serves this run's release list
+        env:
+          WANT: ${{ needs.build.outputs.releases }}
+        run: |
+          [[ "$WANT" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::this run has no digest of the release list it built"; exit 1; }
+          start=$(date +%s)
+          for i in $(seq 1 90); do
+            got=""
+            if curl -fsS --max-time 20 -o "$RUNNER_TEMP/live.json" https://routr.build/releases.json; then
+              got=$(sha256sum "$RUNNER_TEMP/live.json" | cut -d' ' -f1)
+            fi
+            if [ "$got" = "$WANT" ]; then
+              echo "routr.build serves this run's release list after $(( $(date +%s) - start )) s"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::routr.build does not serve the release list this run built"
+          exit 1
