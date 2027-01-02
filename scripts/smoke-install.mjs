@@ -6,6 +6,7 @@
 // candidate stamped as an old version must replace itself with the latest release.
 import { removeWhenFree } from "./remove-when-free.mjs";
 import { newer } from "../src/platform/version.ts";
+import { RELEASE_LIST } from "../src/setup/update.ts";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -221,10 +222,12 @@ async function walk(upgrade) {
   console.log(target, upgrade ? "upgrade" : "fresh install", "passed with", harnesses);
 }
 
-// Asks GitHub, as a person's routr does. The prior release, which the workflow takes as the latest one, must
-// answer that it can update; a candidate stamped as an old version must become the latest release by its own
-// `routr update`. GitHub limits unsigned requests by address, and runners share addresses: an answer that is
-// GitHub's refusal is asked again before it counts, and an address with too few requests left is not asked at all.
+// Updates as a person's routr does, over the network. The prior release, which the workflow takes as the latest
+// one, must count itself as a release and answer that it can update. A candidate stamped as an old version must
+// become the latest release by its own `routr update`: it reads the list of releases the site publishes and
+// downloads from GitHub, on the stable channel and on the beta channel. The workflow names GitHub's latest stable
+// release (ROUTR_SMOKE_LATEST) and, after a release, the release just published (ROUTR_SMOKE_RELEASE): a list that
+// does not show it, or that is behind GitHub's latest release or ahead of it, fails here.
 async function updates() {
   const home = join(root, "update home"), dir = join(home, ".local", "bin"), binary = join(dir, "routr" + ext);
   mkdirSync(dir, { recursive: true, mode: 0o700 });
@@ -235,10 +238,10 @@ async function updates() {
       PATHEXT: ".COM;.EXE;.BAT;.CMD", APPDATA: join(home, "Roaming"), LOCALAPPDATA: join(home, "Local") }) };
   const version = async () => (await run([binary, "--version"], { cwd: home, env })).trim();
   const json = async (args) => JSON.parse(await run([binary, ...args], { cwd: home, env }));
-  // GitHub allows one address sixty unsigned requests an hour, and runners share addresses. What an address has
-  // left is free to ask. With too few left for this leg's two requests and for what others at the address ask
-  // meanwhile, routr would be refused whatever routr does, and nothing about routr can be learned here: the walk
-  // says so and does not ask. It decides this only before asking: once routr has asked, a refusal is a failure.
+  // Releases up to 1.0.2 ask GitHub's API which release is newest, and GitHub allows one address sixty such
+  // requests an hour without an account; runners share addresses. What an address has left is free to ask. With too
+  // few left, such a release would be refused whatever routr does, so its own check is left out here, with a
+  // warning. Decided only before asking: once it has asked, a refusal is a failure. The candidate asks no API.
   const unasked = async () => {
     let core;
     try {
@@ -246,24 +249,24 @@ async function updates() {
       if (!answer.ok) return false;
       core = (await answer.json())?.resources?.core;
     } catch { return false; }
-    // Two requests are this leg's own; the rest of the five is room for what others at the address ask meanwhile.
+    // One request is the prior release's own; the rest of the five is room for what others at the address ask.
     if (!Number.isInteger(core?.remaining) || core.remaining < 0 || core.remaining >= 5) return false;
     const back = typeof core.reset === "number" ? new Date(core.reset * 1000) : null;
     const line = target + ": this address has " + core.remaining + " of GitHub's unsigned requests left"
-      + (back && Number.isFinite(back.getTime()) ? " until " + back.toISOString().slice(11, 16) + " UTC" : "") + ", too few to ask: updating from GitHub was not checked here";
-    console.log(process.env.GITHUB_ACTIONS ? "::warning title=GitHub was not asked::" + line : line);
+      + (back && Number.isFinite(back.getTime()) ? " until " + back.toISOString().slice(11, 16) + " UTC" : "") + ", too few to ask: the prior release's own check was left out here";
+    console.log(process.env.GITHUB_ACTIONS ? "::warning title=GitHub's API was not asked::" + line : line);
     return true;
   };
   // One answer from `routr update`, with its exit status. Asked again only while nothing was replaced and the
-  // failure is GitHub's: a refused or timed-out request, or a download that failed or stalled.
+  // failure is the network's: a refused or timed-out request, or a download that failed or stalled.
   const ask = async (args) => {
     for (let i = 0; ; i++) {
       const child = Bun.spawn([binary, ...args], { cwd: home, env, stdin: "ignore", stdout: "pipe", stderr: "pipe" });
       const [out, code] = await Promise.all([new Response(child.stdout).text(), child.exited]);
       const result = { ...JSON.parse(out), code };
-      const busy = /GitHub answered|timed out|timeout|download of .* failed|stalled/i.test(String(result.error));
+      const busy = /GitHub answered|routr\.build answered|timed out|timeout|download of .* failed|stalled/i.test(String(result.error));
       if (result.ok || result.updated || !busy || i === 5) return result;
-      console.log(target, "GitHub gave no answer (" + result.error + "), asking again in 30 seconds");
+      console.log(target, "no answer (" + result.error + "), asking again in 30 seconds");
       await Bun.sleep(30000);
     }
   };
@@ -274,20 +277,58 @@ async function updates() {
   if (process.env.ROUTR_SMOKE_RELEASE) assert.equal("v" + released, process.env.ROUTR_SMOKE_RELEASE);
   // A release that takes itself for a source checkout or a development build says so here, as the candidate would.
   assert.equal((await json(["doctor", "--json"])).auto_update.why_off, "ROUTR_NO_UPDATE is set", "the release " + released + " does not count itself as one");
-  if (await unasked()) return;
-  const look = await ask(["update", "--check"]);
-  assert.deepEqual([look.ok, look.code, look.current], [true, 0, released], JSON.stringify(look));
-  // It compared itself with the latest stable release: a newer one has to be offered. One that is not newer needs
-  // nothing (the release itself, or a pre-release ahead of it, which stays where it is), whatever the note says.
-  if (newer(look.latest, released)) assert.equal(look.available, true, "the release " + released + " is not offered " + look.latest + ": " + look.note);
-  console.log(target, "release", released, "answers:", look.note);
-  place(older);
-  assert.equal(await version(), OLD);
-  const moved = await ask(["update"]);
-  assert.deepEqual([moved.ok, moved.code, moved.updated], [true, 0, true], JSON.stringify(moved));
-  assert.equal(await version(), moved.latest);
-  if (moved.latest === released) assert.equal(digest(binary), digest(previous));
-  console.log(target, "a candidate stamped", OLD, "updated itself to", moved.latest);
+  // Only a release up to 1.0.2 asks the API, so only for one is the allowance a reason to leave its check out.
+  if (newer(released, "1.0.2") || !(await unasked())) {
+    const look = await ask(["update", "--check"]);
+    assert.deepEqual([look.ok, look.code, look.current], [true, 0, released], JSON.stringify(look));
+    // It compared itself with the latest stable release: a newer one has to be offered. One that is not newer needs
+    // nothing (the release itself, or a pre-release ahead of it, which stays where it is), whatever the note says.
+    if (newer(look.latest, released)) assert.equal(look.available, true, "the release " + released + " is not offered " + look.latest + ": " + look.note);
+    console.log(target, "release", released, "answers:", look.note);
+  }
+  // The candidate, stamped as an old version, on a channel: it must update itself, and be what it says it became.
+  const arrive = async (channel) => {
+    const settings = join(home, ".config", "routr");
+    mkdirSync(settings, { recursive: true });
+    writeFileSync(join(settings, "config.json"), JSON.stringify({ update_channel: channel }));
+    place(older);
+    assert.equal(await version(), OLD);
+    const moved = await ask(["update"]);
+    assert.deepEqual([moved.ok, moved.code, moved.updated, moved.channel], [true, 0, true, channel === "beta" ? "beta" : undefined], JSON.stringify(moved));
+    assert.equal(await version(), moved.latest);
+    if (moved.latest === released) assert.equal(digest(binary), digest(previous));
+    console.log(target, "a candidate stamped", OLD, "updated itself to", moved.latest, "on the", channel, "channel");
+    return moved.latest;
+  };
+  // After a release the site is rebuilt with that release on its list while this runs, and this machine can be
+  // served a copy from before. Waited for here, where the candidate asks from, until the list names the release:
+  // eleven minutes at most, for a deploy and for the ten minutes a copy may be kept (on 2027-01-02 a deploy
+  // replaced a kept copy at once, twice). One that is not on the list by then fails.
+  const tag = process.env.ROUTR_SMOKE_RELEASE, until = Date.now() + 11 * 60000;
+  for (let seen = false; tag && !seen;) {
+    try {
+      const answer = await fetch(RELEASE_LIST, { signal: AbortSignal.timeout(15000) });
+      if (answer.ok) seen = (await answer.json()).releases.some(entry => entry.tag_name === tag);
+    } catch {}
+    if (seen) break;
+    assert(Date.now() < until, "routr.build does not list " + tag + " after eleven minutes: the site was not rebuilt after the release, or the release is incomplete");
+    await Bun.sleep(10000);
+  }
+  // On stable the candidate arrives at a stable release, and at exactly the one GitHub calls latest where the
+  // workflow names it: the list is neither behind GitHub nor ahead of it. A run by hand names none, so a prior
+  // release that is not the latest is no failure there.
+  const latest = process.env.ROUTR_SMOKE_LATEST?.replace(/^v/, "");
+  const stable = await arrive("stable");
+  assert(!stable.includes("-"), "the stable channel gave the pre-release " + stable);
+  if (latest) assert.equal(stable, latest, "the candidate arrived at " + stable + " and GitHub's latest stable release is " + latest + ": the published list and GitHub differ");
+  // A stable release just published is what stable gives: one GitHub holds as a pre-release would pass the line above.
+  if (tag && !released.includes("-")) assert.equal(stable, released, "the candidate arrived at " + stable + " on the stable channel and the release just published is " + released);
+  // On beta it arrives at a beta or release candidate when one is newer, never at an alpha and never at less than
+  // stable gives; after a beta or release candidate was published, at exactly that one.
+  const beta = await arrive("beta");
+  assert(!beta.includes("-alpha."), "the beta channel gave the alpha " + beta);
+  assert(!newer(stable, beta), "the beta channel gave " + beta + ", older than the stable channel's " + stable);
+  if (tag && /-(beta|rc)\./.test(released)) assert.equal(beta, released, "the candidate arrived at " + beta + " on the beta channel and the release just published is " + released);
 }
 
 try {

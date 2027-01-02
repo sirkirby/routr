@@ -128,7 +128,12 @@ a failure.
 
 Updates are automatic but never in the way: at most once a day a command may start a detached updater and carry on.
 The command does not wait for it or make a network call for it; it may report what the updater last did (`doctor`
-says when an update is waiting). The updater verifies the release checksum, swaps the binary in place, and
+says when an update is waiting). To learn which release is newest the updater reads one file, the list of releases
+at `https://routr.build/releases.json`, which the site publishes from GitHub Releases: a release is on it once it is
+published with its checksums and every binary. That request is the same from every routr. The binary and its
+checksums come from that release on github.com, and the file asked for names your system and processor
+(`routr-darwin-arm64`). Neither request carries an account. A check that cannot read the list leaves the binary and
+the skills as they are; the daily one records that it tried and tries again the next day. The updater verifies the release checksum, swaps the binary in place, and
 runs the new binary's `skill install` to refresh skills, hooks and local MCP entries. A running command
 keeps its binary. Harness checks run in parallel with bounded process calls inside the updater's 60 s
 limit. The background job records the wiring result in `~/.cache/routr/update.log`. It follows your `update_channel` (stable, or beta: also `-beta.N` and

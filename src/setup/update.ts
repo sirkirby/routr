@@ -36,38 +36,41 @@ export function assetName(platform = process.platform, arch = process.arch) {
 // Strict semver numbers (no leading zeros), so a mistyped tag such as v1.01.0 is on no channel.
 const N = String.raw`(?:0|[1-9]\d*)`;
 export const CHANNEL_TAGS = { stable: new RegExp(`^v?${N}\\.${N}\\.${N}$`), beta: new RegExp(`^v?${N}\\.${N}\\.${N}(?:-(?:beta|rc)\\.${N})?$`) };
-// The newest release on a channel from GitHub's release list, or null. Drafts never count, and the stable channel
-// also skips anything GitHub marks as a pre-release whatever its tag says.
+// The newest release on a channel from a list of releases in GitHub's field names, or null. Drafts never count, and
+// the stable channel also skips anything marked a pre-release whatever its tag says. An entry is read only when its
+// tag is text that starts with v, as GitHub's tags do, and it says whether it is a pre-release: anything else is
+// passed over, never made into a tag and never taken for a stable release.
 export function pickRelease(releases: unknown, channel = "stable") {
   const tags = channel === "beta" ? CHANNEL_TAGS.beta : CHANNEL_TAGS.stable;
   let best = null;
   for (const row of Array.isArray(releases) ? releases : []) {
     const r = fields(row);
-    const tag = String(r?.tag_name ?? "");
-    if (r?.draft || !tags.test(tag) || (channel !== "beta" && r?.prerelease)) continue;
+    const tag = r.tag_name;
+    if (typeof tag !== "string" || !tag.startsWith("v") || !tags.test(tag)) continue;
+    if (r.draft || typeof r.prerelease !== "boolean" || (channel !== "beta" && r.prerelease)) continue;
     const v = tag.replace(/^v/, "");
     if (!best || newer(v, best)) best = v;
   }
   return best;
 }
 
-// The newest version on the channel. Stable asks for GitHub's latest release, as it always has, and takes it only when
-// its tag is a stable version (a release marked latest by mistake is not offered). Beta reads the newest 100 releases,
-// GitHub's largest page, and picks from what is on it: a beta, rc or release older than the newest 100 releases is not
-// seen. That is many release cycles here.
+// The list of published releases, which the site publishes from GitHub Releases each time it is built: a release is
+// on it once it is published with its checksums and every binary. It is one request for every channel and needs no
+// account. Until 1.0.2 the updater asked GitHub's REST API, which allows one address sixty requests an hour without
+// an account: CI was refused there on 2027-01-01, and so is a person at an address many others ask from. The list
+// only ever gains fields, since every routr newer than 1.0.2 that is out there reads it.
+export const RELEASE_LIST = "https://routr.build/releases.json";
+
+// The newest version on the channel: the highest the channel follows, on the published list.
 export async function latestVersion(timeoutMs = 4000, channel = "stable", fetchFn = fetch) {
-  const get = async (path: string): Promise<unknown> => {
-    const r = await fetchFn(`https://api.github.com/repos/${REPO}/${path}`, { headers: { accept: "application/vnd.github+json", "user-agent": "routr" }, signal: AbortSignal.timeout(timeoutMs) });
-    if (!r.ok) throw new Error(`GitHub answered ${r.status}`);
-    return r.json();
-  };
-  if (channel !== "beta") {
-    const tag = String(fields(await get("releases/latest")).tag_name ?? "");
-    if (!CHANNEL_TAGS.stable.test(tag)) throw new Error(`GitHub's latest release ${tag || "(none)"} is not a stable version`);
-    return tag.replace(/^v/, "");
-  }
-  const v = pickRelease(await get("releases?per_page=100"), "beta");
-  if (!v) throw new Error("GitHub listed no release on the beta channel");
+  const signal = AbortSignal.timeout(timeoutMs);
+  const r = await fetchFn(RELEASE_LIST, { headers: { accept: "application/json", "user-agent": "routr" }, signal });
+  if (!r.ok) throw new Error(`routr.build answered ${r.status}`);
+  let list: unknown;
+  // A body that ran out of time is a timeout, as the request is; only one that arrived and is no list is unreadable.
+  try { list = await r.json(); } catch (error) { if (signal.aborted) throw error; throw new Error("routr.build's list of releases could not be read"); }
+  const v = pickRelease(fields(list).releases, channel);
+  if (!v) throw new Error(`routr.build lists no release${channel === "beta" ? " on the beta channel" : ""}`);
   return v;
 }
 
