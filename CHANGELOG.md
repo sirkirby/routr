@@ -5,6 +5,10 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
+## v1.0.3 — 2027-01-02
+
+[Full notes](docs/releases/v1.0.3.md)
+
 - `routr update` and the daily update read the list of releases from routr.build, on every channel, and no longer ask GitHub's API, which refuses an address that many others ask from ("GitHub answered 403") (#430).
 
 ## v1.0.2 — 2027-01-01
