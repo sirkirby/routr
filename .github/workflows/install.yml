@@ -1,4 +1,8 @@
 name: native install
+# The one place a candidate built the way a release is built (stamped, then compiled) is installed, registered,
+# updated and removed, on every supported target. It runs for a change to what it exercises, once a day against
+# the latest stable release, and after every release against that release by its tag, so that a published release
+# that cannot update itself is found here and not on a person's machine. After a release and daily it runs main.
 on:
   workflow_dispatch:
   pull_request:
@@ -9,9 +13,18 @@ on:
       - scripts/smoke-install.mjs
       - scripts/remove-when-free.mjs
       - scripts/fixtures/install-claude.mjs
+      - scripts/stamp-version.mjs
+      - src/platform/**
+      - src/setup/**
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+  schedule:
+    - cron: "17 9 * * *"
 permissions: { contents: read }
 jobs:
   install:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     strategy:
       fail-fast: false
       matrix:
@@ -28,12 +41,28 @@ jobs:
         with: { persist-credentials: false }
       - uses: oven-sh/setup-bun@v2
         with: { bun-version-file: .bun-version }
-      - name: Fetch the latest stable binary and its checksums
+      # After a release: the release that just ended, by its tag, a pre-release too. Otherwise the latest stable one.
+      # The Release workflow runs for a tag, and a run for a tag carries the tag's name as its branch.
+      - name: Fetch the release binary and its checksums
+        id: fetch
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-        run: >-
-          gh release download --repo sirkirby/routr
-          --pattern "routr-${{ matrix.target }}${{ matrix.ext }}" --pattern SHA256SUMS
-          --dir "${{ runner.temp }}/previous"
-      - name: Test fresh installation, upgrade and removal
-        run: bun run smoke:install "${{ runner.temp }}/previous" ${{ matrix.target }}
+          ENDED: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_branch || '' }}
+          AFTER_RELEASE: ${{ github.event_name == 'workflow_run' }}
+        run: |
+          TAG=""
+          if [ "$AFTER_RELEASE" = "true" ]; then
+            if [[ ! "$ENDED" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc)\.[0-9]+)?$ ]]; then
+              echo "cannot tell which release ended: the run names '$ENDED'"; exit 1
+            fi
+            TAG="$ENDED"
+          fi
+          gh release download $TAG --repo sirkirby/routr \
+            --pattern "routr-${{ matrix.target }}${{ matrix.ext }}" --pattern SHA256SUMS \
+            --dir "$RUNNER_TEMP/previous"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+      - name: Test fresh installation, upgrade, removal, and updating from GitHub
+        env:
+          ROUTR_SMOKE_RELEASE: ${{ steps.fetch.outputs.tag }}
+        run: bun run smoke:install "${{ runner.temp }}/previous" ${{ matrix.target }} --update

@@ -172,12 +172,20 @@ checkout. Tools that install from a folder copy it as it is on disk, including u
 holding your key. The install scripts only ever download release assets.
 
 Run `bun run smoke:install <directory>` with a trusted prior release binary for this machine and its
-`SHA256SUMS` in that directory. The walk executes that binary. It clones your local **commit**, builds
-the candidate there and serves both binaries over loopback to the shipped installer. It checks fresh install,
-upgrade, rejected download, team settings with a stand-in Claude CLI, skill contents and safe removal in
-temporary homes. It needs no subscription. The native install workflow runs it on all supported targets
-against the latest stable release. Run that workflow manually on a candidate branch before tagging.
-The walk does not sign, notarize, publish or test the release download service for the candidate.
+`SHA256SUMS` in that directory (`bun run smoke:install <directory> <target> --update` for the leg that asks
+GitHub, with the target as the release assets name it, such as `darwin-arm64`). The walk executes that binary. It clones your local **commit**, builds
+the candidate there the way a release is built (stamped with a version, then compiled with it) and serves both
+binaries over loopback to the shipped installer. It checks fresh install, upgrade, rejected download, team
+settings with a stand-in Claude CLI, skill contents, that the candidate does not take itself for a development
+build, and safe removal in temporary homes. It needs no subscription. With `--update` it also asks GitHub: the
+prior release must count itself as a release and compare itself with the latest one, and a candidate stamped as
+an old version must replace itself with the latest stable release by its own `routr update`.
+
+The native install workflow runs the walk with `--update` on all supported targets: against the latest stable
+release for a pull request that changes the installers, setup or the version, and once a day; and after every
+release against that release, fetched by its tag, with the walk from main. Run it manually on a candidate branch
+before tagging, and read its run after a release. The walk does not sign, notarize or publish, and it uses a stand-in harness: it cannot show what a
+home in use with a real harness holds.
 
 ## Source map
 

@@ -55,12 +55,12 @@ and verification. Do not turn skill creation or documentation work into a new re
    settings and a stand-in harness: they cannot show what a used home holds, and a fault there reaches every
    person who updates.
 
-7. Before a stable tag, run a build made the way the release workflow makes one: stamp a copy of the candidate
-   with the planned version (`scripts/stamp-version.mjs`), compile it with the same `--define`, and in a
-   throwaway home and folder read `routr doctor --verbose` and `routr update --check` from it. The suite and an
-   unstamped candidate run code the release does not ship: 1.0.0 and 1.0.1 took themselves for development
-   builds only once stamped, and could not update. An update from an older release to the new one shows the
-   older updater, not the new one.
+7. Before a stable tag, run the native install workflow on the candidate (`gh workflow run install.yml --ref
+   <branch>`) and require all its targets green. It builds the candidate the way the release workflow does,
+   stamped and compiled with a version, and makes one stamped as an old version update itself from GitHub. The
+   suite and an unstamped candidate run code the release does not ship: 1.0.0 and 1.0.1 took themselves for
+   development builds only once stamped, and could not update. An update from an older release to the new one
+   shows the older updater, not the new one.
 
 Ready to merge means the release note file and relevant documentation are reviewed, the candidate is identified
 by commit, and its required checks pass. A missing note is fixed in the PR before any tag is pushed.
@@ -88,7 +88,9 @@ macOS signing/notarization and stable-release Gatekeeper checks, native binary s
 GitHub release job. Keep CI proof distinct from local execution and from real worker behavior.
 
 Read back the published release: correct tag/commit, stable or prerelease status, expected assets and the reviewed
-notes included in the body. Download the matching native binary and SHA256SUMS to a temporary directory. Verify
+notes included in the body. The native install workflow starts by itself when the release workflow ends: it
+fetches that release by its tag and asks its binary on every target whether it counts itself as a release and
+can update. Wait for it and require it green. Download the matching native binary and SHA256SUMS to a temporary directory. Verify
 its checksum, signature where applicable, reported version, and the affected CLI behavior. Use an isolated
 HOME/USERPROFILE, disable updates and telemetry, and avoid inherited keys or access to installed harnesses.
 Check embedded skill installation there when guides changed. A local ad-hoc build is not proof of the published
