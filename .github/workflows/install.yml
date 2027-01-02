@@ -2,7 +2,8 @@ name: native install
 # The one place a candidate built the way a release is built (stamped, then compiled) is installed, registered,
 # updated and removed, on every supported target. It runs for a change to what it exercises, once a day against
 # the latest stable release, and after every release against that release by its tag, so that a published release
-# that cannot update itself is found here and not on a person's machine. After a release and daily it runs main.
+# that cannot update itself, or that the list of releases on routr.build does not show, is found here and not on a
+# person's machine. After a release and daily it runs main.
 # The walk runs twice: with a stand-in Claude CLI, which depends on nothing outside the repository, and with the
 # newest Claude Code and Codex, signed out. Only the second registers with Codex, and only it needs npm.
 on:
@@ -38,7 +39,8 @@ jobs:
           - { os: macos-15-intel, target: darwin-x64 }
           - { os: windows-latest, target: windows-x64, ext: .exe }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 12
+    # A target takes a few minutes; after a release it may wait eleven more for the site (see the walk).
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
         with: { persist-credentials: false }
@@ -65,9 +67,15 @@ jobs:
             --pattern "routr-${{ matrix.target }}${{ matrix.ext }}" --pattern SHA256SUMS \
             --dir "$RUNNER_TEMP/previous"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          # What GitHub calls the latest stable release, asked apart from the binary fetched: the walk's candidate
+          # must arrive at exactly it on the stable channel, also when the release that just ended is a pre-release.
+          LATEST="$(gh release view --repo sirkirby/routr --json tagName --jq .tagName)"
+          [[ "$LATEST" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "GitHub's latest release '$LATEST' is not a stable version"; exit 1; }
+          echo "latest=$LATEST" >> "$GITHUB_OUTPUT"
       - name: Test fresh installation, upgrade, removal, and updating from GitHub
         env:
           ROUTR_SMOKE_RELEASE: ${{ steps.fetch.outputs.tag }}
+          ROUTR_SMOKE_LATEST: ${{ steps.fetch.outputs.latest }}
         run: bun run smoke:install "${{ runner.temp }}/previous" ${{ matrix.target }} --update
       # The same walk again with the newest Claude Code and Codex as their vendors publish them, so that a harness
       # release that changes how it keeps its settings is found here. Nobody is signed in: a stand-in answers the

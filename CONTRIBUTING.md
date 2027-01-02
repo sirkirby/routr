@@ -172,17 +172,21 @@ checkout. Tools that install from a folder copy it as it is on disk, including u
 holding your key. The install scripts only ever download release assets.
 
 Run `bun run smoke:install <directory>` with a trusted prior release binary for this machine and its
-`SHA256SUMS` in that directory (`bun run smoke:install <directory> <target> --update` for the leg that asks
-GitHub, with the target as the release assets name it, such as `darwin-arm64`). The walk executes that binary. It clones your local **commit**, builds
+`SHA256SUMS` in that directory (`bun run smoke:install <directory> <target> --update` for the leg that updates
+over the network, with the target as the release assets name it, such as `darwin-arm64`). The walk executes that binary. It clones your local **commit**, builds
 the candidate there the way a release is built (stamped with a version, then compiled with it) and serves both
 binaries over loopback to the shipped installer. It checks fresh install, upgrade, rejected download, team
 settings with a stand-in Claude CLI, skill contents, that the candidate does not take itself for a development
-build, and safe removal in temporary homes. It needs no subscription. With `--update` it also asks GitHub: the
-prior release must count itself as a release and compare itself with the latest one, and a candidate stamped as
-an old version must replace itself with the latest stable release by its own `routr update`. GitHub allows one
-address sixty unsigned requests an hour and runners share addresses: where GitHub says, before the walk asks,
-that fewer than five are left, the walk gives a warning and leaves this part unchecked there, since nothing
-about routr can be learned from a refusal GitHub gives everyone at that address. Once routr has asked, a
+build, and safe removal in temporary homes. It needs no subscription. With `--update` it also updates over the network, as a person's routr does:
+the prior release must count itself as a release and compare itself with the latest one, and a candidate stamped
+as an old version must replace itself by its own `routr update`, reading the list of releases on routr.build: on
+the stable channel with a stable release, on the beta channel with nothing older and never an alpha. The workflow
+names GitHub's latest stable release, and there the candidate must arrive at exactly it on stable, so a list that
+is behind GitHub or ahead of it fails; a run by hand names none. After a release the walk first waits, for eleven
+minutes at most, until routr.build lists that release; a stable release must then be what the stable channel gives,
+and a beta or release candidate what the beta channel gives. Releases up to 1.0.2 ask GitHub's API instead, which allows one address sixty requests an hour
+without an account, and runners share addresses: where GitHub says, before the walk asks, that fewer than five
+are left, the walk gives a warning and leaves such a release's own check out there. Once a routr has asked, a
 refusal that lasts through the walk's retries fails it.
 
 The native install workflow runs the walk with `--update` on all supported targets: against the latest stable

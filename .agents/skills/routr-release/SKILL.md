@@ -88,11 +88,15 @@ macOS signing/notarization and stable-release Gatekeeper checks, native binary s
 GitHub release job. Keep CI proof distinct from local execution and from real worker behavior.
 
 Read back the published release: correct tag/commit, stable or prerelease status, expected assets and the reviewed
-notes included in the body. The native install workflow starts by itself when the release workflow ends: it
-fetches that release by its tag and asks its binary on every target whether it counts itself as a release and
-can update. Wait for it and require it green, and read its warnings: a target whose address had too few of
-GitHub's unsigned requests left says that GitHub was not asked there. If every target says so, run the workflow
-again later. Download the matching native binary and SHA256SUMS to a temporary directory. Verify
+notes included in the body. The site's workflow and the native install workflow start by themselves when the release
+workflow ends. The site publishes the list of releases that a routr newer than 1.0.2 reads to find its update.
+The install workflow fetches the release by its tag and, on every target, asks its binary whether it counts itself
+as a release, waits until routr.build lists it, and makes an old build update itself: on the stable channel to
+GitHub's latest stable release, which a new stable release is; on the beta channel to a beta or release candidate
+just published. An alpha is on the list and no channel takes it. Wait for both workflows and require them green:
+a release the list does not show is offered to nobody. A release withdrawn by hand leaves the list, and one
+changed by hand is right on it, when the site is next built, and ten minutes later at most where a copy is kept:
+start the site's workflow on main then (`gh workflow run site.yml --ref main`) and require it green. Download the matching native binary and SHA256SUMS to a temporary directory. Verify
 its checksum, signature where applicable, reported version, and the affected CLI behavior. Use an isolated
 HOME/USERPROFILE, disable updates and telemetry, and avoid inherited keys or access to installed harnesses.
 Check embedded skill installation there when guides changed. A local ad-hoc build is not proof of the published

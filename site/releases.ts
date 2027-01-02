@@ -1,7 +1,9 @@
-// The list of releases published at /releases.json, made from GitHub's release list when the site is built. A release
-// is on it once it is published and complete: its checksum file and the binary of every target are uploaded, so one
-// that is still being uploaded is not on it yet. A file whose upload failed keeps its name on GitHub, empty and in
-// another state than uploaded, so a name alone is no proof. A tag that is no routr version is left out.
+// The list of releases published at /releases.json, made from GitHub's release list when the site is built. A
+// routr newer than 1.0.2 reads it to find its update, released ones too: its address and the fields it has stay,
+// and it only ever gains fields. A release is on it once it is published and complete: its checksum file and the binary of every
+// target are uploaded, so one that is still being uploaded is not on it yet. A file whose upload failed keeps its
+// name on GitHub, empty and in another state than uploaded, so a name alone is no proof. A tag that is no routr
+// version is left out.
 // The file names are those of the updater (a test compares them): a name changed there and not here would take
 // every release off the list.
 export const RELEASE_FILES=['SHA256SUMS','routr-darwin-arm64','routr-darwin-x64','routr-linux-arm64','routr-linux-x64','routr-windows-x64.exe'];

@@ -161,44 +161,56 @@ test("an update reports which skills were reinstalled, kept and failed, from the
   expect(malformed.note).toContain("routr skill install");
 });
 
-// GitHub's release list, newest first as the API gives it, with a draft and an alpha ahead of everything.
+const LIST = "https://routr.build/releases.json";
+// Releases as the site lists them, oldest first so that the first row a channel follows is never its newest, with an
+// alpha and a draft that no channel takes.
 const RELEASES = [
+  { tag_name: "v0.5.0", prerelease: false },
+  { tag_name: "v0.5.1-rc.1", prerelease: true },
+  { tag_name: "v0.5.1", prerelease: false },
+  { tag_name: "v0.6.0-beta.2", prerelease: true },
+  { tag_name: "v0.6.0-beta.10", prerelease: true },
+  { tag_name: "v0.6.0-alpha.1", prerelease: true },
   { tag_name: "v0.7.0", draft: true, prerelease: false },
-  { tag_name: "v0.6.0-alpha.1", draft: false, prerelease: true },
-  { tag_name: "v0.6.0-beta.10", draft: false, prerelease: true },
-  { tag_name: "v0.6.0-beta.2", draft: false, prerelease: true },
-  { tag_name: "v0.5.1", draft: false, prerelease: false },
-  { tag_name: "v0.5.1-rc.1", draft: false, prerelease: true },
-  { tag_name: "v0.5.0", draft: false, prerelease: false },
 ];
 
 test("each update channel picks its newest release: drafts never, alpha on no channel, stable only releases", async () => {
   const { pickRelease } = await import("../../src/setup/update.ts");
   expect(pickRelease(RELEASES, "beta")).toBe("0.6.0-beta.10");
   expect(pickRelease(RELEASES, "stable")).toBe("0.5.1");
-  expect(pickRelease(RELEASES.slice(4), "beta")).toBe("0.5.1");          // a release overtakes its own rc on beta
-  expect(pickRelease([...RELEASES, { tag_name: "v0.9.0", draft: false, prerelease: true }], "stable")).toBe("0.5.1"); // marked pre-release
-  expect(pickRelease([{ tag_name: "v1.0.0", draft: true }], "beta")).toBeNull();
+  expect(pickRelease(RELEASES.filter((r) => !r.tag_name.includes("-beta.")), "beta")).toBe("0.5.1"); // a release overtakes its own rc on beta
+  expect(pickRelease([...RELEASES, { tag_name: "v0.9.0", prerelease: true }], "stable")).toBe("0.5.1"); // marked pre-release
+  expect(pickRelease([{ tag_name: "v1.0.0", draft: true, prerelease: false }], "beta")).toBeNull();
   expect(pickRelease(null, "beta")).toBeNull();
   // Strict semver numbers: a mistyped tag is on no channel, so it never outranks a real one.
-  expect(pickRelease([{ tag_name: "v1.1.0-beta.1" }, { tag_name: "v1.01.0-beta.2" }, { tag_name: "v1.1.0-beta.03" }], "beta")).toBe("1.1.0-beta.1");
+  expect(pickRelease([{ tag_name: "v1.1.0-beta.1", prerelease: true }, { tag_name: "v1.01.0-beta.2", prerelease: true }, { tag_name: "v1.1.0-beta.03", prerelease: true }], "beta")).toBe("1.1.0-beta.1");
+  // An entry that is not what the list holds is passed over and the rest is still read: a tag that is no text or
+  // lacks its v, and one that does not say whether it is a pre-release.
+  const odd = [{ tag_name: ["v9.0.0"], prerelease: false }, { tag_name: { toString: null }, prerelease: false }, { tag_name: "9.1.0", prerelease: false }, { tag_name: "v9.2.0" }, 7, null];
+  expect(pickRelease([...odd, { tag_name: "v1.1.0", prerelease: false }], "stable")).toBe("1.1.0");
+  expect(pickRelease([...odd, { tag_name: "v1.1.0", prerelease: false }], "beta")).toBe("1.1.0");
 });
 
-test("stable takes GitHub's latest release only when its tag is a stable version", async () => {
-  const { latestVersion } = await import("../../src/setup/update.ts");
-  const answer = (tag) => async () => ({ ok: true, status: 200, json: async () => ({ tag_name: tag }) });
-  expect(await latestVersion(1000, "stable", answer("v0.5.1"))).toBe("0.5.1");
-  await expect(latestVersion(1000, "stable", answer("v2.0.0-alpha.1"))).rejects.toThrow("is not a stable version");
+test("a list of releases that cannot be used says why, and a timeout stays a timeout", async () => {
+  const { latestVersion, RELEASE_LIST } = await import("../../src/setup/update.ts");
+  const asked = [];
+  const answer = (body, more = {}) => async (u) => { asked.push(String(u)); return { ok: true, status: 200, json: async () => body, ...more }; };
+  await expect(latestVersion(1000, "stable", answer(null, { ok: false, status: 429 }))).rejects.toThrow("routr.build answered 429");
+  await expect(latestVersion(1000, "stable", answer(null, { json: async () => { throw new SyntaxError("<html>"); } }))).rejects.toThrow("could not be read");
+  await expect(latestVersion(1000, "stable", answer({ releases: [{ tag_name: "v2.0.0-alpha.1", prerelease: true }] }))).rejects.toThrow("routr.build lists no release");
+  expect(asked).toEqual([RELEASE_LIST, RELEASE_LIST, RELEASE_LIST]);
+  // The body arrives after the time allowed: the error is the timeout's, which the daily log and a retry go by.
+  const slow = async (u, { signal }) => ({ ok: true, status: 200, json: () => new Promise((_, no) => signal.addEventListener("abort", () => no(signal.reason))) });
+  await expect(latestVersion(20, "stable", slow)).rejects.toThrow(/timed out/i);
 });
 
-// A fake GitHub: the API answers with the release list, a download records its URL and serves a binary that checks out.
+// A fake GitHub and site: the site answers with the list of releases, a download records its URL and serves a binary that checks out.
 async function fakeGitHub(asked) {
   const { assetName } = await import("../../src/setup/update.ts");
   const bin = Buffer.from("NEW-BINARY"), sum = (await import("node:crypto")).createHash("sha256").update(bin).digest("hex");
   return async (u) => {
     asked.push(String(u));
-    if (String(u).endsWith("/releases/latest")) return { ok: true, status: 200, json: async () => RELEASES.find((r) => r.tag_name === "v0.5.1") };
-    if (String(u).includes("/releases?per_page=100")) return { ok: true, status: 200, json: async () => RELEASES };
+    if (String(u) === LIST) return { ok: true, status: 200, json: async () => ({ schema: 1, releases: RELEASES }) };
     return served(String(u).endsWith("SHA256SUMS") ? Buffer.from(`${sum}  ${assetName()}\n`) : bin);
   };
 }
@@ -377,7 +389,7 @@ test("an update downloads the exact tag it checked, on either channel", async ()
     const asked = [], self = join(scratch("upd-tag"), "routr");
     writeFileSync(self, "OLD");
     const r = await update({ channel, current, self, base: undefined, fetchFn: await fakeGitHub(asked), spawn: () => ({ status: 0, stdout: "" }), isStandalone: () => true });
-    return { r, asked: asked.filter((u) => !u.includes("api.github.com")) };
+    return { r, asked: asked.filter((u) => u !== LIST) };
   };
   const beta = await run("beta", "0.5.1");
   expect(beta.r).toMatchObject({ ok: true, updated: true, latest: "0.6.0-beta.10", channel: "beta" });
@@ -395,12 +407,12 @@ test("on beta, the official release replaces its own last beta", async () => {
   writeFileSync(self, "BETA");
   const list = [{ tag_name: "v1.1.0", draft: false, prerelease: false }, { tag_name: "v1.1.0-beta.10", draft: false, prerelease: true }];
   const github = await fakeGitHub(asked);
-  const fetchFn = async (u) => (String(u).includes("/releases?per_page=100") ? { ok: true, status: 200, json: async () => list } : github(u));
+  const fetchFn = async (u) => (String(u) === LIST ? { ok: true, status: 200, json: async () => ({ schema: 1, releases: list }) } : github(u));
   // `--version` answers for the binary at `self`: the beta before the swap, the release after it.
   const spawn = (file, args) => ({ status: 0, stdout: args[0] === "skill" ? '{"installed":[]}' : readFileSync(self, "utf8") === "BETA" ? "1.1.0-beta.10\n" : "1.1.0\n" });
   const r = await update({ channel: "beta", current: "1.1.0-beta.10", self, base: undefined, fetchFn, spawn, isStandalone: () => true });
   expect(r).toMatchObject({ ok: true, updated: true, latest: "1.1.0", now: "1.1.0", channel: "beta" });
-  expect(asked.filter((u) => !u.includes("api.github.com")).every((u) => u.includes("/releases/download/v1.1.0/"))).toBe(true);
+  expect(asked.filter((u) => u !== LIST).every((u) => u.includes("/releases/download/v1.1.0/"))).toBe(true);
 });
 
 // A binary compiled from a checkout reads 0.0.0-dev, below every release. Its hooks in a harness name commands a
@@ -413,7 +425,7 @@ test("a development build is never replaced by a release", async () => {
   const asked = [];
   const forced = await update({ channel: "stable", current: "0.0.0-dev", force: true, self, base: undefined, fetchFn: await fakeGitHub(asked), spawn: () => ({ status: 0, stdout: "" }), isStandalone: () => true });
   expect(forced).toMatchObject({ ok: true, updated: false, note: "this routr is a development build, which no release replaces: build it again from its checkout (latest release: 0.5.1)" });
-  expect(asked.every((u) => u.includes("api.github.com"))).toBe(true);  // nothing downloaded
+  expect(asked.every((u) => u === LIST)).toBe(true);  // nothing downloaded
   expect(readFileSync(self, "utf8")).toBe("DEV");
   expect(updatesOff({ auto_update: true }, { isStandalone: () => true, env: {}, current: "0.0.0-dev" })).toBe("a development build, which no release replaces");
   let ran = false;
@@ -431,7 +443,7 @@ test("going back to stable on a pre-release never downgrades by itself, and --fo
   const kept = await update(await opts(asked));
   expect(kept).toMatchObject({ ok: true, updated: false, latest: "0.5.1" });
   expect(kept.note).toBe("routr 0.6.0-beta.2 is a pre-release and the stable channel's newest is 0.5.1: you stay on 0.6.0-beta.2 until a stable release is newer. `routr update --force` installs 0.5.1 now");
-  expect(asked.every((u) => u.includes("api.github.com"))).toBe(true);  // nothing downloaded
+  expect(asked.every((u) => u === LIST)).toBe(true);  // nothing downloaded
   expect(readFileSync(self, "utf8")).toBe("BETA");
   const forced = await update({ ...(await opts([])), force: true });
   expect(forced).toMatchObject({ ok: true, updated: true, now: "0.5.1" });
