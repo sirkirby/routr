@@ -179,7 +179,11 @@ binaries over loopback to the shipped installer. It checks fresh install, upgrad
 settings with a stand-in Claude CLI, skill contents, that the candidate does not take itself for a development
 build, and safe removal in temporary homes. It needs no subscription. With `--update` it also asks GitHub: the
 prior release must count itself as a release and compare itself with the latest one, and a candidate stamped as
-an old version must replace itself with the latest stable release by its own `routr update`.
+an old version must replace itself with the latest stable release by its own `routr update`. GitHub allows one
+address sixty unsigned requests an hour and runners share addresses: where GitHub says, before the walk asks,
+that fewer than five are left, the walk gives a warning and leaves this part unchecked there, since nothing
+about routr can be learned from a refusal GitHub gives everyone at that address. Once routr has asked, a
+refusal that lasts through the walk's retries fails it.
 
 The native install workflow runs the walk with `--update` on all supported targets: against the latest stable
 release for a pull request that changes the installers, setup or the version, and once a day; and after every

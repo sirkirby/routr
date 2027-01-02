@@ -214,7 +214,7 @@ async function walk(upgrade) {
 // Asks GitHub, as a person's routr does. The prior release, which the workflow takes as the latest one, must
 // answer that it can update; a candidate stamped as an old version must become the latest release by its own
 // `routr update`. GitHub limits unsigned requests by address, and runners share addresses: an answer that is
-// GitHub's refusal is asked again before it counts.
+// GitHub's refusal is asked again before it counts, and an address with too few requests left is not asked at all.
 async function updates() {
   const home = join(root, "update home"), dir = join(home, ".local", "bin"), binary = join(dir, "routr" + ext);
   mkdirSync(dir, { recursive: true, mode: 0o700 });
@@ -225,6 +225,25 @@ async function updates() {
       PATHEXT: ".COM;.EXE;.BAT;.CMD", APPDATA: join(home, "Roaming"), LOCALAPPDATA: join(home, "Local") }) };
   const version = async () => (await run([binary, "--version"], { cwd: home, env })).trim();
   const json = async (args) => JSON.parse(await run([binary, ...args], { cwd: home, env }));
+  // GitHub allows one address sixty unsigned requests an hour, and runners share addresses. What an address has
+  // left is free to ask. With too few left for this leg's two requests and for what others at the address ask
+  // meanwhile, routr would be refused whatever routr does, and nothing about routr can be learned here: the walk
+  // says so and does not ask. It decides this only before asking: once routr has asked, a refusal is a failure.
+  const unasked = async () => {
+    let core;
+    try {
+      const answer = await fetch("https://api.github.com/rate_limit", { headers: { "user-agent": "routr-install-walk" }, signal: AbortSignal.timeout(15000) });
+      if (!answer.ok) return false;
+      core = (await answer.json())?.resources?.core;
+    } catch { return false; }
+    // Two requests are this leg's own; the rest of the five is room for what others at the address ask meanwhile.
+    if (!Number.isInteger(core?.remaining) || core.remaining < 0 || core.remaining >= 5) return false;
+    const back = typeof core.reset === "number" ? new Date(core.reset * 1000) : null;
+    const line = target + ": this address has " + core.remaining + " of GitHub's unsigned requests left"
+      + (back && Number.isFinite(back.getTime()) ? " until " + back.toISOString().slice(11, 16) + " UTC" : "") + ", too few to ask: updating from GitHub was not checked here";
+    console.log(process.env.GITHUB_ACTIONS ? "::warning title=GitHub was not asked::" + line : line);
+    return true;
+  };
   // One answer from `routr update`, with its exit status. Asked again only while nothing was replaced and the
   // failure is GitHub's: a refused or timed-out request, or a download that failed or stalled.
   const ask = async (args) => {
@@ -245,6 +264,7 @@ async function updates() {
   if (process.env.ROUTR_SMOKE_RELEASE) assert.equal("v" + released, process.env.ROUTR_SMOKE_RELEASE);
   // A release that takes itself for a source checkout or a development build says so here, as the candidate would.
   assert.equal((await json(["doctor", "--json"])).auto_update.why_off, "ROUTR_NO_UPDATE is set", "the release " + released + " does not count itself as one");
+  if (await unasked()) return;
   const look = await ask(["update", "--check"]);
   assert.deepEqual([look.ok, look.code, look.current], [true, 0, released], JSON.stringify(look));
   // It compared itself with the latest stable release: a newer one has to be offered. One that is not newer needs

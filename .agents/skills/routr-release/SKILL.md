@@ -90,7 +90,9 @@ GitHub release job. Keep CI proof distinct from local execution and from real wo
 Read back the published release: correct tag/commit, stable or prerelease status, expected assets and the reviewed
 notes included in the body. The native install workflow starts by itself when the release workflow ends: it
 fetches that release by its tag and asks its binary on every target whether it counts itself as a release and
-can update. Wait for it and require it green. Download the matching native binary and SHA256SUMS to a temporary directory. Verify
+can update. Wait for it and require it green, and read its warnings: a target whose address had too few of
+GitHub's unsigned requests left says that GitHub was not asked there. If every target says so, run the workflow
+again later. Download the matching native binary and SHA256SUMS to a temporary directory. Verify
 its checksum, signature where applicable, reported version, and the affected CLI behavior. Use an isolated
 HOME/USERPROFILE, disable updates and telemetry, and avoid inherited keys or access to installed harnesses.
 Check embedded skill installation there when guides changed. A local ad-hoc build is not proof of the published
