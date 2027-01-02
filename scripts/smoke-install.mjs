@@ -1,5 +1,9 @@
 // Run with a trusted prior release asset and SHA256SUMS. Only the local
 // download server sees the candidate. Both installations use temporary homes.
+// The candidate is built the way a release is: stamped with a version and compiled with it. 1.0.0 and 1.0.1 took
+// themselves for development builds only once stamped, which no run of an unstamped candidate could show.
+// With `--update` as a third argument the walk also asks GitHub: the prior release must say it can update, and a
+// candidate stamped as an old version must replace itself with the latest release.
 import { removeWhenFree } from "./remove-when-free.mjs";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -10,7 +14,9 @@ import { delimiter, join, resolve } from "node:path";
 const win = process.platform === "win32", ext = win ? ".exe" : "";
 const target = (win ? "windows" : process.platform) + "-" + process.arch;
 const asset = "routr-" + target + ext;
-const [folder, expected] = process.argv.slice(2);
+const [folder, expected, flag] = process.argv.slice(2);
+assert(!flag || flag === "--update", "The third argument can only be --update");
+const STAMP = "99.0.0", OLD = "0.0.1"; // no release carries either
 assert(folder, "Pass a directory containing the prior release binary and SHA256SUMS");
 if (expected) assert.equal(target, expected);
 const previous = resolve(folder, asset);
@@ -18,7 +24,7 @@ const read = file => readFileSync(file, "utf8");
 const digest = file => createHash("sha256").update(readFileSync(file)).digest("hex");
 assert(read(join(folder, "SHA256SUMS")).split(/\r?\n/).includes(digest(previous) + "  " + asset));
 const root = mkdtempSync(join(tmpdir(), "routr-install-"));
-const source = join(root, "src"), candidate = join(root, asset);
+const source = join(root, "src"), candidate = join(root, asset), older = join(root, "old-" + asset);
 const bin = join(root, "fixture"), system = win ? process.env.SystemRoot : "";
 const path = win ? [join(system, "System32"), system, join(system, "System32", "WindowsPowerShell", "v1.0")] : ["/usr/bin", "/bin"];
 
@@ -29,9 +35,12 @@ async function run(cmd, options = {}, reject = false) {
   return out + err;
 }
 
-async function build(entry, output) {
+// `version` as the release workflow gives it: stamped into the source, then defined for the compiler.
+async function build(entry, output, version) {
+  if (version) await run([process.execPath, "scripts/stamp-version.mjs", version], { cwd: source });
   await run([process.execPath, "build", "--compile", "--minify", "--target=bun-" + target,
-    "--no-compile-autoload-dotenv", "--no-compile-autoload-bunfig", entry, "--outfile", output], { cwd: source });
+    "--no-compile-autoload-dotenv", "--no-compile-autoload-bunfig",
+    ...(version ? ["--define", "ROUTR_BUILD_VERSION=" + JSON.stringify(version)] : []), entry, "--outfile", output], { cwd: source });
 }
 
 async function walk(upgrade) {
@@ -93,7 +102,10 @@ async function walk(upgrade) {
     rmSync(extra);
   }
   await install(candidate);
-  assert.match(await cli(["--version"]), /0\.0\.0-dev/);
+  assert.equal((await cli(["--version"])).trim(), STAMP);
+  // A release does not take itself for a development build, which no release replaces: here only the variable
+  // this walk sets keeps automatic updates off.
+  assert.deepEqual(JSON.parse(await cli(["doctor", "--json"])).auto_update.why_off, "ROUTR_NO_UPDATE is set");
   for (const file of (await run(["git", "ls-files", "skills/routr", "skills/routr-orchestrate"], { cwd: source })).trim().split(/\r?\n/)) {
     assert.equal(read(join(home, ".agents", file)), read(join(source, file)), file);
   }
@@ -131,14 +143,66 @@ async function walk(upgrade) {
   console.log(target, upgrade ? "upgrade" : "fresh install", "passed");
 }
 
+// Asks GitHub, as a person's routr does. The prior release, which the workflow takes as the latest one, must
+// answer that it can update; a candidate stamped as an old version must become the latest release by its own
+// `routr update`. GitHub limits unsigned requests by address, and runners share addresses: an answer that is
+// GitHub's refusal is asked again before it counts.
+async function updates() {
+  const home = join(root, "update home"), dir = join(home, ".local", "bin"), binary = join(dir, "routr" + ext);
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  // ROUTR_NO_UPDATE keeps the daily job from starting beside the commands below; `routr update` itself still runs.
+  const env = { HOME: home, USERPROFILE: home, PATH: [dir, ...path].join(delimiter), TMP: home, TEMP: home, TMPDIR: home,
+    ROUTR_NO_UPDATE: "1", ROUTR_NO_SETUP: "1", ROUTR_NO_REFRESH: "1", HYPHA_MODE: "off", DO_NOT_TRACK: "1",
+    ...(win && { SystemRoot: system, WINDIR: system, ComSpec: join(system, "System32", "cmd.exe"),
+      PATHEXT: ".COM;.EXE;.BAT;.CMD", APPDATA: join(home, "Roaming"), LOCALAPPDATA: join(home, "Local") }) };
+  const version = async () => (await run([binary, "--version"], { cwd: home, env })).trim();
+  const json = async (args) => JSON.parse(await run([binary, ...args], { cwd: home, env }));
+  // One answer from `routr update`, with its exit status. Asked again only while nothing was replaced and the
+  // failure is GitHub's: a refused or timed-out request, or a download that failed or stalled.
+  const ask = async (args) => {
+    for (let i = 0; ; i++) {
+      const child = Bun.spawn([binary, ...args], { cwd: home, env, stdin: "ignore", stdout: "pipe", stderr: "pipe" });
+      const [out, code] = await Promise.all([new Response(child.stdout).text(), child.exited]);
+      const result = { ...JSON.parse(out), code };
+      const busy = /GitHub answered|timed out|timeout|download of .* failed|stalled/i.test(String(result.error));
+      if (result.ok || result.updated || !busy || i === 5) return result;
+      console.log(target, "GitHub gave no answer (" + result.error + "), asking again in 30 seconds");
+      await Bun.sleep(30000);
+    }
+  };
+  const place = (file) => writeFileSync(binary, readFileSync(file), { mode: 0o755 });
+  place(previous);
+  const released = await version();
+  // After a release the workflow names the tag it fetched: the binary must be that release.
+  if (process.env.ROUTR_SMOKE_RELEASE) assert.equal("v" + released, process.env.ROUTR_SMOKE_RELEASE);
+  // A release that takes itself for a source checkout or a development build says so here, as the candidate would.
+  assert.equal((await json(["doctor", "--json"])).auto_update.why_off, "ROUTR_NO_UPDATE is set", "the release " + released + " does not count itself as one");
+  const look = await ask(["update", "--check"]);
+  assert.deepEqual([look.ok, look.code, look.current], [true, 0, released], JSON.stringify(look));
+  // It compared itself with the latest release: a newer one is offered, or there is none (a pre-release can be
+  // ahead of the latest stable one, so the two versions are not compared here).
+  assert(look.available === true || /up to date/.test(String(look.note)), "the release " + released + " cannot update itself: " + look.note);
+  console.log(target, "release", released, "answers:", look.note);
+  place(older);
+  assert.equal(await version(), OLD);
+  const moved = await ask(["update"]);
+  assert.deepEqual([moved.ok, moved.code, moved.updated], [true, 0, true], JSON.stringify(moved));
+  assert.equal(await version(), moved.latest);
+  if (moved.latest === released) assert.equal(digest(binary), digest(previous));
+  console.log(target, "a candidate stamped", OLD, "updated itself to", moved.latest);
+}
+
 try {
   await run(["git", "-c", "core.autocrlf=false", "clone", "--no-local", "--depth", "1", "--single-branch", ".", source]);
   assert.equal(await run(["git", "rev-parse", "HEAD"], { cwd: source }), await run(["git", "rev-parse", "HEAD"]));
-  await build("src/routr.ts", candidate);
   mkdirSync(bin);
   await build("scripts/fixtures/install-claude.mjs", join(bin, "claude" + ext));
+  if (flag) await build("src/routr.ts", older, OLD);
+  // Last, so the skills in the clone carry the candidate's version for the comparison in the walk.
+  await build("src/routr.ts", candidate, STAMP);
   await walk(false);
   await walk(true);
+  if (flag) await updates();
 } finally {
   const waited = await removeWhenFree(root);
   console.log(target, "temporary folder removed after", waited.toFixed(1), "seconds");
