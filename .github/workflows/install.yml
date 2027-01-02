@@ -3,6 +3,8 @@ name: native install
 # updated and removed, on every supported target. It runs for a change to what it exercises, once a day against
 # the latest stable release, and after every release against that release by its tag, so that a published release
 # that cannot update itself is found here and not on a person's machine. After a release and daily it runs main.
+# The walk runs twice: with a stand-in Claude CLI, which depends on nothing outside the repository, and with the
+# newest Claude Code and Codex, signed out. Only the second registers with Codex, and only it needs npm.
 on:
   workflow_dispatch:
   pull_request:
@@ -13,6 +15,7 @@ on:
       - scripts/smoke-install.mjs
       - scripts/remove-when-free.mjs
       - scripts/fixtures/install-claude.mjs
+      - scripts/fixtures/install-codex.mjs
       - scripts/stamp-version.mjs
       - src/platform/**
       - src/setup/**
@@ -66,3 +69,23 @@ jobs:
         env:
           ROUTR_SMOKE_RELEASE: ${{ steps.fetch.outputs.tag }}
         run: bun run smoke:install "${{ runner.temp }}/previous" ${{ matrix.target }} --update
+      # The same walk again with the newest Claude Code and Codex as their vendors publish them, so that a harness
+      # release that changes how it keeps its settings is found here. Nobody is signed in: a stand-in answers the
+      # sign-in question and passes on only the commands registration uses, which ask a model nothing.
+      - name: Install Claude Code and Codex, signed out
+        shell: bash
+        run: |
+          for try in 1 2 3; do
+            npm install --global --no-fund --no-audit @anthropic-ai/claude-code @openai/codex && break
+            [ "$try" = 3 ] && { echo "npm could not install the harness CLIs: not a fault of this change"; exit 1; }
+            sleep 20
+          done
+          ROOT="$(npm root --global)"
+          CLAUDE="$ROOT/@anthropic-ai/claude-code/bin/claude.exe" CODEX="$ROOT/@openai/codex/bin/codex.js"
+          for file in "$CLAUDE" "$CODEX"; do
+            [ -f "$file" ] || { echo "the package no longer holds $file: its layout changed"; ls "$(dirname "$file")"; exit 1; }
+          done
+          echo "ROUTR_SMOKE_CLAUDE=$CLAUDE" >> "$GITHUB_ENV"
+          echo "ROUTR_SMOKE_CODEX=$CODEX" >> "$GITHUB_ENV"
+      - name: Test registration with the real Claude Code and Codex
+        run: bun run smoke:install "${{ runner.temp }}/previous" ${{ matrix.target }}

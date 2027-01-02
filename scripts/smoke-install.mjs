@@ -18,13 +18,29 @@ const asset = "routr-" + target + ext;
 const [folder, expected, flag] = process.argv.slice(2);
 assert(!flag || flag === "--update", "The third argument can only be --update");
 const STAMP = "99.0.0", OLD = "0.0.1"; // no release carries either
+// Installed harness CLIs to register with, in place of the stand-in's own answers and of no Codex at all. The
+// stand-ins answer the sign-in question and pass on only what registration uses, so no account is asked anything.
+const installed = name => {
+  const file = process.env[name] && resolve(process.env[name]);
+  if (!file) return null;
+  assert(existsSync(file), name + " names no file: " + file);
+  const script = realpathSync.native(file), node = Bun.which("node");
+  if (!script.endsWith(".js")) return [script];
+  assert(node, name + " names a script, and no node is on PATH to run it");
+  return [node, script];
+};
+const claude = installed("ROUTR_SMOKE_CLAUDE"), codex = installed("ROUTR_SMOKE_CODEX");
+let harnesses = "the stand-in Claude CLI";
 assert(folder, "Pass a directory containing the prior release binary and SHA256SUMS");
 if (expected) assert.equal(target, expected);
 const previous = resolve(folder, asset);
 const read = file => readFileSync(file, "utf8");
 const digest = file => createHash("sha256").update(readFileSync(file)).digest("hex");
 assert(read(join(folder, "SHA256SUMS")).split(/\r?\n/).includes(digest(previous) + "  " + asset));
-const root = mkdtempSync(join(tmpdir(), "routr-install-"));
+// With the stand-in the temporary folder keeps its unresolved name (macOS /var, Windows 8.3 names), which routr has
+// to resolve itself. A real harness names its files by their resolved paths, so that run starts from one.
+const made = mkdtempSync(join(tmpdir(), "routr-install-"));
+const root = claude || codex ? realpathSync.native(made) : made;
 const source = join(root, "src"), candidate = join(root, asset), older = join(root, "old-" + asset);
 const bin = join(root, "fixture"), system = win ? process.env.SystemRoot : "";
 const path = win ? [join(system, "System32"), system, join(system, "System32", "WindowsPowerShell", "v1.0")] : ["/usr/bin", "/bin"];
@@ -32,7 +48,7 @@ const path = win ? [join(system, "System32"), system, join(system, "System32", "
 async function run(cmd, options = {}, reject = false) {
   const child = Bun.spawn(cmd, { stdin: "ignore", stdout: "pipe", stderr: "pipe", ...options });
   const [code, out, err] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()]);
-  assert.equal(code !== 0, reject, cmd.join(" ") + " exited " + code + "\n" + out + err);
+  assert.equal(code !== 0, reject, cmd.join(" ") + " exited " + code + (child.signalCode ? " (" + child.signalCode + (options.timeout ? ", its time limit" : "") + ")" : "") + "\n" + out + err);
   return out + err;
 }
 
@@ -55,10 +71,23 @@ async function walk(upgrade) {
   const write = (file, data) => writeFileSync(file, JSON.stringify(data), { mode: 0o600 });
   write(registry, neighbor);
   write(settings, original);
+  // Codex's own settings with an entry of the person's: Codex writes this file itself, so it is read for what it
+  // holds, not compared byte for byte.
+  const config = join(home, ".codex", "config.toml");
+  const holds = (...parts) => parts.every(part => read(config).includes(part));
+  if (codex) {
+    mkdirSync(join(home, ".codex"), { mode: 0o700 });
+    writeFileSync(config, '[mcp_servers.neighbor]\ncommand = "other"\n', { mode: 0o600 });
+  }
   const env = {
     HOME: home, USERPROFILE: home, ROUTR_FIXTURE_HOME: home, PATH: [dir, bin, ...path].join(delimiter),
     TMP: home, TEMP: home, TMPDIR: home, ROUTR_NO_UPDATE: "1", ROUTR_NO_SETUP: "1",
     ROUTR_NO_REFRESH: "1", HYPHA_MODE: "off", DO_NOT_TRACK: "1",
+    // The real Claude Code, when the walk is given one: it stays signed out, updates nothing and sends nothing extra.
+    ...(claude && { ROUTR_FIXTURE_REAL_CLAUDE: JSON.stringify(claude), DISABLE_AUTOUPDATER: "1", CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1" }),
+    // Codex on Windows takes its home from the person's profile, whatever HOME and USERPROFILE say: only CODEX_HOME
+    // keeps it in this walk's home.
+    ...(codex && { ROUTR_FIXTURE_REAL_CODEX: JSON.stringify(codex), CODEX_HOME: join(home, ".codex") }),
     ...(win && { SystemRoot: system, WINDIR: system, ComSpec: join(system, "System32", "cmd.exe"),
       PATHEXT: ".COM;.EXE;.BAT;.CMD", APPDATA: join(home, "Roaming"), LOCALAPPDATA: join(home, "Local") }),
   };
@@ -114,11 +143,45 @@ async function walk(upgrade) {
   assert.equal(JSON.parse(wired).hooks.SessionStart.length, 2);
   // routr registers the path it runs from with links and short names resolved (macOS /var, Windows 8.3 names).
   assert.equal(JSON.parse(read(registry)).mcpServers.routr.command, realpathSync.native(binary));
+  // The settings files Codex says it loads, asked the way routr asks: what routr's check compares with.
+  const layers = async () => {
+    const child = Bun.spawn([join(bin, "codex" + ext), "app-server", "--stdio"], { ...options, stdin: "pipe", stdout: "pipe", stderr: "ignore" });
+    child.stdin.write([{ id: 1, method: "initialize", params: { clientInfo: { name: "walk", version: "0" } } }, { method: "initialized", params: {} },
+      { id: 2, method: "config/read", params: { includeLayers: true } }].map(o => JSON.stringify(o)).join("\n") + "\n");
+    child.stdin.flush();
+    const stop = setTimeout(() => { child.stdin.end(); child.kill(); }, 10000);
+    let out = "";
+    for await (const chunk of child.stdout) { out += new TextDecoder().decode(chunk); if (/"id":\s*2[,}][^\n]*\n/.test(out)) break; }
+    clearTimeout(stop);
+    // Its input ended, the app server leaves by itself: killing the stand-in would leave the real one behind on Windows.
+    child.stdin.end();
+    const late = setTimeout(() => child.kill(), 5000);
+    await child.exited;
+    clearTimeout(late);
+    const answer = out.split("\n").map(line => { try { return JSON.parse(line); } catch { return null; } }).find(item => item?.id === 2);
+    return JSON.stringify(answer?.result?.layers?.map(layer => layer.name) ?? out.slice(0, 2000));
+  };
+  // When Codex's registration is missing, routr's own answer says which of its checks stopped it.
+  if (codex && !holds("mcp_servers.routr", "codex-mcp", "codex-hook", "mcp_servers.neighbor")) {
+    const row = JSON.parse(await cli(["skill", "install"])).wiring.find(row => row.harness === "codex");
+    assert.fail("Codex's settings after install:\n" + read(config) + "\nroutr says: " + JSON.stringify(row)
+      + "\nthe walk's home: " + home + " (resolved: " + realpathSync.native(home) + ")\nCodex names its settings files: " + await layers());
+  }
+  const wiredCodex = codex && read(config);
+  // The entry names the binary that runs, however Codex quotes it (TOML doubles a backslash in a basic string).
+  if (codex) assert(wiredCodex.replaceAll("\\\\", "\\").includes(realpathSync.native(binary)), "Codex's settings do not name " + binary + ":\n" + wiredCodex);
   await install(candidate);
   assert.equal(read(settings), wired);
   for (const cmd of [["skill", "install"], ["setup", "--yes", "--json"], ["doctor", "--fix", "--yes", "--json"]]) {
     const result = JSON.parse(await cli(cmd));
     assert.equal(result.wiring.find(row => row.harness === "claude").state, "unchanged");
+    // Codex asks its person to review new hooks, which nobody does here. The row has to say exactly that, which it
+    // can only after Codex listed the hooks and their review state: a Codex that stopped answering reads otherwise.
+    if (codex) {
+      const row = result.wiring.find(row => row.harness === "codex");
+      assert.equal(read(config), wiredCodex, cmd.join(" ") + " changed Codex's settings: " + JSON.stringify(row));
+      assert.deepEqual([row.state, row.hook_trust, row.hooks_waiting?.length > 0], ["needs_you", "not_allowed", true], cmd.join(" ") + ": " + JSON.stringify(row));
+    }
   }
   assert.equal(JSON.parse(await cli(["dispatch", "Check the fixture README for a typo"])).mode, "dispatch");
   writeFileSync(settings, "{");
@@ -129,6 +192,7 @@ async function walk(upgrade) {
   writeFileSync(settings, wired);
   const preview = JSON.parse(await cli(["uninstall", "--dry-run", "--json"]));
   assert(preview.would_remove.some(entry => entry.includes("claude hooks")));
+  if (codex) assert(preview.would_remove.some(entry => entry.includes("codex")), JSON.stringify(preview.would_remove));
   assert.equal(read(settings), wired);
   writeFileSync(extra, "keep");
   await cli(["uninstall", "--yes"]);
@@ -140,8 +204,11 @@ async function walk(upgrade) {
   assert(!existsSync(guide) && !existsSync(join(skills, "routr-orchestrate", "SKILL.md")));
   assert.equal(read(extra), "keep");
   assert.deepEqual(JSON.parse(read(settings)), original);
-  assert.deepEqual(JSON.parse(read(registry)), neighbor);
-  console.log(target, upgrade ? "upgrade" : "fresh install", "passed");
+  // The real Claude Code keeps values of its own in this file: only the servers are compared then.
+  if (claude) assert.deepEqual(JSON.parse(read(registry)).mcpServers, neighbor.mcpServers);
+  else assert.deepEqual(JSON.parse(read(registry)), neighbor);
+  if (codex) assert(holds("mcp_servers.neighbor", '"other"') && !/mcp_servers\.routr|codex-mcp|codex-hook/.test(read(config)), "Codex's settings after removal:\n" + read(config));
+  console.log(target, upgrade ? "upgrade" : "fresh install", "passed with", harnesses);
 }
 
 // Asks GitHub, as a person's routr does. The prior release, which the workflow takes as the latest one, must
@@ -198,12 +265,30 @@ try {
   assert.equal(await run(["git", "rev-parse", "HEAD"], { cwd: source }), await run(["git", "rev-parse", "HEAD"]));
   mkdirSync(bin);
   await build("scripts/fixtures/install-claude.mjs", join(bin, "claude" + ext));
+  if (codex) await build("scripts/fixtures/install-codex.mjs", join(bin, "codex" + ext));
+  // A version, asked in a folder of this walk's with the same switches as the walk, and not waited on for long.
+  const asked = join(root, "version home");
+  mkdirSync(asked);
+  const says = async cmd => {
+    const out = await run([...cmd, "--version"], { cwd: asked, timeout: 60000, env: { HOME: asked, USERPROFILE: asked, CODEX_HOME: asked, TMP: asked, TEMP: asked, TMPDIR: asked,
+      PATH: path.join(delimiter), DISABLE_AUTOUPDATER: "1", CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1", DO_NOT_TRACK: "1",
+      ...(win && { SystemRoot: system, APPDATA: join(asked, "Roaming"), LOCALAPPDATA: join(asked, "Local") }) } });
+    const line = out.split(/\r?\n/).find(line => /\d+\.\d+\.\d+/.test(line) && !/warning/i.test(line));
+    assert(line, cmd.join(" ") + " --version named no version:\n" + out);
+    return line;
+  };
+  if (claude) harnesses = await says(claude);
+  if (codex) harnesses += " and " + await says(codex);
   if (flag) await build("src/routr.ts", older, OLD);
   // Last, so the skills in the clone carry the candidate's version for the comparison in the walk.
   await build("src/routr.ts", candidate, STAMP);
   await walk(false);
   await walk(true);
   if (flag) await updates();
+} catch (error) {
+  // A folder still held open must not replace the failure that matters: say the failure first.
+  console.error(error);
+  process.exitCode = 1;
 } finally {
   const waited = await removeWhenFree(root);
   console.log(target, "temporary folder removed after", waited.toFixed(1), "seconds");

@@ -2072,3 +2072,16 @@ containing spaces and both straight and typographic apostrophes. Codex CLI 0.180
 [hook shell](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/core/src/session/mod.rs#L7087-L7103)
 from the session environment. The Windows command targets PowerShell. A native Windows Codex
 session and other Windows shells have not been verified.
+
+On 2027-01-02 (UTC), on GitHub's hosted runners for the five release targets, Claude Code 2.1.358 and Codex CLI
+0.180.0 from npm, signed out, in new temporary homes: with a stand-in answering each CLI's sign-in question and
+the real CLI doing the rest of registration, a release-stamped build registered its hooks and local MCP entry
+with both. On a repeated install, setup and repair it reported nothing to change for Claude Code and left Claude
+Code's hook settings and Codex's settings file byte for byte, and it removed its entries again beside an entry
+of the person's. On the Windows runner, with `HOME` and `USERPROFILE` set to the temporary home and `CODEX_HOME`
+unset, Codex's `config/read` named the runner account's own profile (`C:\Users\<account>\.codex\config.toml`)
+as its user settings file, and routr's registration stopped at its check that Codex loads the file routr
+expects. The walk then set `CODEX_HOME` to the folder in the temporary home and started from the temporary
+folder's resolved path in place of its short name, both in one change, and passed; `CODEX_HOME` with the short
+name was not measured. On the macOS and Linux runners the same Codex followed `HOME`. Not measured: a home in
+long use, and a signed-in account.

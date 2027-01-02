@@ -183,9 +183,16 @@ an old version must replace itself with the latest stable release by its own `ro
 
 The native install workflow runs the walk with `--update` on all supported targets: against the latest stable
 release for a pull request that changes the installers, setup or the version, and once a day; and after every
-release against that release, fetched by its tag, with the walk from main. Run it manually on a candidate branch
-before tagging, and read its run after a release. The walk does not sign, notarize or publish, and it uses a stand-in harness: it cannot show what a
-home in use with a real harness holds.
+release against that release, fetched by its tag, with the walk from main. There it runs a second time with the
+newest Claude Code and Codex installed and signed out (`ROUTR_SMOKE_CLAUDE` and `ROUTR_SMOKE_CODEX` name them):
+a stand-in answers the sign-in question and passes on only the commands registration uses (the version, Claude
+Code's `mcp`, Codex's app server, with `CODEX_HOME` in the walk's home), and the walk checks what each CLI keeps
+in its own settings after install, a repeated install and removal. Those commands ask no model and no account
+anything, also on a machine where a person is signed in. Only this second run registers with Codex and needs
+npm: when it alone fails, the cause is routr's Codex registration, a harness that changed, or the download. Run it manually on a candidate branch
+before tagging, and read its run after a release. The walk does not sign, notarize or publish, and its homes
+are new and signed out: it cannot show what a home in long use holds. The real CLIs still read a machine's
+managed settings, so on a managed machine a policy can fail the second run.
 
 ## Source map
 
