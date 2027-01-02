@@ -8,7 +8,7 @@ import { removeWhenFree } from "./remove-when-free.mjs";
 import { newer } from "../src/platform/version.ts";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
 
@@ -43,6 +43,15 @@ const made = mkdtempSync(join(tmpdir(), "routr-install-"));
 const root = claude || codex ? realpathSync.native(made) : made;
 const source = join(root, "src"), candidate = join(root, asset), older = join(root, "old-" + asset);
 const bin = join(root, "fixture"), system = win ? process.env.SystemRoot : "";
+// Windows PowerShell keeps a cache of its analysis of the machine's modules, under the person's LOCALAPPDATA or
+// where PSModuleAnalysisCachePath says, and without one it analyses modules again while it looks up commands. In
+// this walk's empty homes it found none, at every start of the installer. The walk gives it a copy, in its own
+// folder, so PowerShell's own cache is read and never written.
+const hostCache = win && (process.env.PSModuleAnalysisCachePath
+  || (process.env.LOCALAPPDATA && join(process.env.LOCALAPPDATA, "Microsoft", "Windows", "PowerShell", "ModuleAnalysisCache")));
+let moduleCache = "";
+// A cache that is missing or cannot be read costs only the time.
+if (hostCache) try { copyFileSync(hostCache, join(root, "powershell-module-cache")); moduleCache = join(root, "powershell-module-cache"); } catch {}
 const path = win ? [join(system, "System32"), system, join(system, "System32", "WindowsPowerShell", "v1.0")] : ["/usr/bin", "/bin"];
 
 async function run(cmd, options = {}, reject = false) {
@@ -89,7 +98,8 @@ async function walk(upgrade) {
     // keeps it in this walk's home.
     ...(codex && { ROUTR_FIXTURE_REAL_CODEX: JSON.stringify(codex), CODEX_HOME: join(home, ".codex") }),
     ...(win && { SystemRoot: system, WINDIR: system, ComSpec: join(system, "System32", "cmd.exe"),
-      PATHEXT: ".COM;.EXE;.BAT;.CMD", APPDATA: join(home, "Roaming"), LOCALAPPDATA: join(home, "Local") }),
+      PATHEXT: ".COM;.EXE;.BAT;.CMD", APPDATA: join(home, "Roaming"), LOCALAPPDATA: join(home, "Local"),
+      ...(moduleCache && { PSModuleAnalysisCachePath: moduleCache }) }),
   };
   const options = { cwd: home, env };
   const cli = (args, reject) => run([binary, ...args], options, reject);
