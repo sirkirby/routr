@@ -3,6 +3,8 @@ import {resolve, relative, dirname} from 'node:path';
 import {execFileSync} from 'node:child_process';
 import {HARNESSES,KINDS} from '../src/harnesses/harnesses.ts';
 import {releaseDownloads} from './downloads.ts';
+import {releaseIndex} from './releases.ts';
+import {newer} from '../src/platform/version.ts';
 import {mkdirSync} from 'node:fs';
 const root=resolve(import.meta.dir,'..');
 const read=(file:string)=>Bun.file(resolve(root,file)).text();
@@ -50,6 +52,16 @@ const releases=entries.map(([,version,date,section])=>{
  return {version,date,changes,file};
 });
 if(releases[0]?.version!==stable)throw Error('Missing changelog entry for '+stable);
+// The list of releases, from the file the workflow made of GitHub's release list (one release a line). It is not
+// published when its highest stable release is another than the one GitHub calls latest: the installers take
+// GitHub's latest, and what reads this list takes the highest version.
+const listed=process.env.ROUTR_SITE_RELEASES;
+if(listed){
+ const index=releaseIndex((await Bun.file(listed).text()).split('\n').filter(Boolean).map(line=>JSON.parse(line)));
+ const highest=index.releases.filter(r=>!r.prerelease&&!r.tag_name.includes('-')).map(r=>r.tag_name).reduce((a,b)=>a&&!newer(b.slice(1),a.slice(1))?a:b,'');
+ if(highest!==stable)throw Error('The release list has '+(highest||'no stable release')+' as its highest stable release, and the latest is '+stable);
+ await Bun.write(out+'/releases.json',JSON.stringify(index)+'\n');
+}
 function markdown(md:string,file:string){
  return Bun.markdown.html(md,{headings:{ids:true},tables:true,noHtmlBlocks:true,noHtmlSpans:true,autolinks:true})
  .replace(/href="([^"]+)"/g,(_,ref)=>{
